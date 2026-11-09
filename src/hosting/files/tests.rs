@@ -575,6 +575,13 @@ fn backup_skips_links_and_sockets_and_keeps_the_rest() {
         std::os::unix::net::UnixListener::bind(home.join("stacks/app/volumes/data/run.sock"))
             .unwrap();
     fs::write(home.join("stacks/app/volumes/data/db"), "data").unwrap();
+    // Git deploy: the working copy is rebuilt from the remote, the releases are kept.
+    fs::create_dir_all(home.join(".deploy/a.test/repo/node_modules")).unwrap();
+    fs::write(home.join(".deploy/a.test/repo/node_modules/x.js"), "x").unwrap();
+    fs::create_dir_all(home.join(".deploy/a.test/releases/3")).unwrap();
+    fs::write(home.join(".deploy/a.test/releases/3/index.js"), "live").unwrap();
+    fs::create_dir_all(home.join("httpdocs/.deploy/x/repo")).unwrap();
+    fs::write(home.join("httpdocs/.deploy/x/repo/keep"), "k").unwrap();
     let mut archive = Vec::new();
     files.backup_to(&mut archive, &[]).unwrap();
     let names: Vec<_> = tar::Archive::new(Cursor::new(&archive))
@@ -588,6 +595,9 @@ fn backup_skips_links_and_sockets_and_keeps_the_rest() {
     assert!(!has("build/node_modules/pkg"));
     assert!(!has("build/dangling"));
     assert!(!has("stacks/app/volumes/data/run.sock"));
+    assert!(!names.iter().any(|n| n.starts_with(".deploy/a.test/repo")));
+    assert!(has(".deploy/a.test/releases/3/index.js"));
+    assert!(has("httpdocs/.deploy/x/repo/keep"));
 }
 
 #[test]

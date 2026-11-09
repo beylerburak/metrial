@@ -108,7 +108,7 @@ fn pack<W: Write>(
     count: &mut u64,
     depth: usize,
 ) -> Result<()> {
-    if excludes.iter().any(|e| p.starts_with(e)) {
+    if excludes.iter().any(|e| p.starts_with(e)) || deploy_working_copy(p) {
         return Ok(());
     }
     *count += 1;
@@ -161,4 +161,13 @@ fn pack<W: Write>(
         archive.append_data(&mut h, p, &mut file)?;
     }
     Ok(())
+}
+
+/// `.deploy/<site>/repo`: git deploy's clone and build workspace (dependencies, build output),
+/// recreated from the remote by the next deployment (it clones when the folder is missing). The
+/// live code is in `.deploy/<site>/releases`, which is backed up.
+fn deploy_working_copy(p: &Path) -> bool {
+    let c: Vec<_> = p.components().collect();
+    matches!(c.as_slice(), [Component::Normal(d), Component::Normal(_), Component::Normal(r)]
+        if *d == crate::hosting::git::STATE_DIR && *r == "repo")
 }

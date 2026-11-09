@@ -25,7 +25,7 @@ pub use build::BuildSpec;
 pub use deploy::{Report, deploy, deploy_with_progress};
 pub use detect::{Source, Suggestion, detect};
 pub use keys::{ensure_key, public_key, remove_key, remove_site};
-pub use paths::{LEGACY_KEY, valid_key_name};
+pub use paths::{LEGACY_KEY, STATE_DIR, valid_key_name};
 pub use release::{ActivateSpec, activate};
 pub use unit::{BuildLimits, BuildStats};
 pub use validate::{normalize_subdir, valid_branch, valid_repo_url, valid_subdir};

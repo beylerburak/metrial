@@ -39,7 +39,14 @@ with `METRIAL_BACKUP_DIR`; `metrial doctor` shows it. The directory is `0700`,
 archives `0600`. Do not point it at a subscription home or a customer-writable directory.
 
 Home reads and restores use the existing capability file engine, on a dedicated thread
-running as the subscription user in system mode. Links and special files fail closed.
+running as the subscription user in system mode. A backup skips symbolic links (never
+following them) and sockets/FIFOs/devices; restore takes plain files and folders only. A
+subscription with rootless containers is read inside its own user namespace (`podman unshare`
+in a transient unit with the container units' sandbox, `metrial __backup-home`), so volume
+files owned by the image's users (the subscription's subordinate uids) are included; never as
+host root. Git deploy working copies (`.deploy/<site>/repo`: clone, dependencies, build output)
+are always skipped: the next deployment clones them again. Releases (`.deploy/<site>/releases`)
+are backed up.
 The file worker, compressor and dump clients use idle I/O priority and nice 19. Database
 dumps use configured admin clients; imports use database credentials and the subscription's
 Linux identity. No shell is used to construct these commands.
