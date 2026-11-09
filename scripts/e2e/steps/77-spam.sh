@@ -234,7 +234,7 @@ step_spam() {
   check "mailboxes junkbox@ (server defaults) and keepbox@ (reject off) created" bash -c \
     "for b in junkbox keepbox; do printf '%s\n' '$SPAM_PW' | docker exec -i $BOX metrial mailbox create \$b@$SITE --quota-mb 100 --password-stdin >/dev/null || exit 1; done; m mail-spam mailbox keepbox@$SITE --reject off | grep -q 'never reject' && echo 'keepbox: never reject'"
   check "the panel rendered rspamd's policy (root:_rspamd 0640) and a Sieve filter per mailbox" bash -c \
-    "box stat -c '%U:%G %a' /etc/metrial/mail/spam/policy.json | grep -qx 'root:_rspamd 640' && box grep -q '\"keepbox@$SITE\"' /etc/metrial/mail/spam/policy.json && box grep -q 'fileinto \"Junk\"' /etc/metrial/mail/sieve/$SITE/junkbox.sieve && echo 'policy.json and junkbox.sieve'"
+    "box stat -c '%U:%G %a' /etc/metrial/mail/spam/policy.json | grep -qx 'root:_rspamd 640' && box grep -q '\"keepbox@$SITE\"' /etc/metrial/mail/spam/policy.json && box grep -q 'fileinto :create \"Junk\"' /etc/metrial/mail/sieve/$SITE/junkbox.sieve && echo 'policy.json and junkbox.sieve'"
   check "GTUBE to junkbox@ (reject from 15) is rejected at SMTP" bash -c \
     "out=\$(spam_send x@spammer.e2e.test junkbox@$SITE 'e2e gtube reject' \"\$GTUBE\"); echo \"\$out\"; [[ \"\$out\" == 'rejected 554'* ]]"
   check "GTUBE to keepbox@ (reject off) is accepted and filed into Junk with X-Spam: Yes" bash -c \

@@ -175,6 +175,15 @@ pub enum Layout {
 }
 
 impl Layout {
+    /// The junk folder's full name in this layout, what Sieve `fileinto` needs: Plesk's sits
+    /// under the `INBOX.` namespace prefix, so a bare `Junk` names no mailbox there.
+    pub fn junk_folder(self) -> &'static str {
+        match self {
+            Self::Metrial => "Junk",
+            Self::Plesk => "INBOX.Spam",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "metrial" => Some(Self::Metrial),
@@ -420,6 +429,7 @@ fn sync_sieve(cfg: &MailConfig, state: &MailState, applied: &mut Applied) -> io:
                 &format!("{}@{}", m.local, d.name),
                 m.autoreply.as_ref(),
                 filter.as_ref(),
+                m.layout.junk_folder(),
             )?
             else {
                 continue;

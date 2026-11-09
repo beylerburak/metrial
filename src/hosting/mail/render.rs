@@ -244,17 +244,19 @@ pub fn key_file(domain: &str, selector: &str) -> String {
     format!("{domain}.{selector}.private")
 }
 
-/// A mailbox's before-script: the spam filter (mark, file into Junk) and the auto-reply
-/// (vacation, once a day per sender). `None` when the mailbox needs neither.
+/// A mailbox's before-script: the spam filter (mark, file into the layout's junk folder,
+/// `junk`) and the auto-reply (vacation, once a day per sender). `None` when the mailbox needs
+/// neither.
 pub fn sieve(
     address: &str,
     autoreply: Option<&AutoReply>,
     spam: Option<&spam::Effective>,
+    junk: &str,
 ) -> io::Result<Option<String>> {
     let mut requires: Vec<&'static str> = Vec::new();
     let mut body = String::new();
     if let Some(e) = spam
-        && let Some((req, block)) = spam::sieve_block(e)?
+        && let Some((req, block)) = spam::sieve_block(e, junk)?
     {
         requires.extend(req);
         body.push_str(&block);
@@ -643,7 +645,9 @@ mod tests {
             body: "Back soon.\nBye".into(),
             until: None,
         };
-        let s = sieve("info@a.test", Some(&r), None).unwrap().unwrap();
+        let s = sieve("info@a.test", Some(&r), None, "Junk")
+            .unwrap()
+            .unwrap();
         assert!(s.contains("require [\"vacation\"];"));
         assert!(s.contains(
             "vacation :days 1 :subject \"Away \\\"now\\\"\" :addresses [\"info@a.test\"] \"Back soon.\nBye\";"
@@ -652,16 +656,18 @@ mod tests {
             until: chrono::NaiveDate::from_ymd_opt(2026, 12, 1),
             ..r
         };
-        let s = sieve("info@a.test", Some(&until), None).unwrap().unwrap();
-        assert!(s.contains("if currentdate :value \"le\" \"date\" \"2026-12-01\""));
-        assert!(sieve("info@a.test", None, None).unwrap().is_none());
-        // Spam first (it stops before the auto-reply answers a spammer), one require list.
-        let e = spam::effective(&spam::SpamDefaults::default(), None, None);
-        let s = sieve("info@a.test", Some(&until), Some(&e))
+        let s = sieve("info@a.test", Some(&until), None, "Junk")
             .unwrap()
             .unwrap();
-        assert!(s.contains("require [\"editheader\", \"relational\", \"comparator-i;ascii-numeric\", \"envelope\", \"fileinto\", \"vacation\", \"date\"];"), "{s}");
-        assert!(s.find("fileinto \"Junk\"").unwrap() < s.find("vacation :days").unwrap());
+        assert!(s.contains("if currentdate :value \"le\" \"date\" \"2026-12-01\""));
+        assert!(sieve("info@a.test", None, None, "Junk").unwrap().is_none());
+        // Spam first (it stops before the auto-reply answers a spammer), one require list.
+        let e = spam::effective(&spam::SpamDefaults::default(), None, None);
+        let s = sieve("info@a.test", Some(&until), Some(&e), "Junk")
+            .unwrap()
+            .unwrap();
+        assert!(s.contains("require [\"editheader\", \"relational\", \"comparator-i;ascii-numeric\", \"envelope\", \"fileinto\", \"mailbox\", \"vacation\", \"date\"];"), "{s}");
+        assert!(s.find("fileinto :create \"Junk\"").unwrap() < s.find("vacation :days").unwrap());
     }
 
     #[test]

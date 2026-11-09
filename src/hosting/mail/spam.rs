@@ -5,7 +5,7 @@
 //! [`policy_json`] and decides per recipient: reject at SMTP only when every recipient rejects,
 //! otherwise it adds `X-Spam-Score` and `X-Metrial-Spam-Level` (the score as a non-negative integer)
 //! and each mailbox's Sieve script ([`sieve_block`]) compares that level with its own junk
-//! threshold, adds `X-Spam: Yes` and files the message into Junk.
+//! threshold, adds `X-Spam: Yes` and files the message into the junk folder (`Junk`, or `INBOX.Spam` in Plesk's layout; created if missing).
 
 use std::{
     collections::BTreeMap,
@@ -354,7 +354,9 @@ fn sender_test(list: &[String]) -> Option<String> {
 
 /// The spam part of a mailbox's before-script and the extensions it needs; `None` when the
 /// mailbox does not filter.
-pub fn sieve_block(e: &Effective) -> io::Result<Option<(Vec<&'static str>, String)>> {
+/// `junk` is the mailbox's junk folder ([`super::Layout::junk_folder`]); `:create` makes it if
+/// the user deleted it, so filing never fails back to the inbox.
+pub fn sieve_block(e: &Effective, junk: &str) -> io::Result<Option<(Vec<&'static str>, String)>> {
     if !e.enabled {
         return Ok(None);
     }
@@ -377,8 +379,11 @@ pub fn sieve_block(e: &Effective) -> io::Result<Option<(Vec<&'static str>, Strin
     };
     let mut action = String::from("  addheader \"X-Spam\" \"Yes\";\n");
     if e.action == SpamAction::Junk {
-        requires.push("fileinto");
-        action.push_str("  fileinto \"Junk\";\n  stop;\n");
+        if junk.is_empty() || !junk.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+            return Err(invalid("junk folder", junk));
+        }
+        requires.extend(["fileinto", "mailbox"]);
+        action.push_str(&format!("  fileinto :create \"{junk}\";\n  stop;\n"));
     }
     let body = match sender_test(&e.allow) {
         Some(allow) => {
@@ -728,27 +733,35 @@ mod tests {
             allow: vec!["friend@good.test".into(), "good.test".into()],
             deny: vec!["bad.test".into()],
         };
-        let (req, body) = sieve_block(&e).unwrap().unwrap();
+        let (req, body) = sieve_block(&e, "Junk").unwrap().unwrap();
         assert!(req.contains(&"fileinto") && req.contains(&"editheader"));
         assert!(body.contains("\"100650\""), "{body}");
         assert!(body.contains("address :all :is \"from\" [\"friend@good.test\"]"));
         assert!(body.contains("envelope :domain :matches \"from\" [\"*.good.test\"]"));
         assert!(body.contains("anyof (anyof (address :domain :is \"from\" [\"bad.test\"]"));
-        assert!(body.contains("fileinto \"Junk\";\n  stop;"));
+        assert!(body.contains("fileinto :create \"Junk\";\n  stop;"));
+        assert!(req.contains(&"mailbox"));
+        // Plesk's layout files into INBOX.Spam; a folder name that could break the script is refused.
+        let (_, plesk) = sieve_block(&e, "INBOX.Spam").unwrap().unwrap();
+        assert!(plesk.contains("fileinto :create \"INBOX.Spam\";\n  stop;"));
+        assert!(sieve_block(&e, "Junk\"; discard").is_err());
         let header = Effective {
             action: SpamAction::Header,
             allow: vec![],
             deny: vec![],
             ..e.clone()
         };
-        let (req, body) = sieve_block(&header).unwrap().unwrap();
+        let (req, body) = sieve_block(&header, "Junk").unwrap().unwrap();
         assert!(!req.contains(&"fileinto") && !body.contains("fileinto"));
         assert!(body.starts_with("if allof (exists"));
         assert!(
-            sieve_block(&Effective {
-                enabled: false,
-                ..e.clone()
-            })
+            sieve_block(
+                &Effective {
+                    enabled: false,
+                    ..e.clone()
+                },
+                "Junk"
+            )
             .unwrap()
             .is_none()
         );
@@ -756,7 +769,7 @@ mod tests {
             allow: vec!["a\"b".into()],
             ..e
         };
-        assert!(sieve_block(&bad).is_err());
+        assert!(sieve_block(&bad, "Junk").is_err());
     }
 
     #[test]
