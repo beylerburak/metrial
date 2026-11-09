@@ -732,7 +732,9 @@ the site's protection settings (rate limits, IP rules, basic auth) which belong 
   `webmail_certificates` (migration 0043, with the last error), ordered when mail is switched on,
   after a domain certificate is issued, uploaded or removed, and in the daily renewal pass (which
   also renews it with less than 30 days left, and drops it once the domain's certificate covers the
-  name); `webmail_cert.issue` action-log entries. Manually: `metrial mail webmail-cert <domain>
+  name); `webmail_cert.issue` action-log entries. These automatic orders skip a `webmail.<domain>`
+  with no A/AAAA record (nobody can reach it, and HTTP-01 would fail on every pass) and try again
+  once it resolves; a manual issue always tries. Manually: `metrial mail webmail-cert <domain>
   [--issue]`, `GET /api/domains/:id/mail/webmail-cert`, `POST .../webmail-cert/issue` (admin), MCP
   `mail_webmail_cert` / `mail_webmail_cert_issue`. Without a covering certificate the block answers
   on plain HTTP only and the panel's link is `http://`: nginx never presents another name's

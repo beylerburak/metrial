@@ -213,8 +213,8 @@ pub(crate) fn ensure_later(core: &Core, domain_id: i64) {
 }
 
 /// One pass (the renewal ticker, or [`ensure_later`] for one domain): drops certificates of
-/// their own that are no longer needed and orders the missing or due ones. Returns the
-/// `(host, result)` of every order attempted.
+/// their own that are no longer needed and orders the missing or due ones whose name resolves.
+/// Returns the `(host, result)` of every order attempted.
 pub(crate) async fn ensure(
     core: &Core,
     only: Option<i64>,
@@ -242,6 +242,10 @@ pub(crate) async fn ensure(
                     eprintln!("webmail certificate of {host}: {e}");
                 }
             }
+            // A name with no A/AAAA record cannot be reached by anyone (nor by HTTP-01): the
+            // background pass waits for DNS instead of logging the same failure on every
+            // apply. An explicit `issue` still tries.
+            Need::Order if !super::dns::resolves(&host).await => {}
             Need::Order => {
                 let mut log = Entry::new("webmail_cert.issue");
                 log.set_target("domain", id);
