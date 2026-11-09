@@ -227,10 +227,13 @@ pub fn render(state: &MailState, key_dir: &Path, dovecot: Dovecot) -> io::Result
 
 /// The login mechanisms Dovecot offers (IMAP, POP3 and SMTP AUTH through Postfix), included
 /// after the static `auth_mechanisms = plain login` of `mail-setup.sh`. Plaintext logins stay
-/// TLS-only either way.
+/// TLS-only either way. DIGEST-MD5 is not offered even with legacy auth: Outlook picks it as the
+/// strongest mechanism and sends the domain as realm, which the stored `address::password` form
+/// cannot match, so its logins fail (seen on a server after the Plesk move); without it Outlook
+/// falls back to CRAM-MD5 or PLAIN. The hashes are still kept and rendered.
 pub fn auth_conf(legacy: bool) -> String {
     if legacy {
-        format!("{HEADER}auth_mechanisms = plain login cram-md5 digest-md5\n")
+        format!("{HEADER}auth_mechanisms = plain login cram-md5\n")
     } else {
         format!("{HEADER}auth_mechanisms = plain login\n")
     }
@@ -520,7 +523,7 @@ mod tests {
         assert_eq!(body(&f, "passwd-cram").len(), 1);
         assert!(body(&f, "passwd-cram")[0].starts_with("info@a.test:{CRAM-MD5}"));
         assert!(body(&f, "passwd-digest")[0].starts_with("info@a.test:{DIGEST-MD5}"));
-        assert!(f["dovecot-auth.conf"].ends_with("cram-md5 digest-md5\n"));
+        assert!(f["dovecot-auth.conf"].ends_with("auth_mechanisms = plain login cram-md5\n"));
         assert!(body(&f, "passwd")[1].contains("userdb_pop3_uidl_format=UID%%u-%%v "));
         // Suspended: no logins of any kind.
         state.domains[0].active = false;

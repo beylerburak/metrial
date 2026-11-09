@@ -130,7 +130,7 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
 - **Client ports**: IMAP 143 (STARTTLS) and 993 (TLS), POP3 110 (STARTTLS) and 995 (TLS), SMTP 465
   (TLS) and 587 (STARTTLS); all serve the certificate of the name the client asks for (SNI),
   STARTTLS included. Logins: PLAIN and LOGIN, only over TLS (a login before STARTTLS is refused);
-  CRAM-MD5 and DIGEST-MD5 as well when `mail_legacy_auth` is on.
+  CRAM-MD5 as well when `mail_legacy_auth` is on (DIGEST-MD5 is never offered, see Client compatibility).
 
 ### Dovecot 2.3 and 2.4
 
@@ -424,8 +424,10 @@ that picks the strongest mechanism offered) fails when they disappear. So:
 - Logins stay TLS-only (`disable_plaintext_auth` / `auth_allow_cleartext = no`); STARTTLS on 143 and
   110 counts as TLS.
 - The setting `mail_legacy_auth` (`on`/`off`, default `off`; Tools & Settings › Mail server, `metrial
-  settings set mail_legacy_auth on`, MCP `settings_set`) also offers CRAM-MD5 and DIGEST-MD5 (IMAP,
-  POP3 and SMTP AUTH, which Postfix asks Dovecot for). Their hashes are made whenever a password is set
+  settings set mail_legacy_auth on`, MCP `settings_set`) also offers CRAM-MD5 (IMAP, POP3 and SMTP
+  AUTH, which Postfix asks Dovecot for). DIGEST-MD5 is **not** offered: Outlook picks it as the
+  strongest mechanism and sends the domain as realm, which the stored hash cannot match, so its
+  logins fail; without it, clients fall back to CRAM-MD5 or PLAIN. Their hashes are made whenever a password is set
   (create, change, import; encrypted in `mailboxes.legacy_hashes`) and rendered into `passwd-cram` and
   `passwd-digest` (`root:dovecot 0640`) only while the setting is on; `dovecot-auth.conf` sets
   `auth_mechanisms`. Dovecot tries the passdbs in turn: a file that cannot answer the requested scheme
@@ -434,7 +436,8 @@ that picks the strongest mechanism offered) fails when they disappear. So:
 - `{CRAM-MD5}` is Dovecot's HMAC-MD5 context, `{DIGEST-MD5}` is `MD5(address::password)` (the form
   clients send without `auth_realms`); both are password equivalents for their own mechanism only, which
   is why they are kept encrypted and rendered only on request. A DIGEST-MD5 client that sends the local
-  part with the domain as realm does not match (Dovecot stops at the first DIGEST-MD5 credentials).
+  part with the domain as realm does not match (Dovecot stops at the first DIGEST-MD5 credentials),
+  which is why the mechanism is not offered (the hashes are still rendered).
 - While a domain is still remote (proxied to the source), CRAM-MD5 and DIGEST-MD5 cannot be passed
   through (the proxy needs the password): move the mail host name's DNS and cut over together for
   domains whose users use them (the pre-flight report says so).

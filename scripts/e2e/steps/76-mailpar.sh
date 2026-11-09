@@ -89,7 +89,7 @@ par_same_uidl() {
 par_logins() { # the old password on every port Plesk offers (and 587), TLS and STARTTLS, alias certificate
   local out="" l
   export PAR_CA=/root/mailpar/ca.crt
-  for l in "imap-login 993 ssl PLAIN" "imap-login 143 starttls PLAIN" "imap-login 993 ssl CRAM-MD5" "imap-login 143 starttls DIGEST-MD5"; do
+  for l in "imap-login 993 ssl PLAIN" "imap-login 143 starttls PLAIN" "imap-login 993 ssl CRAM-MD5" "imap-login 143 starttls CRAM-MD5"; do
     set -- $l
     out=$(par_py PAR_ALICE "$1" "$PAR_ALIAS" "$2" "alice@$PAR_DOMAIN" "$3" "$4") || { echo "$l: $out"; return 1; }
   done
@@ -98,7 +98,7 @@ par_logins() { # the old password on every port Plesk offers (and 587), TLS and 
   par_py PAR_ALICE smtp-login "$PAR_ALIAS" 465 "alice@$PAR_DOMAIN" ssl >/dev/null || return 1
   out=$(par_py PAR_ALICE smtp-login "$PAR_ALIAS" 587 "alice@$PAR_DOMAIN" starttls) || return 1
   unset PAR_CA
-  echo "IMAP 993/143 (PLAIN, CRAM-MD5, DIGEST-MD5), POP3 995/110, SMTP 465/587 with the old password; $out"
+  echo "IMAP 993/143 (PLAIN, CRAM-MD5), POP3 995/110, SMTP 465/587 with the old password; $out"
 }
 
 par_relay_send() { # alice submits to a hotmail.com address: it leaves through the smarthost with its login
@@ -153,9 +153,9 @@ step_mailpar() {
     printf '%s\n' '$PAR_ALICE' | docker exec -i $BOX metrial mailbox create alice@$PAR_DOMAIN --password-stdin --layout plesk >/dev/null &&
     printf '%s\n' '$PAR_POP' | docker exec -i $BOX metrial mailbox create pop@$PAR_DOMAIN --password-stdin --layout plesk >/dev/null &&
     m mailbox show alice@$PAR_DOMAIN | grep -E '^layout.*plesk'"
-  check "mail_legacy_auth on: Dovecot offers CRAM-MD5 and DIGEST-MD5, hashes in their own 0640 files" bash -c "
+  check "mail_legacy_auth on: Dovecot offers CRAM-MD5 (not DIGEST-MD5), hashes in their own 0640 files" bash -c "
     m settings set mail_legacy_auth on >/dev/null &&
-    docker exec $BOX doveconf -h auth_mechanisms | grep -q 'cram-md5 digest-md5' &&
+    docker exec $BOX doveconf -h auth_mechanisms | grep -qx 'plain login cram-md5' &&
     [ \"\$(docker exec $BOX stat -c '%a %U:%G' /etc/metrial/mail/passwd-cram)\" = '640 root:dovecot' ] &&
     docker exec $BOX grep -c '^[a-z]*@$PAR_DOMAIN:{DIGEST-MD5}' /etc/metrial/mail/passwd-digest"
   check "mail-source + remote domain + alias $PAR_ALIAS (uploaded certificate)" bash -c "
@@ -187,7 +187,7 @@ print(\"dry run:\", alice[\"to_copy\"], \"messages to copy for alice;\", len(nam
   check "POP3S 995 serves it" par_sni 995
   check "SMTPS 465 serves it" par_sni 465
   check "SMTP 25 STARTTLS serves it" par_sni 25 smtp
-  check "old passwords work on IMAP/POP3/SMTP, TLS and STARTTLS, PLAIN/CRAM-MD5/DIGEST-MD5" par_logins
+  check "old passwords work on IMAP/POP3/SMTP, TLS and STARTTLS, PLAIN/CRAM-MD5" par_logins
   # From another host: Dovecot counts loopback and same-address connections as secured.
   check "a login without TLS on 143 is refused" bash -c "docker cp $ROOT/scripts/e2e/mailpar.py $MAILSRC:/root/mailpar.py >/dev/null &&
     docker exec -e PASS='$PAR_ALICE' $MAILSRC python3 /root/mailpar.py imap-plaintext $BOX_IP 143 alice@$PAR_DOMAIN"

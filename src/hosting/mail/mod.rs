@@ -151,7 +151,7 @@ pub struct MailState {
     /// Outbound relays (smarthosts) and what leaves through them (see [`relay`]).
     #[serde(default)]
     pub relays: Vec<relay::RelayState>,
-    /// Offer CRAM-MD5 and DIGEST-MD5 logins (see [`legacy`]).
+    /// Offer CRAM-MD5 logins (see [`legacy`]; DIGEST-MD5 hashes are kept but not offered).
     #[serde(default)]
     pub legacy_auth: bool,
     /// The server's spam settings; `None` renders no spam files or Sieve rules.
