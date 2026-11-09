@@ -238,7 +238,8 @@ pub(super) async fn run(
             let core = core2;
             let site = site2;
             let now = Utc::now().timestamp();
-            let mut w = Writer::new(&repo, rt.clone(), tmp.path(), known);
+            let mut w = Writer::new(&repo, rt.clone(), tmp.path(), known)
+                .with_checkpoints(repo::CHECKPOINT_BYTES);
             let mut top = Vec::new();
             if content.files {
                 let (r, wr) = crate::core::files::pipe::pipe()?;

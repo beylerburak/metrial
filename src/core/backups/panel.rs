@@ -253,7 +253,8 @@ async fn run(
     let (snapshot, stats) = crate::core::blocking("panel backup", move || {
         low_priority(move || {
             let now = Utc::now().timestamp();
-            let mut w = Writer::new(&repo, rt.clone(), tmp.path(), known);
+            let mut w = Writer::new(&repo, rt.clone(), tmp.path(), known)
+                .with_checkpoints(repo::CHECKPOINT_BYTES);
             let mut top = Vec::new();
             let f = std::fs::File::open(&dump)?;
             let db = repo::tree::file_node(&mut w, "metrial.sql", f, 0o600, now)?;

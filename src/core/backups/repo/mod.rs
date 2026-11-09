@@ -7,7 +7,7 @@ mod pack;
 mod prune;
 pub mod tree;
 
-pub use pack::{Reader, Writer};
+pub use pack::{CHECKPOINT_BYTES, Reader, Writer};
 pub use prune::{PruneStats, prune};
 pub use tree::{Selection, extract_to_dir, materialize, tar_tree, write_tar};
 

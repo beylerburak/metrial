@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use tokio::runtime::Handle;
 
 pub const PACK_TARGET: u64 = 16 * 1024 * 1024;
+/// A backup lists its uploaded packs in an index at least this often, so an interrupted run
+/// (restart, network error) is resumed by the next one instead of uploading everything again.
+pub const CHECKPOINT_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct Stats {
@@ -51,6 +54,18 @@ pub struct Writer<'a> {
     tree: Builder,
     pub new_packs: Vec<IndexPack>,
     pub stats: Stats,
+    checkpoint: Checkpoint,
+}
+
+/// Interim indexes of a backup in progress (see [`Writer::with_checkpoints`]).
+#[derive(Default)]
+struct Checkpoint {
+    every: Option<u64>,
+    /// Bytes uploaded since the last interim index.
+    pending: u64,
+    /// `new_packs[..listed]` are in an interim index.
+    listed: usize,
+    files: Vec<String>,
 }
 
 impl<'a> Writer<'a> {
@@ -65,7 +80,36 @@ impl<'a> Writer<'a> {
             tree: Builder::new(),
             new_packs: Vec::new(),
             stats: Stats::default(),
+            checkpoint: Checkpoint::default(),
         }
+    }
+
+    /// Writes an interim index after every `every` uploaded bytes; [`Self::finish`] replaces
+    /// them by one. Not for pruning, which replaces all indexes itself.
+    pub fn with_checkpoints(mut self, every: u64) -> Self {
+        self.checkpoint.every = Some(every.max(PACK_TARGET));
+        self
+    }
+
+    fn maybe_checkpoint(&mut self) -> io::Result<()> {
+        let c = &mut self.checkpoint;
+        let Some(every) = c.every else {
+            return Ok(());
+        };
+        if c.pending < every || c.listed == self.new_packs.len() {
+            return Ok(());
+        }
+        let packs = self.new_packs[c.listed..].to_vec();
+        let repo = self.repo;
+        if let Some(name) = self
+            .rt
+            .block_on(async move { repo.write_index(packs).await })?
+        {
+            c.files.push(name);
+        }
+        c.listed = self.new_packs.len();
+        c.pending = 0;
+        Ok(())
     }
 
     pub fn repo(&self) -> &Repo {
@@ -152,7 +196,8 @@ impl<'a> Writer<'a> {
         self.stats.bytes_added += size;
         self.stats.packs += 1;
         self.new_packs.push(IndexPack { id, blobs });
-        Ok(())
+        self.checkpoint.pending += size;
+        self.maybe_checkpoint()
     }
 
     /// Uploads the open packs; the caller writes the index.
@@ -171,6 +216,14 @@ impl<'a> Writer<'a> {
         let to_index = packs.clone();
         self.rt
             .block_on(async move { repo.write_index(to_index).await })?;
+        // The full index lists everything the interim ones did; until they are gone a pack is
+        // listed twice, which loading tolerates.
+        for name in std::mem::take(&mut self.checkpoint.files) {
+            let store = self.repo.store.clone();
+            let _ = self
+                .rt
+                .block_on(async move { store.delete(&format!("index/{name}")).await });
+        }
         Ok((self.stats, packs))
     }
 }

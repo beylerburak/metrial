@@ -144,6 +144,12 @@ A failed run sets `backups.status = failed` with `error`; a revoked token sets t
 `needs_reconnect`. Each raises a `backup.failed` notification (admin notifications and channels)
 and, when panel SMTP is configured, mails the subscription's customer.
 
+An interrupted incremental run (panel restart, network error, full disk) is resumed by the next
+one: while uploading, a backup writes an interim index after every 1 GiB of packs, so the next
+run skips everything those list and uploads only the rest. A finished run replaces its interim
+indexes by one index. Checkpointed packs that no snapshot ends up using are removed by the next
+prune of the repository.
+
 ## Restore
 
 `POST /api/backups/restore` takes `mode`: `files` (whole home or `path`), `database`

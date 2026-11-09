@@ -176,3 +176,58 @@ async fn backup_increment_prune_restore() {
     .await
     .unwrap();
 }
+
+/// A run that dies after interim indexes is resumed: the next run uploads only what was not
+/// checkpointed, and a finished run leaves a single index behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn interrupted_backup_resumes_from_checkpoints() {
+    let dir = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::Local(dir.path().to_path_buf());
+    let repo = Repo::init(store.clone(), "secret", TEST_KDF).await.unwrap();
+    let tmpp = tmp.path().to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let rt = tokio::runtime::Handle::current();
+        let files: Vec<(String, Vec<u8>)> = (0..5)
+            .map(|i| (format!("Maildir/cur/{i}.eml"), noise(12 * 1024 * 1024, i)))
+            .collect();
+        let tar = home_tar(&as_refs(&files));
+        let indexes = || rt.block_on(store.list("index")).unwrap().len();
+        let before = indexes();
+
+        // Interrupted: the writer is dropped without finish (helper restart, network error).
+        {
+            let mut w = Writer::new(&repo, rt.clone(), &tmpp, HashSet::new())
+                .with_checkpoints(pack::PACK_TARGET);
+            tar_tree(&mut w, &tar[..], |_| false).unwrap();
+            assert!(w.stats.packs >= 3, "{} packs", w.stats.packs);
+        }
+        let checkpointed = rt.block_on(repo.load_index()).unwrap().blobs.len();
+        assert!(checkpointed > 0, "interim indexes list the uploaded packs");
+        let mid = indexes();
+        assert!(mid > before);
+
+        // The next run skips what the checkpoints listed.
+        let index = rt.block_on(repo.load_index()).unwrap();
+        let mut w = Writer::new(
+            &repo,
+            rt.clone(),
+            &tmpp,
+            index.blobs.keys().copied().collect(),
+        )
+        .with_checkpoints(pack::PACK_TARGET);
+        tar_tree(&mut w, &tar[..], |_| false).unwrap();
+        let (stats, _) = w.finish().unwrap();
+        assert!(
+            stats.bytes_added < 32 * 1024 * 1024,
+            "resumed, not restarted: {} bytes",
+            stats.bytes_added
+        );
+        // The interim indexes of the finished run were folded into its one index.
+        assert_eq!(indexes(), mid + 1);
+        let all = rt.block_on(repo.load_index()).unwrap();
+        assert!(all.blobs.len() >= checkpointed);
+    })
+    .await
+    .unwrap();
+}
