@@ -834,6 +834,18 @@ pub(crate) async fn teardown_domain(
 
 /// After a certificate changed: the mail daemons get the new copy. Best effort (logged).
 pub(crate) async fn refresh_tls(core: &Core) {
+    refresh(core, "certificates").await
+}
+
+/// After a subscription was created or removed: the server's own mail (`local_senders`, which
+/// lets each subscription's Linux user send as its domains) follows at once, not on the next
+/// mail change. Best effort (logged).
+pub(crate) async fn refresh_senders(core: &Core) {
+    refresh(core, "local senders").await
+}
+
+/// Re-renders the mail config when the server has mail at all. Best effort (logged).
+async fn refresh(core: &Core, what: &str) {
     let result: CoreResult<()> = async {
         let mut tx = core.db.begin().await?;
         let any: bool = sqlx::query_scalar(
@@ -852,7 +864,7 @@ pub(crate) async fn refresh_tls(core: &Core) {
     }
     .await;
     if let Err(e) = result {
-        eprintln!("mail: cannot refresh certificates: {e}");
+        eprintln!("mail: cannot refresh {what}: {e}");
     }
 }
 

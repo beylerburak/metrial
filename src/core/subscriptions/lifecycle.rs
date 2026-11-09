@@ -274,5 +274,6 @@ async fn delete(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    crate::core::mail::refresh_senders(core).await;
     Ok(removed)
 }

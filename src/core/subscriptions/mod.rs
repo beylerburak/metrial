@@ -202,6 +202,7 @@ pub async fn create(
         Ok(s) => {
             log.set_target("subscription", s.id);
             log.set_subscription(s.id);
+            crate::core::mail::refresh_senders(core).await;
         }
         // Bad input and duplicates are answered directly; only a failed server change is news.
         Err(CoreError::Internal(e)) => {
