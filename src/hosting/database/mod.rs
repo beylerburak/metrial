@@ -1,0 +1,451 @@
+//! Customer databases: one dedicated database + user per `<owner>_<name>`, on MariaDB/MySQL
+//! and PostgreSQL. Engines are enabled by admin URLs from the environment; operations are
+//! checked against the owner prefix before any SQL is built.
+
+mod config;
+mod dump;
+mod extensions;
+mod hashes;
+mod mysql;
+mod name;
+mod postgres;
+mod server;
+pub mod temp;
+#[cfg(test)]
+mod tests;
+mod url;
+
+use std::process::Command;
+
+use serde::{Deserialize, Serialize};
+
+pub use config::DatabaseConfig;
+#[cfg(test)]
+use dump::import;
+pub use dump::{Dump, export_to_file, spawn_import};
+pub use extensions::{ExtensionState, PgExtension};
+pub use mysql::MysqlEngine;
+pub use name::full_name;
+pub use postgres::PgEngine;
+pub use server::{ServerAddress, ServerConfig, address_of, default_port, valid_host};
+pub use temp::TempAccount;
+
+/// Simultaneous connections one customer database account may hold, on every engine, so one
+/// customer cannot exhaust the server's connections for the others.
+pub const MAX_CONNECTIONS_PER_USER: u32 = 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Mysql,
+    Postgres,
+}
+
+impl std::str::FromStr for Engine {
+    type Err = DbError;
+
+    fn from_str(s: &str) -> Result<Self, DbError> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mysql" | "mariadb" => Ok(Engine::Mysql),
+            "postgres" | "postgresql" | "pg" => Ok(Engine::Postgres),
+            other => Err(DbError::InvalidName(format!("engine: {other}"))),
+        }
+    }
+}
+
+impl Engine {
+    pub const ALL: [Engine; 2] = [Engine::Mysql, Engine::Postgres];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Engine::Mysql => "mysql",
+            Engine::Postgres => "postgres",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum DbError {
+    /// Name or owner failed validation, or the database belongs to someone else.
+    InvalidName(String),
+    /// No admin URL configured for the engine.
+    Disabled(Engine),
+    AlreadyExists(String),
+    NotFound(String),
+    /// The request cannot be done in the current state (message for the user).
+    Conflict(String),
+    /// Database server rejected or failed the statement.
+    Server(String),
+    /// Dump/import client could not run or exited non-zero.
+    Client(String),
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for DbError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DbError::InvalidName(n) => write!(f, "invalid database name: {n}"),
+            DbError::Disabled(e) => write!(f, "{} databases are not enabled", e.as_str()),
+            DbError::AlreadyExists(n) => write!(f, "database {n} already exists"),
+            DbError::NotFound(n) => write!(f, "database {n} not found"),
+            DbError::Conflict(m) => write!(f, "{m}"),
+            DbError::Server(m) => write!(f, "database server error: {m}"),
+            DbError::Client(m) => write!(f, "database client error: {m}"),
+            DbError::Io(e) => write!(f, "io error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for DbError {}
+
+impl From<sqlx::Error> for DbError {
+    fn from(e: sqlx::Error) -> Self {
+        DbError::Server(e.to_string())
+    }
+}
+
+impl From<std::io::Error> for DbError {
+    fn from(e: std::io::Error) -> Self {
+        DbError::Io(e)
+    }
+}
+
+/// Returned by [`DatabaseService::create`]. `password` is shown once and never stored.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CreatedDatabase {
+    pub engine: Engine,
+    pub name: String,
+    pub user: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DatabaseInfo {
+    pub engine: Engine,
+    pub name: String,
+    pub user: String,
+    pub size_bytes: u64,
+}
+
+/// A client program invocation (credentials only in `env`, never in `args`).
+#[derive(Debug, Clone)]
+pub struct ClientCommand {
+    pub program: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+impl ClientCommand {
+    /// With `run_as`, the client runs as that Linux user via `runuser`.
+    pub fn into_command(self, run_as: Option<&str>) -> Command {
+        let mut cmd = match run_as {
+            Some(user) => {
+                let mut c = Command::new("runuser");
+                c.args(["-u", user, "--", &self.program]);
+                c
+            }
+            None => Command::new(&self.program),
+        };
+        cmd.args(&self.args).envs(self.env);
+        cmd
+    }
+}
+
+/// What every engine implements. All `owner`/`name` arguments are validated by the engine.
+#[allow(async_fn_in_trait)]
+pub trait DatabaseEngine {
+    fn engine(&self) -> Engine;
+    /// Creates `<owner>_<suffix>` and a same-named user with a fresh password.
+    async fn create(&self, owner: &str, suffix: &str) -> Result<CreatedDatabase, DbError>;
+    async fn list(&self, owner: &str) -> Result<Vec<DatabaseInfo>, DbError>;
+    /// Sets and returns a new generated password.
+    async fn change_password(&self, owner: &str, name: &str) -> Result<String, DbError>;
+    /// Drops the database and its user.
+    async fn delete(&self, owner: &str, name: &str) -> Result<(), DbError>;
+    /// Dump client using the admin credentials (read-only, output only).
+    fn dump_command(&self, owner: &str, name: &str) -> Result<ClientCommand, DbError>;
+    /// Import client logging in as the database user (the helper builds the real one with
+    /// [`import_client`]; this keeps the engine tests against a live server).
+    #[cfg(test)]
+    fn import_command(
+        &self,
+        owner: &str,
+        name: &str,
+        password: &str,
+    ) -> Result<ClientCommand, DbError>;
+}
+
+/// Entry point: routes an [`Engine`] to its implementation.
+pub struct DatabaseService {
+    mysql: Option<MysqlEngine>,
+    postgres: Option<PgEngine>,
+}
+
+macro_rules! dispatch {
+    ($self:ident, $engine:expr, $e:ident => $body:expr) => {
+        match $engine {
+            Engine::Mysql => match &$self.mysql {
+                Some($e) => $body,
+                None => Err(DbError::Disabled(Engine::Mysql)),
+            },
+            Engine::Postgres => match &$self.postgres {
+                Some($e) => $body,
+                None => Err(DbError::Disabled(Engine::Postgres)),
+            },
+        }
+    };
+}
+
+impl DatabaseService {
+    pub fn new(cfg: &DatabaseConfig) -> Self {
+        Self {
+            mysql: MysqlEngine::from_config(cfg),
+            postgres: PgEngine::from_config(cfg),
+        }
+    }
+
+    /// How long a connection check waits for the server.
+    pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+    /// Connects as the admin and returns the server version. Gives up after
+    /// [`Self::PROBE_TIMEOUT`].
+    pub async fn probe(&self, engine: Engine) -> Result<String, DbError> {
+        let check = async { dispatch!(self, engine, e => e.version().await) };
+        match tokio::time::timeout(Self::PROBE_TIMEOUT, check).await {
+            Ok(result) => result,
+            Err(_) => Err(DbError::Server(format!(
+                "no answer within {} seconds",
+                Self::PROBE_TIMEOUT.as_secs()
+            ))),
+        }
+    }
+
+    /// Brings the given panel-managed MariaDB/MySQL accounts to the connection limit
+    /// (idempotent). Accounts that do not exist are skipped. Returns how many were updated.
+    pub async fn enforce_mysql_limits(&self, users: &[String]) -> Result<usize, DbError> {
+        match &self.mysql {
+            Some(e) => e.enforce_limits(users).await,
+            None => Err(DbError::Disabled(Engine::Mysql)),
+        }
+    }
+
+    /// Creates a temporary account on `db` that expires at `expires_at` (Unix seconds), with the
+    /// same rights on it as the customer's own account.
+    pub async fn create_temp(
+        &self,
+        engine: Engine,
+        owner: &str,
+        db: &str,
+        expires_at: i64,
+    ) -> Result<TempAccount, DbError> {
+        dispatch!(self, engine, e => e.create_temp(owner, db, expires_at).await)
+    }
+
+    /// Drops a temporary account (any other name is refused) and ends its connections.
+    pub async fn drop_temp(&self, engine: Engine, user: &str) -> Result<(), DbError> {
+        dispatch!(self, engine, e => e.drop_temp(user).await)
+    }
+
+    /// Every temporary account of the engine.
+    pub async fn list_temp(&self, engine: Engine) -> Result<Vec<String>, DbError> {
+        dispatch!(self, engine, e => e.list_temp().await)
+    }
+
+    /// Temporary accounts with rights on one customer database.
+    pub async fn temp_accounts_of(
+        &self,
+        engine: Engine,
+        owner: &str,
+        db: &str,
+    ) -> Result<Vec<String>, DbError> {
+        dispatch!(self, engine, e => e.temp_accounts_of(owner, db).await)
+    }
+
+    /// The allowlisted extensions of a PostgreSQL database and their state.
+    pub async fn pg_extensions(
+        &self,
+        owner: &str,
+        db: &str,
+    ) -> Result<Vec<ExtensionState>, DbError> {
+        self.pg()?.extensions(owner, db).await
+    }
+
+    /// Installs an allowlisted extension into a PostgreSQL database.
+    pub async fn pg_extension_enable(
+        &self,
+        owner: &str,
+        db: &str,
+        ext: PgExtension,
+    ) -> Result<ExtensionState, DbError> {
+        self.pg()?.enable_extension(owner, db, ext).await
+    }
+
+    /// Removes an allowlisted extension (refused while objects depend on it).
+    pub async fn pg_extension_disable(
+        &self,
+        owner: &str,
+        db: &str,
+        ext: PgExtension,
+    ) -> Result<ExtensionState, DbError> {
+        self.pg()?.disable_extension(owner, db, ext).await
+    }
+
+    /// PostgreSQL's major version and the version of `ext` it offers, if any.
+    pub async fn pg_server_offers(
+        &self,
+        ext: PgExtension,
+    ) -> Result<(u32, Option<String>), DbError> {
+        self.pg()?.server_offers(ext).await
+    }
+
+    fn pg(&self) -> Result<&PgEngine, DbError> {
+        self.postgres
+            .as_ref()
+            .ok_or(DbError::Disabled(Engine::Postgres))
+    }
+
+    /// `host:port` the database web UI connects to for `engine`.
+    pub fn adminer_server(&self, engine: Engine) -> Result<String, DbError> {
+        dispatch!(self, engine, e => Ok(e.adminer_server()))
+    }
+
+    /// Engines that have an admin URL configured.
+    pub fn enabled(&self) -> Vec<Engine> {
+        let mysql = self.mysql.as_ref().map(DatabaseEngine::engine);
+        let postgres = self.postgres.as_ref().map(DatabaseEngine::engine);
+        mysql.into_iter().chain(postgres).collect()
+    }
+
+    pub async fn create(
+        &self,
+        engine: Engine,
+        owner: &str,
+        suffix: &str,
+    ) -> Result<CreatedDatabase, DbError> {
+        dispatch!(self, engine, e => e.create(owner, suffix).await)
+    }
+
+    /// Databases of one owner across all enabled engines.
+    #[cfg(test)]
+    pub async fn list(&self, owner: &str) -> Result<Vec<DatabaseInfo>, DbError> {
+        let mut all = Vec::new();
+        for engine in self.enabled() {
+            all.extend(dispatch!(self, engine, e => e.list(owner).await)?);
+        }
+        Ok(all)
+    }
+
+    /// Databases of one owner on one engine.
+    pub async fn list_engine(
+        &self,
+        engine: Engine,
+        owner: &str,
+    ) -> Result<Vec<DatabaseInfo>, DbError> {
+        dispatch!(self, engine, e => e.list(owner).await)
+    }
+
+    pub async fn change_password(
+        &self,
+        engine: Engine,
+        owner: &str,
+        name: &str,
+    ) -> Result<String, DbError> {
+        dispatch!(self, engine, e => e.change_password(owner, name).await)
+    }
+
+    pub async fn delete(&self, engine: Engine, owner: &str, name: &str) -> Result<(), DbError> {
+        dispatch!(self, engine, e => e.delete(owner, name).await)
+    }
+
+    /// Starts a dump; stream `Dump::stdout` and call `Dump::finish`.
+    pub fn export(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
+        let cmd = dispatch!(self, engine, e => e.dump_command(owner, name))?;
+        Dump::spawn(cmd)
+    }
+
+    /// Backup dumps replace matching PostgreSQL objects when restored.
+    pub fn export_backup(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
+        let mut cmd = dispatch!(self,engine,e=>e.dump_command(owner,name))?;
+        if engine == Engine::Postgres {
+            cmd.args
+                .splice(0..0, ["--clean".into(), "--if-exists".into()]);
+        }
+        let program = std::mem::replace(&mut cmd.program, "ionice".into());
+        cmd.args.splice(
+            0..0,
+            [
+                "-c".into(),
+                "3".into(),
+                "nice".into(),
+                "-n".into(),
+                "19".into(),
+                program,
+            ],
+        );
+        Dump::spawn(cmd)
+    }
+
+    /// Imports SQL from `input` as the database user. Pass the owner's Linux user as `run_as`
+    /// so imported `\!`/`system` client commands cannot run as the panel.
+    #[cfg(test)]
+    pub async fn import<R: tokio::io::AsyncRead + Unpin>(
+        &self,
+        engine: Engine,
+        owner: &str,
+        name: &str,
+        password: &str,
+        run_as: Option<&str>,
+        input: R,
+    ) -> Result<(), DbError> {
+        let cmd = dispatch!(self, engine, e => e.import_command(owner, name, password))?;
+        import(cmd, run_as, input).await
+    }
+}
+
+/// What the import client needs, as typed values (the helper builds the command from these; the
+/// panel's admin credentials are not involved). `host`/`port` is where the database server
+/// listens.
+pub struct ImportSpec<'a> {
+    pub engine: Engine,
+    pub owner: &'a str,
+    pub database: &'a str,
+    pub db_user: &'a str,
+    pub password: &'a str,
+    pub host: &'a str,
+    pub port: u16,
+}
+
+/// The client that imports SQL into a customer database. The program names come from `cfg`
+/// (the caller's environment); every other part is validated here.
+pub fn import_client(
+    cfg: &DatabaseConfig,
+    spec: &ImportSpec<'_>,
+) -> Result<ClientCommand, DbError> {
+    let ImportSpec {
+        engine,
+        owner,
+        database,
+        db_user,
+        password,
+        host,
+        port,
+    } = *spec;
+    if !valid_host(host) || host.starts_with('-') || port == 0 {
+        return Err(DbError::InvalidName(format!("server: {host}:{port}")));
+    }
+    let server = (host, Some(port));
+    match engine {
+        Engine::Mysql => {
+            mysql::import_command(&cfg.mysql_cli, server, owner, database, db_user, password)
+        }
+        Engine::Postgres => {
+            postgres::import_command(&cfg.psql, server, owner, database, db_user, password)
+        }
+    }
+}
+
+/// Runs DDL built from validated identifiers (see `name.rs`) and generated passwords. This is
+/// the single place where dynamic SQL is declared safe.
+pub(super) fn raw_sql(sql: &str) -> sqlx::RawSql {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+}

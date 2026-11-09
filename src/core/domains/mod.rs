@@ -1,0 +1,440 @@
+//! Domains of a subscription (main, additional domains, subdomains, aliases, redirects) and
+//! their TLS certificates. Every domain has its own nginx vhost; served domains share the
+//! subscription's PHP pool and Linux user. Suspend/resume/remove follow the subscription.
+
+pub mod coverage;
+mod dns;
+pub mod expiry;
+mod manage;
+mod probe;
+mod renew;
+mod selfsigned;
+pub(crate) mod ssl;
+mod update;
+pub mod webmail_cert;
+pub(crate) mod wildcard;
+
+pub use dns::{DnsCheck, DnsRecord, check_dns, required_records};
+pub use manage::{NewDomain, RemoveDomain, add, remove};
+pub use probe::{ProbeResult, probe};
+pub use renew::{renew_due, start_renewal};
+pub use selfsigned::{replace_due, self_signed, start_replacement};
+pub use ssl::{
+    CertificateOverview, SslOptions, UploadCertificate, configure, issue, list_certificates,
+    remove_certificate, upload,
+};
+pub use update::{DomainUpdate, update};
+pub use wildcard::{IssueWildcard, WildcardResult, issue_wildcard, verify_wildcard};
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::PgConnection;
+
+use super::{Core, CoreError, CoreResult, as_id, blocking};
+use crate::hosting::{
+    HostingConfig,
+    domains::{DomainConf, Target},
+    tls::{CertificateInfo, StoredCertificate},
+};
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Domain {
+    pub id: i64,
+    pub subscription_id: i64,
+    pub name: String,
+    /// `main`, `domain`, `subdomain`, `alias` or `redirect`.
+    pub kind: String,
+    /// Relative to the subscription home; `null` for redirects.
+    pub docroot: Option<String>,
+    pub www: bool,
+    /// Extra host names the vhost answers on (see `domain hosts`); never for a redirect.
+    pub hosts: Vec<String>,
+    pub redirect_url: Option<String>,
+    pub redirect_code: Option<i16>,
+    /// Redirects append the request path and query to `redirect_url`.
+    pub redirect_keep_path: bool,
+    pub force_https: bool,
+    pub hsts: bool,
+    pub http3: bool,
+    /// DNS provider for wildcard certificates; `null` = manual.
+    pub dns_provider_id: Option<i64>,
+    pub created_at: DateTime<Utc>,
+    /// The public names resolved only to Cloudflare addresses at the last DNS check (proxied,
+    /// orange cloud): the DNS records cannot show this server, and Let's Encrypt goes through
+    /// Cloudflare (see `probe`).
+    pub behind_cloudflare: bool,
+}
+
+/// Advisory lock serializing every change of the names domains answer on (extra host names).
+pub(crate) const NAMES_LOCK: i64 = 0x6d74_686e; // "mthn"
+
+/// Certificate metadata. Key material stays on disk; paths are not exposed.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Certificate {
+    pub domain_id: i64,
+    /// `letsencrypt`, `custom` or `selfsigned` (temporary, replaced by Let's Encrypt once the
+    /// DNS points here).
+    pub source: String,
+    pub issuer: String,
+    pub names: Vec<String>,
+    pub expires_at: DateTime<Utc>,
+    pub auto_renew: bool,
+    pub issued_at: DateTime<Utc>,
+    pub last_renewal_at: Option<DateTime<Utc>>,
+    pub last_renewal_error: Option<String>,
+    /// Covers `*.<domain>` (issued with DNS-01).
+    pub wildcard: bool,
+    #[serde(skip)]
+    pub private_key_path: String,
+    #[serde(skip)]
+    pub fullchain_path: String,
+}
+
+impl Certificate {
+    fn stored(&self) -> StoredCertificate {
+        StoredCertificate {
+            private_key: self.private_key_path.clone().into(),
+            fullchain: self.fullchain_path.clone().into(),
+            info: CertificateInfo {
+                domains: self.names.clone(),
+                expires_at: self.expires_at.timestamp(),
+                issuer: self.issuer.clone(),
+            },
+        }
+    }
+}
+
+/// A domain as the UI shows it: row, certificate, absolute docroot and DNS records to set.
+#[derive(Debug, Serialize)]
+pub struct DomainView {
+    #[serde(flatten)]
+    pub domain: Domain,
+    pub certificate: Option<Certificate>,
+    /// Absolute document root as configured; `null` for redirects.
+    pub docroot_path: Option<String>,
+    pub dns_records: Vec<DnsRecord>,
+    /// Name of the DNS provider used for wildcard certificates (`null` = manual).
+    pub dns_provider: Option<String>,
+    /// TXT records of a started manual wildcard order, waiting to be published and verified.
+    pub dns_challenge: Vec<crate::hosting::tls::dns01::TxtRecord>,
+}
+
+/// The subscription a domain belongs to, locked for the rest of a transaction.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct Owner {
+    pub id: i64,
+    pub domain: String,
+    pub sys_user: String,
+    pub status: String,
+    pub php_enabled: bool,
+    pub max_domains: i32,
+}
+
+pub(crate) async fn lock_owner(conn: &mut PgConnection, id: i64) -> CoreResult<Owner> {
+    sqlx::query_as::<_, Owner>(
+        "SELECT s.id, s.domain, s.sys_user, s.status, s.php_enabled, p.max_domains
+         FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         WHERE s.id = $1 FOR UPDATE OF s",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(|| CoreError::not_found("subscription"))
+}
+
+async fn domains_of(conn: &mut PgConnection, subscription_id: i64) -> CoreResult<Vec<Domain>> {
+    Ok(sqlx::query_as::<_, Domain>(
+        "SELECT * FROM domains WHERE subscription_id = $1
+         ORDER BY kind <> 'main', name",
+    )
+    .bind(subscription_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn certificate(conn: &mut PgConnection, domain_id: i64) -> CoreResult<Option<Certificate>> {
+    Ok(
+        sqlx::query_as::<_, Certificate>("SELECT * FROM certificates WHERE domain_id = $1")
+            .bind(domain_id)
+            .fetch_optional(conn)
+            .await?,
+    )
+}
+
+async fn certificates_of(
+    conn: &mut PgConnection,
+    subscription_id: i64,
+) -> CoreResult<Vec<Certificate>> {
+    Ok(sqlx::query_as::<_, Certificate>(
+        "SELECT c.* FROM certificates c JOIN domains d ON d.id = c.domain_id
+         WHERE d.subscription_id = $1",
+    )
+    .bind(subscription_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn domain_row(conn: &mut PgConnection, id: i64) -> CoreResult<Domain> {
+    sqlx::query_as::<_, Domain>("SELECT * FROM domains WHERE id = $1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| CoreError::not_found("domain"))
+}
+
+fn view(
+    cfg: &HostingConfig,
+    owner_domain: &str,
+    d: Domain,
+    cert: Option<Certificate>,
+    webmail: bool,
+    addrs: &crate::core::network::PublicAddresses,
+) -> DomainView {
+    let docroot_path = d.docroot.as_ref().map(|rel| {
+        cfg.vhosts_root
+            .join(owner_domain)
+            .join(rel)
+            .display()
+            .to_string()
+    });
+    DomainView {
+        dns_records: {
+            let mut records = required_records(&d.name, d.www, addrs);
+            for h in &d.hosts {
+                records.extend(required_records(h, false, addrs));
+            }
+            // A mail domain with webmail also needs `webmail.<domain>` to point here.
+            if webmail {
+                records.extend(required_records(
+                    &crate::hosting::webmail_host(&d.name),
+                    false,
+                    addrs,
+                ));
+            }
+            records
+        },
+        dns_provider: None,
+        dns_challenge: Vec::new(),
+        docroot_path,
+        certificate: cert,
+        domain: d,
+    }
+}
+
+/// All domains of a subscription, the main one first.
+pub async fn list(core: &Core, subscription_id: i64) -> CoreResult<Vec<DomainView>> {
+    let mut conn = core.db.acquire().await?;
+    let main: String = sqlx::query_scalar("SELECT domain FROM subscriptions WHERE id = $1")
+        .bind(subscription_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or_else(|| CoreError::not_found("subscription"))?;
+    let domains = domains_of(&mut conn, subscription_id).await?;
+    let mut certs = certificates_of(&mut conn, subscription_id).await?;
+    let ids: Vec<i64> = domains.iter().map(|d| d.id).collect();
+    let mut extras = wildcard::extras(&mut conn, &ids).await?;
+    let webmail_ids = webmail_domains(core, &mut conn, &ids).await?;
+    drop(conn);
+    let addrs = crate::core::network::public_addresses(core).await;
+    Ok(domains
+        .into_iter()
+        .map(|d| {
+            let cert = certs
+                .iter()
+                .position(|c| c.domain_id == d.id)
+                .map(|i| certs.swap_remove(i));
+            let extra = extras.remove(&d.id);
+            let webmail = webmail_ids.contains(&d.id);
+            let mut v = view(&core.hosting, &main, d, cert, webmail, &addrs);
+            if let Some((provider, challenge)) = extra {
+                v.dns_provider = provider;
+                v.dns_challenge = challenge;
+            }
+            v
+        })
+        .collect())
+}
+
+/// Which of the domains have a `webmail.<domain>` (mail on, server with Roundcube).
+async fn webmail_domains(
+    core: &Core,
+    conn: &mut PgConnection,
+    ids: &[i64],
+) -> CoreResult<std::collections::HashSet<i64>> {
+    if !core.hosting.webmail {
+        return Ok(Default::default());
+    }
+    let rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT domain_id FROM mail_domains WHERE enabled AND domain_id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+pub async fn get(core: &Core, id: i64) -> CoreResult<DomainView> {
+    let mut conn = core.db.acquire().await?;
+    let d = domain_row(&mut conn, id).await?;
+    let main: String = sqlx::query_scalar("SELECT domain FROM subscriptions WHERE id = $1")
+        .bind(d.subscription_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let cert = certificate(&mut conn, id).await?;
+    let mut extras = wildcard::extras(&mut conn, &[id]).await?;
+    let webmail = webmail_domains(core, &mut conn, &[id]).await?.contains(&id);
+    drop(conn);
+    let addrs = crate::core::network::public_addresses(core).await;
+    let mut v = view(&core.hosting, &main, d, cert, webmail, &addrs);
+    if let Some((provider, challenge)) = extras.remove(&id) {
+        v.dns_provider = provider;
+        v.dns_challenge = challenge;
+    }
+    Ok(v)
+}
+
+/// The id of the domain named by `key`: an id or a domain name.
+pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
+    if let Some(id) = as_id(key) {
+        return Ok(id);
+    }
+    let name = normalize(key);
+    sqlx::query_scalar("SELECT id FROM domains WHERE name = $1")
+        .bind(name)
+        .fetch_optional(&core.db)
+        .await?
+        .ok_or_else(|| CoreError::not_found("domain"))
+}
+
+pub(crate) fn normalize(name: &str) -> String {
+    name.trim().trim_end_matches('.').to_lowercase()
+}
+
+/// Hosting description of one domain from DB state.
+fn conf(owner: &Owner, d: &Domain, cert: Option<&Certificate>) -> DomainConf {
+    let target = match (&d.redirect_url, d.redirect_code) {
+        (Some(url), Some(code)) => Target::Redirect {
+            url: url.clone(),
+            code: code as u16,
+            keep_path: d.redirect_keep_path,
+        },
+        _ => Target::Files {
+            docroot: d.docroot.clone().unwrap_or_else(|| "httpdocs".into()),
+        },
+    };
+    DomainConf {
+        name: d.name.clone(),
+        main: owner.domain.clone(),
+        sys_user: owner.sys_user.clone(),
+        target,
+        www: d.www,
+        hosts: d.hosts.clone(),
+        force_https: d.force_https,
+        hsts: d.hsts,
+        http3: d.http3,
+        cert: cert.map(Certificate::stored),
+        suspended: owner.status == "suspended",
+        php: owner.php_enabled,
+        app: None,
+        webmail: false,
+        webmail_cert: None,
+        site: Default::default(),
+    }
+}
+
+/// Renders and applies the given confs in one nginx test/reload, with the stored runtimes.
+async fn apply_confs(core: &Core, mut confs: Vec<DomainConf>) -> CoreResult<()> {
+    let mut conn = core.db.acquire().await?;
+    super::apps::patch_confs(&mut conn, &mut confs).await?;
+    super::mail::patch_confs(core, &mut conn, &mut confs).await?;
+    super::security::render(core, &mut conn, confs).await
+}
+
+// --- Hooks for the subscription lifecycle (all run inside its transaction) ---
+
+/// Records the main domain of a new subscription. A name already used by any domain of any
+/// subscription fails with `Conflict` before anything is provisioned.
+pub(crate) async fn insert_main(
+    conn: &mut PgConnection,
+    subscription_id: i64,
+    domain: &str,
+) -> CoreResult<()> {
+    sqlx::query(
+        "INSERT INTO domains (subscription_id, name, kind, docroot, www)
+         VALUES ($1, $2, 'main', 'httpdocs', $3)",
+    )
+    .bind(subscription_id)
+    .bind(domain)
+    // `www.` only for a registrable domain; `app.example.com` has no `www.app.example.com`.
+    .bind(crate::hosting::apex::default_www(domain))
+    .execute(conn)
+    .await
+    .map_err(|e| match CoreError::from(e) {
+        CoreError::Conflict(_) => CoreError::conflict("this domain is already in use"),
+        other => other,
+    })?;
+    Ok(())
+}
+
+/// Re-renders every vhost of the subscription from the DB state (after suspend/resume),
+/// including the main one so its certificate and toggles survive. `status` is the new one.
+pub(crate) async fn sync(
+    core: &Core,
+    conn: &mut PgConnection,
+    subscription_id: i64,
+    status: &str,
+) -> CoreResult<()> {
+    let mut owner = lock_owner(conn, subscription_id).await?;
+    owner.status = status.to_string();
+    let domains = domains_of(conn, subscription_id).await?;
+    let certs = certificates_of(conn, subscription_id).await?;
+    let mut confs: Vec<DomainConf> = domains
+        .iter()
+        .map(|d| conf(&owner, d, certs.iter().find(|c| c.domain_id == d.id)))
+        .collect();
+    // Through the caller's transaction, so a runtime changed in it is rendered.
+    super::apps::patch_confs(conn, &mut confs).await?;
+    super::mail::patch_confs(core, conn, &mut confs).await?;
+    super::security::render(core, conn, confs).await
+}
+
+/// Re-renders every vhost of the subscription with its current status (after a change that
+/// alters a vhost without touching the domains, e.g. mail switched on or off: webmail).
+pub(crate) async fn resync(
+    core: &Core,
+    conn: &mut PgConnection,
+    subscription_id: i64,
+) -> CoreResult<()> {
+    let status: String = sqlx::query_scalar("SELECT status FROM subscriptions WHERE id = $1")
+        .bind(subscription_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or_else(|| CoreError::not_found("subscription"))?;
+    sync(core, conn, subscription_id, &status).await
+}
+
+/// Removes the vhosts of the additional domains and every stored certificate before the
+/// subscription itself is torn down. Idempotent.
+pub(crate) async fn teardown(
+    core: &Core,
+    conn: &mut PgConnection,
+    subscription_id: i64,
+) -> CoreResult<()> {
+    let domains = domains_of(conn, subscription_id).await?;
+    let ids: Vec<i64> = domains.iter().map(|d| d.id).collect();
+    let webmail_stores = webmail_cert::stores_of(conn, &ids).await?;
+    let hosting = core.host();
+    blocking("domain teardown failed", move || {
+        let extra: Vec<String> = domains
+            .iter()
+            .filter(|d| d.kind != "main")
+            .map(|d| d.name.clone())
+            .collect();
+        hosting.site_vhosts_remove(&extra)?;
+        for name in domains.iter().map(|d| &d.name).chain(&webmail_stores) {
+            hosting.tls_remove(name).map_err(std::io::Error::other)?;
+        }
+        Ok(())
+    })
+    .await
+}

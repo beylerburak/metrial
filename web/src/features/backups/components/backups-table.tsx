@@ -1,0 +1,282 @@
+import type { UseQueryResult } from "@tanstack/react-query"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  DownloadIcon,
+  KeyRoundIcon,
+  Trash2Icon,
+} from "lucide-react"
+import type { ReactNode } from "react"
+
+import {
+  DataView,
+  MutedCell,
+  PrimaryCell,
+  RowQuickAction,
+  optionsFrom,
+  type DataViewColumn,
+  type DataViewFilter,
+} from "@/components/shared/data-view"
+import { RowActionsMenu } from "@/components/shared/row-actions-menu"
+import { Badge } from "@/components/ui/badge"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useMessages } from "@/i18n"
+import { useFormatters } from "@/lib/use-formatters"
+
+import { useFormatSize } from "../lib/use-format-size"
+import { backupsMessages } from "../messages"
+import type { Backup } from "../types"
+
+function StatusBadge({ backup }: { backup: Backup }) {
+  const t = useMessages(backupsMessages)
+  const { status, error } = backup
+  if (status === "succeeded")
+    return (
+      <Badge variant="success" size="sm">
+        {t.status.succeeded}
+      </Badge>
+    )
+  if (status === "running")
+    return (
+      <Badge variant="info" size="sm">
+        {t.status.running}
+      </Badge>
+    )
+  const badge = (
+    <Badge variant="destructive" size="sm">
+      {t.status.failed}
+    </Badge>
+  )
+  if (!error) return badge
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">{badge}</span>
+      </TooltipTrigger>
+      <TooltipContent>{error}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function destinationName(b: Backup, fallback: string) {
+  return b.destination_name ?? (b.target === "s3" ? "S3" : fallback)
+}
+
+type Props = {
+  query: UseQueryResult<Backup[]>
+  /** The list is one subscription's: its domain column is redundant. */
+  hideDomain?: boolean
+  /** Shown in the empty state (create the first backup). */
+  emptyAction?: ReactNode
+  onRestore: (backup: Backup) => void
+  onRemove: (backup: Backup) => void
+  onRecoveryKey: (backup: Backup) => void
+}
+
+export function BackupsTable({
+  query,
+  hideDomain,
+  emptyAction,
+  onRestore,
+  onRemove,
+  onRecoveryKey,
+}: Props) {
+  const t = useMessages(backupsMessages)
+  const { formatDateTime } = useFormatters()
+  const formatSize = useFormatSize()
+
+  const columns: DataViewColumn<Backup>[] = [
+    {
+      id: "date",
+      header: t.columns.date,
+      width: "minmax(12rem,2fr)",
+      hideable: false,
+      sortValue: (b) => b.created_at,
+      cell: (b) => (
+        <PrimaryCell
+          icon={ArchiveIcon}
+          title={formatDateTime(b.created_at)}
+          subtitle={hideDomain ? t.mode[b.mode ?? "archive"] : b.domain}
+        />
+      ),
+    },
+    ...(hideDomain
+      ? []
+      : [
+          {
+            id: "domain",
+            header: t.columns.domain,
+            width: "minmax(8rem,1fr)",
+            hideBelow: "md" as const,
+            defaultHidden: true,
+            sortValue: (b: Backup) => b.domain,
+            cell: (b: Backup) => <MutedCell>{b.domain}</MutedCell>,
+          },
+        ]),
+    {
+      id: "size",
+      header: t.columns.size,
+      width: "max-content",
+      align: "right",
+      hideBelow: "sm",
+      sortValue: (b) => b.size_bytes,
+      cell: (b) =>
+        b.status !== "succeeded" ? (
+          <MutedCell>—</MutedCell>
+        ) : b.mode === "incremental" && b.stats?.bytes_added !== undefined ? (
+          <span className="flex flex-col items-end text-sm tabular-nums">
+            <span className="text-foreground">
+              {t.sizeUploaded(formatSize(b.stats.bytes_added))}
+            </span>
+            <span className="text-[13px] leading-[18px] text-secondary">
+              {t.sizeTotal(formatSize(b.stats.bytes ?? b.size_bytes))}
+            </span>
+          </span>
+        ) : (
+          <MutedCell className="tabular-nums">
+            {formatSize(b.size_bytes)}
+          </MutedCell>
+        ),
+    },
+    {
+      id: "status",
+      header: t.columns.status,
+      width: "max-content",
+      sortValue: (b) => b.status,
+      cell: (b) => <StatusBadge backup={b} />,
+    },
+    {
+      id: "destination",
+      header: t.columns.destination,
+      width: "max-content",
+      hideBelow: "lg",
+      sortValue: (b) => destinationName(b, t.localStorage),
+      cell: (b) => <MutedCell>{destinationName(b, t.localStorage)}</MutedCell>,
+    },
+    {
+      id: "mode",
+      header: t.columns.mode,
+      width: "max-content",
+      hideBelow: "lg",
+      sortValue: (b) => b.mode ?? "archive",
+      cell: (b) => <MutedCell>{t.mode[b.mode ?? "archive"]}</MutedCell>,
+    },
+  ]
+
+  const filters: DataViewFilter<Backup>[] = [
+    {
+      id: "status",
+      label: t.columns.status,
+      pinned: true,
+      options: (["succeeded", "running", "failed"] as const).map((value) => ({
+        value,
+        label: t.status[value],
+      })),
+      value: (b) => b.status,
+    },
+    ...(hideDomain
+      ? []
+      : [
+          {
+            id: "domain",
+            label: t.columns.domain,
+            pinned: true,
+            options: (rows: Backup[]) => optionsFrom(rows, (b) => b.domain),
+            value: (b: Backup) => b.domain,
+          },
+        ]),
+    {
+      id: "destination",
+      label: t.columns.destination,
+      options: (rows) =>
+        optionsFrom(rows, (b) => destinationName(b, t.localStorage)),
+      value: (b) => destinationName(b, t.localStorage),
+    },
+    {
+      id: "mode",
+      label: t.columns.mode,
+      options: (["incremental", "archive"] as const).map((value) => ({
+        value,
+        label: t.mode[value],
+      })),
+      value: (b) => b.mode ?? "archive",
+    },
+    {
+      id: "created",
+      kind: "date",
+      label: t.filter.created,
+      value: (b) => b.created_at,
+    },
+  ]
+
+  return (
+    <DataView
+      id={hideDomain ? "subscription-backups" : "backups"}
+      urlPrefix={hideDomain ? "bk" : undefined}
+      query={query}
+      columns={columns}
+      filters={filters}
+      getRowId={(b) => b.id}
+      rowLabel={(b) => `${b.domain} ${formatDateTime(b.created_at)}`}
+      search={(b) => `${b.domain} ${destinationName(b, t.localStorage)}`}
+      searchPlaceholder={t.search}
+      defaultSort={{ id: "date", desc: true }}
+      empty={{
+        icon: <ArchiveIcon />,
+        title: t.empty.title,
+        description: t.empty.description,
+        action: emptyAction,
+      }}
+      rowActions={(b) => (
+        <>
+          <RowQuickAction
+            label={t.restore}
+            icon={ArchiveRestoreIcon}
+            disabled={b.status !== "succeeded"}
+            onClick={() => onRestore(b)}
+          />
+          <RowActionsMenu
+            label={t.actionsFor(b.domain, b.id)}
+            actions={[
+              {
+                label: t.download,
+                icon: DownloadIcon,
+                disabled: b.status !== "succeeded",
+                onSelect: () => {
+                  window.location.href = `/api/backups/${b.id}/download`
+                },
+              },
+              {
+                label: t.restore,
+                icon: ArchiveRestoreIcon,
+                disabled: b.status !== "succeeded",
+                onSelect: () => onRestore(b),
+              },
+              ...(b.mode === "incremental"
+                ? [
+                    {
+                      label: t.recoveryKey.action,
+                      icon: KeyRoundIcon,
+                      disabled: b.status !== "succeeded",
+                      onSelect: () => onRecoveryKey(b),
+                    },
+                  ]
+                : []),
+              {
+                label: t.remove,
+                icon: Trash2Icon,
+                destructive: true,
+                disabled: b.status === "running",
+                onSelect: () => onRemove(b),
+              },
+            ]}
+          />
+        </>
+      )}
+    />
+  )
+}

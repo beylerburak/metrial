@@ -1,0 +1,86 @@
+# BEGIN WP Hide & Security Enhancer
+ 
+<IfModule mod_rewrite.c> 
+RewriteEngine On 
+RewriteBase / 
+#RewriteRule .* - [E=WPH_REWRITE_1:03550e5c]
+
+RewriteCond %{ENV:REDIRECT_STATUS} 200
+RewriteRule ^ - [L]
+
+RewriteRule ^bitemp/bistyle.css /wp-content/plugins/wp-hide-security-enhancer-pro/router/file-process.php?action=style-clean&file_path=/wp-content/themes/cozystay/style.css&blog_id=1 [END,QSA]
+
+RewriteRule ^bitemp/bistyle.css /wp-content/themes/cozystay/style.css [END,QSA]
+
+RewriteRule ^bitemp/(.+) /wp-content/themes/cozystay/$1 [END,QSA]
+
+RewriteRule ^bicore/(.+) "/wp-content/plugins/cozystay-core/$1" [END,QSA]
+RewriteRule ^buildp/(.+) "/wp-content/plugins/elementor-pro/$1" [END,QSA]
+RewriteRule ^build/(.+) "/wp-content/plugins/elementor/$1" [END,QSA]
+RewriteRule ^focr/(.+) "/wp-content/plugins/formcraft3/$1" [END,QSA]
+RewriteRule ^loco/(.+) "/wp-content/plugins/loco-translate/$1" [END,QSA]
+RewriteRule ^yseo/(.+) "/wp-content/plugins/wordpress-seo/$1" [END,QSA]
+RewriteRule ^plug/(.+) /wp-content/plugins/$1 [END,QSA]
+
+RewriteRule ^wp-content/plugins(.+) /index.php?wph-throw-404 [END]
+
+RewriteRule ^incs/(.+) /wp-includes/$1 [QSA,END]
+
+RewriteRule ^wp-includes(.+) /index.php?wph-throw-404 [END]
+
+RewriteRule ^media/(.+) /wp-content/uploads/$1 [END,QSA]
+
+RewriteRule ^wp-content/uploads/(.+) /media/$1 [R=301,END,QSA]
+
+RewriteRule ^api-json/?$ /index.php?rest_route=/ [END,QSA]
+RewriteRule ^api-json/(.*)? /index.php?rest_route=/$1 [END,QSA]
+
+RewriteRule ^([_0-9a-zA-Z-]+/)?secret-login(.*) /wp-login.php$2 [END,QSA]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^([_0-9a-zA-Z-]+/)?wp-login.php /index.php?wph-throw-404 [END]
+
+RewriteCond %{REQUEST_URI} /bi-admin$
+RewriteRule ^(.*)$ /bi-admin/ [R=301,END]
+RewriteRule ^([_0-9a-zA-Z-]+/)?bi-admin/(.*) /wp-admin/$2 [END,QSA]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^wp-admin(.+) /index.php?wph-throw-404 [L]
+
+RewriteCond %{HTTP_COOKIE} !^.*wordpress_logged_in.*$ [NC]
+RewriteCond %{REMOTE_ADDR} ^167\.99\.233\.\d+$ [NC,OR]
+RewriteCond %{HTTP_USER_AGENT} (builtwith|gochyu|isitwp|mshots|scanwp|wpthemedetector|whatcms|wapalyzer|wpdetector) [NC]
+RewriteRule ^ /wp-content/plugins/wp-hide-security-enhancer-pro/router/empty.html [END]
+
+RewriteRule ^confiles/(.+) /wp-content/$1 [QSA,L]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^wp-content/(.+) /index.php?wph-throw-404 [END]
+</IfModule> 
+ 
+
+# END WP Hide & Security Enhancer
+
+# BEGIN WordPress
+# "BEGIN WordPress" ve "END WordPress" arasındaki yönergeler (satırlar)
+# dinamik olarak oluşturulmuştur ve yalnızca WordPress süzgeçleri ile düzenlenmelidir.
+# Bu imler arasındaki yönergelerde yapılan değişikliklerin üzerine yazılır.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteBase /
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]
+</IfModule>
+
+# END WordPress
+# BEGIN LiteSpeed
+# "BEGIN LiteSpeed" ve "END LiteSpeed" arasındaki yönergeler (satırlar)
+# dinamik olarak oluşturulmuştur ve yalnızca WordPress süzgeçleri ile düzenlenmelidir.
+# Bu imler arasındaki yönergelerde yapılan değişikliklerin üzerine yazılır.
+<IfModule Litespeed>
+SetEnv noabort 1
+</IfModule>
+# END LiteSpeed

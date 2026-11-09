@@ -1,0 +1,130 @@
+import { ArrowUpRightIcon, PlusIcon } from "lucide-react"
+import { Link, NavLink, useLocation } from "react-router"
+
+import {
+  SidebarHoverControl,
+  SidebarNav,
+  SidebarNavGroup,
+  SidebarNavItem,
+  SidebarNavRow,
+  sidebarNavLinkClass,
+  useSidebar,
+} from "@/components/ui/sidebar"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useIsAdmin } from "@/features/auth"
+import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
+
+import type { NavItem, NavSection } from "../config/navigation"
+import { quickActions } from "../config/quick-actions"
+import { workspaceMessages } from "../messages"
+
+function isActive(itemPath: string, pathname: string) {
+  const path = stripLocale(pathname)
+  return itemPath === "/" ? path === "/" : path.startsWith(itemPath)
+}
+
+/** Lucide icons at nav size: 18px, 1.5 stroke. */
+function NavIcon({ item }: { item: NavItem }) {
+  return (
+    <item.icon aria-hidden className="shrink-0" size={18} strokeWidth={1.5} />
+  )
+}
+
+function CreateControl({ item }: { item: NavItem }) {
+  const { quick } = useMessages(workspaceMessages)
+  const localize = useLocalizedPath()
+  const { isMobile, setOpenMobile } = useSidebar()
+  const action = quickActions.find((entry) => entry.key === item.create)
+  if (!action) return null
+  return (
+    <SidebarHoverControl asChild>
+      <Link
+        to={localize(action.path)}
+        aria-label={quick[action.key]}
+        onClick={() => isMobile && setOpenMobile(false)}
+      >
+        <PlusIcon aria-hidden strokeWidth={1.5} />
+      </Link>
+    </SidebarHoverControl>
+  )
+}
+
+function NavEntry({ item }: { item: NavItem }) {
+  const { pathname } = useLocation()
+  const { nav } = useMessages(workspaceMessages)
+  const localize = useLocalizedPath()
+  const isAdmin = useIsAdmin()
+  const { state, isMobile, setOpenMobile } = useSidebar()
+  const label = nav[item.key]
+  const row = (
+    <SidebarNavRow
+      icon={<NavIcon item={item} />}
+      label={label}
+      active={!item.external && isActive(item.path, pathname)}
+    />
+  )
+
+  const link = item.external ? (
+    <a
+      href={item.path}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={sidebarNavLinkClass}
+    >
+      {row}
+    </a>
+  ) : (
+    <NavLink
+      to={localize(item.path)}
+      end={item.path === "/"}
+      className={sidebarNavLinkClass}
+      onClick={() => isMobile && setOpenMobile(false)}
+    >
+      {row}
+    </NavLink>
+  )
+
+  const control = item.external ? (
+    <SidebarHoverControl kind="passive">
+      <ArrowUpRightIcon aria-hidden strokeWidth={1.5} />
+    </SidebarHoverControl>
+  ) : isAdmin && item.create ? (
+    <CreateControl item={item} />
+  ) : null
+
+  return (
+    <SidebarNavItem control={control}>
+      {state === "collapsed" && !isMobile ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{link}</TooltipTrigger>
+          <TooltipContent side="right">{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        link
+      )}
+    </SidebarNavItem>
+  )
+}
+
+export function NavMain({ sections }: { sections: NavSection[] }) {
+  const { groups, sidebar } = useMessages(workspaceMessages)
+
+  return (
+    <SidebarNav aria-label={sidebar.title}>
+      {sections.map((section) => (
+        <SidebarNavGroup
+          key={section.group ?? section.items[0].key}
+          title={section.group ? groups[section.group] : undefined}
+        >
+          {section.items.map((item) => (
+            <NavEntry key={item.key} item={item} />
+          ))}
+        </SidebarNavGroup>
+      ))}
+    </SidebarNav>
+  )
+}

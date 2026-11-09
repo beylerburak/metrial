@@ -1,0 +1,133 @@
+//! Export and import through the engines' own client programs, streamed (no buffering of
+//! whole dumps in memory).
+
+use std::{path::Path, process::Stdio};
+
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::{Child, ChildStdout, Command},
+};
+
+use super::{ClientCommand, DbError};
+
+/// A running dump. Read `stdout` to the end, then call [`Dump::finish`] to learn whether the
+/// client succeeded.
+pub struct Dump {
+    pub stdout: ChildStdout,
+    child: Child,
+}
+
+impl Dump {
+    pub(super) fn spawn(cmd: ClientCommand) -> Result<Self, DbError> {
+        let program = cmd.program.clone();
+        let mut child = Command::from(cmd.into_command(None))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| DbError::Client(format!("{program}: {e}")))?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        Ok(Self { stdout, child })
+    }
+
+    /// Waits for the client; its stderr is the error message on failure.
+    pub async fn finish(mut self) -> Result<(), DbError> {
+        let mut err = String::new();
+        if let Some(mut s) = self.child.stderr.take() {
+            let _ = s.read_to_string(&mut err).await;
+        }
+        let status = self.child.wait().await?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(DbError::Client(err.trim().to_string()))
+        }
+    }
+}
+
+/// Writes a dump to `path` (created/truncated). The partial file is removed on failure.
+pub async fn export_to_file(mut dump: Dump, path: &Path) -> Result<u64, DbError> {
+    let mut file = tokio::fs::File::create(path).await?;
+    let copied = tokio::io::copy(&mut dump.stdout, &mut file).await;
+    let finished = dump.finish().await;
+    match (copied, finished) {
+        (Ok(n), Ok(())) => {
+            file.flush().await?;
+            Ok(n)
+        }
+        (copied, finished) => {
+            drop(file);
+            let _ = tokio::fs::remove_file(path).await;
+            finished?;
+            Err(copied.map(|_| ()).unwrap_err().into())
+        }
+    }
+}
+
+/// A running import: the client reads its SQL from the descriptor it was started with; its
+/// error output is `stderr`. Hold on to `child` (kill it to abort the import).
+pub struct ImportRun {
+    pub child: std::process::Child,
+    pub stderr: std::process::ChildStderr,
+}
+
+/// Starts the import client with `sql` as its standard input, as the Linux user `run_as` when
+/// given (`runuser`), in its own process group. The caller feeds and closes the other end.
+pub fn spawn_import(
+    cmd: ClientCommand,
+    run_as: Option<&str>,
+    sql: std::os::fd::OwnedFd,
+) -> Result<ImportRun, DbError> {
+    use std::os::unix::process::CommandExt;
+    let program = cmd.program.clone();
+    let mut child = cmd
+        .into_command(run_as)
+        .stdin(Stdio::from(sql))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| DbError::Client(format!("{program}: {e}")))?;
+    let stderr = child.stderr.take().expect("piped stderr");
+    Ok(ImportRun { child, stderr })
+}
+
+/// Pipes `input` into the import client (optionally as a Linux user via `runuser`).
+#[cfg(test)]
+pub(super) async fn import<R: tokio::io::AsyncRead + Unpin>(
+    cmd: ClientCommand,
+    run_as: Option<&str>,
+    mut input: R,
+) -> Result<(), DbError> {
+    let program = cmd.program.clone();
+    let mut child = Command::from(cmd.into_command(run_as))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| DbError::Client(format!("{program}: {e}")))?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    // A client that stops reading early (SQL error) closes the pipe: ignore the broken pipe
+    // and report the client's own error instead. A failing input (aborted upload, size limit)
+    // kills the client instead of letting it see a clean end of file.
+    let copied = tokio::io::copy(&mut input, &mut stdin).await;
+    drop(stdin);
+    if let Err(e) = copied
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        let _ = child.kill().await;
+        return Err(DbError::Client(format!(
+            "reading the SQL input failed: {e}"
+        )));
+    }
+    let out = child.wait_with_output().await?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(DbError::Client(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ))
+    }
+}

@@ -1,0 +1,27 @@
+# Rust
+/target
+/target-*
+
+# Web
+/web/dist
+/web/node_modules
+
+# Local runtime data (development mode writes site folders, configs and keys here)
+/var
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

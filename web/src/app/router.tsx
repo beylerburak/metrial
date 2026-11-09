@@ -1,0 +1,276 @@
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  type RouteObject,
+} from "react-router"
+
+import {
+  InvitePage,
+  LoginPage,
+  RequireAdmin,
+  RequireAuth,
+  RequireGuest,
+} from "@/features/auth"
+import { BansPage, FirewallPage, SecurityPage } from "@/features/security"
+import { BackupStoragePage } from "@/features/backups"
+import { ActivityPage } from "@/features/activity"
+import { CustomerDetailPage, CustomersPage } from "@/features/customers"
+import { DashboardPage } from "@/features/dashboard"
+import { BuildsSettingsPage } from "@/features/builds"
+import { DatabaseServersPage } from "@/features/databases"
+import { DoctorPage } from "@/features/doctor"
+import { FileEditorPage, SubscriptionFilesPage } from "@/features/files"
+import { DnsProvidersPage } from "@/features/dns-providers"
+import { CloudflarePage } from "@/features/cloudflare"
+import { ImportPage, RunPage } from "@/features/import"
+import { NotificationChannelsPage } from "@/features/notify-channels"
+import { MailServerPage } from "@/features/mail"
+import { PlansPage } from "@/features/plans"
+import { ServicesPage } from "@/features/services"
+import {
+  EmailSettingsPage,
+  GeneralSettingsPage,
+  SettingsPage,
+} from "@/features/settings"
+import {
+  SubscriptionDetailPage,
+  SubscriptionsPage,
+} from "@/features/subscriptions"
+import { SetupPage } from "@/features/setup"
+import { TokensPage } from "@/features/tokens"
+import { DesignSystemPage } from "@/features/design-system"
+import { WorkspaceLayout, type PageHandle } from "@/features/workspace"
+import { ActivityRoute, Redirect } from "./redirects"
+import {
+  LOCALES,
+  LocaleProvider,
+  localePrefix,
+  localizePath,
+  type Locale,
+} from "@/i18n"
+
+function appRoutes(locale: Locale): RouteObject[] {
+  const page = (navKey: PageHandle["navKey"]): PageHandle => ({ navKey })
+
+  return [
+    {
+      element: <RequireGuest />,
+      children: [{ path: "login", element: <LoginPage /> }],
+    },
+    { path: "invite/:token", element: <InvitePage /> },
+    {
+      element: <RequireAuth />,
+      children: [
+        {
+          element: <WorkspaceLayout />,
+          children: [
+            {
+              element: <RequireAdmin />,
+              children: [
+                {
+                  index: true,
+                  element: <DashboardPage />,
+                  handle: page("overview"),
+                },
+                {
+                  path: "customers",
+                  element: <CustomersPage />,
+                  handle: page("customers"),
+                },
+                {
+                  path: "customers/:id",
+                  element: <CustomerDetailPage />,
+                  handle: page("customers"),
+                },
+                {
+                  path: "plans",
+                  element: <PlansPage />,
+                  handle: page("plans"),
+                },
+                {
+                  path: "settings",
+                  element: <SettingsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/setup",
+                  element: <SetupPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/general",
+                  element: <GeneralSettingsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/builds",
+                  element: <BuildsSettingsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/email",
+                  element: <EmailSettingsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/notifications",
+                  element: <NotificationChannelsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/tokens",
+                  element: <TokensPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/mail",
+                  element: <MailServerPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/cloudflare",
+                  element: <CloudflarePage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/dns-providers",
+                  element: <DnsProvidersPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/import",
+                  element: <ImportPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/import/runs/:id",
+                  element: <RunPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/backups",
+                  element: <BackupStoragePage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/security",
+                  element: <SecurityPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/firewall",
+                  element: <FirewallPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/ip-bans",
+                  element: <BansPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/services",
+                  element: <ServicesPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/diagnostics",
+                  element: <DoctorPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/activity",
+                  element: <ActivityPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "design-system",
+                  element: <DesignSystemPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/database-servers",
+                  element: <DatabaseServersPage />,
+                  handle: page("settings"),
+                },
+                // Old top-level URLs (customers land on their subscriptions instead).
+                { path: "certificates", element: <Redirect to="/" /> },
+                {
+                  path: "databases",
+                  element: <Redirect to="/settings/database-servers" />,
+                },
+                {
+                  path: "security",
+                  element: <Redirect to="/settings/security" />,
+                },
+                {
+                  path: "backups",
+                  element: <Redirect to="/settings/backups" />,
+                },
+                { path: "mail", element: <Redirect to="/settings/mail" /> },
+                {
+                  path: "notification-channels",
+                  element: <Redirect to="/settings/notifications" />,
+                },
+                {
+                  path: "dns-providers",
+                  element: <Redirect to="/settings/dns-providers" />,
+                },
+                {
+                  path: "services",
+                  element: <Redirect to="/settings/services" />,
+                },
+                {
+                  path: "doctor",
+                  element: <Redirect to="/settings/diagnostics" />,
+                },
+                { path: "tokens", element: <Redirect to="/settings/tokens" /> },
+              ],
+            },
+            {
+              path: "subscriptions",
+              element: <SubscriptionsPage />,
+              handle: page("subscriptions"),
+            },
+            {
+              path: "subscriptions/:id",
+              element: <SubscriptionDetailPage />,
+              handle: page("subscriptions"),
+            },
+            {
+              path: "subscriptions/:id/files",
+              element: <SubscriptionFilesPage />,
+              handle: page("subscriptions"),
+            },
+            {
+              path: "subscriptions/:id/files/edit",
+              element: <FileEditorPage />,
+              handle: page("subscriptions"),
+            },
+            {
+              path: "activity",
+              element: <ActivityRoute />,
+              handle: page("activity"),
+            },
+          ],
+        },
+      ],
+    },
+    { path: "*", element: <Navigate to={localizePath("/", locale)} replace /> },
+  ]
+}
+
+/** Default locale at `/`, every other locale under `/<locale>`. */
+export const router = createBrowserRouter(
+  [...LOCALES]
+    .sort((a, b) => localePrefix(b).length - localePrefix(a).length)
+    .map((locale) => ({
+      path: localePrefix(locale) || "/",
+      element: (
+        <LocaleProvider locale={locale}>
+          <Outlet />
+        </LocaleProvider>
+      ),
+      children: appRoutes(locale),
+    }))
+)

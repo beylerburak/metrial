@@ -1,0 +1,375 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./styles/fonts.css";
+@import "./styles/scales.css";
+@import "./styles/toast.css";
+
+@custom-variant dark (&:is(.dark *));
+/* Styles that belong to keyboard focus only: the last input was not a pointer (see
+   src/lib/input-modality.ts). Chromium matches :focus-visible when a script moves focus on a
+   mouse click (Radix tabs do), so the plain pseudo-class shows a ring after a click. */
+@custom-variant kbd (&:is(html:not([data-input="pointer"]) *));
+
+/*
+ * Design tokens (docs/ui.md, "Tokens"). Colour scales live in
+ * styles/scales.css; the semantic layer is below. Utility classes defined here:
+ * `bg-gray-alpha-100`, `text-secondary`, `text-subtle`, `rounded-[10px]`, `text-xm`,
+ * `shadow-popover-sm`, `stack`, `center`, `focus-ring`.
+ *
+ * Note: `secondary` is a TEXT colour here (muted grey text), not shadcn's secondary
+ * surface. Use `bg-gray-alpha-100` for a soft surface.
+ */
+
+@theme inline {
+  --font-sans: "Google Sans Flex", system-ui, sans-serif;
+  --font-mono: "Google Sans Code", ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-background-alt: var(--background-alt);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-subtle: var(--subtle);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-error: var(--error);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-primary-fill: var(--chart-primary-fill);
+  --color-chart-primary-stroke: var(--chart-primary-stroke);
+  --color-chart-success-fill: var(--chart-success-fill);
+  --color-chart-success-stroke: var(--chart-success-stroke);
+  --color-chart-error-fill: var(--chart-error-fill);
+  --color-chart-error-stroke: var(--chart-error-stroke);
+  --color-chart-unknown-fill: var(--chart-unknown-fill);
+  --color-chart-unknown-stroke: var(--chart-unknown-stroke);
+  /* Numbered aliases kept for existing charts. */
+  --color-chart-1: var(--chart-primary-stroke);
+  --color-chart-2: var(--chart-success-stroke);
+  --color-chart-3: var(--chart-error-stroke);
+  --color-chart-4: var(--audio-tag-color);
+  --color-chart-5: var(--chart-unknown-stroke);
+
+  /* Status (dataviz): reserved for good/warning/critical, always paired with icon + label. */
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-critical: var(--status-critical);
+
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Type scale: xm = 13px, the button/menu size between xs and sm. */
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 1rem;
+  --text-2xs--letter-spacing: 0.0025em;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-xs--letter-spacing: 0.0025em;
+  --text-xm: 0.8125rem;
+  --text-xm--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-lg--letter-spacing: -0.0025em;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-xl--letter-spacing: -0.005em;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.875rem;
+  --text-2xl--letter-spacing: -0.00625em;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-3xl--letter-spacing: -0.0075em;
+  /* Alias kept for existing code: 13px. */
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.25rem;
+  --tracking-title: -0.0125em;
+
+  /* Radius scale. Most surfaces use 10px (`rounded-[10px]`), 8px, 6px or full. */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.125rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  /* Named aliases kept for existing code. */
+  --radius-kbd: 0.375rem;
+  --radius-item: 0.5rem;
+  --radius-control: 0.625rem;
+  --radius-card-inner: 0.625rem;
+  --radius-card-outer: 0.75rem;
+  --radius-table: 0.75rem;
+
+  --shadow-xs: 0px 1px 2px 0px #1018280d;
+  --shadow-lg: 0px 4px 6px -2px #10182808, 0px 12px 16px -4px #10182814;
+  --shadow-natural-xs:
+    0 0px 0px 1px #0000000f, 0 1px 1px -0.5px #0000000f,
+    0 3px 3px -1.5px #0000000f;
+  --shadow-natural-md:
+    0 0px 0px 1px #0000000f, 0 1px 1px -0.5px #0000000f,
+    0 3px 3px -1.5px #0000000f, 0 6px 6px -3px #0000000f,
+    0 12px 12px -6px #0000000a, 0 24px 24px -12px #0000000a;
+  --shadow-popover-sm:
+    0 0px 0px 1px #0000000f, 0 1px 1px -0.5px #0000000f, 0 3px 3px 0 #0000000f,
+    0 6px 6px 0 #0000000f, 0 12px 12px 0 #0000000a, 0 24px 24px 0px #0000000a;
+
+  --container-sidebar: 16rem;
+}
+
+:root {
+  --radius: 0.5rem;
+
+  --background: hsl(0 0% 100%);
+  --background-alt: hsl(0 0% 99%);
+  --foreground: hsl(240 3% 6%);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --primary: var(--gray-900);
+  --primary-foreground: hsl(210 20% 98%);
+  --secondary: var(--darken-500);
+  --secondary-foreground: var(--gray-900);
+  --subtle: var(--darken-450);
+  --muted: var(--darken-100);
+  --muted-foreground: var(--secondary);
+  --accent: var(--gray-100);
+  --accent-foreground: var(--gray-900);
+  --destructive: hsl(0 84.2% 60.2%);
+  --destructive-foreground: hsl(210 20% 98%);
+  --error: #dd4949;
+  --border: var(--gray-alpha-150);
+  --input: hsl(220 13% 91%);
+  --ring: hsl(224 71.4% 4.1%);
+
+  --audio-tag-color: hsl(293 53% 52%);
+  --chart-primary-fill: hsl(224 100% 98%);
+  --chart-primary-stroke: hsl(224 100% 51%);
+  --chart-success-fill: hsl(140 100% 98%);
+  --chart-success-stroke: hsl(140 100% 40%);
+  --chart-error-fill: hsl(1 100% 98%);
+  --chart-error-stroke: hsl(1 100% 51%);
+  --chart-unknown-fill: hsl(0 0% 98%);
+  --chart-unknown-stroke: hsl(0 0% 55%);
+
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+
+  --sidebar-background: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 5.3% 26.1%);
+  --sidebar-primary: hsl(240 5.9% 10%);
+  --sidebar-primary-foreground: hsl(0 0% 98%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(220 13% 91%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+
+  /* App shell (names). */
+  --app-sidebar-width: 16rem;
+  --app-header-height: 3.125rem;
+  --app-footer-height: 3.125rem;
+}
+
+.dark {
+  --background: hsl(240 3% 6%);
+  --foreground: hsl(0 0% 100%);
+  --popover: hsl(var(--tw-gray-900));
+  --primary: hsl(210 20% 98%);
+  --primary-foreground: hsl(220.9 39.3% 11%);
+  --secondary: var(--lighten-600);
+  --secondary-foreground: hsl(210 20% 98%);
+  --subtle: var(--lighten-500);
+  --muted: var(--lighten-100);
+  --accent: hsl(215 27.9% 16.9%);
+  --accent-foreground: hsl(210 20% 98%);
+  --destructive: hsl(0 62.8% 30.6%);
+  --destructive-foreground: hsl(210 20% 98%);
+  --input: hsl(215 27.9% 16.9%);
+  --ring: hsl(216 12.2% 83.9%);
+
+  --chart-primary-fill: hsl(224 100% 10%);
+  --chart-primary-stroke: hsl(224 100% 55%);
+  --chart-success-fill: hsl(140 100% 10%);
+  --chart-success-stroke: hsl(140 100% 45%);
+  --chart-error-fill: hsl(1 100% 10%);
+  --chart-error-stroke: hsl(1 100% 55%);
+  --chart-unknown-fill: hsl(0 0% 10%);
+  --chart-unknown-stroke: hsl(0 0% 55%);
+
+  --sidebar-background: hsl(240 5.9% 10%);
+  --sidebar-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-primary: hsl(224.3 76.3% 48%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 3.7% 15.9%);
+  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-border: hsl(240 3.7% 15.9%);
+}
+
+/* Layout utilities. */
+@utility stack {
+  display: flex;
+  flex-direction: column;
+}
+@utility hstack {
+  display: flex;
+  flex-direction: row;
+}
+@utility center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+@utility overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+/*
+ * Fades the top and bottom of a scroll area (40px, max 12%) — scroll-driven,
+ * so an edge only fades once there is content beyond it (the top fades in over the first 6rem of
+ * scrolling, the bottom fades out over the last 6rem). A list that does not scroll has no fade.
+ * Browsers without scroll timelines get both fades statically.
+ */
+@property --scroll-fade-t {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-b {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-reveal-t {
+  from {
+    --scroll-fade-t: 0px;
+  }
+  to {
+    --scroll-fade-t: min(12%, 2.5rem);
+  }
+}
+@keyframes scroll-fade-reveal-b {
+  from {
+    --scroll-fade-b: min(12%, 2.5rem);
+  }
+  to {
+    --scroll-fade-b: 0px;
+  }
+}
+@utility scroll-fade-y {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--scroll-fade-t),
+    #000 calc(100% - var(--scroll-fade-b)),
+    transparent 100%
+  );
+  mask-repeat: no-repeat;
+  @supports (animation-timeline: scroll()) {
+    animation:
+      1ms ease-in-out scroll-fade-reveal-t,
+      1ms ease-in-out scroll-fade-reveal-b;
+    animation-timeline: scroll(self y), scroll(self y);
+    animation-range:
+      0 6rem,
+      calc(100% - 6rem) 100%;
+    animation-fill-mode: both;
+  }
+  @supports not (animation-timeline: scroll()) {
+    --scroll-fade-t: min(12%, 2.5rem);
+    --scroll-fade-b: min(12%, 2.5rem);
+  }
+}
+/*
+ * Keyboard focus ring: 2px background gap + 1.5px foreground ring. Only after keyboard input
+ * (see the kbd variant above).
+ */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+  html:not([data-input="pointer"]) &:focus-visible {
+    box-shadow:
+      0 0 0 2px var(--background),
+      0 0 0 3.5px var(--foreground);
+  }
+}
+@utility focus-within-ring {
+  html:not([data-input="pointer"]) &:has(:focus-visible) {
+    box-shadow:
+      0 0 0 1px var(--background),
+      0 0 0 2.5px var(--foreground);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "kern";
+  }
+  ::placeholder {
+    color: var(--subtle);
+  }
+  /* A visible keyboard focus everywhere; components with their own ring set outline-none. */
+  html:not([data-input="pointer"])
+    :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--ring) 50%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Toasts sit bottom-right; while a side peek is open (its primary action lives in its
+ * bottom-right footer) they move to the bottom-left so they never cover it.
+ */
+@media (min-width: 640px) {
+  body:has([data-slot="sheet-content"][data-state="open"])
+    [data-sonner-toaster][data-x-position="right"] {
+    right: auto;
+    left: var(--offset-left);
+  }
+}

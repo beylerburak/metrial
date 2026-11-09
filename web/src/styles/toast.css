@@ -1,0 +1,68 @@
+/*
+ * "Glass" toast (sonner). The toast is always a dark
+ * frosted surface (gray-925 at 85% on light, gray-850 on dark) with a coloured status dot.
+ * components/ui/sonner.tsx sets the `glass-toast` class and the dot icons.
+ */
+
+:root {
+    --radius-full: 9999px;
+    --toast-surface: hsl(var(--tw-gray-925) / 0.85);
+    --toast-title: hsl(var(--tw-gray-50));
+    --toast-description: var(--lighten-700);
+    --toast-divider: var(--lighten-250);
+    --toast-footer-hover: var(--lighten-200);
+    --toast-control-hover: var(--lighten-300);
+    --toast-focus-ring: var(--lighten-600);
+    --toast-shadow: inset 0 0.5px 0 var(--lighten-400), inset 0 0 0 0.5px var(--lighten-150),
+        inset 0 -0.5px 0 var(--lighten-100), 0 0 0 0.5px var(--darken-450), 0 2px 6px -2px var(--darken-250),
+        0 18px 40px -10px var(--darken-400);
+    --toast-dot-default: #a1a5ab;
+    --toast-dot-default-halo: #a1a5ab26;
+    --toast-dot-success: #8ab895;
+    --toast-dot-success-halo: #8ab89526;
+    --toast-dot-info: #83a8cf;
+    --toast-dot-info-halo: #83a8cf26;
+    --toast-dot-warning: #cfaa77;
+    --toast-dot-warning-halo: #cfaa7726;
+    --toast-dot-error: #c5857f;
+    --toast-dot-error-halo: #c5857f26;
+}
+
+.dark {
+    --toast-surface: hsl(var(--tw-gray-850) / 0.85);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast{--glass-row-padding:12px;--glass-title-size:13px;--glass-title-leading:1.45;--glass-title-line:calc(var(--glass-title-size) * var(--glass-title-leading));background:var(--toast-surface);-webkit-backdrop-filter:blur(14px)saturate(145%);backdrop-filter:blur(14px)saturate(145%);box-shadow:var(--toast-shadow);color:var(--toast-title);border:none;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:0;padding:0;display:grid}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:focus-visible{box-shadow:var(--toast-shadow), 0 0 0 2px var(--toast-focus-ring)}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-icon]{margin:18px 0 0;grid-area:1/1;width:auto;height:auto;margin-inline:14px 0}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast[data-type=loading]>[data-icon]{width:16px;height:16px;margin:14px 0 0;margin-inline:11px 0}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-content]{min-width:0;padding:var(--glass-row-padding) 0;grid-area:1/2;gap:2px;padding-inline:10px 42px}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:not(:has(>[data-icon]))>[data-content]{padding-inline-start:14px}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:not(:has(>[data-close-button]))>[data-content]{padding-inline-end:12px}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-content]>[data-title]{font-size:var(--glass-title-size);font-weight:500;line-height:var(--glass-title-leading);letter-spacing:-.005em;color:var(--toast-title);text-wrap:pretty}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-content]>[data-description]{color:var(--toast-description);text-wrap:pretty;font-size:12.5px;font-weight:400;line-height:1.45}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-close-button]{--glass-close-size:22px;--glass-close-inset:calc(var(--glass-row-padding) + (var(--glass-title-line) - var(--glass-close-size)) / 2);top:var(--glass-close-inset);width:var(--glass-close-size);height:var(--glass-close-size);color:var(--toast-description);box-shadow:none;background:0 0;border:none;border-radius:7px;inset-inline-start:auto;inset-inline-end:var(--glass-close-inset);transform:none}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-close-button]:after{content:"";border-radius:inherit;position:absolute;inset:-5px}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:hover>[data-close-button]:hover,[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-close-button]:hover{background:var(--toast-control-hover);color:var(--toast-title);border:none}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-close-button]:focus-visible{outline:2px solid var(--toast-focus-ring);outline-offset:1px;background:var(--toast-control-hover);color:var(--toast-title)}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>:not([data-icon],[data-content],[data-close-button]){grid-column:1/-1}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-toast-footer],[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-button]{border-radius:0 0 var(--border-radius) var(--border-radius);box-shadow:inset 0 .5px 0 var(--toast-divider);grid-column:1/-1;overflow:hidden}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-toast-footer]{display:flex}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button],[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-button]{min-width:0;height:auto;color:var(--toast-description);font:inherit;white-space:nowrap;text-overflow:ellipsis;background:0 0;border:none;flex:1;margin:0;padding:9px 8px;font-size:12.5px;font-weight:400;line-height:1.2;overflow:hidden}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button][data-variant=primary]{color:var(--toast-title);font-weight:500}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button]+[data-toast-footer-button]{box-shadow:inset .5px 0 0 var(--toast-divider)}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button]:hover:not(:disabled),[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-button]:hover{background:var(--toast-footer-hover);color:var(--toast-title)}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button]:disabled{color:var(--toast-description);cursor:default}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast [data-toast-footer-button]:focus-visible,[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-button]:focus-visible{outline:2px solid var(--toast-focus-ring);outline-offset:-2px;box-shadow:none}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:not([data-removed=true]):not([data-visible=false]):not([data-swipe-out=true]){opacity:1}
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast:not([data-mounted=true]){--y:translateY(calc(var(--lift) * -100% - var(--lift) * var(--glass-enter-offset)))}
+.glass-toast-dot{--toast-dot:var(--toast-dot-default);--toast-dot-halo:var(--toast-dot-default-halo);border-radius:var(--radius-full);background:var(--toast-dot);width:7px;height:7px;box-shadow:0 0 0 3px var(--toast-dot-halo);flex:none}
+[data-sonner-toast][data-type=success] .glass-toast-dot{--toast-dot:var(--toast-dot-success);--toast-dot-halo:var(--toast-dot-success-halo)}
+[data-sonner-toast][data-type=info] .glass-toast-dot{--toast-dot:var(--toast-dot-info);--toast-dot-halo:var(--toast-dot-info-halo)}
+[data-sonner-toast][data-type=warning] .glass-toast-dot{--toast-dot:var(--toast-dot-warning);--toast-dot-halo:var(--toast-dot-warning-halo)}
+[data-sonner-toast][data-type=error] .glass-toast-dot{--toast-dot:var(--toast-dot-error);--toast-dot-halo:var(--toast-dot-error-halo)}
+
+/* metrial: sonner's own action button is a left-aligned flex box; centre it like the footer buttons. */
+[data-sonner-toaster] [data-sonner-toast][data-styled=true].glass-toast>[data-button] {
+    justify-content: center;
+}

@@ -1,0 +1,47 @@
+# BEGIN WP Hide & Security Enhancer
+ 
+<IfModule mod_rewrite.c> 
+RewriteEngine On 
+RewriteBase / 
+#RewriteRule .* - [E=WPH_REWRITE_1:d0394968]
+
+RewriteCond %{ENV:REDIRECT_STATUS} 200
+RewriteRule ^ - [L]
+
+RewriteRule ^acmetheme/hidden-style-file.css /wp-content/plugins/wp-hide-security-enhancer-pro/router/file-process.php?action=style-clean&file_path=/wp-content/themes/mytheme/style.css&blog_id=1 [END,QSA]
+
+RewriteRule ^acmetheme/hidden-style-file.css /wp-content/themes/mytheme/style.css [END,QSA]
+
+RewriteRule ^acmetheme/(.+) /wp-content/themes/mytheme/$1 [END,QSA]
+
+RewriteRule ^([_0-9a-zA-Z-]+/)?secret-login.php(.*) /wp-login.php$2 [END,QSA]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^([_0-9a-zA-Z-]+/)?wp-login.php /index.php?wph-throw-404 [END]
+
+RewriteCond %{REQUEST_URI} /bi-admin$
+RewriteRule ^(.*)$ /bi-admin/ [R=301,END]
+RewriteRule ^([_0-9a-zA-Z-]+/)?bi-admin/(.*) /wp-admin/$2 [END,QSA]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^wp-admin(.+) /index.php?wph-throw-404 [L]
+</IfModule> 
+ 
+
+# END WP Hide & Security Enhancer
+
+# BEGIN WordPress
+# "BEGIN WordPress" ve "END WordPress" arasındaki yönergeler (satırlar)
+# dinamik olarak oluşturulmuştur ve yalnızca WordPress süzgeçleri ile düzenlenmelidir.
+# Bu imler arasındaki yönergelerde yapılan değişikliklerin üzerine yazılır.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteBase /
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]
+</IfModule>
+
+# END WordPress

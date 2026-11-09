@@ -1,0 +1,4 @@
+@@mailpw
+||    info@uzun-alan-adi.example |     |                          Info-Pass-1 |
+||muhasebe.departmani@uzun-alan-a|     |                          Long-Pass-2 |
+||               x@other.example |     |                          Other-Pass3 |

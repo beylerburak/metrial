@@ -1,0 +1,281 @@
+import { Observability, observabilityMessages } from "@/features/observability"
+import { AccessSection, accessMessages } from "@/features/access"
+import {
+  ActivityIcon,
+  ArchiveIcon,
+  ClockIcon,
+  DatabaseIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  LayoutDashboardIcon,
+  MailIcon,
+  CodeXmlIcon,
+  TerminalIcon,
+} from "lucide-react"
+import { useState } from "react"
+import { useParams, useSearchParams } from "react-router"
+
+import { useIsAdmin } from "@/features/auth"
+import { SubscriptionActivitySection } from "@/features/activity"
+import {
+  BackupsSection,
+  ScheduleForm,
+  backupsMessages,
+} from "@/features/backups"
+import { CronSection, cronMessages } from "@/features/cron"
+import { DomainsSection, domainsMessages } from "@/features/domains"
+import {
+  SubscriptionDatabasesSection,
+  databasesMessages,
+} from "@/features/databases"
+import {
+  SharedEnvCard,
+  SubscriptionGitSection,
+  gitDeployMessages,
+} from "@/features/git-deploy"
+import { MailSection, mailMessages } from "@/features/mail"
+import { StacksSection } from "@/features/stacks"
+import { PhpSection, phpMessages } from "@/features/php"
+import { Page } from "@/components/shared/page"
+import { QueryBoundary } from "@/components/shared/query-boundary"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useMessages } from "@/i18n"
+
+import { SubscriptionContainerTier } from "../components/subscription-container-tier"
+import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
+import { SubscriptionActions } from "../components/subscription-actions"
+import { SubscriptionHosting } from "../components/subscription-hosting"
+import { SubscriptionMeta } from "../components/subscription-meta"
+import { SubscriptionStatusBadge } from "../components/subscription-status-badge"
+import { SubscriptionSummary } from "../components/subscription-summary"
+import { TermNotice } from "../components/term-notice"
+import { VisitSiteButton } from "../components/visit-site-button"
+import { useSubscription } from "../hooks/use-subscription"
+import { subscriptionsMessages } from "../messages"
+
+const TABS = [
+  "overview",
+  "domains",
+  "deploy",
+  "php",
+  "databases",
+  "backups",
+  "mail",
+  "cron",
+  "terminal",
+  "observability",
+] as const
+
+export function SubscriptionDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  // A non-numeric id asks for a record that cannot exist and ends up as a 404.
+  const query = useSubscription(Number(id) || 0)
+  const t = useMessages(subscriptionsMessages)
+  const subscription = query.data
+  const isAdmin = useIsAdmin()
+  const { tabs } = useMessages(domainsMessages)
+  const obs = useMessages(observabilityMessages)
+  const access = useMessages(accessMessages)
+  const backups = useMessages(backupsMessages)
+  const cron = useMessages(cronMessages)
+  const mail = useMessages(mailMessages)
+  const php = useMessages(phpMessages)
+  const git = useMessages(gitDeployMessages)
+  const databases = useMessages(databasesMessages)
+  const [search, setSearch] = useSearchParams()
+  // Back from Google (`?oauth=`): the Backups tab completes the connection.
+  const tab = search.has("oauth")
+    ? "backups"
+    : (TABS.find((t) => t === search.get("tab")) ?? "overview")
+  const [editing, setEditing] = useState(false)
+  const openTab = (next: string) =>
+    setSearch(next === "overview" ? {} : { tab: next }, { replace: true })
+  const icon = { className: "size-[18px]", strokeWidth: 1.5 }
+
+  return (
+    <Page
+      title={subscription ? subscription.domain : t.detail.title}
+      crumb={subscription?.domain ?? t.detail.title}
+      badges={
+        subscription ? (
+          <SubscriptionStatusBadge subscription={subscription} />
+        ) : undefined
+      }
+      description={
+        subscription ? (
+          <SubscriptionMeta subscription={subscription} />
+        ) : undefined
+      }
+      actions={
+        subscription ? (
+          <>
+            <VisitSiteButton subscription={subscription} />
+            {isAdmin ? (
+              <SubscriptionActions
+                subscription={subscription}
+                onEdit={() => setEditing(true)}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
+      tabs={
+        subscription ? (
+          <Tabs value={tab} onValueChange={openTab}>
+            <TabsList variant="underlined">
+              <TabsTrigger value="overview">
+                <LayoutDashboardIcon {...icon} />
+                {tabs.overview}
+              </TabsTrigger>
+              <TabsTrigger value="domains">
+                <GlobeIcon {...icon} />
+                {tabs.domains}
+              </TabsTrigger>
+              <TabsTrigger value="deploy">
+                <GitBranchIcon {...icon} />
+                {git.tab}
+              </TabsTrigger>
+              <TabsTrigger value="php">
+                <CodeXmlIcon {...icon} />
+                {php.tab}
+              </TabsTrigger>
+              <TabsTrigger value="databases">
+                <DatabaseIcon {...icon} />
+                {databases.tab}
+              </TabsTrigger>
+              <TabsTrigger value="backups">
+                <ArchiveIcon {...icon} />
+                {backups.title}
+              </TabsTrigger>
+              <TabsTrigger value="mail">
+                <MailIcon {...icon} />
+                {mail.tab}
+              </TabsTrigger>
+              <TabsTrigger value="cron">
+                <ClockIcon {...icon} />
+                {cron.tab}
+              </TabsTrigger>
+              <TabsTrigger value="terminal">
+                <TerminalIcon {...icon} />
+                {access.tab}
+              </TabsTrigger>
+              <TabsTrigger value="observability">
+                <ActivityIcon {...icon} />
+                {obs.title}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : undefined
+      }
+    >
+      <QueryBoundary query={query} skeleton="detail">
+        {(subscription) => {
+          const suspended = subscription.status === "suspended"
+          const home = subscription.docroot.replace(/\/httpdocs$/, "")
+          switch (tab) {
+            case "overview":
+              return (
+                <>
+                  <TermNotice
+                    subscription={subscription}
+                    action={
+                      isAdmin ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditing(true)}
+                        >
+                          {t.detail.renew}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                  <SubscriptionSummary
+                    subscription={subscription}
+                    onEdit={() => setEditing(true)}
+                    onOpenTab={openTab}
+                  />
+                  <SubscriptionHosting subscription={subscription} />
+                  <SubscriptionContainerTier subscription={subscription} />
+                  <SubscriptionActivitySection
+                    subscriptionId={subscription.id}
+                  />
+                </>
+              )
+            case "domains":
+              return (
+                <>
+                  <DomainsSection
+                    subscriptionId={subscription.id}
+                    maxDomains={subscription.plan.max_domains}
+                    home={home}
+                    suspended={suspended}
+                  />
+                  <StacksSection subscriptionId={subscription.id} />
+                </>
+              )
+            case "deploy":
+              return (
+                <>
+                  <SubscriptionGitSection
+                    subscriptionId={subscription.id}
+                    suspended={suspended}
+                    onOpenSite={(domainId) =>
+                      setSearch(
+                        { tab: "domains", git: String(domainId) },
+                        { replace: true }
+                      )
+                    }
+                    onOpenDomains={() => openTab("domains")}
+                  />
+                  <SharedEnvCard subscriptionId={subscription.id} />
+                </>
+              )
+            case "php":
+              return (
+                <PhpSection
+                  subscriptionId={subscription.id}
+                  suspended={suspended}
+                />
+              )
+            case "databases":
+              return (
+                <SubscriptionDatabasesSection
+                  subscriptionId={subscription.id}
+                  sysUser={subscription.sys_user}
+                  maxDatabases={subscription.plan.max_databases}
+                />
+              )
+            case "observability":
+              return <Observability subscriptionId={subscription.id} />
+            case "backups":
+              return (
+                <>
+                  <BackupsSection subscriptionId={subscription.id} />
+                  <ScheduleForm scope={subscription.id} />
+                </>
+              )
+            case "mail":
+              return <MailSection subscriptionId={subscription.id} />
+            case "cron":
+              return (
+                <CronSection
+                  subscriptionId={subscription.id}
+                  suspended={suspended}
+                />
+              )
+            case "terminal":
+              return <AccessSection id={subscription.id} />
+          }
+        }}
+      </QueryBoundary>
+      {isAdmin ? (
+        <EditSubscriptionPeek
+          subscription={editing && subscription ? subscription : null}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
+    </Page>
+  )
+}

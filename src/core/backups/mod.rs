@@ -1,0 +1,675 @@
+//! Subscription archives. Files are read/restored through the capability file engine.
+mod archive;
+pub mod destinations;
+pub mod oauth;
+pub mod repo;
+mod restore;
+pub mod store;
+pub use archive::create;
+pub(crate) use archive::{RunOptions, create_with};
+pub mod panel;
+pub mod plans;
+mod quota;
+mod schedule;
+use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, files, subscriptions};
+use crate::hosting::files::Limits;
+use crate::privsep::ops::files::FilesOp;
+use chrono::{DateTime, Utc};
+pub use incremental::{Collected, RecoveryKey, collect, offline, recovery_key};
+pub use quota::{Quota, quota};
+pub use restore::Restored;
+pub use schedule::{Content, Schedule, schedule, set_schedule, spawn_ticker};
+mod incremental;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Backup {
+    pub id: i64,
+    pub subscription_id: i64,
+    pub domain: String,
+    pub status: String,
+    /// The destination's kind (`local`, `s3`, `gdrive`).
+    pub target: String,
+    /// Archive size, or the bytes an incremental run added to its repository.
+    pub size_bytes: i64,
+    pub manifest: Value,
+    pub created_at: DateTime<Utc>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub destination_id: Option<i64>,
+    pub destination_name: Option<String>,
+    /// `archive` | `incremental`.
+    pub mode: String,
+    /// The snapshot id (incremental) or object name (remote archive).
+    pub snapshot: Option<String>,
+    pub content: Value,
+    pub stats: Value,
+    pub error: Option<String>,
+    /// The server backup plan that made it.
+    pub plan_id: Option<i64>,
+    /// Google Drive: the parent folder id and path below it when it was made.
+    #[serde(skip)]
+    pub folder_id: Option<String>,
+    #[serde(skip)]
+    pub folder: Option<String>,
+}
+macro_rules! select_backups {
+    ($rest:literal) => {
+        concat!(
+            "SELECT b.id,b.subscription_id,b.domain,b.status,b.target,b.size_bytes,b.manifest,b.created_at,b.finished_at,b.destination_id,d.name AS destination_name,b.mode,b.snapshot,b.content,b.stats,b.error,b.plan_id,b.folder_id,b.folder FROM backups b LEFT JOIN backup_destinations d ON d.id=b.destination_id ",
+            $rest
+        )
+    };
+}
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Create {
+    pub subscription_id: i64,
+    #[serde(default)]
+    pub excludes: Option<Vec<String>>,
+    /// Legacy: `local` (built-in storage) or `s3` (the environment's S3).
+    #[serde(default)]
+    pub target: Option<String>,
+    /// Default: the schedule's destination.
+    #[serde(default)]
+    pub destination_id: Option<i64>,
+    /// `incremental` | `archive`; default: the schedule's.
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub content: Option<Content>,
+}
+/// Local archive directory: `METRIAL_BACKUP_DIR` wins; otherwise `var/backups` in dev (like
+/// every other dev default, see `HostingConfig`) and `/var/lib/metrial/backups` in system mode.
+pub fn root() -> PathBuf {
+    root_for(
+        std::env::var_os("METRIAL_BACKUP_DIR"),
+        std::env::var("METRIAL_SYSTEM").is_ok_and(|v| v == "1"),
+    )
+}
+fn root_for(dir: Option<std::ffi::OsString>, system: bool) -> PathBuf {
+    match dir.filter(|d| !d.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None if system => PathBuf::from("/var/lib/metrial/backups"),
+        None => PathBuf::from("var/backups"),
+    }
+}
+#[cfg(test)]
+mod root_tests {
+    use super::root_for;
+    use std::path::PathBuf;
+    #[test]
+    fn root_follows_dev_system_split() {
+        assert_eq!(root_for(None, false), PathBuf::from("var/backups"));
+        assert_eq!(
+            root_for(None, true),
+            PathBuf::from("/var/lib/metrial/backups")
+        );
+        assert_eq!(root_for(Some("/x/b".into()), true), PathBuf::from("/x/b"));
+        assert_eq!(root_for(Some("/x/b".into()), false), PathBuf::from("/x/b"));
+        assert_eq!(
+            root_for(Some("".into()), false),
+            PathBuf::from("var/backups")
+        );
+    }
+}
+pub fn archive_path(id: i64) -> PathBuf {
+    root().join(format!("{id}.tar.zst"))
+}
+/// The backup folder belongs to the web user (`metrial`, mode 0700); a file or folder that the
+/// root CLI creates in it is handed to that owner, so the web process can read, download and
+/// delete archives made from the shell. A no-op for everyone but root, and when root itself
+/// owns the folder.
+fn folder_owner() -> Option<(u32, u32)> {
+    use std::os::unix::fs::MetadataExt;
+    if unsafe { libc::geteuid() } != 0 {
+        return None;
+    }
+    let m = std::fs::metadata(root()).ok()?;
+    (m.uid() != 0).then(|| (m.uid(), m.gid()))
+}
+fn hand_over_file(file: &std::fs::File) {
+    if let Some((uid, gid)) = folder_owner() {
+        let _ = std::os::unix::fs::fchown(file, Some(uid), Some(gid));
+    }
+}
+fn hand_over_dir(path: &std::path::Path) {
+    if let Some((uid, gid)) = folder_owner() {
+        let _ = std::os::unix::fs::chown(path, Some(uid), Some(gid));
+    }
+}
+fn internal(e: impl std::fmt::Display) -> CoreError {
+    CoreError::Internal(e.to_string())
+}
+// Cross-process locks serialize archive changes and restore per subscription.
+async fn lock(core: &Core, id: i64) -> CoreResult<sqlx::Transaction<'_, sqlx::Postgres>> {
+    let mut tx = core.db.begin().await?;
+    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(1313,$1::integer)")
+        .bind(i32::try_from(id).map_err(|_| CoreError::invalid("subscription id out of range"))?)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !acquired {
+        return Err(CoreError::conflict(
+            "a backup operation is active for this subscription",
+        ));
+    }
+    Ok(tx)
+}
+pub async fn list(core: &Core, sub: Option<i64>) -> CoreResult<Vec<Backup>> {
+    Ok(sqlx::query_as(select_backups!(
+        "WHERE ($1::bigint IS NULL OR b.subscription_id=$1) ORDER BY b.id DESC"
+    ))
+    .bind(sub)
+    .fetch_all(&core.db)
+    .await?)
+}
+pub async fn get(core: &Core, id: i64) -> CoreResult<Backup> {
+    sqlx::query_as(select_backups!("WHERE b.id=$1"))
+        .bind(id)
+        .fetch_optional(&core.db)
+        .await?
+        .ok_or_else(|| CoreError::not_found("backup"))
+}
+/// A download: the stream and how to name it.
+pub struct Download {
+    pub file: tokio::fs::File,
+    pub filename: String,
+    pub content_type: &'static str,
+}
+
+pub async fn download(core: &Core, actor: &Actor, id: i64) -> CoreResult<Download> {
+    let mut log = Entry::new("backup.download");
+    log.set_target("backup", id);
+    let result = async {
+        access::backup(core, actor, id).await?;
+        let b = get(core, id).await?;
+        log.set_subscription(b.subscription_id);
+        if b.status != "succeeded" {
+            return Err(CoreError::conflict("backup is not ready"));
+        }
+        let stamp = b.created_at.format("%Y%m%d-%H%M%S");
+        if b.mode == "incremental" {
+            Ok(Download {
+                file: incremental::stream(core, &b).await?,
+                filename: format!("{}-{stamp}.tar.gz", b.domain),
+                content_type: "application/gzip",
+            })
+        } else {
+            Ok(Download {
+                file: fetch(core, &b).await?,
+                filename: format!("{}-{stamp}.tar.zst", b.domain),
+                content_type: "application/zstd",
+            })
+        }
+    }
+    .await;
+    log.finish(core, actor, result).await
+}
+
+/// Where an archive lives: the built-in storage keeps `<id>.tar.zst` in the backup folder;
+/// other destinations hold the object named in `snapshot`; old environment S3 archives `<id>`.
+enum ArchiveAt {
+    Builtin,
+    Remote(Box<store::Store>, String),
+    LegacyS3,
+}
+
+async fn archive_at(core: &Core, b: &Backup) -> CoreResult<ArchiveAt> {
+    let Some(dest_id) = b.destination_id else {
+        return if b.target == "local" {
+            Ok(ArchiveAt::Builtin)
+        } else {
+            Err(CoreError::conflict(
+                "the destination of this backup was removed",
+            ))
+        };
+    };
+    let dest = destinations::row(core, dest_id).await?;
+    if dest.builtin {
+        return Ok(ArchiveAt::Builtin);
+    }
+    match &b.snapshot {
+        Some(name) => Ok(ArchiveAt::Remote(
+            Box::new(
+                destinations::subscription_store_at(
+                    core,
+                    &dest,
+                    &destinations::backup_location(&dest, b),
+                    &b.domain,
+                )
+                .await?,
+            ),
+            name.clone(),
+        )),
+        None if dest.kind == "s3" => Ok(ArchiveAt::LegacyS3),
+        None => Err(CoreError::conflict("backup has no archive")),
+    }
+}
+
+/// Opens the archive of a finished backup (a temporary copy for remote destinations).
+async fn fetch(core: &Core, b: &Backup) -> CoreResult<tokio::fs::File> {
+    if b.status != "succeeded" {
+        return Err(CoreError::conflict("backup is not ready"));
+    }
+    let at = archive_at(core, b).await?;
+    if let ArchiveAt::Builtin = at {
+        return tokio::fs::File::open(archive_path(b.id))
+            .await
+            .map_err(internal);
+    }
+    std::fs::create_dir_all(root()).map_err(internal)?;
+    // The folder goes away at once; the open file stays readable until it is closed.
+    let tmp = tempfile::tempdir_in(root()).map_err(internal)?;
+    let path = tmp.path().join("download.tar.zst");
+    let got = match at {
+        ArchiveAt::Remote(store, name) => store.get_file(&name, &path).await,
+        _ => match crate::hosting::backup::S3::from_env() {
+            Ok(s3) => s3.get(b.id, &path).await,
+            Err(e) => Err(e),
+        },
+    };
+    got.map_err(|e| CoreError::conflict(e.to_string()))?;
+    tokio::fs::File::open(path).await.map_err(internal)
+}
+
+pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Backup> {
+    let mut log = Entry::new("backup.remove");
+    log.set_target("backup", id);
+    let result = async {
+        access::backup(core, actor, id).await?;
+        let b = get(core, id).await?;
+        let _lock = lock(core, b.subscription_id).await?;
+        log.set_subscription(b.subscription_id);
+        log.label(&b.domain);
+        if b.status == "running" {
+            return Err(CoreError::conflict("backup is running"));
+        }
+        // A failed run stored nothing to remove. A destination that must be connected again
+        // cannot be reached: the record goes, the remote data stays (noted in the log).
+        let unreachable = match b.destination_id {
+            Some(d) => destinations::row(core, d)
+                .await
+                .is_ok_and(|r| r.status == "needs_reconnect"),
+            None => false,
+        };
+        if unreachable {
+            log.detail("remote_kept", true);
+        }
+        if b.status == "succeeded" && !unreachable {
+            if b.mode == "incremental" {
+                if b.destination_id.is_some() {
+                    incremental::forget(core, &b).await?;
+                }
+            } else {
+                match archive_at(core, &b).await {
+                    Ok(ArchiveAt::Remote(store, name)) => store
+                        .delete(&name)
+                        .await
+                        .map_err(|e| CoreError::conflict(e.to_string()))?,
+                    Ok(ArchiveAt::LegacyS3) => crate::hosting::backup::S3::from_env()
+                        .map_err(internal)?
+                        .delete(id)
+                        .await
+                        .map_err(internal)?,
+                    _ => {}
+                }
+            }
+        }
+        match tokio::fs::remove_file(archive_path(id)).await {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(internal(e)),
+        }
+        sqlx::query("DELETE FROM backups WHERE id=$1")
+            .bind(id)
+            .execute(&core.db)
+            .await?;
+        Ok(b)
+    }
+    .await;
+    log.finish(core, actor, result).await
+}
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Restore {
+    pub id: i64,
+    pub subscription_id: i64,
+    pub path: Option<String>,
+    #[serde(default)]
+    pub safety_snapshot: bool,
+    pub confirm: String,
+    /// `files` (default), `database`, `mail` or `full` (admin).
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub database: Option<String>,
+    /// For `mail`: the mailbox address to restore.
+    #[serde(default)]
+    pub mailbox: Option<String>,
+    #[serde(default)]
+    pub clone_domain: Option<String>,
+    #[serde(default)]
+    pub passwords: std::collections::BTreeMap<String, String>,
+}
+
+/// Database ids in the manifest that `name` (`name` or `engine:name`) selects.
+fn database_ids(m: &Value, name: Option<&str>) -> Vec<i64> {
+    m["databases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| {
+            name.is_none_or(|n| {
+                let db = d["name"].as_str().unwrap_or("");
+                n == db || n == format!("{}:{db}", d["engine"].as_str().unwrap_or(""))
+            })
+        })
+        .filter_map(|d| d["id"].as_i64())
+        .collect()
+}
+
+/// Unpacks the selected parts of an archive into a staging folder.
+async fn stage_archive(
+    core: &Core,
+    b: &Backup,
+    sel: &repo::Selection,
+) -> CoreResult<tempfile::TempDir> {
+    let source = fetch(core, b).await?.into_std().await;
+    let sel = sel.clone();
+    super::blocking("read backup", move || {
+        let stage = tempfile::Builder::new()
+            .prefix(".restore-")
+            .tempdir_in(root())?;
+        let mut tar = tar::Archive::new(zstd::Decoder::new(source)?);
+        let mut homes = 0;
+        for entry in tar.entries()? {
+            let mut e = entry?;
+            let name = e
+                .path()?
+                .to_str()
+                .ok_or_else(|| std::io::Error::other("non UTF-8 archive path"))?
+                .to_string();
+            let db = name
+                .strip_prefix("db-")
+                .and_then(|n| n.strip_suffix(".sql"))
+                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse::<i64>().ok());
+            let mailbox = name
+                .strip_prefix("mail-")
+                .and_then(|n| n.strip_suffix(".tar"))
+                .filter(|n| store::valid_name(n) && n.contains('@') && !n.contains('/'));
+            let wanted = match (name.as_str(), db, mailbox) {
+                ("home.tar", _, _) => sel.files,
+                (_, Some(id), _) => {
+                    sel.all_databases || sel.databases.as_ref().is_some_and(|d| d.contains(&id))
+                }
+                (_, _, Some(addr)) => sel.all_mail || sel.mailboxes.iter().any(|m| m == addr),
+                _ => false,
+            };
+            if !wanted {
+                continue;
+            }
+            if !e.header().entry_type().is_file() {
+                return Err(std::io::Error::other("invalid archive entry"));
+            }
+            if name == "home.tar" {
+                homes += 1;
+                if homes > 1 {
+                    return Err(std::io::Error::other("invalid home archive"));
+                }
+            }
+            std::io::copy(
+                &mut e,
+                &mut std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(stage.path().join(&name))?,
+            )?;
+        }
+        Ok(stage)
+    })
+    .await
+}
+
+/// Restore to an existing subscription or a newly provisioned clone. Each restored
+/// resource is validated through its core operation; partial failures remain retryable.
+pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<Restored> {
+    let mut log = Entry::new("backup.restore");
+    log.set_target("backup", input.id);
+    log.set_subscription(input.subscription_id);
+    let result = async {
+        access::backup(core, actor, input.id).await?;
+        access::subscription(core, actor, input.subscription_id).await?;
+        let b = get(core, input.id).await?;
+        if b.subscription_id == 0 {
+            return Err(CoreError::invalid(
+                "a panel snapshot is restored on a fresh install with `metrial restore-panel` (docs/backup-plans.md)",
+            ));
+        }
+        restore::validate_manifest(&b.manifest)?;
+        if b.status != "succeeded" {
+            return Err(CoreError::conflict("backup is not ready"));
+        }
+        let mode = input.mode.as_deref().unwrap_or("files");
+        if !["files", "full", "database", "mail"].contains(&mode) {
+            return Err(CoreError::invalid("invalid restore mode"));
+        }
+        log.detail("mode", mode);
+        let content: Content = serde_json::from_value(b.content.clone()).unwrap_or(Content {
+            files: true,
+            databases: true,
+            mail: false,
+        });
+        // A full restore also rewrites plan, term and status, and a clone creates a
+        // subscription: both are admin-only. Customers restore files, databases and mail.
+        if mode == "full" || input.clone_domain.is_some() {
+            access::require_admin(actor)?;
+        }
+        if mode != "files" && input.path.is_some() {
+            return Err(CoreError::invalid(
+                "path selection is only supported for files restore",
+            ));
+        }
+        if mode == "database" && input.database.is_none() {
+            return Err(CoreError::invalid("select a database"));
+        }
+        if mode == "mail" && input.mailbox.is_none() {
+            return Err(CoreError::invalid("select a mailbox"));
+        }
+        if (mode == "files" && !content.files)
+            || (mode == "database" && !content.databases)
+            || (mode == "mail" && !content.mail)
+        {
+            return Err(CoreError::invalid("this backup does not contain that part"));
+        }
+        let sub = if let Some(domain) = &input.clone_domain {
+            if input.confirm != *domain {
+                return Err(CoreError::invalid("confirmation must match clone domain"));
+            }
+            let source = &b.manifest["subscription"];
+            subscriptions::create(
+                core,
+                actor,
+                subscriptions::NewSubscription {
+                    customer_id: restore::decode(source["customer_id"].clone())?,
+                    plan_id: restore::decode(source["plan_id"].clone())?,
+                    domain: domain.clone(),
+                    php_enabled: Some(restore::decode(source["php_enabled"].clone())?),
+                    starts_at: None,
+                    ends_at: None,
+                },
+            )
+            .await?
+            .id
+        } else {
+            input.subscription_id
+        };
+        let site = files::site(core, sub).await?;
+        if input.confirm != site.domain {
+            return Err(CoreError::invalid(
+                "confirmation must match the destination domain",
+            ));
+        }
+        let path = input
+            .path
+            .as_ref()
+            .map(|p| files::normalize(p))
+            .transpose()?;
+        if path.as_ref().is_some_and(String::is_empty) {
+            return Err(CoreError::invalid("select a nonempty path or omit path"));
+        }
+        // Mailboxes go back only into the same address, when it exists in the destination.
+        let existing: Vec<String> = incremental::mailboxes(core, site.id)
+            .await?
+            .into_iter()
+            .map(|(d, l)| format!("{l}@{d}"))
+            .collect();
+        let mailboxes: Vec<String> = match mode {
+            "mail" => {
+                let m = input.mailbox.clone().unwrap_or_default();
+                if !existing.contains(&m) {
+                    return Err(CoreError::invalid(
+                        "the mailbox must exist in the destination subscription",
+                    ));
+                }
+                vec![m]
+            }
+            "full" if content.mail => existing.clone(),
+            _ => Vec::new(),
+        };
+        let sel = repo::Selection {
+            files: matches!(mode, "files" | "full") && content.files,
+            path: path.clone(),
+            databases: (mode == "database")
+                .then(|| database_ids(&b.manifest, input.database.as_deref())),
+            all_databases: mode == "full" && content.databases,
+            mailboxes: mailboxes.clone(),
+            all_mail: false,
+        };
+        if mode == "database" && sel.databases.as_ref().is_some_and(Vec::is_empty) {
+            return Err(CoreError::not_found("database in backup"));
+        }
+        if input.safety_snapshot {
+            create(
+                core,
+                actor,
+                Create {
+                    subscription_id: site.id,
+                    ..Create::default()
+                },
+            )
+            .await?;
+        }
+        let _source_lock = lock(core, b.subscription_id).await?;
+        let _dest_lock = if b.subscription_id != site.id {
+            Some(lock(core, site.id).await?)
+        } else {
+            None
+        };
+        let stage = if b.mode == "incremental" {
+            incremental::stage(core, &b, sel.clone()).await?
+        } else {
+            stage_archive(core, &b, &sel).await?
+        };
+        if sel.files {
+            let home = std::fs::File::open(stage.path().join("home.tar"))
+                .map_err(|_| CoreError::invalid("the backup has no files"))?;
+            let limits = Limits {
+                archive_bytes: if site.disk_mb > 0 {
+                    site.disk_mb as u64 * 1024 * 1024
+                } else {
+                    1024 * 1024 * 1024 * 1024
+                },
+                entries: 1_000_000,
+                ..Limits::default()
+            };
+            // The host reads the tar of the home from this descriptor.
+            files::call_fds::<()>(
+                core,
+                &site,
+                limits,
+                FilesOp::Restore { only: path },
+                vec![home.into()],
+            )
+            .await?;
+        }
+        let databases = if matches!(mode, "database" | "full") && content.databases {
+            restore::databases(core, actor, &b, &site, &input, stage.path()).await?
+        } else {
+            Vec::new()
+        };
+        let mut restored_mail = Vec::new();
+        for m in &mailboxes {
+            let file = stage.path().join(format!("mail-{m}.tar"));
+            let Ok(tar) = std::fs::File::open(&file) else {
+                if mode == "mail" {
+                    return Err(CoreError::not_found("mailbox in backup"));
+                }
+                continue;
+            };
+            let (local, domain) = m.split_once('@').expect("address");
+            let (host, d, l) = (core.host(), domain.to_string(), local.to_string());
+            super::blocking("restore mailbox", move || {
+                use std::os::fd::AsFd;
+                host.mail_import_maildir(&d, &l, tar.as_fd())
+                    .map(|_| ())
+                    .map_err(|f| std::io::Error::other(f.message))
+            })
+            .await?;
+            restored_mail.push(m.clone());
+        }
+        if mode == "full" {
+            restore::panel(core, actor, &b, &site).await?;
+        }
+        Ok(Restored {
+            backup_id: b.id,
+            subscription_id: site.id,
+            databases,
+            mailboxes: restored_mail,
+        })
+    }
+    .await;
+    if let Ok(r) = &result {
+        log.set_subscription(r.subscription_id);
+    }
+    log.finish(core, actor, result).await
+}
+
+#[derive(Serialize)]
+pub struct Target {
+    pub name: &'static str,
+    pub available: bool,
+}
+/// Legacy view of the storage targets (`local`, the environment's S3).
+pub async fn targets() -> Vec<Target> {
+    let mut targets = vec![Target {
+        name: "local",
+        available: true,
+    }];
+    if let Ok(s3) = crate::hosting::backup::S3::from_env() {
+        targets.push(Target {
+            name: "s3",
+            available: s3.list().await.is_ok(),
+        });
+    }
+    targets
+}
+
+/// Runs `f` on a dedicated thread with idle I/O priority and nice 19 (never on a shared pool
+/// thread, which would keep the lowered priority).
+pub(crate) fn low_priority<T: Send + 'static>(
+    f: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> std::io::Result<T> {
+    std::thread::Builder::new()
+        .name("metrial-backup".into())
+        .spawn(move || {
+            unsafe {
+                libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+                libc::syscall(libc::SYS_ioprio_set, 1, 0, 3 << 13);
+            }
+            f()
+        })?
+        .join()
+        .map_err(|_| std::io::Error::other("backup worker panicked"))?
+}

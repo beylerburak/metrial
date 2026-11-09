@@ -1,0 +1,194 @@
+import { CircleAlertIcon, ShieldAlertIcon } from "lucide-react"
+import { useState } from "react"
+
+import { Callout } from "@/components/shared/callout"
+import { SectionCard } from "@/components/shared/section-card"
+import { SettingsRow } from "@/components/shared/settings-rows"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
+import { useIsAdmin } from "@/features/auth"
+import {
+  TierBadge,
+  containerTiersMessages,
+  isTier,
+} from "@/features/container-tiers"
+import { usePlans } from "@/features/plans"
+import { commonMessages, useMessages } from "@/i18n"
+import { useErrorMessage } from "@/lib/use-error-message"
+
+import { useUpdateContainerTier } from "../hooks/use-update-container-tier"
+import { subscriptionsMessages } from "../messages"
+import type { ContainerTierChoice, Subscription } from "../types"
+
+/** Overview setting: the subscription's container tier; admins change it in a dialog. */
+export function SubscriptionContainerTier({
+  subscription: s,
+}: {
+  subscription: Subscription
+}) {
+  const { containerTier: t } = useMessages(subscriptionsMessages)
+  const tiers = useMessages(containerTiersMessages)
+  const isAdmin = useIsAdmin()
+  const [editing, setEditing] = useState(false)
+  const effective = s.container_tier_effective
+  const label = isTier(effective) ? tiers.tiers[effective] : effective
+
+  return (
+    <SectionCard
+      title={t.section}
+      description={t.sectionDescription}
+      as="div"
+      variant="flat"
+    >
+      <SettingsRow
+        title={
+          <span className="inline-flex items-center gap-2">
+            {t.title}
+            <TierBadge tier={effective} />
+          </span>
+        }
+        description={s.container_tier ? t.own(label) : t.fromPlan(label)}
+        action={
+          isAdmin ? (
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              {t.change}
+            </Button>
+          ) : undefined
+        }
+      />
+      {isAdmin ? (
+        <Dialog open={editing} onOpenChange={setEditing}>
+          {editing ? (
+            <TierForm subscription={s} onClose={() => setEditing(false)} />
+          ) : null}
+        </Dialog>
+      ) : null}
+    </SectionCard>
+  )
+}
+
+function TierForm({
+  subscription: s,
+  onClose,
+}: {
+  subscription: Subscription
+  onClose: () => void
+}) {
+  const { containerTier: t } = useMessages(subscriptionsMessages)
+  const tiers = useMessages(containerTiersMessages)
+  const common = useMessages(commonMessages)
+  const errorMessage = useErrorMessage()
+  const mutation = useUpdateContainerTier()
+  const plans = usePlans()
+  const [choice, setChoice] = useState<ContainerTierChoice>(
+    isTier(s.container_tier) ? s.container_tier : "plan"
+  )
+  // Without an own tier the effective one is the plan's; otherwise look the plan up.
+  const planTier = s.container_tier
+    ? plans.data?.find((p) => p.id === s.plan_id)?.container_tier
+    : s.container_tier_effective
+  const hasCustomer = s.customer_id !== null
+  const error = mutation.isError ? errorMessage(mutation.error) : null
+
+  return (
+    <DialogContent className="sm:max-w-lg">
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          mutation.mutate({ id: s.id, tier: choice }, { onSuccess: onClose })
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{t.dialogTitle}</DialogTitle>
+          <DialogDescription>{t.dialogDescription}</DialogDescription>
+        </DialogHeader>
+        <Field>
+          <FieldLabel htmlFor="subscription-container-tier">
+            {t.title}
+          </FieldLabel>
+          <Select
+            value={choice}
+            onValueChange={(v) => {
+              setChoice(v as ContainerTierChoice)
+              mutation.reset()
+            }}
+            disabled={mutation.isPending}
+          >
+            <SelectTrigger id="subscription-container-tier">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="plan">
+                {isTier(planTier)
+                  ? t.planDefault(tiers.tiers[planTier])
+                  : t.planDefaultUnknown}
+              </SelectItem>
+              <SelectItem value="standard">{tiers.tiers.standard}</SelectItem>
+              <SelectItem value="extended">{tiers.tiers.extended}</SelectItem>
+              <SelectItem value="trusted" disabled={hasCustomer}>
+                {tiers.tiers.trusted}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            {choice === "plan"
+              ? isTier(planTier)
+                ? tiers.hints[planTier]
+                : null
+              : tiers.hints[choice]}
+          </FieldDescription>
+          {hasCustomer ? (
+            <FieldDescription>{t.trustedNeedsPlatform}</FieldDescription>
+          ) : null}
+        </Field>
+        {choice === "trusted" ? (
+          <Callout
+            variant="warning"
+            icon={ShieldAlertIcon}
+            lead={t.trustedWarningLead}
+          >
+            {t.trustedWarning}
+          </Callout>
+        ) : null}
+        {error ? (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={onClose}
+          >
+            {common.cancel}
+          </Button>
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? <Spinner /> : null}
+            {t.submit}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  )
+}

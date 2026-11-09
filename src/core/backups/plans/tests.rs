@@ -1,0 +1,281 @@
+use super::*;
+
+fn at(s: &str) -> DateTime<Utc> {
+    s.parse().unwrap()
+}
+
+fn input() -> PlanInput {
+    serde_json::from_value(json!({"name": "Nightly", "frequency": "daily"})).unwrap()
+}
+
+fn plan(frequency: &str) -> Plan {
+    let i = input();
+    Plan {
+        id: 1,
+        name: i.name,
+        enabled: true,
+        destination_id: None,
+        destination_name: "Local storage".into(),
+        destination_kind: "local".into(),
+        frequency: frequency.into(),
+        every_hours: 6,
+        times: vec!["03:00".into(), "03:30".into(), "15:45".into()],
+        hour: 2,
+        minute: 15,
+        weekday: 3,
+        day_of_month: 8,
+        mode: "incremental".into(),
+        keep_last: 0,
+        keep_daily: 7,
+        keep_weekly: 4,
+        keep_monthly: 0,
+        include_panel: true,
+        subscriptions: "all".into(),
+        content: Content::default(),
+        excludes: vec![],
+        concurrency: 1,
+        selected: vec![],
+        last_run: None,
+        next_run: None,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+    }
+}
+
+#[test]
+fn defaults_of_a_minimal_input_are_sane() {
+    let mut i = input();
+    assert!(validate(&mut i).is_ok());
+    assert!(i.enabled && i.include_panel);
+    assert_eq!(i.subscriptions, "all");
+    assert_eq!(i.mode, "incremental");
+    assert_eq!(
+        (i.hour, i.minute, i.keep_daily, i.keep_weekly),
+        (3, 0, 7, 4)
+    );
+    assert_eq!(i.content, Content::default());
+}
+
+#[test]
+fn validation() {
+    type Change = Box<dyn Fn(&mut PlanInput)>;
+    let cases: Vec<Change> = vec![
+        Box::new(|p| p.name = " ".into()),
+        Box::new(|p| p.frequency = "hourly".into()),
+        Box::new(|p| p.every_hours = 5),
+        Box::new(|p| {
+            p.frequency = "times".into();
+            p.times = vec![];
+        }),
+        Box::new(|p| {
+            p.frequency = "times".into();
+            p.times = vec!["24:00".into()];
+        }),
+        Box::new(|p| {
+            p.frequency = "times".into();
+            p.times = vec!["3:00".into()];
+        }),
+        Box::new(|p| p.mode = "mirror".into()),
+        Box::new(|p| p.minute = 60),
+        Box::new(|p| p.weekday = 0),
+        Box::new(|p| p.day_of_month = 29),
+        Box::new(|p| {
+            p.keep_daily = 0;
+            p.keep_weekly = 0;
+        }),
+        Box::new(|p| p.subscriptions = "some".into()),
+        Box::new(|p| {
+            p.subscriptions = "none".into();
+            p.include_panel = false;
+        }),
+        Box::new(|p| {
+            p.content = Content {
+                files: false,
+                databases: false,
+                mail: false,
+            }
+        }),
+        Box::new(|p| p.concurrency = 5),
+        Box::new(|p| p.excludes = vec!["../x".into()]),
+        Box::new(|p| {
+            let s = PlanSubscription {
+                subscription_id: 4,
+                domain: String::new(),
+                listed: true,
+                content: Content::default(),
+            };
+            p.selected = vec![s.clone(), s];
+        }),
+    ];
+    for (i, change) in cases.iter().enumerate() {
+        let mut p = input();
+        change(&mut p);
+        assert!(validate(&mut p).is_err(), "case {i}");
+    }
+    // Only the panel: no subscription content needed.
+    let mut p = input();
+    p.subscriptions = "none".into();
+    p.content = Content {
+        files: false,
+        databases: false,
+        mail: false,
+    };
+    assert!(validate(&mut p).is_ok());
+    // Times are sorted and deduplicated; entries that change nothing are dropped.
+    let mut p = input();
+    p.frequency = "times".into();
+    p.times = vec!["15:00".into(), "03:00".into(), "15:00".into()];
+    p.selected = vec![PlanSubscription {
+        subscription_id: 9,
+        domain: String::new(),
+        listed: false,
+        content: Content::default(),
+    }];
+    validate(&mut p).unwrap();
+    assert_eq!(p.times, vec!["03:00", "15:00"]);
+    assert!(p.selected.is_empty());
+}
+
+#[test]
+fn every_n_hours_counts_from_the_start_hour() {
+    let p = plan("hours"); // every 6 h from 02:15
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T02:15:00Z")).as_deref(),
+        Some("2026-11-08T02")
+    );
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T08:40:00Z")).as_deref(),
+        Some("2026-11-08T08")
+    );
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T20:59:00Z")).as_deref(),
+        Some("2026-11-08T20")
+    );
+    assert_eq!(due_slot(&p, at("2026-11-08T08:14:00Z")), None);
+    assert_eq!(due_slot(&p, at("2026-11-08T09:20:00Z")), None);
+    let mut hourly = plan("hours");
+    hourly.every_hours = 1;
+    hourly.minute = 0;
+    assert_eq!(
+        due_slot(&hourly, at("2026-11-08T17:00:00Z")).as_deref(),
+        Some("2026-11-08T17")
+    );
+}
+
+#[test]
+fn times_of_day_are_separate_slots() {
+    let p = plan("times");
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T03:10:00Z")).as_deref(),
+        Some("2026-11-08T03:00")
+    );
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T03:31:00Z")).as_deref(),
+        Some("2026-11-08T03:30")
+    );
+    assert_eq!(due_slot(&p, at("2026-11-08T15:44:00Z")), None);
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T15:50:00Z")).as_deref(),
+        Some("2026-11-08T15:45")
+    );
+    assert_eq!(due_slot(&p, at("2026-11-08T16:00:00Z")), None);
+}
+
+#[test]
+fn daily_weekly_monthly() {
+    let p = plan("daily");
+    assert_eq!(
+        due_slot(&p, at("2026-11-08T02:20:00Z")).as_deref(),
+        Some("2026-11-08")
+    );
+    assert_eq!(due_slot(&p, at("2026-11-08T03:20:00Z")), None);
+    let w = plan("weekly"); // Wednesday
+    assert_eq!(due_slot(&w, at("2026-11-08T02:20:00Z")), None);
+    assert_eq!(
+        due_slot(&w, at("2026-11-11T02:20:00Z")).as_deref(),
+        Some("2026-11-11")
+    );
+    let m = plan("monthly"); // the 8th
+    assert_eq!(
+        due_slot(&m, at("2026-11-08T02:20:00Z")).as_deref(),
+        Some("2026-11")
+    );
+    assert_eq!(due_slot(&m, at("2026-11-09T02:20:00Z")), None);
+}
+
+#[test]
+fn next_runs() {
+    let p = plan("hours");
+    assert_eq!(
+        next_run(&p, at("2026-11-08T02:16:00Z")),
+        Some(at("2026-11-08T08:15:00Z"))
+    );
+    assert_eq!(
+        next_run(&p, at("2026-11-08T02:00:00Z")),
+        Some(at("2026-11-08T02:15:00Z"))
+    );
+    let t = plan("times");
+    assert_eq!(
+        next_run(&t, at("2026-11-08T03:10:00Z")),
+        Some(at("2026-11-08T03:30:00Z"))
+    );
+    assert_eq!(
+        next_run(&t, at("2026-11-08T16:00:00Z")),
+        Some(at("2026-11-09T03:00:00Z"))
+    );
+    let w = plan("weekly");
+    assert_eq!(
+        next_run(&w, at("2026-11-08T12:00:00Z")),
+        Some(at("2026-11-11T02:15:00Z"))
+    );
+    let m = plan("monthly");
+    assert_eq!(
+        next_run(&m, at("2026-11-08T12:00:00Z")),
+        Some(at("2026-12-08T02:15:00Z"))
+    );
+}
+
+#[test]
+fn subscription_selection_and_overrides() {
+    let subs: Vec<(i64, String)> = (1..=4).map(|i| (i, format!("s{i}.test"))).collect();
+    let entry = |id: i64, listed: bool, mail: bool| PlanSubscription {
+        subscription_id: id,
+        domain: String::new(),
+        listed,
+        content: Content {
+            files: true,
+            databases: true,
+            mail,
+        },
+    };
+    let ids = |t: Vec<Target>| t.into_iter().map(|t| t.subscription_id).collect::<Vec<_>>();
+    // "all subs, but no mail for 2 and 3"
+    let mut p = plan("daily");
+    p.selected = vec![entry(2, false, false), entry(3, false, false)];
+    let t = targets(&p, &subs);
+    assert_eq!(ids(t.clone()), vec![1, 2, 3, 4]);
+    assert!(t[0].content.mail && !t[1].content.mail && !t[2].content.mail);
+    // "all subs except 4, and for 1 no mail" (new subscriptions are included)
+    p.subscriptions = "except".into();
+    p.selected = vec![entry(4, true, true), entry(1, false, false)];
+    let mut more = subs.clone();
+    more.push((5, "new.test".into()));
+    let t = targets(&p, &more);
+    assert_eq!(ids(t.clone()), vec![1, 2, 3, 5]);
+    assert!(!t[0].content.mail && t[1].content.mail);
+    // "only 2 and 3"
+    p.subscriptions = "only".into();
+    p.selected = vec![entry(2, true, true), entry(3, true, true)];
+    assert_eq!(ids(targets(&p, &more)), vec![2, 3]);
+    // The plan's own content narrows the overrides; nothing left = not backed up.
+    p.subscriptions = "all".into();
+    p.content = Content {
+        files: false,
+        databases: false,
+        mail: true,
+    };
+    p.selected = vec![entry(2, false, false)];
+    assert_eq!(ids(targets(&p, &subs)), vec![1, 3, 4]);
+    p.subscriptions = "none".into();
+    assert!(targets(&p, &subs).is_empty());
+}

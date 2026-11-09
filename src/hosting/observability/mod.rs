@@ -1,0 +1,11 @@
+//! Subscription-scoped logging, access parsing and resource counters.
+mod access;
+mod config;
+mod logs;
+mod resources;
+pub use access::{Access, parse_access};
+pub use config::{ensure_php_logs, prepare_logs, remove_rotation, rotation};
+pub use logs::{BATCH_BYTES, Batch, LogQuery, as_log_user, batch_limited, journal, log_file, tail};
+pub use resources::resources;
+#[cfg(test)]
+mod tests;

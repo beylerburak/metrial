@@ -1,0 +1,94 @@
+@@domain
+rich.example	0	vrt_hst	plesk-php83-fpm	1	/var/www/vhosts/rich.example/httpdocs	sysuser9	/var/www/vhosts/rich.example
+@@client
+customer9	Customer 9	Company 9	customer9@example.net	+90 000 000 00 00
+@@plan
+Business
+@@limits
+disk_space	10737418240
+max_traffic	-1
+max_site	3
+max_subdom	5
+max_dom_aliases	2
+max_db	3
+max_box	20
+mbox_quota	1073741824
+expiration	-1
+@@usage
+1048576	2097152	4096
+@@sites
+other.example	vrt_hst	0	/var/www/vhosts/rich.example/other.example
+blog.rich.example	vrt_hst	1	/var/www/vhosts/rich.example/blog.rich.example
+evil.example	vrt_hst	0	/etc
+fwd.example	std_fwd	0	
+@@subdomains
+@@aliases
+rich-alias.example	rich.example	true	true
+@@databases
+31	rich_wp	mysql	localhost
+32	rich_pg	postgresql	localhost
+33	x; DROP	mysql	localhost
+@@dbusers
+rich_u	31
+@@mail
+101	rich.example	info	true	false	true	1073741824
+102	rich.example	team	false	true	false	-1
+103	rich.example	evil/../../x	true	false	false	-1
+104	other.example	hello	true	false	false	-1
+@@mailaliases
+101	sales
+@@redirects
+102	A@example.org
+102	b@example.org
+@@responders
+101	true	Away	Out of office.\nBack Monday.	2030-01-31
+@@domparams
+rich.example	nonexist_mail	catch
+rich.example	catch_addr	info@rich.example
+@@maildu
+rich.example	info	4096
+@@cron
+|MAILTO=""
+|# m h dom mon dow command
+|*/15 * * * * /opt/plesk/php/8.3/bin/php -q /var/www/vhosts/rich.example/httpdocs/wp-cron.php
+|30 3 * * 0 cd /var/www/vhosts/rich.example/httpdocs && /usr/bin/php artisan schedule:run >/dev/null 2>&1
+|@reboot /var/www/vhosts/rich.example/start.sh
+|@@mailpw
+@@php
+|Performance settings:
+|memory_limit = 512M
+|max_execution_time = 120
+|post_max_size = 64M
+|upload_max_filesize = 64M
+|opcache.enable = 1
+|display_errors = off
+|date.timezone = Europe/Istanbul
+|max_input_vars = 3000
+|Additional directives:
+@@wpconfig
+|#file httpdocs/wp-config.php
+|define( 'DB_NAME', 'rich_wp' );
+|define( 'DB_USER', 'rich_u' );
+|define( 'DB_HOST', 'localhost' );
+@@certificate
+|-----BEGIN CERTIFICATE-----
+|MIIBrjCCAVSgAwIBAgIUQsN6s+3lARUy6LG0w5TjZWJIRgYwCgYIKoZIzj0EAwIw
+|FzEVMBMGA1UEAwwMcmljaC5leGFtcGxlMB4XDTI2MTEwNjE2MzYwOFoXDTM2MTEw
+|MzE2MzYwOFowFzEVMBMGA1UEAwwMcmljaC5leGFtcGxlMFkwEwYHKoZIzj0CAQYI
+|KoZIzj0DAQcDQgAEiSWsSXm/Cua5/gTcV59kyalC5DaPDe5rM9UFGuouBDAOUqEh
+|nCpzWZnfLkSPaz72BjoL6Y6wgEd2CzwNhvmT5KN+MHwwHQYDVR0OBBYEFKCUKt8E
+|30T6lf/FM2qVtfp1Ms8uMB8GA1UdIwQYMBaAFKCUKt8E30T6lf/FM2qVtfp1Ms8u
+|MA8GA1UdEwEB/wQFMAMBAf8wKQYDVR0RBCIwIIIMcmljaC5leGFtcGxlghB3d3cu
+|cmljaC5leGFtcGxlMAoGCCqGSM49BAMCA0gAMEUCIQCG156IBB8AtGcmihl7Rf34
+|8+4DSd+ab660zbniCJRDPgIge793A3t8D6Qpd1qeBjLbS0FQWUgH0PMTWqu+NnY0
+|D5o=
+|-----END CERTIFICATE-----
+@@certificate_key
+|-----BEGIN PRIVATE KEY-----
+|MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgRefKDtR0LAVnWjno
+|3Ce13OYxpWAvfquZOq2vm5c9NP2hRANCAASJJaxJeb8K5rn+BNxXn2TJqULkNo8N
+|7msz1QUa6i4EMA5SoSGcKnNZmd8uRI9rPvYGOgvpjrCAR3YLPA2G+ZPk
+|-----END PRIVATE KEY-----
+@@mailpw
+||               info@rich.example |     | Fixture-Pass-1                       |
+||              hello@other.example |     | short                                |

@@ -1,0 +1,66 @@
+# Hosting model
+
+metrial offers both a panel (files, domains, SSL, databases, cron, PHP settings) and, per plan,
+a Linux shell, with a clear line between them: the panel owns the edges, the customer owns their home. Each subscription already is a Linux user (`m<id>`)
+with its own home, PHP-FPM pool and nginx vhost. That user boundary is the contract:
+
+| Owned by the panel (root, customer can't edit directly) | Owned by the customer (inside their user) |
+|---|---|
+| nginx vhosts, domains, aliases, redirects | Files under the subscription home |
+| TLS certificates (Let's Encrypt, uploaded) | Code, `.env`, build output |
+| PHP-FPM pool, PHP version, `php.ini` overrides | Git checkout, Composer/npm installs |
+| Databases and DB users | Their own processes in the shell |
+| Cron entries (so they are logged and limited) | Anything a normal unprivileged user can do |
+| SFTP access, quotas, limits | |
+| Action log | |
+
+Rules that follow from this:
+
+1. **The panel is the source of truth for anything outside the home.** If a customer
+   could edit their nginx config by hand, the panel could no longer regenerate it, suspend
+   the site or apply SSL safely. So those files are root-owned and panel-generated.
+2. **Inside the home, anything goes.** The panel never assumes it knows what is in
+   `httpdocs`; the file manager and the shell are two views of the same directory.
+3. **Shell is an option per plan, not the default.** Site owners mostly want the panel;
+   developers want SSH. Plan flag `shell_access: none | sftp | ssh`.
+4. **No root, no sudo, ever.** Full control means *as their own user*. For a
+   customer who truly needs root, the answer is a VPS/container product, not shared hosting.
+
+## Shell access options
+
+| Option | What it gives | Cost |
+|---|---|---|
+| SFTP only (chroot) | File transfer, no commands | Cheapest, safest; replaces FTP |
+| SSH as `m<id>` | Real shell, own user, sees other users' names but not files | Needs resource limits (below) |
+| Web terminal in the panel | Same SSH session in the browser (xterm.js over WebSocket) | Same as SSH, plus auth via panel session |
+| Per-subscription container | Root inside the container | Different product; heavier, later |
+
+SFTP is available to everyone, SSH and the web terminal on plans that allow them. There is no plain FTP.
+
+## Limits applied before a shell is opened
+
+- Per-user systemd slice: `CPUQuota`, `MemoryMax`, `TasksMax` (fork bombs, runaway builds).
+- Disk quota per user (the plan's `disk_mb`).
+- `hidepid=2` on `/proc` so users can't see other users' processes.
+- Home dirs `0750`, owned by `m<id>`, group `nginx` read-only .
+- Long-running processes (Node apps) run as a panel-managed systemd user service, not as
+  `nohup` in a shell, so the panel can see, restart and suspend them.
+
+## Apps: same model, a runtime per site
+
+A subscription stays one Linux user. Inside it, each site (domain) picks a **runtime**:
+
+| Runtime | How it runs | nginx |
+|---|---|---|
+| `static` | Files only | Serves the docroot |
+| `php` | Per-user PHP-FPM pool | FastCGI to the pool socket |
+| `node` (later: any process) | Panel-managed systemd service as `m<id>`, inside the user's slice | Reverse proxy to a local port/socket |
+| `container` | Rootless Podman as `m<id>`, inside the user's slice ([README](../README.md), "Cron jobs and app runtimes") | Reverse proxy |
+
+Git deploy + build command feeds any runtime. App hosting needs no second product: same user, same limits, same files, same log.
+
+## Scope
+
+- The panel is operated by an administrator; customer login is optional and scoped to the customer's own records.
+- No plain FTP, SFTP only.
+- Every capability ships on three surfaces at once: UI, CLI and MCP (see [principles.md](principles.md)).

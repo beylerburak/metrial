@@ -1,0 +1,69 @@
+# Development
+
+How to build and run metrial locally. For installing on a server see [install.md](install.md); for the design see [architecture.md](architecture.md).
+
+## Layout
+
+- `src/` is the Rust backend (axum + sqlx/Postgres).
+  - `core/` is the business logic, one module per resource; it writes the action log.
+  - Three thin adapters sit over the core: `api/` (HTTP for the web UI), `cli/` (`metrial <noun> <verb>`) and `mcp/` (MCP server).
+  - `auth/` holds sessions and access policy, `hosting/` the server-side effects (site folders, nginx vhosts, PHP-FPM pools, systemd units), and `ui.rs` serves the embedded SPA.
+  - See [architecture.md](architecture.md).
+- `migrations/` holds the SQL migrations, applied on startup.
+- `web/` is React + Vite + shadcn (radix, vega style) with design tokens in `web/src/index.css`. It is feature-based:
+  - `src/app/`: providers, router, query client
+  - `src/features/<feature>/`: `api.ts`, `types.ts`, `hooks/`, `components/`, `pages/`, `index.ts` (public surface)
+  - `src/components/ui/`: shadcn components; `src/components/shared/`: app-wide building blocks
+  - `src/lib/`: api client, formatting, helpers
+- `scripts/` has the installer (`install.sh`) and the mail, webmail and database UI setup scripts; `scripts/e2e/` has the end-to-end harness; `tests/` has container fixtures for integration tests.
+
+## Running locally
+
+Requirements: a recent stable Rust toolchain (edition 2024), Node.js with npm, and Docker (for Postgres).
+
+```sh
+docker compose up -d                       # Postgres on 127.0.0.1:5460
+cp .env.example .env                       # DATABASE_URL and METRIAL_PORT
+cargo run -- user add you@example.com --name "Your Name"   # prompts for a password
+cargo run                                  # API on :8080
+cd web && npm install && npm run dev       # UI on :5173, proxies /api to :8080
+```
+
+`.env.example` sets `DATABASE_URL=postgres://metrial:metrial@127.0.0.1:5460/metrial` (the database from `docker-compose.yml`) and `METRIAL_PORT=8080`. Migrations run on startup.
+
+`docker-compose.yml` also defines two optional containers that act as customer database servers for local development: MariaDB on `127.0.0.1:3360` and a second PostgreSQL on `127.0.0.1:5461`. Point the panel at them under Tools & Settings > Database servers, or with the `METRIAL_MYSQL_ADMIN_URL` / `METRIAL_PG_ADMIN_URL` fallbacks (see [Databases](cli.md#databases)).
+
+Without `METRIAL_SYSTEM=1` the panel is in development mode: hosting actions only write files under `var/` (site folders, nginx and PHP-FPM config, systemd units); no Linux users are created, nothing is chowned or reloaded, and no root is needed. The environment variables that switch behavior for a real server are listed per area in the [CLI reference](cli.md#hosting).
+
+Web scripts (`web/package.json`): `npm run dev` (Vite), `npm run build` (`tsc -b && vite build`), `npm run lint`, `npm run typecheck`, `npm run format`.
+
+## Checks
+
+```sh
+cargo test
+cargo clippy -- -D warnings
+cd web && npm run build && npm run lint
+```
+
+Some integration tests need containers or a throwaway database (for example `METRIAL_TEST_DATABASE_URL` for the access-matrix tests, and the systemd image described under [Cron jobs and app runtimes](cli.md#cron-jobs-and-app-runtimes)). Never point test variables at a database you care about.
+
+## Release build
+
+```sh
+(cd web && npm run build) && cargo build --release   # UI is embedded at compile time
+./target/release/metrial
+```
+
+`build.rs` creates `web/dist` if it is missing, so the backend compiles without a UI build; build the UI first for a binary that serves it.
+
+Set `METRIAL_SECURE_COOKIE=1` when serving over HTTPS. The panel listens on `METRIAL_BIND` (default `127.0.0.1:8080`; `host:port`, `[v6]:port` or a bare IP with `METRIAL_PORT`), so put nginx in front of it.
+
+## Server install
+
+`scripts/install.sh` sets up Debian 12/13 or Ubuntu 24.04: nginx (nginx.org mainline when the distribution's is too old for HTTP/2 + HTTP/3), PHP-FPM, PostgreSQL, optional MariaDB, `/etc/metrial/metrial.env`, a hardened `metrial.service`, a catch-all site and the panel vhost (optional Let's Encrypt). It is idempotent and supports `--dry-run`. After the first sign-in the server setup wizard (`metrial setup ...`, `GET /api/setup`) finishes the public address, panel and mail names, certificate and plan defaults from the panel. See [install.md](install.md).
+
+`metrial doctor` (MCP `doctor`, `GET /api/doctor`) checks env, folders and permissions, nginx/PHP-FPM/systemd, the database and ACME settings with PASS/WARN/FAIL and hints.
+
+## Secrets at rest
+
+Secret values (secret build variables of a git deployment, secret app variables) are stored as `enc:v1:...`, encrypted with XChaCha20-Poly1305 (`src/core/crypto.rs`). The key is `METRIAL_SECRET_KEY` (64 hex characters) or the key file `METRIAL_SECRET_KEY_FILE` (default `/etc/metrial/secret.key` with `METRIAL_SYSTEM=1`, else `var/secret.key`), created with mode `600` on first start. At start existing plaintext secrets are encrypted once; a key that does not match the stored data stops the panel. **Back the key up separately from database backups** ([install.md](install.md#secret-key)); `metrial doctor` checks it.

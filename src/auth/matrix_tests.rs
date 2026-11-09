@@ -1,0 +1,835 @@
+//! Access matrix over every protected route, generated from the router source
+//! ([`super::policy::tests::protected_routes`]), so new routes are covered by default.
+//!
+//! Without a database: every route that is not on the customer allowlist answers 403 for
+//! each kind of customer actor. With `METRIAL_TEST_DATABASE_URL` (a throwaway database; it
+//! is migrated and gets fixture rows): a real customer session gets 403 on admin routes and
+//! 404 on every scoped route addressing another customer's records or the platform owner's
+//! own (customerless) subscription, and scoped lists leak nothing of either.
+
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::Body,
+    extract::Request,
+    http::{Method, StatusCode, header},
+    middleware::{self, Next},
+    response::Response,
+};
+use tower::ServiceExt;
+
+use super::policy::{Scope, customer_scope, tests::protected_routes};
+use crate::core::{Actor, Core};
+use crate::state::AppState;
+
+fn app(core: Core, inject: Option<Actor>) -> Router {
+    let state = AppState::new(core.clone());
+    let router = crate::api::router()
+        .merge(super::account_router())
+        .layer(middleware::from_fn_with_state(core, super::authorize));
+    let router = match inject {
+        Some(actor) => router.layer(middleware::from_fn(move |mut req: Request, next: Next| {
+            let actor = actor.clone();
+            async move {
+                req.extensions_mut().insert(actor);
+                Ok::<Response, std::convert::Infallible>(next.run(req).await)
+            }
+        })),
+        None => router.layer(middleware::from_fn_with_state(
+            state.db.clone(),
+            super::require_auth,
+        )),
+    };
+    Router::new().nest("/api", router).with_state(state)
+}
+
+fn concrete(path: &str, id: i64) -> String {
+    let mut out = String::new();
+    let mut rest = path;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let close = rest[open..].find('}').unwrap() + open;
+        out.push_str(if &rest[open..=close] == "{id}" {
+            Box::leak(id.to_string().into_boxed_str())
+        } else {
+            "x"
+        });
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+async fn status(
+    app: &Router,
+    method: &Method,
+    uri: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, String) {
+    let mut req = Request::builder().method(method.clone()).uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, format!("metrial_session={c}"));
+    }
+    let req = req
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let s = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 22)
+        .await
+        .unwrap_or_default();
+    (s, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn lazy_core() -> Core {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+        .unwrap();
+    Core::new(db, Arc::new(crate::hosting::HostingConfig::dev()))
+}
+
+fn customer_actors() -> Vec<Actor> {
+    vec![
+        Actor::Customer {
+            id: 9,
+            email: "c@x.test".into(),
+            customer_id: 3,
+            impersonator: None,
+        },
+        Actor::Customer {
+            id: 1,
+            email: "c@x.test".into(),
+            customer_id: 3,
+            impersonator: Some("admin@x.test".into()),
+        },
+        Actor::CustomerToken {
+            token: "ci".into(),
+            customer_id: 3,
+        },
+    ]
+}
+
+#[tokio::test]
+async fn customers_get_403_on_every_unlisted_route() {
+    let routes = protected_routes();
+    let mut denied = 0;
+    for actor in customer_actors() {
+        let app = app(lazy_core(), Some(actor.clone()));
+        for (m, p) in &routes {
+            if customer_scope(m, p).is_some() {
+                continue;
+            }
+            let (s, body) = status(&app, m, &format!("/api{}", concrete(p, 1)), None).await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{actor:?} {m} {p}: {body}");
+            assert!(body.contains("\"forbidden\""), "{m} {p}: {body}");
+            denied += 1;
+        }
+    }
+    assert!(denied > 3 * 20, "only {denied} denials checked");
+}
+
+struct Fixture {
+    core: Core,
+    tag: String,
+    cookie: String,
+    own: Ids,
+    other: Ids,
+    /// The platform owner's own subscription (no customer).
+    platform: Ids,
+}
+
+#[derive(Clone, Copy)]
+struct Ids {
+    subscription: i64,
+    domain: i64,
+    cron: i64,
+    database: i64,
+    deployment: i64,
+    backup: i64,
+    mailbox: i64,
+    alias: i64,
+    key: i64,
+    stack: i64,
+    destination: i64,
+}
+
+async fn ids(core: &Core, customer: Option<i64>, plan: i64, tag: &str) -> Ids {
+    let db = &core.db;
+    let domain = format!("{tag}.matrix.test");
+    let subscription: i64 = sqlx::query_scalar(
+        // `m<id>` like a real subscription: the privileged helper refuses any other user name.
+        "WITH n AS (SELECT nextval(pg_get_serial_sequence('subscriptions', 'id')) AS id)
+         INSERT INTO subscriptions (id, customer_id, plan_id, domain, sys_user)
+         SELECT id, $1, $2, $3, 'm' || id FROM n RETURNING id",
+    )
+    .bind(customer)
+    .bind(plan)
+    .bind(&domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let domain: i64 = sqlx::query_scalar(
+        "INSERT INTO domains (subscription_id, name, kind, docroot) VALUES ($1, $2, 'main', 'httpdocs') RETURNING id",
+    )
+    .bind(subscription)
+    .bind(&domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let cron: i64 = sqlx::query_scalar(
+        "INSERT INTO cron_jobs (subscription_id, schedule, command) VALUES ($1, '@daily', 'true') RETURNING id",
+    )
+    .bind(subscription)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let database: i64 = sqlx::query_scalar(
+        "INSERT INTO databases (subscription_id, engine, name, db_user) VALUES ($1, 'mysql', $2, $2) RETURNING id",
+    )
+    .bind(subscription)
+    .bind(format!("mx{tag}"))
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let deployment: i64 = sqlx::query_scalar(
+        "INSERT INTO deployments (subscription_id, domain_id, trigger, status) VALUES ($1, $2, 'manual', 'failed') RETURNING id",
+    )
+    .bind(subscription)
+    .bind(domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let backup: i64 = sqlx::query_scalar(
+        "INSERT INTO backups (subscription_id, domain, status, manifest) VALUES ($1, $2, 'succeeded', '{\"format_version\":1,\"subscription\":{},\"domains\":[],\"php\":[],\"cron\":[],\"databases\":[],\"git\":[],\"runtimes\":[],\"certificates\":[]}') RETURNING id",
+    )
+    .bind(subscription)
+    .bind(format!("{tag}.matrix.test"))
+    .fetch_one(db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO mail_domains (domain_id) VALUES ($1)")
+        .bind(domain)
+        .execute(db)
+        .await
+        .unwrap();
+    let mailbox: i64 = sqlx::query_scalar(
+        "INSERT INTO mailboxes (domain_id, local_part, password_hash, quota_mb) VALUES ($1, 'info', 'x', 1) RETURNING id",
+    )
+    .bind(domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let alias: i64 = sqlx::query_scalar(
+        "INSERT INTO mail_aliases (domain_id, local_part, targets) VALUES ($1, 'sales', '{x@y.test}') RETURNING id",
+    )
+    .bind(domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let key: i64 = sqlx::query_scalar(
+        "INSERT INTO subscription_ssh_keys (subscription_id, public_key) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(subscription)
+    .bind(format!("ssh-ed25519 AAAA{tag}"))
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let stack: i64 = sqlx::query_scalar(
+        "INSERT INTO compose_stacks (subscription_id, name, source, yaml) VALUES ($1, 'mx', 'raw', 'services: {}') RETURNING id",
+    )
+    .bind(subscription)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    // A customer's own destination; the platform owner's is an admin destination.
+    let destination: i64 = sqlx::query_scalar(
+        "INSERT INTO backup_destinations (name, kind, customer_id) VALUES ($1, 's3', $2) RETURNING id",
+    )
+    .bind(format!("{tag} dest"))
+    .bind(customer)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    Ids {
+        stack,
+        destination,
+        subscription,
+        domain,
+        cron,
+        database,
+        deployment,
+        backup,
+        mailbox,
+        alias,
+        key,
+    }
+}
+
+async fn fixture(url: &str) -> Fixture {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(4)
+        .connect(url)
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&db).await.unwrap();
+    let core = Core::new(db, Arc::new(crate::hosting::HostingConfig::dev()));
+    let tag = format!("{:x}", chrono::Utc::now().timestamp_micros());
+    let plan: i64 = sqlx::query_scalar(
+        "INSERT INTO plans (name, disk_mb, traffic_mb, max_domains, max_databases, max_mailboxes, php_version)
+         VALUES ($1, 1, 1, 5, 5, 0, '8.3') RETURNING id",
+    )
+    .bind(format!("matrix-{tag}"))
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    let mut customers = Vec::new();
+    for who in ["a", "b"] {
+        let id: i64 =
+            sqlx::query_scalar("INSERT INTO customers (name, email) VALUES ($1, $2) RETURNING id")
+                .bind(format!("Matrix {who}"))
+                .bind(format!("{who}-{tag}@matrix.test"))
+                .fetch_one(&core.db)
+                .await
+                .unwrap();
+        customers.push(id);
+    }
+    let own = ids(&core, Some(customers[0]), plan, &format!("a{tag}")).await;
+    let other = ids(&core, Some(customers[1]), plan, &format!("b{tag}")).await;
+    let platform = ids(&core, None, plan, &format!("p{tag}")).await;
+    let user: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, name, password_hash, role, customer_id)
+         VALUES ($1, 'Matrix', '', 'customer', $2) RETURNING id",
+    )
+    .bind(format!("login-{tag}@matrix.test"))
+    .bind(customers[0])
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    let cookie = super::session::create(&core.db, user, Default::default())
+        .await
+        .ok()
+        .unwrap();
+    Fixture {
+        core,
+        tag,
+        cookie,
+        own,
+        other,
+        platform,
+    }
+}
+
+fn id_for(scope: Scope, ids: &Ids) -> i64 {
+    match scope {
+        Scope::Own => 0,
+        Scope::Subscription => ids.subscription,
+        Scope::Domain => ids.domain,
+        Scope::CronJob => ids.cron,
+        Scope::Database => ids.database,
+        Scope::Deployment => ids.deployment,
+        Scope::Backup => ids.backup,
+        Scope::Mailbox => ids.mailbox,
+        Scope::MailAlias => ids.alias,
+        Scope::Stack => ids.stack,
+        Scope::BackupDestination => ids.destination,
+        Scope::Deny => unreachable!("admin-only routes have no scope"),
+    }
+}
+
+#[tokio::test]
+async fn customer_session_matrix_against_a_database() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the database matrix");
+        return;
+    };
+    let f = fixture(&url).await;
+    let app = app(f.core.clone(), None);
+    let cookie = Some(f.cookie.as_str());
+    let other = format!("b{}", f.tag);
+    let platform = format!("p{}", f.tag);
+    let mut checked = 0;
+    for (m, p) in protected_routes() {
+        match customer_scope(&m, &p) {
+            None => {
+                let (s, body) = status(
+                    &app,
+                    &m,
+                    &format!("/api{}", concrete(&p, f.other.subscription)),
+                    cookie,
+                )
+                .await;
+                assert_eq!(s, StatusCode::FORBIDDEN, "{m} {p}: {body}");
+            }
+            Some(Scope::Own) => continue,
+            Some(scope) => {
+                for ids in [&f.other, &f.platform] {
+                    let uri = format!("/api{}", concrete(&p, id_for(scope, ids)));
+                    let (s, body) = status(&app, &m, &uri, cookie).await;
+                    assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}: {body}");
+                }
+            }
+        }
+        checked += 1;
+    }
+    assert!(checked > 60);
+    // Scoped lists show only the customer's own records.
+    let search = format!("/api/search?q={}", f.tag);
+    for uri in [
+        "/api/subscriptions",
+        "/api/databases",
+        "/api/certificates",
+        "/api/backups",
+        "/api/mailboxes",
+        "/api/actions",
+        search.as_str(),
+    ] {
+        let (s, body) = status(&app, &Method::GET, uri, cookie).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {body}");
+        assert!(!body.contains(&other), "{uri} leaks: {body}");
+        assert!(!body.contains(&platform), "{uri} leaks platform: {body}");
+    }
+    let (s, body) = status(&app, &Method::GET, "/api/subscriptions", cookie).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(
+        body.contains(&format!("\"id\":{}", f.own.subscription)),
+        "{body}"
+    );
+    // The own subscription is reachable.
+    let (s, body) = status(
+        &app,
+        &Method::GET,
+        &format!("/api/subscriptions/{}", f.own.subscription),
+        cookie,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (s, _) = status(
+        &app,
+        &Method::GET,
+        &format!("/api/cron/{}", f.own.cron),
+        cookie,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    // Own backups and mailboxes show up in the scoped lists.
+    for uri in ["/api/backups", "/api/mailboxes"] {
+        let (s, body) = status(&app, &Method::GET, uri, cookie).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {body}");
+        assert!(
+            body.contains("\"id\":"),
+            "{uri} should list own rows: {body}"
+        );
+    }
+    // Admin endpoints answer 403, and without a session 401.
+    let (s, _) = status(&app, &Method::GET, "/api/plans", cookie).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = status(&app, &Method::GET, "/api/plans", None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+/// Core functions refuse another customer's records and admin-only operations on their own,
+/// whatever the adapter let through.
+#[tokio::test]
+async fn customer_core_scope_for_shell_backups_and_mail() {
+    use crate::core::{
+        CoreError, backups, mail, scoped, shell_access, shell_access::Change, terminal,
+    };
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the core scope test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let core = &f.core;
+    let me = Actor::Customer {
+        id: 1,
+        email: "a@x.test".into(),
+        customer_id: sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+            .bind(f.own.subscription)
+            .fetch_one(&core.db)
+            .await
+            .unwrap(),
+        impersonator: None,
+    };
+    let nf = |r: Result<(), CoreError>, what: &str| {
+        assert!(matches!(r, Err(CoreError::NotFound(_))), "{what}: {r:?}");
+    };
+    let forbidden = |r: Result<(), CoreError>, what: &str| {
+        assert_eq!(r, Err(CoreError::forbidden()), "{what}");
+    };
+    // Another customer's records and the platform owner's own are equally out of reach.
+    for o in [f.other, f.platform] {
+        // Shell access and terminal.
+        nf(
+            shell_access::change(
+                core,
+                &me,
+                o.subscription,
+                Change::Password { password: None },
+            )
+            .await
+            .map(|_| ()),
+            "password",
+        );
+        nf(
+            shell_access::change(
+                core,
+                &me,
+                o.subscription,
+                Change::RemoveKey { key_id: o.key },
+            )
+            .await
+            .map(|_| ()),
+            "remove foreign key on foreign subscription",
+        );
+        nf(
+            shell_access::change(
+                core,
+                &me,
+                f.own.subscription,
+                Change::RemoveKey { key_id: o.key },
+            )
+            .await
+            .map(|_| ()),
+            "remove foreign key on own subscription",
+        );
+        nf(
+            terminal::open(core, &me, o.subscription).await.map(|_| ()),
+            "terminal",
+        );
+        // A plan without shell access leaves keys and password to the admin.
+        sqlx::query("UPDATE plans SET shell_access = 'none' WHERE id = (SELECT plan_id FROM subscriptions WHERE id = $1)")
+            .bind(f.own.subscription)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        forbidden(
+            shell_access::change(
+                core,
+                &me,
+                f.own.subscription,
+                Change::AddKey {
+                    public_key: "ssh-ed25519 AAAA".into(),
+                },
+            )
+            .await
+            .map(|_| ()),
+            "key on a plan without shell access",
+        );
+        // Backups.
+        nf(
+            backups::download(core, &me, o.backup).await.map(|_| ()),
+            "download",
+        );
+        nf(
+            backups::remove(core, &me, o.backup).await.map(|_| ()),
+            "remove",
+        );
+        nf(
+            backups::create(
+                core,
+                &me,
+                backups::Create {
+                    subscription_id: o.subscription,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map(|_| ()),
+            "create",
+        );
+        let restore =
+            |id: i64, sub: i64, mode: Option<&str>, clone: Option<&str>| backups::Restore {
+                id,
+                subscription_id: sub,
+                path: None,
+                safety_snapshot: false,
+                confirm: "x".into(),
+                mode: mode.map(str::to_string),
+                database: None,
+                clone_domain: clone.map(str::to_string),
+                mailbox: None,
+                passwords: Default::default(),
+            };
+        nf(
+            backups::restore(core, &me, restore(o.backup, f.own.subscription, None, None))
+                .await
+                .map(|_| ()),
+            "restore a foreign backup",
+        );
+        nf(
+            backups::restore(core, &me, restore(f.own.backup, o.subscription, None, None))
+                .await
+                .map(|_| ()),
+            "restore onto a foreign subscription",
+        );
+        forbidden(
+            backups::restore(
+                core,
+                &me,
+                restore(f.own.backup, f.own.subscription, Some("full"), None),
+            )
+            .await
+            .map(|_| ()),
+            "full restore",
+        );
+        forbidden(
+            backups::restore(
+                core,
+                &me,
+                restore(f.own.backup, f.own.subscription, None, Some("c.test")),
+            )
+            .await
+            .map(|_| ()),
+            "clone restore",
+        );
+        forbidden(
+            backups::create(
+                core,
+                &me,
+                backups::Create {
+                    subscription_id: f.own.subscription,
+                    target: Some("s3".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map(|_| ()),
+            "s3 backup",
+        );
+        let mut schedule = backups::schedule(core, f.own.subscription).await.unwrap();
+        schedule.scope = 0;
+        forbidden(
+            backups::set_schedule(core, &me, schedule.clone())
+                .await
+                .map(|_| ()),
+            "global schedule",
+        );
+        schedule.scope = o.subscription;
+        nf(
+            backups::set_schedule(core, &me, schedule.clone())
+                .await
+                .map(|_| ()),
+            "foreign schedule",
+        );
+        schedule.scope = f.own.subscription;
+        schedule.target = Some("s3".into());
+        forbidden(
+            backups::set_schedule(core, &me, schedule).await.map(|_| ()),
+            "s3 schedule",
+        );
+        nf(
+            scoped::backups(core, &me, Some(o.subscription))
+                .await
+                .map(|_| ()),
+            "foreign backup list",
+        );
+        let all = scoped::backups(core, &me, None).await.unwrap();
+        assert!(!all.is_empty() && all.iter().all(|b| b.subscription_id == f.own.subscription));
+        // Mail.
+        let boxes = scoped::mailboxes(core, &me, None).await.unwrap();
+        assert!(
+            !boxes.is_empty()
+                && boxes
+                    .iter()
+                    .all(|m| m.subscription_id == f.own.subscription)
+        );
+        nf(
+            scoped::mailboxes(core, &me, Some(o.subscription))
+                .await
+                .map(|_| ()),
+            "foreign mailbox list",
+        );
+        nf(
+            mail::set_password(
+                core,
+                &me,
+                mail::SetPassword {
+                    id: o.mailbox,
+                    password: None,
+                },
+            )
+            .await
+            .map(|_| ()),
+            "mailbox password",
+        );
+        nf(
+            mail::update_mailbox(
+                core,
+                &me,
+                mail::MailboxChanges {
+                    id: o.mailbox,
+                    quota_mb: Some(2),
+                    autoreply: None,
+                    client_layout: None,
+                },
+            )
+            .await
+            .map(|_| ()),
+            "mailbox update",
+        );
+        nf(
+            mail::remove_mailbox(
+                core,
+                &me,
+                mail::RemoveMailbox {
+                    id: o.mailbox,
+                    confirm: String::new(),
+                },
+            )
+            .await
+            .map(|_| ()),
+            "mailbox remove",
+        );
+        nf(
+            mail::update_alias(core, &me, o.alias, vec!["a@y.test".into()])
+                .await
+                .map(|_| ()),
+            "alias update",
+        );
+        nf(
+            mail::remove_alias(core, &me, o.alias).await.map(|_| ()),
+            "alias remove",
+        );
+        nf(
+            mail::create_alias(
+                core,
+                &me,
+                mail::NewAlias {
+                    domain_id: o.domain,
+                    local_part: "x".into(),
+                    targets: vec!["a@y.test".into()],
+                },
+            )
+            .await
+            .map(|_| ()),
+            "alias create",
+        );
+        nf(
+            mail::create_mailbox(
+                core,
+                &me,
+                mail::NewMailbox {
+                    domain_id: o.domain,
+                    local_part: "x".into(),
+                    password: None,
+                    quota_mb: None,
+                    client_layout: None,
+                },
+            )
+            .await
+            .map(|_| ()),
+            "mailbox create",
+        );
+        nf(
+            mail::set_catch_all(core, &me, o.domain, vec![])
+                .await
+                .map(|_| ()),
+            "catch-all",
+        );
+        nf(
+            mail::enable(core, &me, o.domain).await.map(|_| ()),
+            "enable",
+        );
+    }
+    // Admin-only, even on the customer's own domain.
+    forbidden(
+        mail::disable(core, &me, f.own.domain).await.map(|_| ()),
+        "disable",
+    );
+    forbidden(
+        mail::rotate_dkim(core, &me, f.own.domain).await.map(|_| ()),
+        "dkim",
+    );
+    forbidden(
+        mail::remove_domain(
+            core,
+            &me,
+            mail::RemoveMailDomain {
+                domain_id: f.own.domain,
+                confirm: String::new(),
+            },
+        )
+        .await
+        .map(|_| ()),
+        "mail remove",
+    );
+}
+
+/// `trusted` containers only on platform-owned subscriptions, set by an admin: refused in core
+/// for a customer's subscription, by the database too, for customer actors, and a trusted
+/// subscription cannot be given to a customer.
+#[tokio::test]
+async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
+    use crate::core::{CoreError, subscriptions, tiers};
+    use crate::hosting::container::tier::Tier;
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the container tier test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let core = &f.core;
+    let admin = Actor::Cli;
+    // Core refuses trusted for a customer's subscription.
+    let r =
+        tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Trusted)).await;
+    assert!(matches!(r, Err(CoreError::Invalid(_))), "{r:?}");
+    // So does the database.
+    let db = sqlx::query("UPDATE subscriptions SET container_tier = 'trusted' WHERE id = $1")
+        .bind(f.own.subscription)
+        .execute(&core.db)
+        .await;
+    assert!(db.is_err(), "the CHECK constraint must refuse it");
+    // A customer cannot change tiers at all, not even on their own subscription.
+    let customer_id: i64 =
+        sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+            .bind(f.own.subscription)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+    let me = Actor::Customer {
+        id: 1,
+        email: "a@x.test".into(),
+        customer_id,
+        impersonator: None,
+    };
+    let r = tiers::set_subscription_tier(core, &me, f.own.subscription, Some(Tier::Extended)).await;
+    assert_eq!(r.err(), Some(CoreError::forbidden()));
+    // Extended is fine for a customer's subscription (an admin sets it).
+    let s = tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Extended))
+        .await
+        .unwrap();
+    assert_eq!(s.container_tier_effective, "extended");
+    // The platform's own subscription may be trusted ...
+    let s =
+        tiers::set_subscription_tier(core, &admin, f.platform.subscription, Some(Tier::Trusted))
+            .await
+            .unwrap();
+    assert_eq!(s.container_tier.as_deref(), Some("trusted"));
+    // ... but then it cannot go to a customer.
+    let r = subscriptions::update(
+        core,
+        &admin,
+        f.platform.subscription,
+        subscriptions::SubscriptionChanges {
+            customer_id: Some(Some(customer_id)),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(matches!(r, Err(CoreError::Conflict(_))), "{r:?}");
+    // Back to the plan's tier; both changes are in the action log.
+    let s = tiers::set_subscription_tier(core, &admin, f.platform.subscription, None)
+        .await
+        .unwrap();
+    assert_eq!(s.container_tier, None);
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM action_log WHERE action = 'subscription.container_tier' AND subscription_id = $1",
+    )
+    .bind(f.platform.subscription)
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    assert_eq!(logged, 2);
+}

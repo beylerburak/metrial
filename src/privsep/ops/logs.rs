@@ -1,0 +1,796 @@
+//! Area `logs`: customer log files (read as the subscription's user), their rotation policy and
+//! PHP slow-log settings, and the journal of node apps. See docs/privilege-separation.md.
+//!
+//! The web process keeps parsing, cursors, filtering and the `/proc` and cgroup reads; the
+//! helper only opens and reads the files (as the customer's uid) and writes the root-owned
+//! configuration.
+
+use std::{io, os::fd::OwnedFd};
+
+use serde::{Deserialize, Serialize};
+
+use super::{Ctx, Done, Request, no_fds};
+use crate::{
+    hosting::{
+        observability::{self as obs, Batch, LogQuery},
+        valid_php_version,
+    },
+    privsep::{Fault, Host, account},
+};
+
+/// Log files a request may name (`node` is the journal, see [`Req::Journal`]).
+const KINDS: [&str; 4] = ["access", "error", "php-error", "php-slow"];
+/// Most bytes of file content in one answer: the wire frame is 4 MiB and JSON escaping can
+/// multiply control characters by six.
+pub const CHUNK_BYTES: usize = 512 * 1024;
+/// Longest journald cursor accepted (real ones are about 150 bytes).
+const MAX_CURSOR: usize = 512;
+/// Most PHP versions one reload request may name.
+const MAX_VERSIONS: usize = 16;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Req {
+    /// The last lines of a log file matching `query`, read as the subscription's user.
+    Read {
+        main: String,
+        domain: String,
+        user: String,
+        query: LogQuery,
+    },
+    /// First poll of a follow: the tail plus the cursor (inode, end of file) to continue from.
+    FollowOpen {
+        main: String,
+        domain: String,
+        user: String,
+        query: LogQuery,
+    },
+    /// Complete lines after the cursor (`inode`, `position`): traffic collector and follow.
+    Batch {
+        main: String,
+        domain: String,
+        user: String,
+        kind: String,
+        inode: String,
+        position: u64,
+    },
+    /// Precreate the domain's log files owned by the subscription's user.
+    Prepare {
+        main: String,
+        domain: String,
+        user: String,
+    },
+    /// Write the logrotate policy of the subscription.
+    Rotation {
+        main: String,
+        user: String,
+    },
+    RemoveRotation {
+        main: String,
+    },
+    /// Add the slow-log settings to the domain's PHP pools; the versions that changed.
+    PhpSlowlog {
+        domain: String,
+    },
+    /// Reload PHP-FPM for these versions (after [`Req::PhpSlowlog`]).
+    PhpReload {
+        versions: Vec<String>,
+    },
+    /// The unit journal of a node app, after `cursor` (empty: from the end).
+    Journal {
+        domain: String,
+        cursor: String,
+        lines: usize,
+    },
+}
+
+/// What a file read found: `None` when the log does not exist yet.
+pub type Found = Option<Batch>;
+
+pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
+    no_fds(&fds)?;
+    let cfg = &ctx.hosting;
+    match req {
+        Req::Read {
+            main,
+            domain,
+            user,
+            query,
+        } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            check_query(&query)?;
+            let kind = query.kind.clone().unwrap_or_else(|| "access".into());
+            let lines = obs::as_log_user(cfg, &main, &user, || {
+                match obs::log_file(cfg, &main, &domain, &kind) {
+                    Ok(f) => obs::tail(f, &query),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+                    Err(e) => Err(e),
+                }
+            })?;
+            Done::value(&fit(lines))
+        }
+        Req::FollowOpen {
+            main,
+            domain,
+            user,
+            query,
+        } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            check_query(&query)?;
+            let kind = query.kind.clone().unwrap_or_else(|| "access".into());
+            let found: Found = obs::as_log_user(cfg, &main, &user, || {
+                let file = match obs::log_file(cfg, &main, &domain, &kind) {
+                    Ok(f) => f,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                    Err(e) => return Err(e),
+                };
+                use std::os::unix::fs::MetadataExt;
+                let m = file.metadata()?;
+                Ok(Some(Batch {
+                    inode: format!("{}:{}", m.dev(), m.ino()),
+                    position: m.len(),
+                    lines: fit(obs::tail(file, &query)?),
+                    more: false,
+                }))
+            })?;
+            Done::value(&found)
+        }
+        Req::Batch {
+            main,
+            domain,
+            user,
+            kind,
+            inode,
+            position,
+        } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            check_kind(&kind)?;
+            // An inode is `<dev>:<ino>`; the value is only compared, never used as a path.
+            if inode.len() > 64 || !inode.bytes().all(|b| b.is_ascii_digit() || b == b':') {
+                return Err(Fault::refused("inode", &inode));
+            }
+            let found: Found = obs::as_log_user(cfg, &main, &user, || {
+                match obs::log_file(cfg, &main, &domain, &kind) {
+                    Ok(f) => obs::batch_limited(f, &inode, position, CHUNK_BYTES as u64).map(Some),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(e),
+                }
+            })?;
+            Done::value(&found)
+        }
+        Req::Prepare { main, domain, user } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            Done::value(&obs::prepare_logs(cfg, &main, &domain, &user)?)
+        }
+        Req::Rotation { main, user } => {
+            account::site_user(cfg, &main, &user)?;
+            Done::value(&obs::rotation(cfg, &main, &user)?)
+        }
+        Req::RemoveRotation { main } => {
+            account::check_domain(&main)?;
+            obs::remove_rotation(cfg, &main)?;
+            Done::unit()
+        }
+        Req::PhpSlowlog { domain } => {
+            account::check_domain(&domain)?;
+            Done::value(&obs::ensure_php_logs(cfg, &domain)?)
+        }
+        Req::PhpReload { versions } => {
+            if versions.len() > MAX_VERSIONS {
+                return Err(Fault::refused("php versions", &versions.len().to_string()));
+            }
+            if let Some(v) = versions.iter().find(|v| !valid_php_version(v)) {
+                return Err(Fault::refused("php version", v));
+            }
+            if cfg.system {
+                for version in &versions {
+                    crate::hosting::php::reload(cfg, version)?;
+                }
+            }
+            Done::unit()
+        }
+        Req::Journal {
+            domain,
+            cursor,
+            lines,
+        } => {
+            account::check_domain(&domain)?;
+            if !valid_cursor(&cursor) {
+                return Err(Fault::refused("journal cursor", &cursor));
+            }
+            if !(1..=1000).contains(&lines) {
+                return Err(Fault::refused("line count", &lines.to_string()));
+            }
+            let (lines, next) = obs::journal(&ctx.systemd, &domain, &cursor, lines)?;
+            Done::value(&(fit(lines), next))
+        }
+    }
+}
+
+fn check_file_request(ctx: &Ctx, main: &str, domain: &str, user: &str) -> Result<(), Fault> {
+    account::check_domain(domain)?;
+    account::site_user(&ctx.hosting, main, user)?;
+    Ok(())
+}
+
+fn check_kind(kind: &str) -> Result<(), Fault> {
+    if KINDS.contains(&kind) {
+        Ok(())
+    } else {
+        Err(Fault::refused("log kind", kind))
+    }
+}
+
+/// Files only: `node` is a valid query kind for the panel but is served by the journal.
+fn check_query(query: &LogQuery) -> Result<(), Fault> {
+    query
+        .validate()
+        .map_err(|e| Fault::refused("log query", &e))?;
+    check_kind(query.kind.as_deref().unwrap_or("access"))
+}
+
+/// journald cursors look like `s=...;i=1a;b=...;m=...;t=...;x=...`.
+fn valid_cursor(cursor: &str) -> bool {
+    cursor.len() <= MAX_CURSOR
+        && cursor
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"=;-_".contains(&b))
+}
+
+/// The newest lines that fit [`CHUNK_BYTES`].
+fn fit(mut lines: Vec<String>) -> Vec<String> {
+    let mut total = 0;
+    let mut keep = 0;
+    for line in lines.iter().rev() {
+        total += line.len() + 1;
+        if total > CHUNK_BYTES {
+            break;
+        }
+        keep += 1;
+    }
+    lines.drain(..lines.len() - keep);
+    lines
+}
+
+/// Batches before the web side gives up for this tick (`BATCH_BYTES` in total, as before).
+const MAX_BATCHES: usize = (obs::BATCH_BYTES as usize).div_ceil(CHUNK_BYTES);
+
+impl Host {
+    pub fn logs_read(
+        &self,
+        main: &str,
+        domain: &str,
+        user: &str,
+        query: &LogQuery,
+    ) -> Result<Vec<String>, Fault> {
+        self.call(Request::Logs(Req::Read {
+            main: main.into(),
+            domain: domain.into(),
+            user: user.into(),
+            query: query.clone(),
+        }))
+    }
+
+    pub fn logs_follow_open(
+        &self,
+        main: &str,
+        domain: &str,
+        user: &str,
+        query: &LogQuery,
+    ) -> Result<Found, Fault> {
+        self.call(Request::Logs(Req::FollowOpen {
+            main: main.into(),
+            domain: domain.into(),
+            user: user.into(),
+            query: query.clone(),
+        }))
+    }
+
+    /// Lines after the cursor, up to `BATCH_BYTES` (several bounded requests when the log is
+    /// busy). `None`: no such log yet.
+    pub fn logs_batch(
+        &self,
+        main: &str,
+        domain: &str,
+        user: &str,
+        kind: &str,
+        inode: &str,
+        position: u64,
+    ) -> Result<Found, Fault> {
+        let mut total: Found = None;
+        for _ in 0..MAX_BATCHES {
+            let (inode, position) = match &total {
+                Some(b) => (b.inode.as_str(), b.position),
+                None => (inode, position),
+            };
+            let got: Found = self.call(Request::Logs(Req::Batch {
+                main: main.into(),
+                domain: domain.into(),
+                user: user.into(),
+                kind: kind.into(),
+                inode: inode.into(),
+                position,
+            }))?;
+            let Some(next) = got else { return Ok(total) };
+            let more = next.more;
+            total = Some(match total {
+                Some(mut b) => {
+                    b.lines.extend(next.lines);
+                    b.position = next.position;
+                    b.more = more;
+                    b
+                }
+                None => next,
+            });
+            if !more {
+                break;
+            }
+        }
+        Ok(total)
+    }
+
+    pub fn logs_prepare(&self, main: &str, domain: &str, user: &str) -> Result<bool, Fault> {
+        self.call(Request::Logs(Req::Prepare {
+            main: main.into(),
+            domain: domain.into(),
+            user: user.into(),
+        }))
+    }
+
+    pub fn logs_rotation(&self, main: &str, user: &str) -> Result<bool, Fault> {
+        self.call(Request::Logs(Req::Rotation {
+            main: main.into(),
+            user: user.into(),
+        }))
+    }
+
+    pub fn logs_remove_rotation(&self, main: &str) -> Result<(), Fault> {
+        self.call(Request::Logs(Req::RemoveRotation { main: main.into() }))
+    }
+
+    pub fn logs_php_slowlog(&self, domain: &str) -> Result<Vec<String>, Fault> {
+        self.call(Request::Logs(Req::PhpSlowlog {
+            domain: domain.into(),
+        }))
+    }
+
+    pub fn logs_php_reload(&self, versions: Vec<String>) -> Result<(), Fault> {
+        self.call(Request::Logs(Req::PhpReload { versions }))
+    }
+
+    pub fn logs_journal(
+        &self,
+        domain: &str,
+        cursor: &str,
+        lines: usize,
+    ) -> Result<(Vec<String>, String), Fault> {
+        self.call(Request::Logs(Req::Journal {
+            domain: domain.into(),
+            cursor: cursor.into(),
+            lines,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        hosting::{HostingConfig, mail::MailConfig, systemd::SystemdConfig},
+        privsep::{Kind, ops::dispatch},
+    };
+    use std::{fs, os::fd::OwnedFd};
+
+    /// A development helper context whose sites live under `root`.
+    fn ctx(root: &std::path::Path) -> Ctx {
+        Ctx {
+            hosting: HostingConfig {
+                vhosts_root: root.join("vhosts"),
+                nginx_sites: root.join("nginx/sites"),
+                php_pool_dir: root.join("pool.d").display().to_string(),
+                ..HostingConfig::dev()
+            },
+            systemd: SystemdConfig::dev(),
+            mail: MailConfig::from_env(),
+        }
+    }
+
+    fn run(ctx: &Ctx, req: Req) -> Result<Done, Fault> {
+        dispatch(ctx, Request::Logs(req), Vec::new())
+    }
+
+    fn assert_refused(ctx: &Ctx, req: Req) {
+        match run(ctx, req) {
+            Err(f) => assert_eq!(f.kind, Kind::Refused, "{f}"),
+            Ok(_) => panic!("accepted"),
+        }
+    }
+
+    fn site(root: &std::path::Path) {
+        fs::create_dir_all(root.join("vhosts/a.test/logs/b.test")).unwrap();
+        fs::write(
+            root.join("vhosts/a.test/logs/access.log"),
+            "one\ntwo error\nthree\n",
+        )
+        .unwrap();
+    }
+
+    fn query(kind: &str) -> LogQuery {
+        LogQuery {
+            kind: Some(kind.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn domains_users_and_kinds_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ctx(tmp.path());
+        for bad in ["a.test;id", "../x", "a.test\n", "", "A.TEST"] {
+            assert_refused(
+                &ctx,
+                Req::Read {
+                    main: bad.into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    query: LogQuery::default(),
+                },
+            );
+            assert_refused(
+                &ctx,
+                Req::Read {
+                    main: "a.test".into(),
+                    domain: bad.into(),
+                    user: "m1".into(),
+                    query: LogQuery::default(),
+                },
+            );
+            assert_refused(
+                &ctx,
+                Req::Prepare {
+                    main: "a.test".into(),
+                    domain: bad.into(),
+                    user: "m1".into(),
+                },
+            );
+            assert_refused(&ctx, Req::RemoveRotation { main: bad.into() });
+            assert_refused(&ctx, Req::PhpSlowlog { domain: bad.into() });
+            assert_refused(
+                &ctx,
+                Req::Journal {
+                    domain: bad.into(),
+                    cursor: String::new(),
+                    lines: 10,
+                },
+            );
+            assert_refused(
+                &ctx,
+                Req::Rotation {
+                    main: bad.into(),
+                    user: "m1".into(),
+                },
+            );
+        }
+        for bad in ["root", "m1;id", "m0", "m", "www-data", "../m1", "m1\n"] {
+            for req in [
+                Req::Read {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: bad.into(),
+                    query: LogQuery::default(),
+                },
+                Req::FollowOpen {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: bad.into(),
+                    query: LogQuery::default(),
+                },
+                Req::Batch {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: bad.into(),
+                    kind: "access".into(),
+                    inode: String::new(),
+                    position: 0,
+                },
+                Req::Prepare {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: bad.into(),
+                },
+                Req::Rotation {
+                    main: "a.test".into(),
+                    user: bad.into(),
+                },
+            ] {
+                assert_refused(&ctx, req);
+            }
+        }
+        for kind in ["../../etc/shadow", "node", "", "access.log", "ACCESS"] {
+            assert_refused(
+                &ctx,
+                Req::Read {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    query: query(kind),
+                },
+            );
+            assert_refused(
+                &ctx,
+                Req::FollowOpen {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    query: query(kind),
+                },
+            );
+            assert_refused(
+                &ctx,
+                Req::Batch {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    kind: kind.into(),
+                    inode: String::new(),
+                    position: 0,
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn queries_cursors_lines_and_versions_are_bounded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ctx(tmp.path());
+        for q in [
+            LogQuery {
+                lines: Some(0),
+                ..Default::default()
+            },
+            LogQuery {
+                lines: Some(1001),
+                ..Default::default()
+            },
+            LogQuery {
+                filter: Some("x".repeat(513)),
+                ..Default::default()
+            },
+            LogQuery {
+                status: Some(99),
+                ..Default::default()
+            },
+            LogQuery {
+                status: Some(200),
+                kind: Some("error".into()),
+                ..Default::default()
+            },
+        ] {
+            assert_refused(
+                &ctx,
+                Req::Read {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    query: q,
+                },
+            );
+        }
+        for inode in ["a:b", "1:2\n", "../1", &"1".repeat(65)] {
+            assert_refused(
+                &ctx,
+                Req::Batch {
+                    main: "a.test".into(),
+                    domain: "a.test".into(),
+                    user: "m1".into(),
+                    kind: "access".into(),
+                    inode: inode.into(),
+                    position: 0,
+                },
+            );
+        }
+        for cursor in [
+            "s=1\nb=2".to_string(),
+            "a b".into(),
+            "--output=x".replace('-', "+"),
+            "a".repeat(513),
+            "$(id)".into(),
+        ] {
+            assert_refused(
+                &ctx,
+                Req::Journal {
+                    domain: "a.test".into(),
+                    cursor,
+                    lines: 10,
+                },
+            );
+        }
+        for lines in [0, 1001, usize::MAX] {
+            assert_refused(
+                &ctx,
+                Req::Journal {
+                    domain: "a.test".into(),
+                    cursor: String::new(),
+                    lines,
+                },
+            );
+        }
+        for versions in [
+            vec!["8.3;id".to_string()],
+            vec!["../8.3".into()],
+            vec!["".into()],
+            vec!["8.3".to_string(); 17],
+        ] {
+            assert_refused(&ctx, Req::PhpReload { versions });
+        }
+        assert!(
+            run(
+                &ctx,
+                Req::PhpReload {
+                    versions: vec!["8.3".into()]
+                }
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn descriptors_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ctx(tmp.path());
+        let fd = OwnedFd::from(tempfile::tempfile().unwrap());
+        let err = dispatch(
+            &ctx,
+            Request::Logs(Req::RemoveRotation {
+                main: "a.test".into(),
+            }),
+            vec![fd],
+        )
+        .err()
+        .unwrap();
+        assert_eq!(err.kind, Kind::Refused);
+    }
+
+    #[test]
+    fn reads_a_log_and_follows_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        site(tmp.path());
+        let host = Host::Local(std::sync::Arc::new(ctx(tmp.path())));
+        let lines = host
+            .logs_read("a.test", "a.test", "m1", &LogQuery::default())
+            .unwrap();
+        assert_eq!(lines, ["one", "two error", "three"]);
+        let q = LogQuery {
+            filter: Some("error".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            host.logs_read("a.test", "a.test", "m1", &q).unwrap(),
+            ["two error"]
+        );
+        // A missing log is empty, not an error.
+        assert!(
+            host.logs_read("a.test", "b.test", "m1", &LogQuery::default())
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            host.logs_read("a.test", "a.test", "m1", &query("error"))
+                .unwrap()
+                .is_empty()
+        );
+
+        let open = host
+            .logs_follow_open("a.test", "a.test", "m1", &LogQuery::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(open.lines.len(), 3);
+        assert_eq!(open.position, 20);
+        let log = tmp.path().join("vhosts/a.test/logs/access.log");
+        let mut text = fs::read_to_string(&log).unwrap();
+        text.push_str("four\nfive");
+        fs::write(&log, text).unwrap();
+        // Same inode (rewritten in place): only complete lines after the cursor.
+        let next = host
+            .logs_batch(
+                "a.test",
+                "a.test",
+                "m1",
+                "access",
+                &open.inode,
+                open.position,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.lines, ["four\n"]);
+        assert_eq!(next.position, 25);
+        assert!(!next.more);
+        assert!(
+            host.logs_batch("a.test", "a.test", "m1", "error", "", 0)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn busy_logs_are_read_in_bounded_chunks() {
+        let tmp = tempfile::tempdir().unwrap();
+        site(tmp.path());
+        let log = tmp.path().join("vhosts/a.test/logs/access.log");
+        let line = format!("{}\n", "x".repeat(99));
+        fs::write(&log, line.repeat(20_000)).unwrap(); // about 2 MB
+        let host = Host::Local(std::sync::Arc::new(ctx(tmp.path())));
+        let got = host
+            .logs_batch("a.test", "a.test", "m1", "access", "", 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(got.lines.len(), 20_000);
+        assert!(!got.more);
+        let one: Found = host
+            .call(Request::Logs(Req::Batch {
+                main: "a.test".into(),
+                domain: "a.test".into(),
+                user: "m1".into(),
+                kind: "access".into(),
+                inode: String::new(),
+                position: 0,
+            }))
+            .unwrap();
+        let one = one.unwrap();
+        assert!(one.more);
+        assert!(one.lines.iter().map(|l| l.len()).sum::<usize>() <= CHUNK_BYTES);
+    }
+
+    #[test]
+    fn tail_answers_fit_the_frame() {
+        let lines: Vec<String> = (0..5000).map(|n| format!("{n:0>200}")).collect();
+        let kept = fit(lines.clone());
+        assert!(kept.iter().map(|l| l.len() + 1).sum::<usize>() <= CHUNK_BYTES);
+        assert_eq!(kept.last(), lines.last());
+        assert_eq!(fit(vec!["a".into()]), ["a"]);
+    }
+
+    #[test]
+    fn prepare_and_rotation_write_in_the_helpers_own_places() {
+        let tmp = tempfile::tempdir().unwrap();
+        site(tmp.path());
+        let host = Host::Local(std::sync::Arc::new(ctx(tmp.path())));
+        assert!(host.logs_rotation("a.test", "m1").unwrap());
+        assert!(!host.logs_rotation("a.test", "m1").unwrap());
+        let conf = tmp.path().join("nginx/logrotate/metrial-a.test");
+        assert!(fs::read_to_string(&conf).unwrap().contains("su m1 m1"));
+        host.logs_remove_rotation("a.test").unwrap();
+        assert!(!conf.exists());
+        host.logs_remove_rotation("a.test").unwrap();
+        host.logs_prepare("a.test", "a.test", "m1").unwrap();
+        assert!(tmp.path().join("vhosts/a.test/logs/php-slow.log").exists());
+        assert!(host.logs_php_slowlog("a.test").unwrap().is_empty());
+    }
+
+    #[test]
+    fn requests_have_stable_names_and_reject_unknown_fields() {
+        assert_eq!(
+            Request::Logs(Req::RemoveRotation {
+                main: "a.test".into()
+            })
+            .name(),
+            "logs.remove_rotation"
+        );
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"logs":{"remove_rotation":{"main":"a.test","path":"/etc"}}}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn site_pairs_are_checked_on_a_server() {
+        // In system mode a user whose home is another site is refused (see account.rs); here we
+        // only check that development mode still validates the name shape.
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ctx(tmp.path());
+        assert!(account::site_user(&ctx.hosting, "a.test", "m1").is_ok());
+        assert!(account::site_user(&ctx.hosting, "a.test", "root").is_err());
+    }
+}

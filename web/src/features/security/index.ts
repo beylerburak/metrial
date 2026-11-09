@@ -1,0 +1,5 @@
+export { SecurityPage } from "./pages/security-page"
+export { FirewallPage } from "./pages/firewall-page"
+export { BansPage } from "./pages/bans-page"
+export { ProtectionForm } from "./components/protection-form"
+export { securityMessages } from "./messages"

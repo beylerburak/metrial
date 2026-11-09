@@ -1,0 +1,3 @@
+src/core/crypto.rs:generic-api-key:1
+src/core/databases/adminer.rs:generic-api-key:666
+tests/fixtures/plesk/inventory-rich.txt:private-key:87

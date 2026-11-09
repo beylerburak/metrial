@@ -1,0 +1,222 @@
+use axum::http::{HeaderMap, HeaderValue, header};
+use chrono::{DateTime, Duration, Utc};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+
+use super::client_ip::ClientAddr;
+use crate::core::Actor;
+use crate::error::{ApiError, ApiResult};
+
+pub const COOKIE_NAME: &str = "metrial_session";
+const MAX_AGE_SECS: i64 = 30 * 24 * 3600;
+
+/// The login behind a session, with what the actor and `/auth/me` need.
+#[derive(sqlx::FromRow)]
+pub struct UserRow {
+    pub id: i64,
+    pub email: String,
+    pub name: String,
+    pub role: String,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub totp_enabled: bool,
+    /// Set while an admin is logged in as this customer.
+    pub as_customer_id: Option<i64>,
+    pub as_customer_name: Option<String>,
+    pub as_customer_email: Option<String>,
+}
+
+impl UserRow {
+    /// Admin, customer login, or admin acting as a customer.
+    pub fn actor(&self) -> Actor {
+        match (self.role.as_str(), self.customer_id, self.as_customer_id) {
+            ("customer", Some(customer_id), _) => Actor::Customer {
+                id: self.id,
+                email: self.email.clone(),
+                customer_id,
+                impersonator: None,
+            },
+            (_, _, Some(customer_id)) => Actor::Customer {
+                id: self.id,
+                email: self.as_customer_email.clone().unwrap_or_default(),
+                customer_id,
+                impersonator: Some(self.email.clone()),
+            },
+            _ => Actor::User {
+                id: self.id,
+                email: self.email.clone(),
+            },
+        }
+    }
+}
+
+/// Where a session was opened from (shown in the session list).
+#[derive(Default)]
+pub struct Origin {
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The stored id of a session: SHA-256 of the cookie value.
+pub fn token_id(token: &str) -> String {
+    hex(&Sha256::digest(token.as_bytes()))
+}
+
+/// Creates a session row and returns the raw token (only ever sent to the client).
+pub async fn create(db: &PgPool, user_id: i64, origin: Origin) -> ApiResult<String> {
+    let mut raw = [0u8; 32];
+    getrandom::fill(&mut raw).map_err(|e| ApiError::Internal(e.to_string()))?;
+    let token = hex(&raw);
+    let expires_at: DateTime<Utc> = Utc::now() + Duration::seconds(MAX_AGE_SECS);
+    let user_agent = origin
+        .user_agent
+        .map(|ua| ua.chars().take(300).collect::<String>());
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, expires_at, ip, user_agent, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, now())",
+    )
+    .bind(token_id(&token))
+    .bind(user_id)
+    .bind(expires_at)
+    .bind(origin.ip)
+    .bind(user_agent)
+    .execute(db)
+    .await?;
+    Ok(token)
+}
+
+pub async fn delete(db: &PgPool, token: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM sessions WHERE id = $1")
+        .bind(token_id(token))
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// The login of a live session; disabled logins have none. Refreshes `last_seen_at` at most
+/// once a minute.
+pub async fn lookup(db: &PgPool, token: &str) -> ApiResult<Option<UserRow>> {
+    let id = token_id(token);
+    let row = sqlx::query_as::<_, UserRow>(
+        "SELECT u.id, u.email, u.name, u.role, u.customer_id, c.name AS customer_name,
+                u.totp_enabled_at IS NOT NULL AS totp_enabled,
+                s.as_customer_id, ac.name AS as_customer_name, ac.email AS as_customer_email
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         LEFT JOIN customers c ON c.id = u.customer_id
+         LEFT JOIN customers ac ON ac.id = s.as_customer_id AND u.role = 'admin'
+         WHERE s.id = $1 AND s.expires_at > now() AND u.disabled_at IS NULL",
+    )
+    .bind(&id)
+    .fetch_optional(db)
+    .await?;
+    if row.is_some() {
+        sqlx::query(
+            "UPDATE sessions SET last_seen_at = now()
+             WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 minute')",
+        )
+        .bind(&id)
+        .execute(db)
+        .await?;
+    }
+    Ok(row)
+}
+
+pub fn token_from_headers(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .find(|(k, _)| *k == COOKIE_NAME)
+        .map(|(_, v)| v.to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// `Secure` when configured (`METRIAL_SECURE_COOKIE=1`) or when a trusted proxy reports
+/// HTTPS (`X-Forwarded-Proto: https` on a request that came through it, see `client_ip`).
+fn secure(headers: &HeaderMap, client: &ClientAddr) -> bool {
+    std::env::var("METRIAL_SECURE_COOKIE").as_deref() == Ok("1")
+        || (client.via_proxy
+            && headers
+                .get("x-forwarded-proto")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|p| p.eq_ignore_ascii_case("https")))
+}
+
+fn cookie(value: &str, max_age: i64, secure: bool) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"
+    ))
+    .expect("valid cookie header")
+}
+
+pub fn set_cookie(token: &str, headers: &HeaderMap, client: &ClientAddr) -> HeaderValue {
+    cookie(token, MAX_AGE_SECS, secure(headers, client))
+}
+
+pub fn clear_cookie(headers: &HeaderMap, client: &ClientAddr) -> HeaderValue {
+    cookie("", 0, secure(headers, client))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(role: &str, customer: Option<i64>, as_customer: Option<i64>) -> UserRow {
+        UserRow {
+            id: 1,
+            email: "a@x.test".into(),
+            name: "A".into(),
+            role: role.into(),
+            customer_id: customer,
+            customer_name: None,
+            totp_enabled: false,
+            as_customer_id: as_customer,
+            as_customer_name: None,
+            as_customer_email: Some("c@x.test".into()),
+        }
+    }
+
+    #[test]
+    fn actors() {
+        assert!(matches!(
+            row("admin", None, None).actor(),
+            Actor::User { id: 1, .. }
+        ));
+        assert_eq!(
+            row("customer", Some(4), None).actor().customer_scope(),
+            Some(4)
+        );
+        let imp = row("admin", None, Some(9)).actor();
+        assert_eq!(imp.customer_scope(), Some(9));
+        assert_eq!(imp.label(), "a@x.test as c@x.test");
+    }
+
+    #[test]
+    fn cookie_flags() {
+        let c = cookie("abc", 10, true);
+        let c = c.to_str().unwrap();
+        assert!(c.contains("HttpOnly") && c.contains("SameSite=Strict") && c.ends_with("Secure"));
+        let c = cookie("abc", 10, false);
+        assert!(!c.to_str().unwrap().contains("Secure"));
+    }
+
+    #[test]
+    fn reads_the_cookie() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("a=1; metrial_session=tok"),
+        );
+        assert_eq!(token_from_headers(&h).as_deref(), Some("tok"));
+        h.insert(header::COOKIE, HeaderValue::from_static("metrial_session="));
+        assert_eq!(token_from_headers(&h), None);
+    }
+}

@@ -1,0 +1,46 @@
+import { defineMessages } from "./messages"
+
+export const commonMessages = defineMessages({
+  en: {
+    cancel: "Cancel",
+    close: "Close",
+    loadFailed: "Couldn't load data",
+    loading: "Loading…",
+    retry: "Try again",
+    save: "Save changes",
+    edit: "Edit",
+    delete: "Delete",
+    rowActions: "Actions",
+    toolsAndSettings: "Tools & Settings",
+    unlimited: "Unlimited",
+    errors: {
+      400: "Some of the details are invalid.",
+      401: "Your session has expired. Sign in again.",
+      404: "This record no longer exists.",
+      409: "This record already exists.",
+      500: "Something went wrong on the server.",
+      network: "Couldn't reach the server.",
+    },
+  },
+  tr: {
+    cancel: "Vazgeç",
+    close: "Kapat",
+    loadFailed: "Veriler yüklenemedi",
+    loading: "Yükleniyor…",
+    retry: "Tekrar dene",
+    save: "Değişiklikleri kaydet",
+    edit: "Düzenle",
+    delete: "Sil",
+    toolsAndSettings: "Araçlar ve ayarlar",
+    unlimited: "Sınırsız",
+    rowActions: "İşlemler",
+    errors: {
+      400: "Girilen bilgiler geçersiz.",
+      401: "Oturumun sona erdi, tekrar giriş yap.",
+      404: "Bu kayıt artık yok.",
+      409: "Bu kayıt zaten var.",
+      500: "Sunucu hatası oluştu.",
+      network: "Sunucuya ulaşılamadı.",
+    },
+  },
+})

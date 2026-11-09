@@ -1,0 +1,365 @@
+# Security
+
+## Privilege separation
+
+The panel's web process (`metrial serve`: UI/API, MCP over HTTP, webhooks, schedulers) runs as the
+unprivileged `metrial` user without capabilities. Every privileged effect (Linux users, nginx,
+PHP-FPM, systemd units, mail files, TLS store, nft, customer files as the customer) is one typed
+request to the root helper `metrial helper` over `/run/metrial/helper.sock` (`0660 root:metrial`,
+plus an `SO_PEERCRED` check: root or `metrial` only). The helper re-validates every argument and
+renders configs itself; it never accepts a path, config text or a command line. A bug in the web
+layer therefore does not hand over root: see [privilege-separation.md](privilege-separation.md)
+for the process model, the full request surface and the residual risk. `metrial doctor` checks the
+split (`privsep.panel`, `privsep.helper`, `privsep.socket`).
+
+## Access
+
+Server-wide operations require an administrator on every surface. Domain protection uses
+`core::access::domain`, including customer MCP tokens. All mutations record an action.
+Migration **0019** owns these tables.
+
+## Firewall and bans
+
+`metrial firewall show --json` shows the desired policy, effective status and pending generation.
+Apply a complete policy with `metrial firewall apply --settings '<json>' --json`, then
+`metrial firewall confirm <generation>`. The JSON contains `enabled`, `mail`, `panel_port`,
+`panel_allowlist` (CIDRs), and `rules` (`port`, `protocol`: tcp/udp, `cidr`, `action`: allow/deny).
+The panel port cannot overlap public preset ports or custom rules. Denies precede allows.
+Loopback, established connections and ICMP are allowed; bans precede established connections.
+
+Only the `inet metrial` table is managed. Atomic batches flush its input chain, preserving
+ban sets and other tables. A snapshot is taken before each change. In system mode a separate
+systemd timer is armed **before** applying rules; it restores the snapshot after 60 seconds
+unless the exact generation is confirmed. A panel service restart does not cancel the timer.
+In development a database-free child process restores files under `var/security/`.
+`firewall.rollback` is recorded on the next security read (deduplicated by generation).
+
+### After a reboot
+
+nftables rules live in the kernel only, and `nftables.service` is disabled on Debian and Ubuntu
+(it must stay so: its `/etc/nftables.conf` begins with `flush ruleset` and would wipe our table).
+Without help a rebooted server therefore came back with **no firewall**, and a change that was
+still waiting for its confirmation stayed "pending" forever, because the rollback timer is a
+transient systemd unit that dies with the boot.
+
+`install.sh` installs and enables `metrial-firewall.service` (oneshot, `WantedBy=sysinit.target`,
+`Before=network-pre.target`, `After=nftables.service`, only when `/var/lib/metrial/security`
+exists). It runs `metrial __firewall-restore system`, which is database-free like the rollback
+watchdog and works from the state files in `/var/lib/metrial/security/`:
+
+- no `pending.json`: the **last confirmed policy** is `active-policy.json`; its rules are rendered
+  again and loaded (the same renderer as `firewall apply`: loopback, bans, established, panel
+  allowlist, the public ports including `22`, `80`, `443`, then the custom rules, then `drop`);
+- `pending.json` exists: that change was never confirmed, so `previous_policy` (the policy before
+  it) is loaded instead, `active-policy.json` is set back to it, `pending.json` is removed and
+  `rollback.json` is written, so `firewall.rollback` appears in the action log like after a
+  timer rollback;
+- no state files: no firewall was ever applied, nothing is loaded (the box is as open as the
+  administrator left it; a first policy that was never confirmed also ends here);
+- a policy that cannot be read or rendered makes the unit fail (visible in `systemctl --failed`
+  and in `metrial doctor`) rather than guessing.
+
+The unit is enabled but never started by the installer, so re-running `install.sh` cannot drop a
+pending change. A reboot can never lock out SSH or the panel: an enabled policy always accepts
+`22/tcp`, and the panel itself is reached through nginx on `80`/`443`; only the direct panel port
+(bound to 127.0.0.1) and custom ports are restricted.
+
+Bans (`banned4`/`banned6` sets) are empty after a reboot. The panel re-adds the bans that are
+still running from the database with their remaining time every time it starts
+(`security::restore_bans`; idempotent).
+
+`metrial doctor` check `firewall.boot` fails when the panel's policy is enabled but its rules are
+not loaded, or when the rules are loaded but `metrial-firewall.service` is not enabled (re-run
+`install.sh`).
+
+### Brute-force protection (on by default)
+
+Brute-force protection is **on out of the box**, like Fail2Ban: a fresh server gets SSH and
+mail password guessing within minutes. Defaults: 5 failures from one address and source within
+300 s ban it for 3600 s, empty allowlist.
+
+`metrial ban list|add <ip> --seconds 3600|remove <ip> [--json]` manages expiring IP bans.
+`metrial ban configure --settings '<json>'` accepts `enabled`, `threshold` (2–1000),
+`window_seconds` (10–86400), `ban_seconds` (1–604800), and `allowlist` (CIDRs).
+Adding an IP range to the allowlist removes existing matching bans.
+
+**A ban works without a firewall policy.** On a server that never applied a policy, the first ban
+loads only the ban table: the *disabled* default policy (`inet metrial`: loopback accepted first,
+`banned4`/`banned6` dropped, chain policy `accept`), so nothing else is restricted. A table that
+exists is never replaced; the first policy applied later takes it over and keeps the running bans.
+The same happens when the panel restores bans after a reboot and no policy was ever confirmed
+(without a table the kernel would refuse them).
+
+Safety rules:
+
+- **Loopback is never counted** (`127.0.0.0/8`, `::1`, and `::ffff:127.x` through the IPv4-mapped
+  form), for every source, and a manual or automatic ban of a loopback address is refused. That
+  keeps the panel's own traffic out of the counter: helper ↔ panel is a Unix socket, Roundcube ↔
+  Dovecot and the health checks are loopback (and the firewall accepts `lo` first, so a ban on a
+  local address could not bite anyway).
+- **The allowlist** takes single IPs and CIDRs, IPv4 and IPv6, and matches an IPv4-mapped IPv6
+  address as the IPv4 it wraps. An allowlisted address is not counted, cannot be banned manually
+  and lifts a matching ban when it is added.
+- **The admin can always lift a ban**: `metrial ban remove <ip>` (root CLI over the helper socket,
+  no network needed), the panel's Security page, `DELETE /api/bans`, MCP `ban_remove`. Add your own
+  address (and your office range) to the allowlist; a banned address loses SSH, the panel and mail
+  alike.
+- **Panel logins** are counted for the real client: nginx forwards its address and the panel
+  believes it only from a trusted proxy peer (loopback by default, `METRIAL_TRUSTED_PROXIES`) that
+  also sends the installer's proxy secret (`X-Metrial-Proxy`), see
+  [install.md](install.md#client-address). Any other peer counts as itself, so a direct or forged
+  request cannot choose whom to ban. The address is the last `X-Forwarded-For` entry, the one nginx
+  wrote (`$remote_addr`), never one the client sent. The per-account login
+  limiter stays on independently.
+
+Controlled panel login failures are counted directly. In system mode the helper starts
+`journalctl --follow --lines=0 --output=json` for SSH, Dovecot and Postfix units with fixed
+arguments and hands the panel the read end of its output (`firewall.follow`); the panel itself is
+not in the `systemd-journal` group.
+Only recognized authentication failure messages from those units count. Restart starts from
+new journal records; counters persist in Postgres. No fail2ban daemon is required.
+
+A second follower reads **Roundcube's failed webmail logins** (`Failed login for <user> from <ip> in
+session <id> (error: <n>)`, syslog identifier `roundcube`, only records of the `metrial-webmail` uid:
+journald sets `_UID`, so customer PHP cannot forge them). The IP is parsed from the end of the
+line, so a username that imitates the pattern cannot choose it; the source counts as `roundcube`. It
+exists because Dovecot only sees `127.0.0.1` for webmail logins. **Failures from loopback are never
+counted** (the firewall accepts `lo` first, a ban would only be noise), which also keeps Roundcube's
+own connections to Dovecot out of the counter. Like every source, it counts while brute-force
+detection is on (the default).
+The existing per-account login limiter remains enabled independently.
+
+## Domain protection
+
+`metrial protect show <domain> --json` and `metrial protect set <domain> --settings '<json>'`
+share the UI/API core (MCP: `protect_show`, `protect_set`). Settings: `level`
+(off/normal/strict/custom), `rate` and `burst` (custom only), `allow`, `deny` (CIDRs), `headers`,
+`csp` (optional, restricted directives and characters), `block_exploits`, `block_xmlrpc`.
+Nonempty allowlists end with `deny all`. Security headers are emitted with `always`.
+Exploit blocks cover `.env`, `.git`, `wp-config.php` and backup suffixes; XML-RPC is optional.
+Defaults enable normal limiting, security headers and exploit blocks. ACME HTTP-01 challenges
+explicitly bypass IP ACLs, basic authentication and rate-limit rejection so renewal keeps working.
+
+### Rate limit
+
+The limit is per visitor IP and counts **dynamic requests only** (pages, PHP, APIs). Excess gets
+`429` at once (`nodelay`); the burst is how many requests above the rate a visitor may send in one
+go before that.
+
+| level | dynamic requests | meant for |
+|---|---|---|
+| `normal` (default) | 30/s, burst 120 | every site; a real browser of a heavy SPA or admin panel never meets it |
+| `strict` | 10/s, burst 40 | sites that are mostly scanned |
+| `custom` | `rate` 1–1000/s, `burst` 0–10000 | `metrial protect set <d> --settings '{"level":"custom","rate":60,"burst":200}'` |
+| `off` | none | |
+
+Stored settings keep their meaning: a stored `normal` is the default level, missing `rate`/`burst`
+are fine for every level but `custom`.
+
+Why: a level of 10/s with burst 40 counted every request. One page of an Astro/Next admin or a
+WordPress page with its theme loads a hundred files or more (`/_astro/*.js`, `/_image?...`,
+`/wp-content/...`), so real users got hundreds of 429s and slow panels, while the scanners the limit
+is for (one IP probing `.env`, `wp-login.php`, `/config.json`) send dynamic requests.
+
+- **Static assets never count against the dynamic limit.** A `map` on `$uri` marks them: the
+  extensions css js mjs map png jpg jpeg gif webp avif svg ico bmp woff woff2 ttf otf eot mp4 webm
+  ogg mp3 wav pdf wasm (case-insensitive), framework build folders `/_astro/`, `/_next/static/`,
+  `/_nuxt/`, and image optimizers `/_image`, `/_next/image`, `/_vercel/image`. `/wp-content/` and
+  `/wp-includes/` files count as assets through their extension, so PHP under them
+  (`/wp-content/plugins/x/ajax.php`) stays dynamic. `json`, `xml` and `txt` are deliberately
+  dynamic: APIs, generated sitemaps and scanner probes use them. Assets go to a separate, generous
+  zone (100/s, burst 1000 per IP): a page never meets it, but a flood of made-up `.css` URLs that a
+  front controller (`try_files ... /index.php`) would hand to PHP is still bounded.
+- **Behind Cloudflare** the key is the visitor's address: with the visitor-IP restore on
+  (`metrial cloudflare`, the realip module, http context) `$binary_remote_addr` is
+  `CF-Connecting-IP` by the time the limit runs. When the address nginx sees is still a Cloudflare
+  edge (restore off, or the header missing) the request is **not limited at all**: one edge carries
+  many visitors, so limiting it would throttle the whole site's audience. The edge list is the
+  shipped Cloudflare range list (a `geo` block per site).
+- ACME HTTP-01 challenges are exempt (`limit_req_dry_run on` in their location).
+- Each site gets its own two zones (`mt_<key>` dynamic, `mt_<key>_a` assets; 1 MB each, about
+  16 000 addresses); `<key>` is a hash of the domain name.
+
+Reading 429s:
+
+```sh
+metrial logs tail <domain> --kind access --status 429 --lines 50   # which IPs, which URLs
+awk '$9 == 429 {print $1}' /var/www/vhosts/<domain>/logs/access.log | sort | uniq -c | sort -rn | head
+grep 'limiting requests' /var/www/vhosts/<domain>/logs/error.log | tail   # zone mt_<key> = dynamic, mt_<key>_a = assets
+```
+
+Many 429s from one IP on varied probe paths are a scanner: keep the level. 429s on a site's own
+pages or API from many different IPs mean the level is too tight for that app: use `custom` with a
+higher rate, not `off`. A 429 on an asset URL means a single client sent more than 1000 assets at
+once.
+
+Use `metrial protect auth-set <domain> --input-file <private.json>` with
+`{"paths":["/admin"],"username":"admin","password":"<12–128 byte password>"}`.
+`auth-show` returns only username and paths; `auth-remove` disables the protection.
+Passwords travel to `openssl passwd -6 -stdin`, never process arguments. Salted SHA-512 crypt
+hashes live in Postgres and immutable nginx auth files (0640, root:nginx in system mode), which the
+helper writes from the hash it re-validates (`$6$salt$digest`); the panel never sends file text.
+The nginx worker group must be `nginx`, matching Metrial's hosting setup.
+Path authentication is inherited at server scope, including PHP and proxy locations.
+
+### Blocked paths
+
+Per-domain rules that answer **403 or 404** for a path, before PHP, `try_files`, an app route or a
+proxy sees the request (Apache sites often did this in `.htaccess`, which nginx ignores; the Plesk
+importer translates the safe ones, see [import.md](import.md#htaccess-rules)).
+
+```
+metrial protect block-list <domain> [--json]
+metrial protect block-add <domain> <path> [--match exact|prefix] [--ext php] [--status 404|403] [--json]
+metrial protect block-remove <domain> <rule id> --yes [--json]
+```
+
+- `exact`: only that path (`/wp-login.php`). `prefix`: the path and everything below it,
+  segment-aware (`/wp-admin` = `/wp-admin` and `/wp-admin/...`, not `/wp-administrator`; with a
+  trailing slash the bare name is left out). `--ext` (prefix only, `a-z0-9`, 1–16): only files
+  with that extension below the prefix, any case, also with a path after the file name
+  (`/wp-content/uploads` + `php` blocks `/wp-content/uploads/2024/x.PHP` and `.../x.php/info`).
+- Paths are allowlisted, not escaped: they start with `/`, use only `A-Z a-z 0-9 / _ . -`, at most
+  256 bytes, no `//`, `.` or `..` segments. At most 64 rules per domain; the same rule twice is
+  refused. Defaults: `exact`, `404`.
+- Rendering (`hosting/security/block.rs`): one `map $uri $mt_block_<hash>` per vhost (regexes,
+  most specific first: exact, then longer prefixes, extension rules before the plain prefix of the
+  same path) and, after every `server_name` line (HTTP and HTTPS blocks),
+  `if ($mt_block_<hash> = 404) { return 404; }` (and `403`). A server-level `if` + `return` runs in
+  the rewrite phase **before location matching**, so no location can win: not `location ~ \.php$`,
+  not an app path route, and not a longer prefix location (a `location ^~ /prefix` would lose to
+  a longer prefix such as `location /prefix/api/`). `$uri` is decoded and normalized, so
+  `//wp-login.php` and `/wp-login%2ephp` are blocked too. ACME HTTP-01 challenges are never
+  blocked (`/.well-known/acme-challenge/` is the map's first entry). Not applied while the site is
+  suspended (the suspended page answers everything).
+- The helper validates every rule again (`VhostSpec.blocks`) before rendering; a bad rule keeps the
+  whole batch off disk. Storage: `domain_block_rules` (migration **0043**), with a `note` naming the
+  `.htaccess` file and line for imported rules.
+- Customers manage the rules of their own domains (same access as the other protection settings).
+  Actions: `protect.block_add`, `protect.block_remove`. UI: Domains › row menu › Web protection ›
+  Blocked paths.
+
+### Rewrite rules
+
+Per-domain internal rewrites and redirects: what Apache's `RewriteRule` does for sites moved from
+other panels (security plugins such as WP Hide & Security Enhancer serve the theme under
+`/site-theme/`, uploads under `/media/` and the login page under `/my-login`, and answer 404
+for the real paths). nginx ignores `.htaccess`, so without these rules those paths are 404s.
+
+```
+metrial protect rewrite-list <domain> [--json]
+metrial protect rewrite-add <domain> <pattern> <target> [--match exact|prefix|regex]
+                            [--redirect 301|302|307|308] [--drop-query] [--position N] [--json]
+metrial protect rewrite-remove <domain> <rule id> --yes [--json]
+metrial protect rewrite-import <domain> [--apply] [--json]
+```
+
+- **Match** (`--match`; default `regex` when the pattern starts with `^`, else `exact`):
+  `exact` = only this path (`/bi-login`); `prefix` = paths that start with this text, the rest is
+  `$1` (`/media/` + `/wp-content/uploads/$1`); `regex` = an anchored regex from an allowlisted
+  subset, matched against the decoded, normalized path (`$uri`): `^` first; literals
+  `A-Z a-z 0-9 / _ - ~ , = : @ % &`; `.`; escapes `\. \- \/ \_ \~ \+ \* \? \( \) \[ \] \| \^ \d \w`;
+  positive classes (`[_0-9a-zA-Z-]`); groups `( )` (captures, at most 9) and `(?: )` with `|`
+  inside; quantifiers `* + ?` (no lazy/possessive forms, no `*`/`+` on a group that has one, so
+  no `(a+)+`); `$` only at the end of the pattern or of an alternative; at most 256 bytes and 4
+  nested groups. No spaces, quotes, `;`, braces, `#`, `$var`, back references, lookarounds or
+  inline flags: nothing nginx or PCRE would read as syntax.
+- **Target**: rewrite = a path of this site, `/path[?query]` (`A-Z a-z 0-9 / _ - . ~ , = : @ % +`,
+  `&` in the query), with `$1..$9` only for captures the pattern has (`$12` is refused as
+  ambiguous); the fixed parts must be normalized (no `//`, `.`, `..`). A redirect (`--redirect`)
+  may also go to `http(s)://host[:port]/path`. The visitor's query string is appended (Apache's
+  `QSA`) unless `--drop-query`.
+- **Order and semantics**: rules are tried in order (`position`, shown as `#`; `--position N`
+  inserts before the rule at that place, default last), the first that matches wins. A rewrite is
+  internal (`last`): the new path goes through nginx's location matching, so a `.php` target runs
+  in the site's PHP-FPM pool and a static target is served as a file (asset cache and headers
+  apply); the visitor's address does not change and `REQUEST_URI` stays what they asked for. The
+  rules run **once per request, on the path the visitor asked for**: an internal redirect (an
+  index file such as `/wp-admin/` -> `/wp-admin/index.php`, the `try_files` fallback to
+  `index.php`, `error_page`) does not run them again. That is Apache's
+  `RewriteCond %{ENV:REDIRECT_STATUS} ^$` on every rule, so "answer 404 for `/wp-login.php` but
+  serve it at `/bi-login`" is two rules: rewrite `/bi-login` -> `/wp-login.php`, and rewrite
+  `/wp-login.php` -> `/index.php?wph-throw-404` (WP Hide's 404 page) or a block rule. Block rules
+  run first (they also only see the visitor's path), so a blocked path stays reachable through a
+  rewrite to it.
+- **Rendering** (`hosting/security/rewrite.rs`), at the end of each server block that serves the
+  site (not the plain-HTTP block that only redirects to HTTPS, not while suspended):
+
+  ```nginx
+  uninitialized_variable_warn off;
+  if ($mt_rw_pass) { break; }       # internal redirect: the rules ran already
+  set $mt_rw_pass 1;
+  if ($uri ~ ^/\.well-known/acme-challenge/) { break; }   # ACME is never rewritten
+  rewrite ^/media/(.+) /wp-content/uploads/$1 last;
+  rewrite ^/([_0-9a-zA-Z-]+/)?wp-login.php /index.php?wph-throw-404? last;   # ? = drop query
+  rewrite ^/wp-content/uploads/(.+) /media/$1 permanent;                     # 301 (302: redirect)
+  if ($uri ~ ^/old/(\S*)) { return 308 /new/$1$is_args$args; }               # 307/308
+  ```
+
+  Server-level rewrite directives run before location matching, after the block-rule checks and
+  the other server-level rules. 301/302 use `rewrite ... permanent|redirect`, which escapes the
+  captured text in `Location`; 307/308 need `return`, which does not, so `.` renders as `\S` there
+  and a capture can never carry CR/LF into the header. A rewritten path that climbs out of the
+  document root through a capture (`/x..` -> `/$1` = `/..`) answers 400: with rules, the block
+  also gets `location ~ /\.\.(?:/|$) { return 400; }` before every other location (nginx does not
+  normalize a rewritten path again, and `location ~ \.php$` would otherwise hand it to PHP-FPM; a
+  visitor's own path never contains `..`).
+- The helper validates every rule again (`VhostSpec.rewrites`); a bad rule keeps the whole batch
+  off disk. Storage: `domain_rewrite_rules` (migration **0047**; the same pattern twice is
+  refused, at most 100 rules per domain), with a `note` naming the `.htaccess` file and line for
+  imported rules. Actions: `protect.rewrite_add`, `protect.rewrite_remove`,
+  `protect.rewrite_import`. Customers manage the rules of their own domains. UI: Domains › row
+  menu › Web protection › Rewrite rules (add, remove, "Import from .htaccess" with a preview).
+- **`rewrite-import`** reads the `.htaccess` files under the domain's document root on this server
+  (as the customer, same search and translation as the Plesk importer, see
+  [import.md](import.md#htaccess-rules)) and prints the rewrite rules, block rules, skipped blocks
+  and the lines that need manual review. Nothing is saved without `--apply`; `--apply` adds the
+  rules whose pattern is new (running it again adds nothing).
+
+#### Moving a WP Hide site off its symlink workaround
+
+A migrated site may serve the hidden paths through symlinks in the document root
+(`site-theme -> wp-content/themes/<theme>`, `my-login.php -> wp-login.php`,
+`my-admin -> wp-admin`, `media -> wp-content/uploads`, ...). After the rules are applied:
+
+```
+metrial protect rewrite-import <domain>            # check the list and the review lines
+metrial protect rewrite-import <domain> --apply
+cd /var/www/vhosts/<domain>/httpdocs && find . -maxdepth 2 -type l -ls   # the workaround links
+```
+
+Remove the links that point into the site itself one by one (`rm <link>`; never with a trailing
+`/`, which would act on the target), then check the hidden theme assets, `/media/` images,
+`/bi-login` and the admin. With the rules the links are not needed; the rules win anyway (they run
+before nginx looks at the files), so the links are dead weight that would serve the real files a
+second way if the rules were removed.
+
+Protection is rebuilt along with domain/TLS/PHP/lifecycle configuration. A batch writes
+configs, runs `nginx -t`, reloads, and restores previous files if validation or reload fails.
+Unused immutable password files are retained so the previous nginx generation can still
+serve requests after rollback; they contain hashes only and require privileged access.
+
+## HTTP and MCP
+
+| HTTP endpoint | MCP tools |
+|---|---|
+| `GET /api/security/overview` | `security_overview` |
+| `GET, PUT /api/firewall` | `firewall_show`, `firewall_apply` |
+| `POST /api/firewall/confirm` | `firewall_confirm` |
+| `GET, POST, DELETE /api/bans` | `ban_list`, `ban_add`, `ban_remove` |
+| `PUT /api/bans/config` | `ban_configure` |
+| `GET, PUT /api/domains/{id}/protection` | `protect_show`, `protect_set` |
+| `GET, PUT, DELETE /api/domains/{id}/protection/auth` | `protect_auth_show`, `protect_auth_set`, `protect_auth_remove` |
+| `GET, POST /api/domains/{id}/protection/blocks`, `DELETE .../blocks/{rule}` | `protect_block_list`, `protect_block_add`, `protect_block_remove` (destructive: `confirm`) |
+| `GET, POST /api/domains/{id}/protection/rewrites`, `DELETE .../rewrites/{rule}` | `protect_rewrite_list`, `protect_rewrite_add`, `protect_rewrite_remove` (destructive: `confirm`) |
+| `POST /api/domains/{id}/protection/rewrites/import` `{apply}` | `protect_rewrite_import` (`apply` false: preview only) |
+
+The overview checks administrator 2FA, confirmed firewall, localhost/trusted HTTPS proxy,
+end-of-life PHP versions, valid forced HTTPS, and unlimited SSH plans. It is a checklist,
+not a penetration-test result. PHP support cutoffs should be reviewed at each release.
+
+System dependencies: nftables, systemd-run (rollback timer), journalctl (auth sources),
+nginx and openssl (password hashing). The helper runs nft, systemd-run and journalctl; the panel
+renders nothing for them. Development never invokes host nftables.
+
+Nftables syntax follows the [upstream manual](https://netfilter.org/projects/nftables/manpage.html).

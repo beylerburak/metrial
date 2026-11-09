@@ -1,0 +1,296 @@
+//! Subscriptions: a domain on a plan, owned by one Linux user (`m<id>`). A subscription belongs
+//! to a customer, or to nobody: then it is the platform owner's own (like Plesk's admin-owned
+//! subscriptions) and no customer actor ever reaches it.
+
+mod expiry;
+mod lifecycle;
+mod tags;
+pub mod term;
+mod update;
+
+pub use expiry::{check_expiry, spawn_expiry_ticker};
+pub use lifecycle::{RemoveSubscription, remove, resume, suspend};
+pub(crate) use lifecycle::{rehydrate, switch_php};
+pub use tags::set_tags;
+pub use update::{SubscriptionChanges, update};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Actor, Core, CoreError, CoreResult,
+    actions::Entry,
+    as_id, blocking,
+    notifications::{self, NewNotification},
+    today,
+};
+use crate::hosting::{SiteSpec, valid_domain};
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct Subscription {
+    pub id: i64,
+    /// `None`: the platform owner's own subscription.
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub plan_id: i64,
+    pub plan_name: String,
+    pub domain: String,
+    pub sys_user: String,
+    pub php_enabled: bool,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+    /// First day of the term.
+    pub starts_at: NaiveDate,
+    /// Last day of the term; `None` = no end.
+    pub ends_at: Option<NaiveDate>,
+    /// `manual` or `expired` while suspended, else `None`.
+    pub suspend_reason: Option<String>,
+    /// Free-form groups for the list view (lower case).
+    pub tags: Vec<String>,
+    /// The subscription's own container tier (`None`: the plan's).
+    pub container_tier: Option<String>,
+    /// The tier that applies: the subscription's, else the plan's.
+    pub container_tier_effective: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct NewSubscription {
+    /// `None`: the platform owner's own subscription.
+    #[serde(default)]
+    pub customer_id: Option<i64>,
+    pub plan_id: i64,
+    pub domain: String,
+    /// Default: on.
+    pub php_enabled: Option<bool>,
+    /// Default: today.
+    #[serde(default)]
+    pub starts_at: Option<NaiveDate>,
+    /// Default: no end.
+    #[serde(default)]
+    pub ends_at: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct PlanLimits {
+    pub disk_mb: i32,
+    pub traffic_mb: i32,
+    pub max_domains: i32,
+    pub max_databases: i32,
+    pub max_mailboxes: i32,
+    pub php_version: String,
+}
+
+/// A subscription plus what its detail page shows.
+#[derive(Debug, Serialize)]
+pub struct SubscriptionDetail {
+    #[serde(flatten)]
+    pub subscription: Subscription,
+    pub plan: PlanLimits,
+    /// PHP version the site runs: the subscription's own choice, else the plan's.
+    pub php_version: String,
+    /// Document root as configured (`<vhosts root>/<domain>/httpdocs`).
+    pub docroot: String,
+}
+
+macro_rules! select {
+    () => {
+        "SELECT s.id, s.customer_id, c.name AS customer_name, s.plan_id, p.name AS plan_name,
+                s.domain, s.sys_user, s.php_enabled, s.status, s.created_at,
+                s.starts_at, s.ends_at, s.suspend_reason, s.tags, s.container_tier,
+                COALESCE(s.container_tier, p.container_tier) AS container_tier_effective
+         FROM subscriptions s
+         LEFT JOIN customers c ON c.id = s.customer_id
+         JOIN plans p ON p.id = s.plan_id"
+    };
+}
+
+pub async fn list(core: &Core) -> CoreResult<Vec<Subscription>> {
+    Ok(
+        sqlx::query_as::<_, Subscription>(concat!(select!(), " ORDER BY s.id"))
+            .fetch_all(&core.db)
+            .await?,
+    )
+}
+
+/// The subscriptions of one customer.
+pub async fn list_for_customer(core: &Core, customer_id: i64) -> CoreResult<Vec<Subscription>> {
+    Ok(sqlx::query_as::<_, Subscription>(concat!(
+        select!(),
+        " WHERE s.customer_id = $1 ORDER BY s.id"
+    ))
+    .bind(customer_id)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+/// One subscription by id.
+pub async fn find(core: &Core, id: i64) -> CoreResult<Subscription> {
+    sqlx::query_as::<_, Subscription>(concat!(select!(), " WHERE s.id = $1"))
+        .bind(id)
+        .fetch_optional(&core.db)
+        .await?
+        .ok_or_else(|| CoreError::not_found("subscription"))
+}
+
+/// The id of the subscription named by `key`: an id or a domain.
+pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
+    if let Some(id) = as_id(key) {
+        return Ok(id);
+    }
+    let domain = key.trim().trim_end_matches('.').to_lowercase();
+    sqlx::query_scalar("SELECT id FROM subscriptions WHERE domain = $1")
+        .bind(domain)
+        .fetch_optional(&core.db)
+        .await?
+        .ok_or_else(|| CoreError::not_found("subscription"))
+}
+
+pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
+    let subscription = find(core, id).await?;
+    let plan = sqlx::query_as::<_, PlanLimits>(
+        "SELECT disk_mb, traffic_mb, max_domains, max_databases, max_mailboxes, php_version
+         FROM plans WHERE id = $1",
+    )
+    .bind(subscription.plan_id)
+    .fetch_one(&core.db)
+    .await?;
+    let own: Option<String> =
+        sqlx::query_scalar("SELECT version FROM subscription_php WHERE subscription_id = $1")
+            .bind(id)
+            .fetch_optional(&core.db)
+            .await?
+            .flatten();
+    let php_version = own.unwrap_or_else(|| plan.php_version.clone());
+    let docroot = core
+        .hosting
+        .vhosts_root
+        .join(&subscription.domain)
+        .join("httpdocs")
+        .display()
+        .to_string();
+    Ok(SubscriptionDetail {
+        subscription,
+        plan,
+        php_version,
+        docroot,
+    })
+}
+
+/// Opens a subscription and provisions its site. The row is only committed once the system
+/// user, site folders and web server config exist, so a failed provision leaves nothing behind
+/// in the DB.
+pub async fn create(
+    core: &Core,
+    actor: &Actor,
+    input: NewSubscription,
+) -> CoreResult<Subscription> {
+    crate::core::access::require_admin(actor)?;
+    let mut log = Entry::new("subscription.create");
+    let domain = input.domain.trim().trim_end_matches('.').to_lowercase();
+    log.label(&domain);
+    match input.customer_id {
+        Some(c) => log.detail("customer_id", c),
+        None => log.detail("owner", "platform"),
+    }
+    log.detail("plan_id", input.plan_id);
+    log.detail("php_enabled", input.php_enabled.unwrap_or(true));
+    if let Some(end) = input.ends_at {
+        log.detail("ends_at", end);
+    }
+    let result = open(core, input, domain.clone()).await;
+    match &result {
+        Ok(s) => {
+            log.set_target("subscription", s.id);
+            log.set_subscription(s.id);
+        }
+        // Bad input and duplicates are answered directly; only a failed server change is news.
+        Err(CoreError::Internal(e)) => {
+            let n = NewNotification {
+                kind: notifications::PROVISION_FAILED,
+                subscription_id: None,
+                label: domain,
+                detail: serde_json::json!({ "error": e }),
+                dedupe_key: None,
+            };
+            notifications::push(core, n).await;
+        }
+        Err(_) => {}
+    }
+    log.finish(core, actor, result).await
+}
+
+async fn open(core: &Core, s: NewSubscription, domain: String) -> CoreResult<Subscription> {
+    if !valid_domain(&domain) {
+        return Err(CoreError::invalid("invalid domain"));
+    }
+    let php_enabled = s.php_enabled.unwrap_or(true);
+    let starts_at = s.starts_at.unwrap_or_else(today);
+    term::validate(starts_at, s.ends_at)?;
+    if term::is_expired(s.ends_at, today()) {
+        return Err(CoreError::invalid("the end date is in the past"));
+    }
+    let mut tx = core.db.begin().await?;
+    if let Some(c) = s.customer_id {
+        super::customers::lock_existing(&mut tx, c).await?;
+    }
+    // The id is taken from the sequence first so the user name (`m<id>`) is set by the insert itself.
+    let id: i64 = sqlx::query_scalar(
+        "WITH n AS (SELECT nextval(pg_get_serial_sequence('subscriptions', 'id')) AS id)
+         INSERT INTO subscriptions
+             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at)
+         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6 FROM n RETURNING id",
+    )
+    .bind(s.customer_id)
+    .bind(s.plan_id)
+    .bind(&domain)
+    .bind(php_enabled)
+    .bind(starts_at)
+    .bind(s.ends_at)
+    .fetch_one(&mut *tx)
+    .await?;
+    let row = sqlx::query_as::<_, Subscription>(concat!(select!(), " WHERE s.id = $1"))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    super::domains::insert_main(&mut tx, id, &domain).await?;
+    let php_version: String = sqlx::query_scalar("SELECT php_version FROM plans WHERE id = $1")
+        .bind(s.plan_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+    let site = SiteSpec {
+        domain,
+        sys_user: row.sys_user.clone(),
+        php_version: php_enabled.then_some(php_version),
+    };
+    // `provision` undoes its own failures. Later failures (SSH setup, commit) leave the user,
+    // folders and configs behind, which would block a retry: remove them again, unless the site
+    // folder existed before (then it holds someone's files and is not ours to delete).
+    let fresh = !core.hosting.vhosts_root.join(&site.domain).exists();
+    let undo = (site.domain.clone(), site.sys_user.clone());
+    let host = core.host();
+    let provisioned = blocking("provisioning failed", move || {
+        host.site_provision(&site)?;
+        host.access_password(&site.sys_user, None)
+    })
+    .await;
+    let opened = match provisioned {
+        Ok(()) => match super::shell_access::sync(core, &mut tx, id).await {
+            Ok(()) => tx.commit().await.map_err(CoreError::from),
+            Err(e) => Err(e),
+        },
+        Err(e) => Err(e),
+    };
+    if let Err(e) = opened {
+        if fresh {
+            let host = core.host();
+            let _ = blocking("cleanup failed", move || {
+                let _ = host.access_remove(&undo.1);
+                host.site_remove(&undo.0, &undo.1)
+            })
+            .await;
+        }
+        return Err(e);
+    }
+    Ok(row)
+}

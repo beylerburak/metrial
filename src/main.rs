@@ -1,0 +1,328 @@
+mod api;
+mod auth;
+mod bind;
+mod cli;
+mod core;
+mod error;
+mod hosting;
+mod mcp;
+mod privsep;
+mod state;
+mod ui;
+
+use axum::{
+    Router,
+    extract::State,
+    http::StatusCode,
+    routing::{get, post},
+};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use std::sync::Arc;
+
+use crate::core::{Core, CoreError};
+use state::AppState;
+
+#[tokio::main]
+async fn main() {
+    // Watchdog is deliberately database/dotenv independent.
+    let raw: Vec<String> = std::env::args().collect();
+    // Run as a site user by git deployments to switch a release live; touches nothing else.
+    if raw
+        .get(1)
+        .is_some_and(|s| s == hosting::git::swap::SUBCOMMAND)
+    {
+        std::process::exit(hosting::git::swap::main(&raw[2..]));
+    }
+    if raw.get(1).is_some_and(|s| s == "__firewall-restore") {
+        if raw.len() != 3 || !["system", "dev"].contains(&raw[2].as_str()) {
+            std::process::exit(2);
+        }
+        if let Err(e) = core::security::restore_worker(raw[2] == "system") {
+            eprintln!("firewall restore failed: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if raw
+        .get(1)
+        .is_some_and(|s| ["__firewall-rollback", "__firewall-rollback-now"].contains(&s.as_str()))
+    {
+        if raw.len() != 4 || !["system", "dev"].contains(&raw[2].as_str()) {
+            std::process::exit(2);
+        }
+        if let Err(e) = core::security::rollback_worker(
+            raw[2] == "system",
+            &raw[3],
+            raw[1] == "__firewall-rollback",
+        ) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // The installer's renderer of the panel vhost (root, database-free; see cli::panel_vhost).
+    if raw.get(1).is_some_and(|s| s == "__panel-vhost") {
+        if let Err(e) = cli::panel_vhost(&raw[2..]) {
+            eprintln!("metrial __panel-vhost: {e}");
+            std::process::exit(2);
+        }
+        return;
+    }
+    // Disaster recovery from a copy of a backup repository: needs no panel or database.
+    if raw.get(1).is_some_and(|s| s == "backup-repo") {
+        if let Err(e) = cli::backup_repo(&raw[2..]).await {
+            eprintln!("metrial backup-repo: {e}");
+            std::process::exit(2);
+        }
+        return;
+    }
+    let _ = dotenvy::dotenv();
+
+    // Disaster recovery on a fresh install: replaces the panel database before anything opens it.
+    if raw.get(1).is_some_and(|s| s == "restore-panel") {
+        match cli::restore_panel(&raw[2..]).await {
+            Ok(true) => return,
+            Ok(false) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("metrial restore-panel: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    // The root half of the panel: database-free, see privsep::server.
+    if raw.get(1).is_some_and(|s| s == "helper") {
+        if raw.len() != 2 {
+            eprintln!("usage: metrial helper");
+            std::process::exit(2);
+        }
+        let result = tokio::task::spawn_blocking(privsep::server::run)
+            .await
+            .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
+        if let Err(e) = result {
+            eprintln!("metrial helper: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = cli::parse(&args).unwrap_or_else(|usage| {
+        eprintln!("{usage}");
+        std::process::exit(2);
+    });
+    // Commands that never need the database run before connecting to it.
+    match command {
+        cli::Command::Help => {
+            println!("{}", cli::USAGE);
+            return;
+        }
+        cli::Command::Remote(remote) => {
+            if !cli::remote(remote).await {
+                std::process::exit(1);
+            }
+            return;
+        }
+        cli::Command::Doctor { json } => {
+            if !cli::doctor(json).await {
+                std::process::exit(1);
+            }
+            return;
+        }
+        cli::Command::Site {
+            action,
+            domain,
+            user,
+            php,
+        } => {
+            if let Err(e) = cli::site(action, domain, user, php) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        cli::Command::Deploy {
+            domain,
+            user,
+            repo,
+            branch,
+        } => {
+            if !cli::deploy(domain, user, repo, branch) {
+                std::process::exit(1);
+            }
+            return;
+        }
+        _ => {}
+    }
+
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL is not set");
+    let db = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("cannot connect to postgres");
+    sqlx::migrate!().run(&db).await.expect("migration failed");
+    if let Err(e) = core::crypto::init(&db).await {
+        eprintln!("error: secret key: {e}");
+        std::process::exit(1);
+    }
+    let core = Core::new(db, Arc::new(hosting::HostingConfig::from_env()));
+
+    match command {
+        cli::Command::Run { op, json } => run_cli(&core, op, json).await,
+        cli::Command::Mcp => {
+            if let Err(e) = mcp::serve_stdio(&core).await {
+                eprintln!("mcp: {e}");
+                std::process::exit(1);
+            }
+        }
+        _ => serve(core).await,
+    }
+}
+
+async fn run_cli(core: &Core, op: cli::Op, json: bool) {
+    let result = cli::run(core, op, json).await;
+    // Notification deliveries started by the command finish before the process ends.
+    core.wait_background().await;
+    match result {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(e) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "error": e.to_string(), "code": e.code().code })
+                );
+            } else {
+                eprintln!("error: {e}");
+            }
+            std::process::exit(match e {
+                CoreError::Invalid(_) => 2,
+                _ => 1,
+            });
+        }
+    }
+}
+
+async fn serve(core: Core) {
+    let addr = bind::from_env().unwrap_or_else(|e| {
+        eprintln!("error: {e}");
+        std::process::exit(2);
+    });
+
+    // The startup work below (bans, followers, logs) needs the root helper: on boot it may still
+    // be binding its socket.
+    let host = core.host();
+    if host.is_helper() {
+        let mut waited = 0;
+        loop {
+            let h = host.clone();
+            match tokio::task::spawn_blocking(move || h.ping()).await {
+                Ok(Ok(_)) => break,
+                Ok(Err(e)) if waited >= 60 => {
+                    eprintln!("warning: the metrial helper does not answer: {e}");
+                    break;
+                }
+                _ => {}
+            }
+            waited += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+
+    match core::git::recover_interrupted(&core).await {
+        Ok(0) => {}
+        Ok(n) => eprintln!("marked {n} interrupted deployment(s) as failed"),
+        Err(e) => eprintln!("cannot recover interrupted deployments: {e}"),
+    }
+    // Import runs cut off by a restart are failed (a resume continues them).
+    core::import::recover(&core).await;
+    core::mail::migration::recover(&core).await;
+    // The mail files of this version (server mail: host name, system aliases, local senders,
+    // the host DKIM key) exist before the first mail change.
+    core::mail::refresh_tls(&core).await;
+    // Suspends subscriptions whose term ended (now and every few minutes).
+    core::subscriptions::spawn_expiry_ticker(&core);
+    core::backups::spawn_ticker(&core);
+    core::observability::spawn_ticker(&core);
+    core::channels::spawn_retry_ticker(&core);
+    // Temporary database web UI accounts: dropped when they expire, also those left over from
+    // before a restart.
+    core::databases::adminer::spawn_ticker(&core);
+    core::security::restore_bans(&core).await;
+    core::security::start_sources(&core);
+
+    core::domains::start_renewal(&core);
+    core::domains::start_replacement(&core);
+    core::cloudflare::start(&core);
+
+    // Panel-managed MariaDB accounts created before the connection limit existed.
+    match core::databases::enforce_connection_limits(&core).await {
+        Ok(0) => {}
+        Ok(n) => eprintln!("applied the database connection limit to {n} MariaDB account(s)"),
+        Err(e) => eprintln!("cannot apply the database connection limit: {e}"),
+    }
+
+    let state = AppState::new(core);
+    // Session first, then the customer scope check (deny by default, see auth::policy).
+    let protected = api::router()
+        .merge(auth::account_router())
+        .layer(axum::middleware::from_fn_with_state(
+            state.core.clone(),
+            auth::authorize,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.db.clone(),
+            auth::require_auth,
+        ));
+    let app = Router::new()
+        .route("/health", get(health))
+        // Called by git hosts; the token in the path is the credential, so no session.
+        .route("/hooks/git/{token}", post(api::webhook))
+        // The database web UIs redeem one-time tokens here (phpMyAdmin's sign-on script, pgweb's
+        // connect backend); loopback callers with that UI's secret only (the web server blocks
+        // /internal/ from outside as well).
+        .route("/internal/adminer/redeem", post(api::adminer_redeem))
+        .route("/internal/pgweb/connect", post(api::pgweb_connect))
+        // Roundcube's single sign-on plugin redeems one-click webmail tokens (same rules).
+        .route("/internal/webmail/redeem", post(api::webmail_redeem))
+        // MCP over Streamable HTTP; bearer API token instead of a session.
+        .route("/mcp", post(mcp::http_handler).get(mcp::no_stream))
+        // Google's OAuth redirect (state + PKCE are the credentials; the browser session is
+        // checked when the panel page completes the connection, see core::backups::oauth).
+        .route(
+            "/api/backup-destinations/oauth/callback",
+            get(api::backup_oauth_callback),
+        )
+        .nest("/api", auth::router().merge(protected))
+        .fallback(ui::fallback)
+        .with_state(state)
+        // The real client behind nginx (trusted proxies only): login throttling and bans,
+        // sessions and the action log use it.
+        .layer(axum::middleware::from_fn(auth::client_ip::middleware));
+
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .unwrap_or_else(|e| {
+            eprintln!("error: cannot listen on {addr}: {e}");
+            std::process::exit(1);
+        });
+    println!("metrial listening on http://{addr}");
+    // The peer address decides whether forwarded client addresses are believed.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+    .expect("server error");
+}
+
+async fn health(State(db): State<PgPool>) -> (StatusCode, &'static str) {
+    match sqlx::query("SELECT 1").execute(&db).await {
+        Ok(_) => (StatusCode::OK, "ok"),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "db down"),
+    }
+}

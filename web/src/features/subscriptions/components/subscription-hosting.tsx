@@ -1,0 +1,82 @@
+import { ExternalLinkIcon, FolderOpenIcon } from "lucide-react"
+import { Link } from "react-router"
+
+import { CopyButton } from "@/components/shared/copy-button"
+import { MetadataSection } from "@/components/shared/metadata-grid"
+import { inlineLinkClass } from "@/components/shared/page"
+import { DiskUsageMeter, filesMessages } from "@/features/files"
+import { useLocalizedPath, useMessages } from "@/i18n"
+
+import { useSiteUrl } from "../hooks/use-site-url"
+import { subscriptionsMessages } from "../messages"
+import type { SubscriptionDetail } from "../types"
+
+/** Overview group: where the site is served, where its files live, disk usage, file manager. */
+export function SubscriptionHosting({
+  subscription,
+}: {
+  subscription: SubscriptionDetail
+}) {
+  const { hosting } = useMessages(subscriptionsMessages).detail
+  const files = useMessages(filesMessages)
+  const localize = useLocalizedPath()
+  const url = useSiteUrl(subscription.id, subscription.domain)
+
+  return (
+    <MetadataSection
+      title={hosting.title}
+      items={[
+        {
+          label: hosting.webAddress,
+          value: (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${inlineLinkClass} inline-flex items-center gap-1 break-all`}
+            >
+              {url}
+              <ExternalLinkIcon
+                strokeWidth={1.5}
+                className="size-3.5 shrink-0"
+              />
+            </a>
+          ),
+        },
+        {
+          label: hosting.docroot,
+          value: (
+            <span className="inline-flex max-w-full items-center gap-1">
+              <span className="break-all tabular-nums">
+                {subscription.docroot}
+              </span>
+              <CopyButton
+                value={subscription.docroot}
+                label={hosting.copy}
+                copiedLabel={hosting.copied}
+                size="icon-2xs"
+              />
+            </span>
+          ),
+        },
+        {
+          label: files.usage.label,
+          value: (
+            <span className="flex flex-col items-start gap-1">
+              <DiskUsageMeter subscriptionId={subscription.id} />
+              <Link
+                to={localize(
+                  `/subscriptions/${subscription.id}/files?path=httpdocs`
+                )}
+                className={`${inlineLinkClass} inline-flex items-center gap-1 text-[13px]`}
+              >
+                <FolderOpenIcon strokeWidth={1.5} className="size-3.5" />
+                {files.card.open}
+              </Link>
+            </span>
+          ),
+        },
+      ]}
+    />
+  )
+}

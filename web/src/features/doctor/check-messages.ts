@@ -1,0 +1,1022 @@
+import { defineMessages } from "@/i18n"
+
+export type CheckParams = Record<string, string>
+
+type CheckText = {
+  message: (p: CheckParams) => string
+  hint?: (p: CheckParams) => string
+}
+
+const expiryHintEn =
+  "metrial ssl issue <domain> replaces it with Let's Encrypt and renews it automatically from then on (or upload a new one: metrial ssl upload); mail host aliases: metrial mail-host issue <name> --provider <id>"
+
+const expiryHintTr =
+  "metrial ssl issue <domain> onu Let's Encrypt ile değiştirir ve bundan sonra otomatik yeniler (ya da yenisini yükle: metrial ssl upload); mail host takma adları için: metrial mail-host issue <name> --provider <id>"
+
+const ignoredCount = (p: CheckParams) => Number(p.ignored_count ?? 0)
+
+const ignoredEn = (p: CheckParams) =>
+  ignoredCount(p) > 0
+    ? `; ${p.ignored_count} name(s) not pointing here (ignored): ${p.ignored}`
+    : ""
+
+const ignoredTr = (p: CheckParams) =>
+  ignoredCount(p) > 0
+    ? `; bu sunucuyu göstermeyen ${p.ignored_count} ad (yok sayıldı): ${p.ignored}`
+    : ""
+
+/**
+ * Doctor check texts by the server's stable message key (`Check.key`); `params` are the
+ * dynamic values (paths, versions, counts, commands, error details). Keys that are missing
+ * here fall back to the server's English `message` and `hint`.
+ */
+export const checkMessages = defineMessages<Record<string, CheckText>>({
+  en: {
+    "system.mode.system": { message: () => "system mode (METRIAL_SYSTEM=1)" },
+    "system.mode.dev": {
+      message: () =>
+        "dev mode: no Linux users are created and nothing is reloaded",
+      hint: () => "set METRIAL_SYSTEM=1 on a server (the installer does)",
+    },
+    "system.root.ok": { message: () => "running as root" },
+    "system.root.not_root": {
+      message: () => "system mode needs root",
+      hint: () => "run the panel as root (the systemd unit does)",
+    },
+    "system.os.ok": { message: (p) => p.name },
+    "system.os.untested": {
+      message: (p) => `${p.name} is not a tested system`,
+      hint: () => "tested: Debian 12/13 and Ubuntu 24.04",
+    },
+    "dirs.not_a_folder": {
+      message: (p) => `${p.path} is not a folder`,
+      hint: () => "fix the path in metrial.env",
+    },
+    "dirs.missing": {
+      message: (p) => `${p.path} (${p.env}) is missing`,
+      hint: () =>
+        "create it (the installer does) or fix the path in metrial.env",
+    },
+    "dirs.world_writable": {
+      message: (p) =>
+        `${p.path} (mode ${p.mode}, uid ${p.uid}) is writable by everyone`,
+      hint: (p) => `chmod o-w ${p.path}`,
+    },
+    "dirs.not_root_owned": {
+      message: (p) =>
+        `${p.path} (mode ${p.mode}, uid ${p.uid}) is not owned by root`,
+      hint: (p) => `chown root: ${p.path}`,
+    },
+    "dirs.ok": { message: (p) => `${p.path} (mode ${p.mode}, uid ${p.uid})` },
+    "dirs.php_pools.ok": {
+      message: (p) => `${p.dir} (${p.count} version(s))`,
+    },
+    "dirs.php_pools.missing": {
+      message: (p) => `PHP-FPM pool folder missing: ${p.dirs}`,
+      hint: () => "check METRIAL_PHP_POOL_DIR",
+    },
+    "env.file.unused": { message: (p) => `${p.path} not used` },
+    "env.file.readable": {
+      message: (p) => `${p.path} is readable by other users (mode ${p.mode})`,
+      hint: (p) => `chmod 600 ${p.path}`,
+    },
+    "env.file.ok": { message: (p) => `${p.path} (mode 600)` },
+    "containers.off": {
+      message: () =>
+        "container runtime off (install.sh --containers enables it)",
+    },
+    "containers.podman.ok": { message: (p) => p.version },
+    "containers.podman.missing": {
+      message: (p) => `${p.podman} not found`,
+      hint: () => "install Podman: scripts/install.sh --containers",
+    },
+    "containers.uidmap.ok": { message: () => "newuidmap and newgidmap found" },
+    "containers.uidmap.missing": {
+      message: (p) => `missing ${p.tools}`,
+      hint: () => "apt install uidmap",
+    },
+    "containers.network.ok": {
+      message: (p) => `${p.backend} (${p.reason})`,
+    },
+    "containers.network.doubtful": {
+      message: (p) => `${p.backend} (${p.reason})`,
+      hint: () =>
+        "apt install slirp4netns, or set METRIAL_CONTAINER_NETWORK=auto|pasta|slirp4netns in /etc/metrial/metrial.env",
+    },
+    "containers.userns.ok": {
+      message: (p) => `user namespaces allowed (${p.count})`,
+    },
+    "containers.userns.disabled": {
+      message: () => "user namespaces are disabled",
+      hint: () => "sysctl user.max_user_namespaces=15000",
+    },
+    "containers.apparmor.restricted": {
+      message: () => "AppArmor restricts unprivileged user namespaces",
+      hint: () =>
+        "check that rootless Podman works (an AppArmor profile for podman, or sysctl kernel.apparmor_restrict_unprivileged_userns=0)",
+    },
+    "containers.storage.ok": { message: (p) => p.path },
+    "containers.storage.missing": {
+      message: (p) => `${p.path} is missing`,
+      hint: () => "re-run scripts/install.sh --containers",
+    },
+    "nginx.installed.missing": {
+      message: () => "nginx is not installed",
+      hint: () => "apt install nginx",
+    },
+    "nginx.installed.ok": { message: (p) => p.version },
+    "nginx.http3.ok": { message: () => "HTTP/3 (QUIC) module available" },
+    "nginx.http3.missing": {
+      message: () => "nginx was built without HTTP/3",
+      hint: () =>
+        "use nginx >= 1.25 from nginx.org or Debian 13 / Ubuntu 24.04 packages for HTTP/3",
+    },
+    "nginx.reload.off": {
+      message: () =>
+        "METRIAL_NGINX_RELOAD is off: vhost changes are written but nginx is not reloaded",
+      hint: () => "set METRIAL_NGINX_RELOAD=1",
+    },
+    "nginx.config.ok": { message: () => "nginx -t: configuration is valid" },
+    "nginx.config.failed": {
+      message: (p) => `nginx -t failed: ${p.error}`,
+      hint: () => "fix the reported file, then nginx -t",
+    },
+    "nginx.include.ok": { message: (p) => `nginx includes ${p.dir}` },
+    "nginx.include.missing": {
+      message: (p) => `nginx does not include ${p.dir}`,
+      hint: (p) =>
+        `add \`include ${p.dir}/*.conf;\` to the http block (the installer writes /etc/nginx/conf.d/metrial.conf)`,
+    },
+    "php.fpm.none": {
+      message: () => "no PHP-FPM versions found: PHP sites cannot be enabled",
+      hint: () =>
+        "install php<version>-fpm (the installer does) or set METRIAL_PHP_VERSIONS",
+    },
+    "php.fpm.versions": { message: (p) => `versions ${p.versions}` },
+    "php.fpm.running": { message: (p) => `versions ${p.versions} running` },
+    "php.fpm.inactive": {
+      message: (p) => `not running: ${p.services}`,
+      hint: (p) => p.command,
+    },
+    "systemd.ok": { message: (p) => `running (${p.version})` },
+    "systemd.not_running": {
+      message: () => "systemd is not running (PID 1 is something else)",
+      hint: () => "cron jobs and app services need systemd",
+    },
+    "firewall.boot.disabled": {
+      message: () => "firewall not enabled in the panel",
+    },
+    "firewall.boot.not_loaded": {
+      message: () =>
+        "the panel's firewall policy is enabled but its rules are not loaded",
+      hint: () =>
+        "systemctl restart metrial-firewall (loads the last confirmed policy); re-run install.sh if the unit is missing",
+    },
+    "firewall.boot.ok": {
+      message: () =>
+        "rules loaded; metrial-firewall.service restores them at boot",
+    },
+    "firewall.boot.not_persistent": {
+      message: () =>
+        "rules are loaded but nothing restores them after a reboot",
+      hint: () => "re-run install.sh (it enables metrial-firewall.service)",
+    },
+    "tools.ok": { message: () => "git, rsync, ssh-keygen found" },
+    "tools.missing": {
+      message: (p) => `missing: ${p.tools}`,
+      hint: () =>
+        "apt install git rsync openssh-client (git deploy needs them)",
+    },
+    "acme.email.ok": { message: (p) => p.email },
+    "acme.email.unset": {
+      message: () => "METRIAL_ACME_EMAIL is not set",
+      hint: () =>
+        "set it so Let's Encrypt can warn you about expiring certificates",
+    },
+    "acme.email.invalid": {
+      message: (p) => `METRIAL_ACME_EMAIL is not a valid address: ${p.value}`,
+      hint: () => "fix METRIAL_ACME_EMAIL",
+    },
+    "acme.directory.production": { message: () => "Let's Encrypt production" },
+    "acme.directory.staging": {
+      message: () =>
+        "Let's Encrypt staging: certificates are not trusted by browsers",
+      hint: () => "unset METRIAL_ACME_DIRECTORY_URL on a server",
+    },
+    "acme.directory.custom": { message: (p) => `custom ACME server ${p.url}` },
+    "acme.directory.invalid": {
+      message: (p) => `ACME directory must be https: ${p.url}`,
+      hint: () => "fix METRIAL_ACME_DIRECTORY_URL",
+    },
+    "acme.ca_root.ok": { message: (p) => p.path },
+    "acme.ca_root.missing": {
+      message: (p) => `${p.path} not found`,
+      hint: () => "fix METRIAL_ACME_CA_ROOT",
+    },
+    "privsep.panel.not_running": {
+      message: () => "metrial.service is not running",
+      hint: () => "systemctl start metrial",
+    },
+    "privsep.panel.unreadable": {
+      message: (p) => `cannot read the status of the panel process ${p.pid}`,
+      hint: () => "run metrial doctor as root",
+    },
+    "privsep.panel.root": {
+      message: (p) =>
+        `the panel process ${p.pid} runs as root (uids ${p.uids})`,
+      hint: () => "re-run install.sh: metrial.service must run as User=metrial",
+    },
+    "privsep.panel.capabilities": {
+      message: (p) =>
+        `the panel process ${p.pid} has capabilities (CapEff ${p.cap_eff}, CapPrm ${p.cap_prm}, CapAmb ${p.cap_amb})`,
+      hint: () =>
+        "re-run install.sh: metrial.service must have an empty CapabilityBoundingSet",
+    },
+    "privsep.panel.ok": {
+      message: (p) =>
+        `panel process ${p.pid} runs as ${p.name} without capabilities`,
+    },
+    "privsep.helper.ok": {
+      message: (p) => `helper answers on ${p.socket} (pid ${p.pid})`,
+    },
+    "privsep.helper.not_root": {
+      message: (p) => `the helper runs as uid ${p.uid}, not root`,
+      hint: () => "metrial-helper.service must run as root",
+    },
+    "privsep.helper.unreachable": {
+      message: (p) => p.error,
+      hint: () =>
+        "systemctl status metrial-helper; re-run install.sh if the unit is missing",
+    },
+    "privsep.helper.unavailable": {
+      message: (p) => p.error,
+      hint: () => "systemctl status metrial-helper",
+    },
+    "privsep.socket.no_user": {
+      message: (p) => `there is no ${p.user} user`,
+      hint: () => "re-run install.sh",
+    },
+    "privsep.socket.missing": {
+      message: (p) => `${p.path} is missing`,
+      hint: () =>
+        "the helper sets them on start: systemctl restart metrial-helper",
+    },
+    "privsep.socket.ok": {
+      message: (p) => `${p.path} is 0660 root:${p.user}, its folder 0750`,
+    },
+    "privsep.socket.modes": {
+      message: (p) => p.problems,
+      hint: () =>
+        "the helper sets them on start: systemctl restart metrial-helper",
+    },
+    "db.connect.invalid_url": {
+      message: (p) => `DATABASE_URL is not a valid URL: ${p.error}`,
+      hint: () => "fix DATABASE_URL in metrial.env",
+    },
+    "db.connect.unset": {
+      message: () => "DATABASE_URL is not set",
+      hint: () => "set DATABASE_URL in metrial.env",
+    },
+    "db.connect.failed": {
+      message: (p) => `cannot connect: ${p.error}`,
+      hint: () => "check that PostgreSQL runs and DATABASE_URL is right",
+    },
+    "db.connect.timeout": {
+      message: () => "no answer within 6 s",
+      hint: () => "check that PostgreSQL runs and DATABASE_URL is right",
+    },
+    "db.connect.ok": { message: (p) => `PostgreSQL ${p.version}` },
+    "tls.coverage.ok": {
+      message: (p) =>
+        `${p.count} served name(s) covered by their certificates${ignoredEn(p)}`,
+    },
+    "tls.coverage.uncovered": {
+      message: (p) =>
+        `${p.count} served name(s) without a covering certificate (plain HTTP, or the server's default certificate for mail.<domain>): ${p.names}${ignoredEn(p)}`,
+      hint: () =>
+        "metrial ssl issue <domain> once the names point here; webmail.<domain>: metrial mail webmail-cert <domain> --issue",
+    },
+    "tls.coverage.mismatch": {
+      message: (p) => `certificates do not cover: ${p.names}`,
+      hint: () =>
+        "upload or issue a certificate that names them (metrial ssl issue|upload <domain>)",
+    },
+    "tls.coverage.unknown": {
+      message: (p) => `cannot check certificate coverage: ${p.error}`,
+      hint: () => "start the panel once to migrate the database",
+    },
+    "tls.expiry.ok": {
+      message: (p) =>
+        `${p.count} certificate(s) without automatic renewal, none expiring within ${p.days} days`,
+    },
+    "tls.expiry.soon": {
+      message: (p) =>
+        `certificate(s) without automatic renewal expire within ${p.days} days: ${p.names}`,
+      hint: () => expiryHintEn,
+    },
+    "tls.expiry.expired": {
+      message: (p) =>
+        `certificate(s) without automatic renewal have expired: ${p.names}`,
+      hint: () => expiryHintEn,
+    },
+    "tls.expiry.unknown": {
+      message: (p) => `cannot check certificate expiry: ${p.error}`,
+      hint: () => "start the panel once to migrate the database",
+    },
+    "mail.tls.sni.ok": {
+      message: (p) =>
+        `Postfix serves the current certificate for ${p.count} SNI name(s)`,
+    },
+    "mail.tls.sni.stale": {
+      message: (p) =>
+        `Postfix (SMTP 25/465/587) serves an old certificate for: ${p.names}`,
+      hint: (p) => p.command,
+    },
+    "mail.tls.sni.unknown": {
+      message: (p) => `cannot read the Postfix SNI map: ${p.error}`,
+      hint: () => "install postfix (scripts/mail-setup.sh)",
+    },
+    "db.migrations.newer": {
+      message: (p) =>
+        `${p.count} migration(s) in the database are newer than this binary`,
+      hint: () => "install the matching metrial version",
+    },
+    "db.migrations.pending": {
+      message: (p) => `${p.count} pending migration(s)`,
+      hint: () => "they are applied when the panel starts",
+    },
+    "db.migrations.ok": { message: (p) => `${p.count} applied` },
+    "db.pgvector.ok": {
+      message: (p) =>
+        `pgvector ${p.version} available for customer PostgreSQL databases`,
+    },
+    "db.pgvector.missing": {
+      message: () =>
+        "pgvector is not installed: customers cannot enable the vector extension",
+      hint: (p) =>
+        `scripts/install.sh --with-pgvector, or apt install postgresql-${p.major}-pgvector`,
+    },
+    "dns.public_ip.ok": { message: (p) => p.addresses },
+    "dns.public_ip.private_only": {
+      message: () =>
+        "only private addresses are known: DNS records and checks have no A/AAAA values",
+      hint: () =>
+        "set the public IP (Tools & Settings > General, or metrial settings set public_ipv4 <ip>)",
+    },
+    "mail.host_spf.ok": { message: (p) => `${p.name} SPF is published` },
+    "mail.host_spf.missing": {
+      message: (p) => `${p.name} SPF is ${p.status}`,
+      hint: (p) => `publish TXT ${p.name} "${p.value}"`,
+    },
+    "mail.host_dkim.ok": { message: (p) => `${p.name} DKIM is published` },
+    "mail.host_dkim.missing": {
+      message: (p) => `${p.name} DKIM is ${p.status}`,
+      hint: (p) => `publish TXT ${p.name} "${p.value}"`,
+    },
+    "mail.host_dkim.no_key": {
+      message: (p) => `${p.host} has no DKIM key yet`,
+      hint: () =>
+        "it is made with the next mail change (or metrial setup mail-host <name>)",
+    },
+    "mail.host_dns.error": {
+      message: (p) => `cannot check the DNS records of ${p.host}: ${p.error}`,
+      hint: () => "metrial mail server",
+    },
+    "nginx.cloudflare_realip.error": {
+      message: (p) => p.error,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.no_module": {
+      message: () =>
+        "nginx has no realip module: visitor IPs behind Cloudflare cannot be restored",
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.off": { message: () => "visitor-IP restore off" },
+    "nginx.cloudflare_realip.stale_file": {
+      message: (p) =>
+        `${p.path} exists although the restore is off: run \`metrial cloudflare apply\``,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.missing": {
+      message: (p) => `${p.path} is missing: run \`metrial cloudflare apply\``,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.stale_ranges": {
+      message: (p) =>
+        `${p.path} has ${p.count} ranges, ${p.expected} expected: run \`metrial cloudflare apply\``,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.ok": {
+      message: (p) => `${p.count} Cloudflare ranges trusted for ${p.header}`,
+    },
+    "panel.bind.public": {
+      message: (p) => `listening on ${p.addr}: reachable from other machines`,
+      hint: () =>
+        "use METRIAL_BIND=127.0.0.1:8080 and reach the panel through its nginx vhost",
+    },
+    "panel.bind.local": {
+      message: (p) => `listening on ${p.addr} (local only)`,
+    },
+    "panel.bind.invalid": {
+      message: (p) => p.error,
+      hint: () => "fix METRIAL_BIND",
+    },
+    "panel.public_url.ok": { message: (p) => p.url },
+    "panel.public_url.not_https": {
+      message: (p) => `${p.url} is not https`,
+      hint: () =>
+        "serve the panel over https (the installer can get a certificate)",
+    },
+    "panel.public_url.unset": {
+      message: () =>
+        "METRIAL_PUBLIC_URL is not set: webhook URLs use the browser's address",
+      hint: () => "set METRIAL_PUBLIC_URL=https://panel.example.com",
+    },
+    "panel.secure_cookie.ok": { message: () => "session cookie is Secure" },
+    "panel.secure_cookie.not_secure_https": {
+      message: () =>
+        "the panel is served over https but the session cookie is not Secure",
+      hint: () => "set METRIAL_SECURE_COOKIE=1",
+    },
+    "panel.secure_cookie.not_secure_http": {
+      message: () => "session cookie is not Secure (fine only for local http)",
+      hint: () => "serve over https and set METRIAL_SECURE_COOKIE=1",
+    },
+    "panel.client_ip.ok": {
+      message: (p) => `client address from ${p.proxies} with the proxy secret`,
+    },
+    "panel.client_ip.no_proxy": {
+      message: () =>
+        "no trusted proxy: failed logins count against nginx's 127.0.0.1, never the client",
+      hint: () =>
+        "re-run the installer (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.no_secret": {
+      message: () =>
+        "no proxy secret: any local process can choose the client address of its requests",
+      hint: () =>
+        "re-run the installer (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.secret_short": {
+      message: (p) => `${p.file} is shorter than ${p.min} characters`,
+      hint: () =>
+        "re-run the installer (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.secret_unreadable": {
+      message: (p) => `cannot read ${p.file}: ${p.error}`,
+      hint: () =>
+        "re-run the installer (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "backups.dir.missing": {
+      message: (p) =>
+        `${p.path} (created on the first backup, METRIAL_BACKUP_DIR)`,
+    },
+    "backups.dir.not_folder": {
+      message: (p) => `${p.path} is not a folder`,
+      hint: () => "fix METRIAL_BACKUP_DIR",
+    },
+    "backups.dir.readable": {
+      message: (p) => `${p.path} (readable by others, METRIAL_BACKUP_DIR)`,
+      hint: (p) => `chmod 700 ${p.path}`,
+    },
+    "backups.dir.ok": {
+      message: (p) => `${p.path} (mode 700, METRIAL_BACKUP_DIR)`,
+    },
+    "panel.admins.none": {
+      message: () => "no admin user yet",
+      hint: () => 'metrial user add you@example.com --name "Your Name"',
+    },
+    "panel.admins.ok": { message: (p) => `${p.count} admin user(s)` },
+    "panel.admins.unknown": {
+      message: () => "cannot count users",
+      hint: () => "start the panel once to migrate the database",
+    },
+    "secrets.key.none": {
+      message: () => "no secret key yet: it is created when the panel starts",
+      hint: () =>
+        "back the key up separately from the database backups (docs/install.md)",
+    },
+    "secrets.key.invalid": {
+      message: (p) => `invalid secret key: ${p.error}`,
+      hint: () =>
+        "put 64 hex characters (openssl rand -hex 32) in METRIAL_SECRET_KEY or the key file",
+    },
+    "secrets.key.env": { message: () => "key from METRIAL_SECRET_KEY" },
+    "secrets.key.file": { message: (p) => `key file ${p.path}` },
+    "secrets.key.readable": {
+      message: (p) => `${p.path} is readable by others (mode ${p.mode})`,
+      hint: (p) => `chmod 600 ${p.path}`,
+    },
+    "secrets.key.readable_system": {
+      message: (p) => `${p.path} is readable by others (mode ${p.mode})`,
+      hint: (p) => `chown root:metrial ${p.path}; chmod 640 ${p.path}`,
+    },
+    "secrets.match.mismatch": {
+      message: () => "the key does not open the stored secrets",
+      hint: () => "restore the key that was used before",
+    },
+  },
+  tr: {
+    "system.mode.system": { message: () => "sistem modu (METRIAL_SYSTEM=1)" },
+    "system.mode.dev": {
+      message: () =>
+        "geliştirme modu: Linux kullanıcısı oluşturulmaz, hiçbir şey yeniden yüklenmez",
+      hint: () =>
+        "sunucuda METRIAL_SYSTEM=1 ayarla (kurulum betiği bunu yapar)",
+    },
+    "system.root.ok": { message: () => "root olarak çalışıyor" },
+    "system.root.not_root": {
+      message: () => "sistem modu root gerektirir",
+      hint: () => "paneli root olarak çalıştır (systemd birimi bunu yapar)",
+    },
+    "system.os.ok": { message: (p) => p.name },
+    "system.os.untested": {
+      message: (p) => `${p.name} test edilmiş bir sistem değil`,
+      hint: () => "test edilenler: Debian 12/13 ve Ubuntu 24.04",
+    },
+    "dirs.not_a_folder": {
+      message: (p) => `${p.path} bir klasör değil`,
+      hint: () => "metrial.env içindeki yolu düzelt",
+    },
+    "dirs.missing": {
+      message: (p) => `${p.path} (${p.env}) yok`,
+      hint: () =>
+        "oluştur (kurulum betiği oluşturur) ya da metrial.env içindeki yolu düzelt",
+    },
+    "dirs.world_writable": {
+      message: (p) =>
+        `${p.path} (mod ${p.mode}, uid ${p.uid}) herkes tarafından yazılabilir`,
+      hint: (p) => `chmod o-w ${p.path}`,
+    },
+    "dirs.not_root_owned": {
+      message: (p) =>
+        `${p.path} (mod ${p.mode}, uid ${p.uid}) root'a ait değil`,
+      hint: (p) => `chown root: ${p.path}`,
+    },
+    "dirs.ok": { message: (p) => `${p.path} (mod ${p.mode}, uid ${p.uid})` },
+    "dirs.php_pools.ok": {
+      message: (p) => `${p.dir} (${p.count} sürüm)`,
+    },
+    "dirs.php_pools.missing": {
+      message: (p) => `PHP-FPM havuz klasörü yok: ${p.dirs}`,
+      hint: () => "METRIAL_PHP_POOL_DIR değerini kontrol et",
+    },
+    "env.file.unused": { message: (p) => `${p.path} kullanılmıyor` },
+    "env.file.readable": {
+      message: (p) =>
+        `${p.path} diğer kullanıcılar tarafından okunabilir (mod ${p.mode})`,
+      hint: (p) => `chmod 600 ${p.path}`,
+    },
+    "env.file.ok": { message: (p) => `${p.path} (mod 600)` },
+    "containers.off": {
+      message: () =>
+        "konteyner çalışma ortamı kapalı (install.sh --containers açar)",
+    },
+    "containers.podman.ok": { message: (p) => p.version },
+    "containers.podman.missing": {
+      message: (p) => `${p.podman} bulunamadı`,
+      hint: () => "Podman'i kur: scripts/install.sh --containers",
+    },
+    "containers.uidmap.ok": { message: () => "newuidmap ve newgidmap bulundu" },
+    "containers.uidmap.missing": {
+      message: (p) => `eksik: ${p.tools}`,
+      hint: () => "apt install uidmap",
+    },
+    "containers.network.ok": {
+      message: (p) => `${p.backend} (${p.reason})`,
+    },
+    "containers.network.doubtful": {
+      message: (p) => `${p.backend} (${p.reason})`,
+      hint: () =>
+        "apt install slirp4netns ya da /etc/metrial/metrial.env içinde METRIAL_CONTAINER_NETWORK=auto|pasta|slirp4netns ayarla",
+    },
+    "containers.userns.ok": {
+      message: (p) => `kullanıcı isim alanlarına izin var (${p.count})`,
+    },
+    "containers.userns.disabled": {
+      message: () => "kullanıcı isim alanları kapalı",
+      hint: () => "sysctl user.max_user_namespaces=15000",
+    },
+    "containers.apparmor.restricted": {
+      message: () =>
+        "AppArmor ayrıcalıksız kullanıcı isim alanlarını kısıtlıyor",
+      hint: () =>
+        "rootless Podman'in çalıştığını kontrol et (podman için bir AppArmor profili ya da sysctl kernel.apparmor_restrict_unprivileged_userns=0)",
+    },
+    "containers.storage.ok": { message: (p) => p.path },
+    "containers.storage.missing": {
+      message: (p) => `${p.path} yok`,
+      hint: () => "scripts/install.sh --containers komutunu yeniden çalıştır",
+    },
+    "nginx.installed.missing": {
+      message: () => "nginx kurulu değil",
+      hint: () => "apt install nginx",
+    },
+    "nginx.installed.ok": { message: (p) => p.version },
+    "nginx.http3.ok": { message: () => "HTTP/3 (QUIC) modülü mevcut" },
+    "nginx.http3.missing": {
+      message: () => "nginx HTTP/3 olmadan derlenmiş",
+      hint: () =>
+        "HTTP/3 için nginx.org'dan nginx >= 1.25 ya da Debian 13 / Ubuntu 24.04 paketlerini kullan",
+    },
+    "nginx.reload.off": {
+      message: () =>
+        "METRIAL_NGINX_RELOAD kapalı: vhost değişiklikleri yazılıyor ama nginx yeniden yüklenmiyor",
+      hint: () => "METRIAL_NGINX_RELOAD=1 ayarla",
+    },
+    "nginx.config.ok": { message: () => "nginx -t: yapılandırma geçerli" },
+    "nginx.config.failed": {
+      message: (p) => `nginx -t başarısız: ${p.error}`,
+      hint: () => "bildirilen dosyayı düzelt, sonra nginx -t çalıştır",
+    },
+    "nginx.include.ok": {
+      message: (p) => `nginx ${p.dir} klasörünü içe alıyor`,
+    },
+    "nginx.include.missing": {
+      message: (p) => `nginx ${p.dir} klasörünü içe almıyor`,
+      hint: (p) =>
+        `http bloğuna \`include ${p.dir}/*.conf;\` ekle (kurulum betiği /etc/nginx/conf.d/metrial.conf dosyasını yazar)`,
+    },
+    "php.fpm.none": {
+      message: () =>
+        "PHP-FPM sürümü bulunamadı: PHP siteleri etkinleştirilemez",
+      hint: () =>
+        "php<sürüm>-fpm kur (kurulum betiği kurar) ya da METRIAL_PHP_VERSIONS ayarla",
+    },
+    "php.fpm.versions": { message: (p) => `sürümler ${p.versions}` },
+    "php.fpm.running": { message: (p) => `sürümler ${p.versions} çalışıyor` },
+    "php.fpm.inactive": {
+      message: (p) => `çalışmıyor: ${p.services}`,
+      hint: (p) => p.command,
+    },
+    "systemd.ok": { message: (p) => `çalışıyor (${p.version})` },
+    "systemd.not_running": {
+      message: () => "systemd çalışmıyor (PID 1 başka bir şey)",
+      hint: () => "cron işleri ve uygulama servisleri systemd gerektirir",
+    },
+    "firewall.boot.disabled": {
+      message: () => "güvenlik duvarı panelde etkin değil",
+    },
+    "firewall.boot.not_loaded": {
+      message: () =>
+        "panelin güvenlik duvarı politikası etkin ama kuralları yüklü değil",
+      hint: () =>
+        "systemctl restart metrial-firewall (son onaylanan politikayı yükler); birim yoksa install.sh'ı yeniden çalıştır",
+    },
+    "firewall.boot.ok": {
+      message: () =>
+        "kurallar yüklü; metrial-firewall.service açılışta geri yükler",
+    },
+    "firewall.boot.not_persistent": {
+      message: () =>
+        "kurallar yüklü ama yeniden başlatmadan sonra geri yükleyen bir şey yok",
+      hint: () =>
+        "install.sh'ı yeniden çalıştır (metrial-firewall.service'i etkinleştirir)",
+    },
+    "tools.ok": { message: () => "git, rsync, ssh-keygen bulundu" },
+    "tools.missing": {
+      message: (p) => `eksik: ${p.tools}`,
+      hint: () =>
+        "apt install git rsync openssh-client (git dağıtımı bunlara ihtiyaç duyar)",
+    },
+    "acme.email.ok": { message: (p) => p.email },
+    "acme.email.unset": {
+      message: () => "METRIAL_ACME_EMAIL ayarlı değil",
+      hint: () =>
+        "ayarla ki Let's Encrypt süresi dolan sertifikalar için seni uyarabilsin",
+    },
+    "acme.email.invalid": {
+      message: (p) => `METRIAL_ACME_EMAIL geçerli bir adres değil: ${p.value}`,
+      hint: () => "METRIAL_ACME_EMAIL değerini düzelt",
+    },
+    "acme.directory.production": { message: () => "Let's Encrypt canlı ortam" },
+    "acme.directory.staging": {
+      message: () =>
+        "Let's Encrypt staging: sertifikalar tarayıcılarda güvenilmez",
+      hint: () => "sunucuda METRIAL_ACME_DIRECTORY_URL değerini kaldır",
+    },
+    "acme.directory.custom": { message: (p) => `özel ACME sunucusu ${p.url}` },
+    "acme.directory.invalid": {
+      message: (p) => `ACME dizini https olmalı: ${p.url}`,
+      hint: () => "METRIAL_ACME_DIRECTORY_URL değerini düzelt",
+    },
+    "acme.ca_root.ok": { message: (p) => p.path },
+    "acme.ca_root.missing": {
+      message: (p) => `${p.path} bulunamadı`,
+      hint: () => "METRIAL_ACME_CA_ROOT değerini düzelt",
+    },
+    "privsep.panel.not_running": {
+      message: () => "metrial.service çalışmıyor",
+      hint: () => "systemctl start metrial",
+    },
+    "privsep.panel.unreadable": {
+      message: (p) => `${p.pid} numaralı panel sürecinin durumu okunamıyor`,
+      hint: () => "metrial doctor'ı root olarak çalıştır",
+    },
+    "privsep.panel.root": {
+      message: (p) =>
+        `${p.pid} numaralı panel süreci root olarak çalışıyor (uid'ler ${p.uids})`,
+      hint: () =>
+        "install.sh'ı yeniden çalıştır: metrial.service User=metrial ile çalışmalı",
+    },
+    "privsep.panel.capabilities": {
+      message: (p) =>
+        `${p.pid} numaralı panel sürecinin yetkileri var (CapEff ${p.cap_eff}, CapPrm ${p.cap_prm}, CapAmb ${p.cap_amb})`,
+      hint: () =>
+        "install.sh'ı yeniden çalıştır: metrial.service boş bir CapabilityBoundingSet'e sahip olmalı",
+    },
+    "privsep.panel.ok": {
+      message: (p) =>
+        `${p.pid} numaralı panel süreci yetkisiz olarak ${p.name} kullanıcısıyla çalışıyor`,
+    },
+    "privsep.helper.ok": {
+      message: (p) =>
+        `yardımcı ${p.socket} üzerinde yanıt veriyor (pid ${p.pid})`,
+    },
+    "privsep.helper.not_root": {
+      message: (p) => `yardımcı root değil, uid ${p.uid} ile çalışıyor`,
+      hint: () => "metrial-helper.service root olarak çalışmalı",
+    },
+    "privsep.helper.unreachable": {
+      message: (p) => p.error,
+      hint: () =>
+        "systemctl status metrial-helper; birim yoksa install.sh'ı yeniden çalıştır",
+    },
+    "privsep.helper.unavailable": {
+      message: (p) => p.error,
+      hint: () => "systemctl status metrial-helper",
+    },
+    "privsep.socket.no_user": {
+      message: (p) => `${p.user} kullanıcısı yok`,
+      hint: () => "install.sh'ı yeniden çalıştır",
+    },
+    "privsep.socket.missing": {
+      message: (p) => `${p.path} yok`,
+      hint: () =>
+        "yardımcı bunları başlarken ayarlar: systemctl restart metrial-helper",
+    },
+    "privsep.socket.ok": {
+      message: (p) => `${p.path} 0660 root:${p.user}, klasörü 0750`,
+    },
+    "privsep.socket.modes": {
+      message: (p) => p.problems,
+      hint: () =>
+        "yardımcı bunları başlarken ayarlar: systemctl restart metrial-helper",
+    },
+    "db.connect.invalid_url": {
+      message: (p) => `DATABASE_URL geçerli bir URL değil: ${p.error}`,
+      hint: () => "metrial.env içindeki DATABASE_URL değerini düzelt",
+    },
+    "db.connect.unset": {
+      message: () => "DATABASE_URL ayarlı değil",
+      hint: () => "metrial.env içinde DATABASE_URL ayarla",
+    },
+    "db.connect.failed": {
+      message: (p) => `bağlanılamıyor: ${p.error}`,
+      hint: () =>
+        "PostgreSQL'in çalıştığını ve DATABASE_URL'in doğru olduğunu kontrol et",
+    },
+    "db.connect.timeout": {
+      message: () => "6 sn içinde yanıt gelmedi",
+      hint: () =>
+        "PostgreSQL'in çalıştığını ve DATABASE_URL'in doğru olduğunu kontrol et",
+    },
+    "db.connect.ok": { message: (p) => `PostgreSQL ${p.version}` },
+    "tls.coverage.ok": {
+      message: (p) =>
+        `Sunulan ${p.count} ad sertifikalarınca kapsanıyor${ignoredTr(p)}`,
+    },
+    "tls.coverage.uncovered": {
+      message: (p) =>
+        `Kapsayan sertifikası olmayan ${p.count} sunulan ad (yalnız HTTP, ya da mail.<domain> için sunucunun varsayılan sertifikası): ${p.names}${ignoredTr(p)}`,
+      hint: () =>
+        "adlar bu sunucuyu gösterince metrial ssl issue <domain>; webmail.<domain> için: metrial mail webmail-cert <domain> --issue",
+    },
+    "tls.coverage.mismatch": {
+      message: (p) => `Sertifikalar şu adları kapsamıyor: ${p.names}`,
+      hint: () =>
+        "bu adları içeren bir sertifika yükle ya da al (metrial ssl issue|upload <domain>)",
+    },
+    "tls.coverage.unknown": {
+      message: (p) => `Sertifika kapsamı kontrol edilemedi: ${p.error}`,
+      hint: () => "veritabanını taşımak için paneli bir kez başlat",
+    },
+    "tls.expiry.ok": {
+      message: (p) =>
+        `Otomatik yenilenmeyen ${p.count} sertifika var, hiçbirinin süresi ${p.days} gün içinde dolmuyor`,
+    },
+    "tls.expiry.soon": {
+      message: (p) =>
+        `Otomatik yenilenmeyen sertifikaların süresi ${p.days} gün içinde doluyor: ${p.names}`,
+      hint: () => expiryHintTr,
+    },
+    "tls.expiry.expired": {
+      message: (p) =>
+        `Otomatik yenilenmeyen sertifikaların süresi doldu: ${p.names}`,
+      hint: () => expiryHintTr,
+    },
+    "tls.expiry.unknown": {
+      message: (p) => `Sertifika süreleri kontrol edilemedi: ${p.error}`,
+      hint: () => "veritabanını taşımak için paneli bir kez başlat",
+    },
+    "mail.tls.sni.ok": {
+      message: (p) =>
+        `Postfix ${p.count} SNI adı için güncel sertifikayı sunuyor`,
+    },
+    "mail.tls.sni.stale": {
+      message: (p) =>
+        `Postfix (SMTP 25/465/587) şu adlar için eski sertifikayı sunuyor: ${p.names}`,
+      hint: (p) => p.command,
+    },
+    "mail.tls.sni.unknown": {
+      message: (p) => `Postfix SNI haritası okunamadı: ${p.error}`,
+      hint: () => "postfix'i kur (scripts/mail-setup.sh)",
+    },
+    "db.migrations.newer": {
+      message: (p) =>
+        `veritabanındaki ${p.count} migrasyon bu ikili dosyadan daha yeni`,
+      hint: () => "eşleşen metrial sürümünü kur",
+    },
+    "db.migrations.pending": {
+      message: (p) => `${p.count} bekleyen migrasyon`,
+      hint: () => "panel başlarken uygulanır",
+    },
+    "db.migrations.ok": { message: (p) => `${p.count} uygulandı` },
+    "db.pgvector.ok": {
+      message: (p) =>
+        `müşteri PostgreSQL veritabanları için pgvector ${p.version} kullanılabilir`,
+    },
+    "db.pgvector.missing": {
+      message: () =>
+        "pgvector kurulu değil: müşteriler vector eklentisini etkinleştiremez",
+      hint: (p) =>
+        `scripts/install.sh --with-pgvector ya da apt install postgresql-${p.major}-pgvector`,
+    },
+    "dns.public_ip.ok": { message: (p) => p.addresses },
+    "dns.public_ip.private_only": {
+      message: () =>
+        "yalnızca özel adresler biliniyor: DNS kayıtları ve kontrollerinde A/AAAA değeri yok",
+      hint: () =>
+        "genel IP'yi ayarla (Araçlar ve Ayarlar > Genel ya da metrial settings set public_ipv4 <ip>)",
+    },
+    "mail.host_spf.ok": { message: (p) => `${p.name} SPF kaydı yayında` },
+    "mail.host_spf.missing": {
+      message: (p) => `${p.name} SPF kaydı: ${p.status}`,
+      hint: (p) => `TXT ${p.name} "${p.value}" kaydını yayınla`,
+    },
+    "mail.host_dkim.ok": { message: (p) => `${p.name} DKIM kaydı yayında` },
+    "mail.host_dkim.missing": {
+      message: (p) => `${p.name} DKIM kaydı: ${p.status}`,
+      hint: (p) => `TXT ${p.name} "${p.value}" kaydını yayınla`,
+    },
+    "mail.host_dkim.no_key": {
+      message: (p) => `${p.host} için henüz DKIM anahtarı yok`,
+      hint: () =>
+        "bir sonraki posta değişikliğinde oluşur (ya da metrial setup mail-host <ad>)",
+    },
+    "mail.host_dns.error": {
+      message: (p) => `${p.host} DNS kayıtları kontrol edilemedi: ${p.error}`,
+      hint: () => "metrial mail server",
+    },
+    "nginx.cloudflare_realip.error": {
+      message: (p) => p.error,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.no_module": {
+      message: () =>
+        "nginx'te realip modülü yok: Cloudflare arkasındaki ziyaretçi IP'leri geri yüklenemez",
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.off": {
+      message: () => "ziyaretçi IP'sini geri yükleme kapalı",
+    },
+    "nginx.cloudflare_realip.stale_file": {
+      message: (p) =>
+        `geri yükleme kapalı olduğu halde ${p.path} duruyor: \`metrial cloudflare apply\` çalıştır`,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.missing": {
+      message: (p) => `${p.path} yok: \`metrial cloudflare apply\` çalıştır`,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.stale_ranges": {
+      message: (p) =>
+        `${p.path} içinde ${p.count} aralık var, ${p.expected} bekleniyordu: \`metrial cloudflare apply\` çalıştır`,
+      hint: () => "metrial cloudflare apply",
+    },
+    "nginx.cloudflare_realip.ok": {
+      message: (p) =>
+        `${p.header} için ${p.count} Cloudflare aralığına güveniliyor`,
+    },
+    "panel.bind.public": {
+      message: (p) =>
+        `${p.addr} üzerinde dinliyor: diğer makinelerden erişilebilir`,
+      hint: () =>
+        "METRIAL_BIND=127.0.0.1:8080 kullan ve panele nginx vhost'u üzerinden eriş",
+    },
+    "panel.bind.local": {
+      message: (p) => `${p.addr} üzerinde dinliyor (yalnızca yerel)`,
+    },
+    "panel.bind.invalid": {
+      message: (p) => p.error,
+      hint: () => "METRIAL_BIND değerini düzelt",
+    },
+    "panel.public_url.ok": { message: (p) => p.url },
+    "panel.public_url.not_https": {
+      message: (p) => `${p.url} https değil`,
+      hint: () =>
+        "paneli https üzerinden sun (kurulum betiği sertifika alabilir)",
+    },
+    "panel.public_url.unset": {
+      message: () =>
+        "METRIAL_PUBLIC_URL ayarlı değil: webhook URL'leri tarayıcının adresini kullanır",
+      hint: () => "METRIAL_PUBLIC_URL=https://panel.example.com ayarla",
+    },
+    "panel.secure_cookie.ok": { message: () => "oturum çerezi Secure" },
+    "panel.secure_cookie.not_secure_https": {
+      message: () =>
+        "panel https üzerinden sunuluyor ama oturum çerezi Secure değil",
+      hint: () => "METRIAL_SECURE_COOKIE=1 ayarla",
+    },
+    "panel.secure_cookie.not_secure_http": {
+      message: () =>
+        "oturum çerezi Secure değil (yalnızca yerel http için sorun değil)",
+      hint: () => "https üzerinden sun ve METRIAL_SECURE_COOKIE=1 ayarla",
+    },
+    "panel.client_ip.ok": {
+      message: (p) =>
+        `istemci adresi ${p.proxies} üzerinden, proxy sırrıyla alınıyor`,
+    },
+    "panel.client_ip.no_proxy": {
+      message: () =>
+        "güvenilen proxy yok: başarısız girişler istemciye değil nginx'in 127.0.0.1 adresine sayılır",
+      hint: () =>
+        "kurulum betiğini yeniden çalıştır (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.no_secret": {
+      message: () =>
+        "proxy sırrı yok: yerel her süreç isteklerinin istemci adresini seçebilir",
+      hint: () =>
+        "kurulum betiğini yeniden çalıştır (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.secret_short": {
+      message: (p) => `${p.file} ${p.min} karakterden kısa`,
+      hint: () =>
+        "kurulum betiğini yeniden çalıştır (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "panel.client_ip.secret_unreadable": {
+      message: (p) => `${p.file} okunamıyor: ${p.error}`,
+      hint: () =>
+        "kurulum betiğini yeniden çalıştır (METRIAL_TRUSTED_PROXIES, METRIAL_PROXY_SECRET_FILE)",
+    },
+    "backups.dir.missing": {
+      message: (p) => `${p.path} (ilk yedekte oluşturulur, METRIAL_BACKUP_DIR)`,
+    },
+    "backups.dir.not_folder": {
+      message: (p) => `${p.path} bir klasör değil`,
+      hint: () => "METRIAL_BACKUP_DIR değerini düzelt",
+    },
+    "backups.dir.readable": {
+      message: (p) => `${p.path} (başkaları okuyabilir, METRIAL_BACKUP_DIR)`,
+      hint: (p) => `chmod 700 ${p.path}`,
+    },
+    "backups.dir.ok": {
+      message: (p) => `${p.path} (mod 700, METRIAL_BACKUP_DIR)`,
+    },
+    "panel.admins.none": {
+      message: () => "henüz yönetici kullanıcı yok",
+      hint: () => 'metrial user add you@example.com --name "Adın Soyadın"',
+    },
+    "panel.admins.ok": { message: (p) => `${p.count} yönetici kullanıcı` },
+    "panel.admins.unknown": {
+      message: () => "kullanıcılar sayılamıyor",
+      hint: () => "veritabanını migrate etmek için paneli bir kez başlat",
+    },
+    "secrets.key.none": {
+      message: () => "henüz gizli anahtar yok: panel başlarken oluşturulur",
+      hint: () =>
+        "anahtarı veritabanı yedeklerinden ayrı yedekle (docs/install.md)",
+    },
+    "secrets.key.invalid": {
+      message: (p) => `geçersiz gizli anahtar: ${p.error}`,
+      hint: () =>
+        "METRIAL_SECRET_KEY ya da anahtar dosyasına 64 hex karakter (openssl rand -hex 32) koy",
+    },
+    "secrets.key.env": { message: () => "anahtar METRIAL_SECRET_KEY içinden" },
+    "secrets.key.file": { message: (p) => `anahtar dosyası ${p.path}` },
+    "secrets.key.readable": {
+      message: (p) =>
+        `${p.path} başkaları tarafından okunabilir (mod ${p.mode})`,
+      hint: (p) => `chmod 600 ${p.path}`,
+    },
+    "secrets.key.readable_system": {
+      message: (p) =>
+        `${p.path} başkaları tarafından okunabilir (mod ${p.mode})`,
+      hint: (p) => `chown root:metrial ${p.path}; chmod 640 ${p.path}`,
+    },
+    "secrets.match.mismatch": {
+      message: () => "anahtar kayıtlı gizli verileri açmıyor",
+      hint: () => "daha önce kullanılan anahtarı geri yükle",
+    },
+  },
+})

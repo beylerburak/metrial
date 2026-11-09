@@ -1,0 +1,672 @@
+//! Server checks for `metrial doctor`: mode, folders and their permissions, nginx, PHP-FPM,
+//! systemd, deploy tools and ACME settings. Read-only; never changes anything.
+
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    path::Path,
+    process::{Command, Stdio},
+};
+
+use serde::{Deserialize, Serialize};
+
+use super::{HostingConfig, php, tls};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Pass,
+    Warn,
+    Fail,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Check {
+    /// Stable id, e.g. `nginx.config`.
+    pub id: Cow<'static, str>,
+    pub status: Status,
+    pub message: String,
+    /// What to do about a warning or failure.
+    pub hint: Option<String>,
+    /// Stable message key (`panel.secure_cookie.not_secure_http`) the web UI translates; the
+    /// English `message` and `hint` stay as the fallback and the CLI text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Cow<'static, str>>,
+    /// The dynamic values of the message and hint (paths, versions, counts, commands, errors).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
+}
+
+impl Check {
+    pub fn pass(id: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            id: Cow::Borrowed(id),
+            status: Status::Pass,
+            message: message.into(),
+            hint: None,
+            key: None,
+            params: BTreeMap::new(),
+        }
+    }
+
+    pub fn warn(id: &'static str, message: impl Into<String>, hint: impl Into<String>) -> Self {
+        Self {
+            id: Cow::Borrowed(id),
+            status: Status::Warn,
+            message: message.into(),
+            hint: Some(hint.into()),
+            key: None,
+            params: BTreeMap::new(),
+        }
+    }
+
+    pub fn fail(id: &'static str, message: impl Into<String>, hint: impl Into<String>) -> Self {
+        Self {
+            id: Cow::Borrowed(id),
+            status: Status::Fail,
+            message: message.into(),
+            hint: Some(hint.into()),
+            key: None,
+            params: BTreeMap::new(),
+        }
+    }
+
+    pub fn key(mut self, key: &'static str) -> Self {
+        self.key = Some(Cow::Borrowed(key));
+        self
+    }
+
+    pub fn param(mut self, name: &str, value: impl ToString) -> Self {
+        self.params.insert(name.to_string(), value.to_string());
+        self
+    }
+
+    /// Fail on a server (system mode), warn in dev.
+    fn bad(system: bool, id: &'static str, message: String, hint: &str) -> Self {
+        if system {
+            Self::fail(id, message, hint)
+        } else {
+            Self::warn(id, message, hint)
+        }
+    }
+}
+
+/// Every server check, in display order.
+pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
+    let mut out = vec![mode(cfg)];
+    if cfg.system {
+        out.push(root());
+    }
+    out.push(os_release());
+    out.extend(dirs(cfg));
+    out.push(env_file());
+    out.extend(super::container::doctor_checks(cfg.system));
+    out.extend(nginx(cfg));
+    out.push(php_fpm(cfg));
+    out.push(systemd());
+    out.extend(firewall(cfg));
+    out.push(tools(cfg));
+    out.extend(acme(cfg));
+    out
+}
+
+fn mode(cfg: &HostingConfig) -> Check {
+    if cfg.system {
+        Check::pass("system.mode", "system mode (METRIAL_SYSTEM=1)").key("system.mode.system")
+    } else {
+        Check::warn(
+            "system.mode",
+            "dev mode: no Linux users are created and nothing is reloaded",
+            "set METRIAL_SYSTEM=1 on a server (the installer does)",
+        )
+        .key("system.mode.dev")
+    }
+}
+
+fn root() -> Check {
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        Check::pass("system.root", "running as root").key("system.root.ok")
+    } else {
+        Check::fail(
+            "system.root",
+            "system mode needs root",
+            "run the panel as root (the systemd unit does)",
+        )
+        .key("system.root.not_root")
+    }
+}
+
+fn os_release() -> Check {
+    let text = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let field = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(&format!("{key}=")))
+            .map(|v| v.trim_matches('"').to_string())
+            .unwrap_or_default()
+    };
+    let (id, version, name) = (field("ID"), field("VERSION_ID"), field("PRETTY_NAME"));
+    let supported = matches!(
+        (id.as_str(), version.as_str()),
+        ("debian", "12" | "13") | ("ubuntu", "24.04")
+    );
+    let name = if name.is_empty() {
+        "unknown".into()
+    } else {
+        name
+    };
+    if supported {
+        Check::pass("system.os", name.clone())
+            .key("system.os.ok")
+            .param("name", name)
+    } else {
+        Check::warn(
+            "system.os",
+            format!("{name} is not a tested system"),
+            "tested: Debian 12/13 and Ubuntu 24.04",
+        )
+        .key("system.os.untested")
+        .param("name", name)
+    }
+}
+
+/// Mode bits and owner of a folder, or why it cannot be used.
+fn dir_check(id: &'static str, path: &Path, system: bool, what: &str) -> Check {
+    let shown = path.display().to_string();
+    // `what` ends with the env var that sets the path.
+    let env = what.rsplit(", ").next().unwrap_or(what);
+    let meta = match fs::metadata(path) {
+        Ok(m) if m.is_dir() => m,
+        Ok(_) => {
+            return Check::fail(
+                id,
+                format!("{} is not a folder", path.display()),
+                "fix the path in metrial.env",
+            )
+            .key("dirs.not_a_folder")
+            .param("path", shown);
+        }
+        Err(_) => {
+            return Check::bad(
+                system,
+                id,
+                format!("{} ({what}) is missing", path.display()),
+                "create it (the installer does) or fix the path in metrial.env",
+            )
+            .key("dirs.missing")
+            .param("path", shown)
+            .param("env", env);
+        }
+    };
+    let mode = meta.permissions().mode() & 0o7777;
+    let detail = format!("{} (mode {mode:o}, uid {})", path.display(), meta.uid());
+    if mode & 0o002 != 0 && mode & 0o1000 == 0 {
+        return Check::fail(
+            id,
+            format!("{detail} is writable by everyone"),
+            format!("chmod o-w {}", path.display()),
+        )
+        .key("dirs.world_writable")
+        .param("path", shown)
+        .param("mode", format!("{mode:o}"))
+        .param("uid", meta.uid());
+    }
+    if system && meta.uid() != 0 {
+        return Check::warn(
+            id,
+            format!("{detail} is not owned by root"),
+            format!("chown root: {}", path.display()),
+        )
+        .key("dirs.not_root_owned")
+        .param("path", shown)
+        .param("mode", format!("{mode:o}"))
+        .param("uid", meta.uid());
+    }
+    Check::pass(id, detail)
+        .key("dirs.ok")
+        .param("path", shown)
+        .param("mode", format!("{mode:o}"))
+        .param("uid", meta.uid())
+}
+
+fn dirs(cfg: &HostingConfig) -> Vec<Check> {
+    let mut out = vec![
+        dir_check(
+            "dirs.vhosts",
+            &cfg.vhosts_root,
+            cfg.system,
+            "site homes, METRIAL_VHOSTS_ROOT",
+        ),
+        dir_check(
+            "dirs.nginx_sites",
+            &cfg.nginx_sites,
+            cfg.system,
+            "vhost files, METRIAL_NGINX_SITES",
+        ),
+        dir_check(
+            "dirs.tls",
+            &cfg.tls_dir,
+            cfg.system,
+            "certificates, METRIAL_TLS_DIR",
+        ),
+    ];
+    let versions = php::installed_versions(cfg);
+    let missing: Vec<String> = versions
+        .iter()
+        .map(|v| cfg.php_pool_dir.replace("{version}", v))
+        .filter(|d| !Path::new(d).is_dir())
+        .collect();
+    out.push(if missing.is_empty() {
+        Check::pass(
+            "dirs.php_pools",
+            format!("{} ({} version(s))", cfg.php_pool_dir, versions.len()),
+        )
+        .key("dirs.php_pools.ok")
+        .param("dir", &cfg.php_pool_dir)
+        .param("count", versions.len())
+    } else {
+        Check::bad(
+            cfg.system,
+            "dirs.php_pools",
+            format!("PHP-FPM pool folder missing: {}", missing.join(", ")),
+            "check METRIAL_PHP_POOL_DIR",
+        )
+        .key("dirs.php_pools.missing")
+        .param("dirs", missing.join(", "))
+    });
+    out
+}
+
+/// The env file holds the database password: root-only.
+fn env_file() -> Check {
+    let path =
+        std::env::var("METRIAL_ENV_FILE").unwrap_or_else(|_| "/etc/metrial/metrial.env".into());
+    match fs::metadata(&path) {
+        Err(_) => Check::pass("env.file", format!("{path} not used"))
+            .key("env.file.unused")
+            .param("path", &path),
+        Ok(m) if m.permissions().mode() & 0o077 != 0 => Check::fail(
+            "env.file",
+            format!(
+                "{path} is readable by other users (mode {:o})",
+                m.permissions().mode() & 0o777
+            ),
+            format!("chmod 600 {path}"),
+        )
+        .key("env.file.readable")
+        .param("path", &path)
+        .param("mode", format!("{:o}", m.permissions().mode() & 0o777)),
+        Ok(_) => Check::pass("env.file", format!("{path} (mode 600)"))
+            .key("env.file.ok")
+            .param("path", &path),
+    }
+}
+
+/// Runs a program, `None` when it cannot start. Output is stdout + stderr.
+fn output(program: &str, args: &[&str]) -> Option<(bool, String)> {
+    let out = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    Some((out.status.success(), text))
+}
+
+fn last_line(text: &str) -> String {
+    text.trim()
+        .lines()
+        .last()
+        .unwrap_or("")
+        .chars()
+        .take(300)
+        .collect()
+}
+
+fn nginx(cfg: &HostingConfig) -> Vec<Check> {
+    let Some((_, version)) = output("nginx", &["-V"]) else {
+        return vec![
+            Check::bad(
+                cfg.system,
+                "nginx.installed",
+                "nginx is not installed".into(),
+                "apt install nginx",
+            )
+            .key("nginx.installed.missing"),
+        ];
+    };
+    let first = version
+        .lines()
+        .next()
+        .unwrap_or("nginx")
+        .replace("nginx version: ", "");
+    let mut out = vec![
+        Check::pass("nginx.installed", first.clone())
+            .key("nginx.installed.ok")
+            .param("version", first),
+    ];
+    out.push(if version.contains("--with-http_v3_module") {
+        Check::pass("nginx.http3", "HTTP/3 (QUIC) module available").key("nginx.http3.ok")
+    } else {
+        Check::warn(
+            "nginx.http3",
+            "nginx was built without HTTP/3",
+            "use nginx >= 1.25 from nginx.org or Debian 13 / Ubuntu 24.04 packages for HTTP/3",
+        )
+        .key("nginx.http3.missing")
+    });
+    if !cfg.reload_nginx {
+        out.push(
+            Check::bad(
+                cfg.system,
+                "nginx.reload",
+                "METRIAL_NGINX_RELOAD is off: vhost changes are written but nginx is not reloaded"
+                    .into(),
+                "set METRIAL_NGINX_RELOAD=1",
+            )
+            .key("nginx.reload.off"),
+        );
+        return out;
+    }
+    match output("nginx", &["-t"]) {
+        Some((true, _)) => out.push(
+            Check::pass("nginx.config", "nginx -t: configuration is valid").key("nginx.config.ok"),
+        ),
+        Some((false, text)) => out.push(
+            Check::fail(
+                "nginx.config",
+                format!("nginx -t failed: {}", last_line(&text)),
+                "fix the reported file, then nginx -t",
+            )
+            .key("nginx.config.failed")
+            .param("error", last_line(&text)),
+        ),
+        None => {}
+    }
+    if let Some((true, dump)) = output("nginx", &["-T"]) {
+        let dir = cfg
+            .nginx_sites
+            .to_string_lossy()
+            .trim_end_matches('/')
+            .to_string();
+        out.push(if dump.contains(&format!("include {dir}/")) || dump.contains(&format!("include {dir}/*")) {
+            Check::pass("nginx.include", format!("nginx includes {dir}"))
+                .key("nginx.include.ok")
+                .param("dir", &dir)
+        } else {
+            Check::fail(
+                "nginx.include",
+                format!("nginx does not include {dir}"),
+                format!("add `include {dir}/*.conf;` to the http block (the installer writes /etc/nginx/conf.d/metrial.conf)"),
+            )
+            .key("nginx.include.missing")
+            .param("dir", &dir)
+        });
+    }
+    out
+}
+
+fn php_fpm(cfg: &HostingConfig) -> Check {
+    let versions = php::installed_versions(cfg);
+    if versions.is_empty() {
+        return Check::warn(
+            "php.fpm",
+            "no PHP-FPM versions found: PHP sites cannot be enabled",
+            "install php<version>-fpm (the installer does) or set METRIAL_PHP_VERSIONS",
+        )
+        .key("php.fpm.none");
+    }
+    if !cfg.system || !Path::new("/run/systemd/system").is_dir() {
+        return Check::pass("php.fpm", format!("versions {}", versions.join(", ")))
+            .key("php.fpm.versions")
+            .param("versions", versions.join(", "));
+    }
+    let inactive: Vec<&String> = versions
+        .iter()
+        .filter(|v| {
+            !output(
+                "systemctl",
+                &["is-active", "--quiet", &format!("php{v}-fpm")],
+            )
+            .is_some_and(|(ok, _)| ok)
+        })
+        .collect();
+    if inactive.is_empty() {
+        Check::pass(
+            "php.fpm",
+            format!("versions {} running", versions.join(", ")),
+        )
+        .key("php.fpm.running")
+        .param("versions", versions.join(", "))
+    } else {
+        let names: Vec<String> = inactive.iter().map(|v| format!("php{v}-fpm")).collect();
+        Check::warn(
+            "php.fpm",
+            format!("not running: {}", names.join(", ")),
+            format!("systemctl enable --now {}", names.join(" ")),
+        )
+        .key("php.fpm.inactive")
+        .param("services", names.join(", "))
+        .param(
+            "command",
+            format!("systemctl enable --now {}", names.join(" ")),
+        )
+    }
+}
+
+fn systemd() -> Check {
+    if Path::new("/run/systemd/system").is_dir() {
+        let version = output("systemctl", &["--version"])
+            .map(|(_, t)| t.lines().next().unwrap_or("").to_string())
+            .unwrap_or_default();
+        Check::pass("systemd", format!("running ({version})"))
+            .key("systemd.ok")
+            .param("version", version)
+    } else {
+        Check::warn(
+            "systemd",
+            "systemd is not running (PID 1 is something else)",
+            "cron jobs and app services need systemd",
+        )
+        .key("systemd.not_running")
+    }
+}
+
+/// A firewall the panel applied must be loaded now and must come back after a reboot.
+fn firewall(cfg: &HostingConfig) -> Option<Check> {
+    if !cfg.system {
+        return None;
+    }
+    let dir = super::security::security_dir(true);
+    let policy: super::security::Firewall =
+        serde_json::from_slice(&fs::read(dir.join("active-policy.json")).ok()?).ok()?;
+    if !policy.enabled {
+        return Some(
+            Check::pass("firewall.boot", "firewall not enabled in the panel")
+                .key("firewall.boot.disabled"),
+        );
+    }
+    let loaded = output("nft", &["list", "chain", "inet", "metrial", "input"])
+        .is_some_and(|(ok, text)| ok && text.contains("drop"));
+    if !loaded {
+        return Some(Check::fail(
+            "firewall.boot",
+            "the panel's firewall policy is enabled but its rules are not loaded",
+            "systemctl restart metrial-firewall (loads the last confirmed policy); re-run install.sh if the unit is missing",
+        )
+        .key("firewall.boot.not_loaded"));
+    }
+    let enabled =
+        output("systemctl", &["is-enabled", "metrial-firewall.service"]).is_some_and(|(ok, _)| ok);
+    Some(if enabled {
+        Check::pass(
+            "firewall.boot",
+            "rules loaded; metrial-firewall.service restores them at boot",
+        )
+        .key("firewall.boot.ok")
+    } else {
+        Check::fail(
+            "firewall.boot",
+            "rules are loaded but nothing restores them after a reboot",
+            "re-run install.sh (it enables metrial-firewall.service)",
+        )
+        .key("firewall.boot.not_persistent")
+    })
+}
+
+fn tools(cfg: &HostingConfig) -> Check {
+    let mut wanted = vec!["git", "rsync", "ssh-keygen"];
+    if cfg.system {
+        wanted.extend(["runuser", "useradd", "userdel"]);
+    }
+    let missing: Vec<&str> = wanted
+        .into_iter()
+        .filter(|t| {
+            Command::new("sh")
+                .args(["-c", "command -v \"$1\" >/dev/null", "sh", t])
+                .status()
+                .map(|s| !s.success())
+                .unwrap_or(true)
+        })
+        .collect();
+    if missing.is_empty() {
+        Check::pass("tools", "git, rsync, ssh-keygen found").key("tools.ok")
+    } else {
+        Check::warn(
+            "tools",
+            format!("missing: {}", missing.join(", ")),
+            "apt install git rsync openssh-client (git deploy needs them)",
+        )
+        .key("tools.missing")
+        .param("tools", missing.join(", "))
+    }
+}
+
+fn acme(cfg: &HostingConfig) -> Vec<Check> {
+    let mut out = Vec::new();
+    let raw = std::env::var("METRIAL_ACME_EMAIL").unwrap_or_default();
+    out.push(match &cfg.acme_contact {
+        Some(email) => Check::pass("acme.email", email.clone())
+            .key("acme.email.ok")
+            .param("email", email),
+        None if raw.trim().is_empty() => Check::warn(
+            "acme.email",
+            "METRIAL_ACME_EMAIL is not set",
+            "set it so Let's Encrypt can warn you about expiring certificates",
+        )
+        .key("acme.email.unset"),
+        None => Check::fail(
+            "acme.email",
+            format!("METRIAL_ACME_EMAIL is not a valid address: {raw}"),
+            "fix METRIAL_ACME_EMAIL",
+        )
+        .key("acme.email.invalid")
+        .param("value", &raw),
+    });
+    let url = &cfg.acme_directory_url;
+    out.push(if url == tls::LE_PRODUCTION {
+        Check::pass("acme.directory", "Let's Encrypt production").key("acme.directory.production")
+    } else if url == tls::LE_STAGING {
+        Check::bad(
+            cfg.system,
+            "acme.directory",
+            "Let's Encrypt staging: certificates are not trusted by browsers".into(),
+            "unset METRIAL_ACME_DIRECTORY_URL on a server",
+        )
+        .key("acme.directory.staging")
+    } else if url.starts_with("https://") {
+        Check::pass("acme.directory", format!("custom ACME server {url}"))
+            .key("acme.directory.custom")
+            .param("url", url)
+    } else {
+        Check::fail(
+            "acme.directory",
+            format!("ACME directory must be https: {url}"),
+            "fix METRIAL_ACME_DIRECTORY_URL",
+        )
+        .key("acme.directory.invalid")
+        .param("url", url)
+    });
+    if let Some(root) = &cfg.acme_ca_root {
+        out.push(if root.is_file() {
+            Check::pass("acme.ca_root", root.display().to_string())
+                .key("acme.ca_root.ok")
+                .param("path", root.display())
+        } else {
+            Check::fail(
+                "acme.ca_root",
+                format!("{} not found", root.display()),
+                "fix METRIAL_ACME_CA_ROOT",
+            )
+            .key("acme.ca_root.missing")
+            .param("path", root.display())
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_permissions() {
+        let base = std::env::temp_dir().join(format!("metrial-doctor-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(dir_check("x", &base, false, "t").status, Status::Pass);
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(dir_check("x", &base, false, "t").status, Status::Fail);
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o1777)).unwrap();
+        assert_eq!(dir_check("x", &base, false, "t").status, Status::Pass);
+        let missing = base.join("nope");
+        assert_eq!(dir_check("x", &missing, false, "t").status, Status::Warn);
+        assert_eq!(dir_check("x", &missing, true, "t").status, Status::Fail);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn every_check_has_a_key() {
+        let mut all = checks(&HostingConfig::dev());
+        all.extend(acme(&HostingConfig::dev()));
+        let base = std::env::temp_dir().join(format!("metrial-doctor-key-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        all.push(dir_check("x", &base, true, "t, ENV"));
+        all.push(dir_check("x", &base.join("nope"), true, "t, ENV"));
+        let _ = fs::remove_dir_all(&base);
+        for c in &all {
+            assert!(c.key.is_some(), "check {} has no key", c.id);
+        }
+    }
+
+    #[test]
+    fn key_and_params_round_trip() {
+        let c = Check::warn("a", "m", "h").key("a.warn").param("path", "/x");
+        let back: Check = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back.key.as_deref(), Some("a.warn"));
+        assert_eq!(back.params.get("path").map(String::as_str), Some("/x"));
+        // Old payloads without key and params still read.
+        let old: Check =
+            serde_json::from_str(r#"{"id":"a","status":"pass","message":"m","hint":null}"#)
+                .unwrap();
+        assert!(old.key.is_none() && old.params.is_empty());
+        let plain = serde_json::to_string(&Check::pass("a", "m")).unwrap();
+        assert!(!plain.contains("key") && !plain.contains("params"));
+    }
+
+    #[test]
+    fn dev_config_never_fails_on_mode() {
+        let cfg = HostingConfig::dev();
+        assert_eq!(mode(&cfg).status, Status::Warn);
+        let acme = acme(&cfg);
+        assert!(
+            acme.iter()
+                .any(|c| c.id == "acme.directory" && c.status == Status::Warn)
+        );
+    }
+}

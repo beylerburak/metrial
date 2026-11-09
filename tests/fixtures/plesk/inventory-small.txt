@@ -1,0 +1,95 @@
+@@domain
+small.example	0	vrt_hst	plesk-php84-fpm	1	/var/www/vhosts/small.example/httpdocs	sysuser1	/var/www/vhosts/small.example
+@@client
+customer4	Customer 4	Company 4	customer4@example.net	
+@@plan
+Web S
+@@limits
+disk_space	10737418240
+disk_space_soft	-1
+expiration	1806526800
+expiration_soft	-1
+ext_limit_joomla_toolkit_jtk_custom_backup_limit	-1
+ext_limit_joomla_toolkit_jtk_months_to_keep_logs	3
+ext_limit_joomla_toolkit_jtk_scheduled_backup_limit	-1
+ext_limit_wp_toolkit_smart_update_instances	-1
+ext_limit_wp_toolkit_virtual_patches_instances	0
+ext_limit_wp_toolkit_wp_backups	-1
+ext_limit_wp_toolkit_wp_instances	-1
+ext_limit_xovi_max_keywords	-1
+max_box	-1
+max_db	10
+max_dom_aliases	-1
+max_maillists	-1
+max_mn	-1
+max_site	10
+max_subdom	-1
+max_subftp_users	-1
+max_traffic	107374182400
+max_traffic_soft	-1
+max_wu	-1
+mbox_quota	-1
+@@usage
+19857408	0	0
+@@sites
+@@subdomains
+@@aliases
+@@databases
+@@dbusers
+@@mail
+@@mailaliases
+@@redirects
+@@responders
+@@domparams
+@@maildu
+@@cron
+@@php
+|General settings:
+|include_path = .:/opt/plesk/php/8.4/share/pear
+|session.save_path = /var/lib/php/session
+|mail.force_extra_parameters = 
+|open_basedir = {WEBSPACEROOT}{/}{:}{TMP}{/}
+|error_reporting = E_ALL & ~E_NOTICE & ~E_DEPRECATED
+|display_errors = 
+|log_errors = 1
+|allow_url_fopen = 1
+|file_uploads = 1
+|short_open_tag = 
+|Performance settings:
+|memory_limit = 128M
+|max_execution_time = 30
+|max_input_time = 60
+|post_max_size = 8M
+|upload_max_filesize = 2M
+|opcache.enable = 1
+|disable_functions = opcache_get_status
+|PHP-FPM settings:
+|pm.max_children = 10
+|pm.max_requests = 0
+|pm = ondemand
+|pm.start_servers = 1
+|pm.min_spare_servers = 1
+|pm.max_spare_servers = 1
+|Additional directives:
+@@wpconfig
+@@certificate
+|-----BEGIN CERTIFICATE-----
+|MIIDWzCCAkOgAwIBAgIEaVAx/DANBgkqhkiG9w0BAQsFADBjMQswCQYDVQQGEwJD
+|SDEVMBMGA1UEBwwMU2NoYWZmaGF1c2VuMQ4wDAYDVQQKDAVQbGVzazEOMAwGA1UE
+|AwwFUGxlc2sxHTAbBgkqhkiG9w0BCQEWDmluZm9AcGxlc2suY29tMB4XDTI1MTIy
+|NzE5MjIzNloXDTI2MTIyNzE5MjIzNlowYzELMAkGA1UEBhMCQ0gxFTATBgNVBAcM
+|DFNjaGFmZmhhdXNlbjEOMAwGA1UECgwFUGxlc2sxDjAMBgNVBAMMBVBsZXNrMR0w
+|GwYJKoZIhvcNAQkBFg5pbmZvQHBsZXNrLmNvbTCCASIwDQYJKoZIhvcNAQEBBQAD
+|ggEPADCCAQoCggEBAN4B70x48jGaVtrXnN5O6C5BN9mcGXlw8o64w+QR7jXJ7JL9
+|kL2Bp3nFBOAzwG+l1nD4+hE6d85OIWczsWoEtkJz5l9e5jO2VRqBQQE+nItY55Bu
+|P29kHfyCo8n9vvwWedolS+/HkhOU4+kSbsGBGt9pGMmwoBEj45r/mu73DcPd7eci
+|ZVq8MZVmLqYk8jN1VE3IswFY6eI8rs3oHe7H0/lNfvU1RpYlz+BPT++4jhcNdmc0
+|RS93ohIq723wUjCo5xv8MT/XHOTy0aKrVXlddmW8PO6YoUgu+xXRjhJpkJEzRXCW
+|MV4WtQo9woTm3uUtdBFM1UgPj5tYYGIAwHn/4gsCAwEAAaMXMBUwEwYDVR0lBAww
+|CgYIKwYBBQUHAwEwDQYJKoZIhvcNAQELBQADggEBAKZRsW8EMbnLlMu0kSieTR8a
+|JBiHGfwCkfPkWQt7uULGO3uOA2Hfmk2QruwZVseOK2eUGMwil1OB2ATF0kEQL5nM
+|dtoEPgE6PYw1Npy6HXWpqJsKrlHNSdu2/WwFdCfvrEaVHg9oDXu+zHN4Pkwo48wc
+|4GBA3YAIoWZh8ycj2FyWz6UXYkVfSNCLuqxxMA3xKYNN0wzmovt0ByZW9slFJrbg
+|TFQvovUwycyh0o5JZ9tjW7Puxg5MdZuY3/iPH3qmibafVY3smpiKUYmvbxCuWg4H
+|oFJUmIbiEoTwWKDQ7GkNNw5n7q/5D1yZd3wrthNyqMdwJfYWGjyyXhvgLJQ9zOI=
+|-----END CERTIFICATE-----

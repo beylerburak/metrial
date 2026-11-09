@@ -1,0 +1,34 @@
+@@subscriptions
+admin.example	0	vrt_hst	admin	Administrator		admin@example.net		plesk-php84-fpm	1	0	0	0	1048576	1
+site1.example	2	vrt_hst	customer1	Customer 1	Company 1	customer1@example.net	Web S	plesk-php84-fpm	1	1	0	0	641040384
+site2.example	0	vrt_hst	customer2	Customer 2		customer2@example.net	Web S	plesk-php84-fpm	1	1	0	0	729059328
+site3.example	0	vrt_hst	customer3	Customer 3	Company 3	customer3@example.net	Web S	plesk-php84-fpm	1	1	0	0	459763712
+small.example	0	vrt_hst	customer4	Customer 4	Company 4	customer4@example.net	Web S	plesk-php84-fpm	1	0	0	0	19857408
+site5.example	0	vrt_hst	customer5	Customer 5	Company 5	customer5@example.net	Web+Posta M	plesk-php84-fpm	1	1	18	0	29006155776
+site6.example	0	vrt_hst	customer6	Customer 6	Company 6	customer6@example.net	Web S	plesk-php84-fpm	1	0	0	0	1079103488
+site7.example	0	none	customer6	Customer 6	Company 6	customer6@example.net	Posta S		0	0	1	0	237568
+site8.example	0	vrt_hst	customer7	Customer 7	Company 7	customer7@example.net	Web+Posta L	plesk-php84-fpm	1	1	16	0	32518361088
+site9.example	0	vrt_hst	customer8	Customer 8	Company 8	customer8@example.net	Web	plesk-php83-fpm	1	1	0	0	553328640
+site10.example	0	vrt_hst	customer9	Customer 9	Company 9	customer9@example.net	Web S	plesk-php84-fpm	1	1	0	0	406949888
+site11.example	0	vrt_hst	customer10	Customer 10	Company 10	customer10@example.net	Web+Posta S	plesk-php84-fpm	1	1	9	0	1046437888
+site12.example	0	vrt_hst	customer11	Customer 11		customer11@example.net	Web S	plesk-php84-fpm	1	1	0	0	803934208
+site13.example	0	vrt_hst	customer12	Customer 12		customer12@example.net	Web S	plesk-php84-fpm	1	1	0	0	353841152
+site14.example	0	none	customer13	Customer 13		customer13@example.net	Posta S		0	0	5	0	103686144
+site15.example	0	vrt_hst	customer14	Customer 14		customer14@example.net	Web+Posta S	plesk-php84-fpm	1	0	2	0	94806016
+site16.example	0	vrt_hst	customer8	Customer 8	Company 8	customer8@example.net	Web S	plesk-php84-fpm	1	1	0	0	20004864
+wordpress.example	0	vrt_hst	customer15	Customer 15		customer15@example.net	Web+Posta S	plesk-php84-fpm	1	1	5	0	474398720
+site18.example	0	vrt_hst	customer16	Customer 16	Company 16	customer16@example.net	Web+Posta S	plesk-php84-fpm	1	1	4	0	10247168000
+mailonly.example	0	vrt_hst	customer17	Customer 17			Web+Posta S	plesk-php84-fpm	1	0	4	0	2785280
+site20.example	0	vrt_hst	customer18	Customer 18	Company 18	customer18@example.net	Web S	plesk-php84-fpm	1	1	0	0	530853888
+site21.example	0	vrt_hst	customer6	Customer 6	Company 6	customer6@example.net	Web S	plesk-php84-fpm	1	0	0	0	98304
+site22.example	0	vrt_hst	customer19	Customer 19	Company 19	customer19@example.net	Web S	plesk-php84-fpm	1	1	0	0	414285824
+site23.example	0	none	customer6	Customer 6	Company 6	customer6@example.net	Posta S		0	0	1	0	28672
+site24.example	0	vrt_hst	customer20	Customer 20	Company 20	customer20@example.net	Web+Posta M	plesk-php84-fpm	1	1	33	0	7748870144
+site25.example	0	none	customer13	Customer 13		customer13@example.net	Posta S		0	0	1	0	84783104
+site26.example	0	none	customer21	Customer 21	Company 21	customer21@example.net	Posta S		0	0	1	0	281354240
+site27.example	0	vrt_hst	customer21	Customer 21	Company 21	customer21@example.net	Web S	plesk-php84-fpm	1	1	0	0	383696896
+site28.example	0	vrt_hst	customer22	Customer 22	Company 22	customer22@example.net	Web+Posta L	plesk-php84-fpm	1	1	15	0	40556408832
+site29.example	0	none	customer6	Customer 6	Company 6	customer6@example.net	Posta S		0	0	3	0	31531008
+site30.example	0	vrt_hst	customer20	Customer 20	Company 20	customer20@example.net	Web+Posta S	plesk-php84-fpm	1	0	1	0	9465856
+site31.example	0	vrt_hst	customer12	Customer 12		customer12@example.net	Web	plesk-php83-fpm	1	1	0	0	540491776
+site32.example	0	none	customer11	Customer 11		customer11@example.net	Posta S		0	0	1	0	1445888

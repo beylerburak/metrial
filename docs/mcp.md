@@ -1,0 +1,46 @@
+# MCP server
+
+metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror the CLI: `subscription_suspend`, `git_deploy`, `action_list`, and so on. Each area of the [CLI reference](cli.md) lists its MCP tools and the action-log names they write.
+
+- Destructive tools (`subscription_remove`, `git_disconnect`, `files_rm`, ...) require `"confirm": true`.
+- Creating users and API tokens, and enabling, disabling or revoking tokens, is CLI/web-only.
+- Secrets (database server passwords, DNS provider tokens) are set on the CLI or in the UI, never through MCP.
+- Tool errors carry the same stable error code as the HTTP API and `--json` CLI output (`structuredContent`); see [Errors](cli.md#errors).
+
+## Transports
+
+- **stdio:** `metrial mcp`. Needs `DATABASE_URL`; runs as actor `cli`. Deployments started in a session finish before the process exits.
+- **HTTP:** `POST /mcp` (Streamable HTTP, JSON responses, no SSE) with `Authorization: Bearer <token>`. The actor is `mcp:<token name>`. `metrial remote` is a CLI over the same endpoint.
+
+## Tokens
+
+HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call (see [Customer logins and access](cli.md#customer-logins-and-access)).
+
+```sh
+metrial token create mcp-agent          # prints the token once; only its SHA-256 and its last 4 characters (shown as ••••••abcd) are stored
+metrial token create ci --expires 90d   # never (default) | 30d | 90d | 1y | YYYY-MM-DD (works through that day, UTC)
+metrial token create acme-ci --customer acme@acme.test   # customer-scoped token
+metrial token disable ci                # rejected like an unknown token until `token enable ci`; both are logged
+metrial token list                      # names, key hint, scope, created, last used, expires, enabled
+metrial token revoke mcp-agent --yes
+```
+
+## Command line client
+
+```sh
+METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
+METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls subscription=acme.test path=/
+```
+
+## Example: Claude Code
+
+Any MCP client can use either transport. For Claude Code:
+
+```sh
+# Remote panel over HTTP:
+claude mcp add --transport http metrial https://panel.example.com/mcp \
+  --header "Authorization: Bearer mt_..."
+
+# On the server itself, over stdio:
+claude mcp add metrial -e DATABASE_URL=postgres://... -- /usr/local/bin/metrial mcp
+```

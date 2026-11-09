@@ -1,0 +1,6 @@
+export { useCustomers } from "./hooks/use-customers"
+export { CustomerDetailPage } from "./pages/customer-detail-page"
+export { CustomersPage } from "./pages/customers-page"
+export type { Customer } from "./types"
+export { customersQueryKey } from "./api"
+export { CreateCustomerDialog } from "./components/create-customer-dialog"

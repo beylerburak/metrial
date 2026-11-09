@@ -1,0 +1,255 @@
+# Privilege separation
+
+## Problem
+
+`metrial serve` (HTTP UI and API, MCP over HTTP, git webhooks, schedulers) is exposed to the network. If it ran as root, even hardened (`NoNewPrivileges`, `ProtectSystem`, a capability bounding set), capabilities such as `CAP_DAC_OVERRIDE` and `CAP_SETUID` would make it root in practice, and one bug in the web layer (an auth bypass, a deserialisation bug, a path mistake) would hand over the server and every customer. So the web process runs unprivileged and delegates privileged work to a small helper.
+
+## Process model
+
+One binary, two processes, two systemd units:
+
+```
+ nginx ──HTTP──► metrial serve  (User=metrial, no capabilities)
+                  │  Postgres (panel DB), business logic, auth, sessions, action log,
+                  │  schedulers, SMTP/HTTP/DNS-provider clients, MariaDB/PostgreSQL admin over TCP,
+                  │  backup archives (zstd/tar, S3)
+                  │
+                  │  one typed request per privileged effect, file descriptors by SCM_RIGHTS
+                  ▼
+           /run/metrial/helper.sock  (dir 0750 root:metrial, socket 0660 root:metrial,
+                  │                   plus an SO_PEERCRED uid check: root or metrial only)
+                  ▼
+            metrial helper  (root, bounded capabilities, no database, no network listener)
+                  re-validates every argument, renders configs itself, performs the effect
+```
+
+- **`metrial serve`** runs as the system user `metrial` (created by `install.sh`) with an empty
+  capability set and `NoNewPrivileges`. It keeps everything that needs no privilege: the panel
+  database, authentication, business rules, the action log, outbound HTTP (DNS providers,
+  webhooks, S3), SMTP, the database admin connections (TCP with a password), dumps
+  (`mysqldump`/`pg_dump` over TCP), reading `/proc`, `/sys/fs/cgroup`, `systemctl show`.
+- **`metrial helper`** runs as root in `metrial-helper.service` with the capability set the panel
+  had before. It has no database access and no TCP listener. It also runs the ACME client
+  (HTTP-01 and the ACME half of DNS-01), because the ACME account key, the challenge folder and the
+  certificate store stay root-only; the DNS provider calls of DNS-01 (Cloudflare) stay in the web
+  process, so provider tokens never cross the socket. It reads its configuration from the
+  same environment file (`/etc/metrial/metrial.env`) and **never takes a path, a config file or a
+  command line from a request**. It answers one request per connection.
+- **Backends.** `core` reaches privileged work only through `crate::privsep::Host`
+  (`core.host()`):
+  - `Host::Helper(socket)` when `METRIAL_HELPER_SOCKET` is set (the panel service on a server);
+  - `Host::Local(ctx)` otherwise: development and tests.
+  The CLI on a server (`/usr/local/bin/metrial`, run as root) sets `METRIAL_HELPER_SOCKET` when the
+  helper's socket exists, so the shell and the panel take the same path; with the helper stopped
+  the root CLI falls back to in-process work (recovery).
+  Both run the same `privsep::ops::dispatch`, including all boundary checks, so tests exercise
+  exactly what the helper enforces.
+- **The database web UIs** are further unprivileged pieces: phpMyAdmin (MariaDB/MySQL) in its PHP-FPM
+  pool as the system user `metrial-adminer`, pgweb (PostgreSQL) as `metrial-pgweb` under systemd
+  hardening, started on demand. They add no helper RPC: the temporary database accounts they log in with
+  are created by the web process over its database admin connections, and each UI redeems one-time
+  tokens at the panel on localhost with its own secret ([install.md](install.md#database-web-ui)).
+- The database-free root commands stay as they were: `metrial site ...`/`metrial deploy` (shell
+  tools), `metrial __firewall-restore` (boot unit) and `metrial __firewall-rollback[-now]` (the
+  transient rollback timer, started by the helper).
+
+## Protocol
+
+- Unix stream socket, one request per connection. A message is a 4-byte big-endian length and
+  that many bytes of JSON (at most 4 MiB). Up to 4 file descriptors ride along with a message as
+  `SCM_RIGHTS` ancillary data (received with `MSG_CMSG_CLOEXEC`).
+- Request: `{"v":1,"req":{"<area>":{"<op>":{...args}}}}`. Every struct is
+  `deny_unknown_fields`; unknown areas, operations or fields are refused before any work.
+- Answer: `{"ok":{"value":...,"session":false}}` or `{"err":{"kind":..,"message":..,"typed":..}}`.
+  `kind` is `refused` (failed a boundary check: a correct panel never sends such a request; the
+  helper logs these to its journal), `invalid`, `not_found`, `already_exists`,
+  `permission_denied`, `unavailable` or `other`. Areas with their own error type (files, TLS,
+  PHP) put it in `typed` and the client gets the same value back.
+- **Sessions.** A request that starts a process (web terminal, log follower) answers with
+  `session: true` and the connection becomes the session: the helper keeps the process while the
+  connection is open, kills its whole process group when the web process closes it, and sends
+  `{"exit":<code>}` when the process ends on its own.
+- **Peer check.** The helper reads `SO_PEERCRED` on every connection and drops anyone who is not
+  uid 0 or the `metrial` user before reading a byte; the socket's mode already keeps everyone
+  else out (defence in depth). At most 256 requests run at once; a request must arrive within
+  30 s of connecting.
+
+## File descriptors instead of payloads
+
+Bulk data never goes through JSON:
+
+| Flow | Descriptor |
+|---|---|
+| File manager download (single file) | helper opens the file as the customer (O_NOFOLLOW, regular file) and returns the read fd |
+| File manager download (ZIP of folders) | web passes the write end of a pipe; the helper streams the ZIP into it |
+| Upload chunk / `files put` / large text save | web passes the read end of a pipe (or a file, or a memfd for text over 512 KiB); the helper copies into the staging file as the customer, keeping offset and lock. A pipe cannot carry an error, so a body that stalls or breaks mid-chunk keeps the bytes that arrived: the answer is 409 and the client resumes from the upload's status |
+| Backup of a home | web passes the write fd of `stage/home.tar` (in the `metrial`-owned backup folder); the helper writes the tar as the customer |
+| Restore of a home | web passes the read fd of `home.tar` |
+| Import from Plesk (files, maildirs) | web passes the read end of a pipe fed from the remote `tar` over ssh; the helper extracts it as the customer (`files.import`) or as `vmail` (`mail.import_maildir`) and answers an `ImportReport` |
+| Database import | web passes the read end of a pipe it feeds with the SQL; the helper runs `runuser -u m<id> -- mysql|psql` with it on stdin and answers the client's stderr and a session (exit code; dropping it kills the client, so a broken upload is never imported as a short file) |
+| Git deploy progress | web passes the write end of a pipe; the helper writes redacted log snapshots |
+| Web terminal | helper opens the PTY, starts the shell as the customer and returns the master fd (session) |
+| Auth-failure journal followers | helper starts `journalctl --follow` with fixed arguments and returns the read end of its stdout (session) |
+
+## RPC surface
+
+Every request validates at the helper with the existing hosting validators. Shared checks
+(`privsep::account`):
+
+- **customer account** `m<id>`: the name is `m` + digits; on a server the account must exist, have
+  a non-root uid/gid and a home that is a valid-domain folder directly inside the canonical
+  `METRIAL_VHOSTS_ROOT`. Root, system accounts, `metrial` and people under `/home` never match.
+- **site pair** (domain, user): additionally the user's home is exactly `<vhosts_root>/<domain>`
+  (the subscription's main domain), so a request cannot pair one site's domain with another
+  site's user.
+- **new site user**: provisioning accepts a missing account (it creates it) or one that already
+  is that site's account.
+
+| Request | Arguments | Validation at the helper |
+|---|---|---|
+| `meta.ping` | – | answers version, uid, pid (doctor) |
+| `meta.addresses` | – | the interface addresses with their scope (public/private): `getifaddrs` needs netlink, which the web process does not have |
+| `site.provision` | `SiteSpec` (domain, user, php version), PHP settings | new site user; `SiteSpec::validate`; settings allowlist; PHP version installed |
+| `site.suspend` / `site.resume` | domain, user, php, PHP settings | site pair; settings allowlist (`PhpSettings::validate`) |
+| `site.change_php` | domain, user, from, to, settings | site pair; both versions valid; `to` installed; settings allowlist |
+| `site.remove` | domain, user | site pair (account may be gone); `guard::site_dir` before the recursive delete |
+| `site.vhosts_apply` | per domain (≤ 2000, no duplicates): `DomainConf`, protection policy, basic-auth (id, paths, username, hash) | `DomainConf::validate` (incl. app routes: path prefix allowlist, no duplicates, ≤ 20); site pair of `main`/`sys_user`; the app port and every route port must be in the app port range; certificate paths must canonicalize to `<tls_dir>/<domain>/<generation>/{privkey,fullchain}.pem` of one generation (the canonical paths are what gets rendered; the names used for coverage are re-read from the stored chain; a webmail certificate whose files are gone is left out); `Protection::validate`; username and SHA-512-crypt hash format. **The helper renders** vhost, protection, auth and webmail blocks itself, writes the htpasswd files and the confs, runs `nginx -t` and reloads (rolling back on failure). Raw config text is never accepted. |
+| `site.vhost_prepare` | `DomainConf` | as above; creates the docroot as the customer |
+| `site.vhosts_remove` | names | `valid_domain` each |
+| `site.service_test` / `site.service_act` | service name, verb (`start`/`stop`/`restart`/`reload`) | fixed allowlist of services and the verbs each allows |
+| `tls.issue` | `IssueRequest`, contact | domains valid; no wildcard over HTTP-01; `ca_root` must be the helper's own; contact `valid_contact`; ACME directory from the helper's config |
+| `tls.dns01_begin` / `tls.dns01_complete` | `IssueRequest`, contact / order URL | as above; the order URL must be https on the authority of the helper's ACME directory (no userinfo) |
+| `tls.upload` | domain, include www, key PEM (≤ 64 KiB), chain PEM (≤ 256 KiB) | `pem::normalize` (key, matching leaf and chain picked out of the bundle, chain signatures, validity, names) before writing; only the normalized key and full chain are stored |
+| `tls.names` | full-chain paths (≤ 10000) | each must canonicalize to `<tls_dir>/<name>/<generation>/fullchain.pem`; answers the leaf's SAN names (`null` otherwise) |
+| `tls.retire` / `tls.remove` | domain, generation to keep (32 hex) | `guard::site_dir` in the store |
+| `mail.apply` | `MailState` (domains, mailboxes, aliases, DKIM selectors, autoreplies), TLS sources (name, key, chain) | every name/target/hash/sieve text re-validated by the renderer; each TLS source must be `<tls_dir>/<domain>/<generation>/{privkey,fullchain}.pem` of one generation and canonicalize to exactly that (no symlinks out of the store), or certbot's `/etc/letsencrypt/live/<name>/{privkey,fullchain}.pem` of one name resolving into `/etc/letsencrypt/archive/<name>/` (the panel certificate of `install.sh --letsencrypt`) |
+| `mail.dkim_generate` / `mail.dkim_remove` | domain, selector | `valid_domain`, `valid_selector` (replaces a direct key-file delete in core) |
+| `mail.remove_mailbox` / `mail.remove_domain` | domain, local part | `valid_local_part`; `guard::site_dir`/`site_child` in the vmail root |
+| `files.import` | site, limits (archive 1 TiB / 5 000 000 entries at most), no arguments; fd in: read end of a tar from another server | same site check and cap-std confinement as the customer; every entry through `path()`/`checked()`; symlinks, hardlinks, devices, fifos, bad or absolute/`..` paths are skipped and reported (`ImportReport`, 200 lines + count), never written; files atomic (temp + rename), mode `& 0o777`, mtime kept |
+| `mail.import_maildir` | domain, local part; fd in: read end of a tar relative to the Maildir | `valid_domain`, `valid_local_part`; `guard::site_dir`/`site_child` in the vmail root; extracted on a thread with the `vmail` credentials (root refused), cap-std confined to the Maildir, files 0600 / dirs 0700; `dovecot.index*`, `dovecot.list.index*`, `dovecot.mailbox.log*` and `maildirsize` skipped, `dovecot-uidlist`/`dovecot-uidvalidity` kept; same skip rules and `ImportReport` as `files.import` |
+| `mail.usage` | (domain, local part) list | same validators; at most 10 000 entries |
+| `files.<op>` | site (domain, user), limits, op (`list`, `stat`, `read_text`, `write_text`, `create_file`, `create_dir`, `create_dir_all`, `rename`, `copy`, `delete`, `chmod`, `usage`, `upload`, `begin_upload`, `upload_chunk`, `finish_upload`, `cancel_upload`, `download`, `zip`, `zip_to_file`, `extract`, `backup`, `restore`, `import`) | site pair; limits clamped to the engine's maxima; every path through the engine's `path()` check and cap-std confinement **as the customer's uid** (the helper never touches customer files as root); upload ids match the staging pattern |
+| `git.public_key` / `git.ensure_key` / `git.disconnect` | domain, user | site pair |
+| `git.detect` / `git.deploy` | `GitSpec` (url, branch, build command, publish dir, env, secrets); deploy: write end of a pipe for progress | site pair; `GitSpec::validate` (URL allowlist, `file://` only if the helper's config allows it, branch, publish dir, ≤ 100 env vars with an allowlisted key syntax, ≤ 100 secrets); every command, including the clean-up of the working copy, runs as the customer via `runuser` |
+| `units.app_install` | app (main domain, domain, optional process name, user, workdir, command, env, port (optional for a process), limits) | site pair of (main, user); the home is derived by the helper (`guard::site_dir`), never sent; `runtime::validate` (process name `[a-z0-9-]`, command, workdir, env keys/sizes, port ≥ 1024, limits); the unit is rendered by the helper |
+| `units.app_running` / `units.app_remove` / `units.app_status` / `units.app_logs` | domain, optional process name (+ flag / line count) | `valid_domain`, `runtime::valid_process`; lines 1–1000 (`app_remove` without a process also removes a container's build unit) |
+| `containers.install` | container (main domain, domain, user, port, container port, source: build {context, dockerfile} or image {reference}, env, volumes, memory limit), build, start | site pair of (main, user); the home is derived by the helper; `ContainerSpec::validate` (image reference in normalized registry form, relative paths without `..`, volume names/targets allowlist, env names minus Podman's own, port ≥ 1024, limits; `cap_add`/devices/seccomp/unmask/ulimits within the tier the wire claims, docs/container-tiers.md); a `trusted` wire is refused unless the helper's environment has `METRIAL_CONTAINERS_TRUSTED=1`; every volume folder and the build context checked with `guard::no_escape` (no symlink on the way); allocates the user's subuid/subgid block (`usermod --add-subuids`) and the storage folder `METRIAL_CONTAINERS_DIR/<user>` (0700, the user's); renders `metrial-podman-<user>`, `metrial-build-<domain>` and `metrial-app-<domain>` itself; Podman only ever runs as the customer inside those units; a failed build answers its journal tail |
+| `containers.logs` | domain, lines | `valid_domain`; lines 1–1000; build and app journal |
+| `containers.purge` | user | customer name; an existing account must be panel-managed; stops the holder (and with it the user's containers), removes its unit and exactly `<storage>/<user>` and `<storage>/rootful/<user>` |
+| `stacks.install` | stack (id, name, main domain, user, services: image as registry reference / build {context, dockerfile, args, target} / another service's build, command, entrypoint, env, env files, mounts, tmpfs, depends_on, healthcheck, restart, user, working_dir, hostname, caps, limits; volume folders, published ports, hosts), images keep/build/pull, run keep/start/restart | customer name and site pair of (main, user); the home is derived by the helper; `StackWire::validate` (names, normalized image references, relative paths without `..`, container targets, env names minus Podman's own and `HOME`, cap_add allowlist, user/hostname/signal formats, dependencies exist and are healthy-checkable, host ports ≥ 1024, host entries are IPs, limits; every service's capabilities, devices, seccomp, AppArmor, unmask and ulimits within the stack's claimed tier, rootful only when `trusted`); a `trusted` wire is refused unless the helper's environment has `METRIAL_CONTAINERS_TRUSTED=1`; writes metrial's extended seccomp profile (`<storage>/seccomp-extended.json`, `0644 root`) and, for rootful stacks, `<storage>/rootful/<user>` (`0700 root`); every folder, mount source, env file, build context and Dockerfile checked with `guard::no_escape`; renders the holder, pod, service, build and pull units itself (values quoted for systemd, secrets only in root-only env files); removes units of services that left the file; a failed build or pull answers its journal tail |
+| `stacks.running` / `stacks.status` | stack id, service names, on | id > 0, service names `[a-z0-9][a-z0-9_-]{0,31}` (max 30); only `metrial-stack-<id>[.<service>].service` units |
+| `stacks.logs` | stack id, service?, lines | as above; lines 1–1000 |
+| `stacks.remove` | stack id | id > 0; stops and removes `metrial-stack-<id>*`, `metrial-stackbuild-<id>`, `metrial-stackpull-<id>` and their env files (folders in the home stay) |
+| `units.cron_install` | job (main domain, id, user, schedule, command, timeout, limits) | site pair of (main, user); home derived by the helper; `cron::validate` (schedule → `OnCalendar`, command, timeout 1–86400, limits) |
+| `units.cron_enabled` / `units.cron_run` / `units.cron_runs` | user, id (+ flag / limit 1–50) | customer account; id ≥ 0 |
+| `units.cron_remove` / `units.slice_remove` | user (, id) | customer name; an existing account must be panel-managed (teardown is idempotent) |
+| `units.slice_ensure` | user, limits | customer account; `Limits::validate` |
+| `access.sync` | domain, user, mode (none/sftp/ssh), limits, public keys | site pair; mode allowlist; `Limits::validate`; ≤ 100 keys, each re-checked with `ssh-keygen -l` and the type allowlist |
+| `access.password` | user, password or none | customer account; 12–1024 bytes, no newline/colon/NUL (sent to `chpasswd` on stdin) |
+| `access.remove` | user | customer account name (account may be gone) |
+| `access.terminal` | domain, user, rows, cols (1–500) | site pair; home derived by the helper; plan checks and the 2-session admission stay in the web process; PTY master returned, session |
+| `logs.read` / `logs.follow_open` / `logs.batch` | main, domain, user, query / kind, cursor (inode, position) | `valid_domain` both; site pair; kind allowlist (access, error, php-error, php-slow); `LogQuery::validate`; inode digits; read as the customer's uid; ≤ 512 KiB per answer |
+| `logs.prepare` / `logs.rotation` / `logs.remove_rotation` | main, domain, user | site pair; `valid_domain` |
+| `logs.php_slowlog` / `logs.php_reload` | domain / PHP versions (≤ 16) | `valid_domain`; `valid_php_version` |
+| `logs.journal` | domain, cursor, lines | unit name derived from the validated domain; cursor `[A-Za-z0-9=;_-]` ≤ 512; lines 1–1000 |
+| `firewall.state` / `firewall.apply` / `firewall.confirm` | – / policy / generation | `Firewall::validate`; the helper renders the nft script and arms the rollback timer with its own binary; generation digits and `-` |
+| `firewall.ban` / `firewall.unban` / `firewall.restore_bans` | ip, seconds / ip / list | IP parses; seconds 1–604800; at most 100 000 entries |
+| `firewall.follow` | source (`auth` or `roundcube`) | fixed `journalctl` arguments per source (the Roundcube uid is resolved by the helper); answers the read end of its stdout and a session |
+| `database.import` | engine, user, database, db user, password, host, port; fd: the SQL | customer account; names via the database name validators (`check_owned`); password 1–128 bytes, no NUL/CR/LF (environment, never argv); host charset, no leading `-`; answers the client's stderr and a session (exit code) |
+| `doctor.checks` | – | root-only checks (nginx -t, nft, state folders) |
+| `panel.state` / `panel.set_host` / `panel.renew` | – / host, tls, contact / contact, force | host `valid_panel_host` (fully qualified, lowercase, not `localhost`/an address); contact `valid_contact`; paths, port and the locations file are the helper's own; **the helper renders** the panel's server blocks from its state file, serves the new name next to the old one while the CA validates (HTTP-01, its own ACME directory and CA root), tests and reloads nginx and puts the previous vhost and state back on any failure |
+| `mail.set_hostname` | name | `valid_domain`; Postfix `myhostname` via `postconf -e`, `/etc/mailname`, the self-signed fallback pair for the name |
+| `panel.export_state` | none; fd: write end for a tar stream | exactly one descriptor; the configuration folder (`/etc/metrial`) and the certificate store are the helper's own paths; directories and regular files only (links and special files left out); the stream goes into the panel's encrypted backup repository ([backup-plans.md](backup-plans.md)) |
+
+## What a compromised web process can still do (residual risk)
+
+The web process holds the panel database and talks to the helper, so an attacker who controls
+it can do anything the panel can legitimately do, within the boundaries above:
+
+- **Customer accounts (all of them).** Read and change every customer's files, run commands as
+  any `m<id>` user (cron, app services, git builds, the web terminal), reconfigure their sites,
+  PHP settings, mailboxes (and therefore read mail by setting a password), SSH/SFTP access and
+  keys, and create new `m<id>` accounts with homes under the vhosts root.
+- **Panel data and secrets.** The database (customers, users, hashed passwords, sessions, API
+  tokens) and the secret key that decrypts stored secrets (DNS provider tokens, build and app
+  environment secrets, SMTP and database admin credentials), and through `panel.export_state`
+  (the panel's disaster-recovery snapshot) a copy of `/etc/metrial` and the certificate store:
+  DKIM and TLS private keys, the env file and the local secrets (proxy, database UI and webmail
+  sign-on secrets). The panel needs them to rebuild a dead server; they only ever go into the
+  encrypted backup repository.
+- **Database servers.** The MariaDB and PostgreSQL admin accounts are full administrators. A
+  PostgreSQL superuser can run programs as the `postgres` OS user (`COPY ... TO PROGRAM`), so the
+  `postgres` account (and every database in that cluster, including the panel's) is within reach.
+- **Firewall.** Apply any valid policy (open or close custom ports, ban addresses, confirm the
+  change). It cannot deny `22/tcp`, `80/tcp` or `443/tcp+udp`: the helper refuses such rules and
+  renders their accepts before every custom rule, so SSH and the panel stay reachable.
+- **Names across customers.** The database-free helper ties a request's user to the site's main
+  domain, but not every other name to that subscription: a vhost, TLS store entry, mail state or
+  app journal can be named for any valid domain. That stays within "every customer" above.
+- **Denial of service.** Suspend or remove sites, fill disks within quotas, keep the helper busy
+  (bounded at 256 concurrent requests), stop another site's app service (app requests name the
+  app's domain, which the database-free helper cannot tie to a subscription), or crash the helper
+  with a request that panics (release builds abort on panic; systemd restarts it within 2 s).
+
+Hardening of the boundary: re-provisioning a site
+creates and chowns its folders and placeholder through descriptors opened with `O_NOFOLLOW`
+(a customer's symlink in their own home can never make root chown or write elsewhere); app proxy
+ports in a vhost must be in the panel's app port range (no exposing other local services); PHP size
+values with multi-byte characters are handled without panicking; a request must arrive in full within 30 s (a
+slow drip cannot hold one of the 256 slots); PTY ends are close-on-exec from the start.
+
+What it **cannot** do:
+
+- run anything as root, or as any account other than panel-managed `m<id>` customers;
+- write or read arbitrary files: configs are rendered by the helper from typed values into fixed
+  folders (`/etc/nginx/metrial.d`, PHP pool folders, `/etc/systemd/system/metrial-*`,
+  `/etc/metrial/mail`, the TLS store), customer files are only touched as the customer;
+- read TLS private keys, the ACME account key, `/etc/shadow`, root's files, other services'
+  configuration or the system journal (logs come through narrow helper requests);
+- load kernel firewall rules other than the panel's rendered `inet metrial` table;
+- change `sshd`, PAM, sudoers, cron, systemd units outside `metrial-*`, or the panel binary.
+
+## Files and permissions
+
+| Path | Owner, mode | Who uses it |
+|---|---|---|
+| `/etc/metrial/metrial.env` | root, 600 | read by systemd for both units (and the root CLI) |
+| `/etc/metrial/secret.key` | `root:metrial`, 640 | web process (decrypts stored secrets); created by `install.sh` |
+| `/run/metrial/` | `root:metrial`, 750 | helper's `RuntimeDirectory` |
+| `/run/metrial/helper.sock` | `root:metrial`, 660 | the RPC socket |
+| `/etc/metrial/adminer.secret` | `metrial:metrial-adminer`, 640 | web process (checks the redeem call) and phpMyAdmin's PHP-FPM pool (proves it is phpMyAdmin); created by `phpmyadmin-setup.sh` |
+| `/etc/metrial/phpmyadmin.blowfish` | `root:metrial-adminer`, 640 | phpMyAdmin's key (`blowfish_secret`), the pool only; created by `phpmyadmin-setup.sh` |
+| `/etc/metrial/pgweb.secret`, `pgweb.env` | `root:metrial` 640, root 600 | pgweb's connect token: the web process checks it, systemd hands it to pgweb; created by `pgweb-setup.sh` |
+| `/var/lib/metrial/backups/` | `metrial:metrial`, 700 | archives and staging (web process only) |
+| `/var/lib/metrial/tls/`, `security/`, `sftp/` | root | helper only |
+| `/var/lib/metrial/containers/` | root 711; `<user>/` the customer's, 700 | rootless Podman image storage of each user (helper creates and purges, Podman writes as the customer) |
+| everything else the panel writes (`/etc/nginx/metrial.d`, `/etc/php/*/fpm/pool.d`, `/etc/systemd/system/metrial-*`, `/etc/metrial/{mail,ssh,app-env}`, `/var/www/vhosts`) | unchanged (root or the customer) | helper only |
+
+`metrial.service`: `User=metrial`, `Group=metrial`, `CapabilityBoundingSet=` (empty),
+`AmbientCapabilities=` (none), `NoNewPrivileges=yes`, `ProtectSystem=strict` with
+`ReadWritePaths=` only the backup folder and the roots of admin backup destinations
+(`/srv`, `/mnt`, `/media`, `/backup`, `/backups`, `/var/backups`; only folders the helper handed to
+`metrial` are writable there), `ProtectHome=yes`, `PrivateTmp=yes`,
+`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `Environment=METRIAL_HELPER_SOCKET=...`,
+`Wants=`/`After=metrial-helper.service`.
+
+`metrial-helper.service`: root with the previous capability set, `RuntimeDirectory=metrial`,
+`RuntimeDirectoryMode=0750`, `ProtectSystem=true`, `ProtectHome=yes`, `PrivateTmp=yes`,
+`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK` (ACME, nft).
+
+## Upgrading from a root-mode install
+
+Installations that ran the panel as root are converted in place by re-running `install.sh`:
+
+1. creates the `metrial` user if missing ;
+2. creates `/etc/metrial/secret.key` if missing, or hands the existing one to `root:metrial 640`;
+3. chowns the backup folder to `metrial`;
+4. writes `metrial-helper.service` and the new `metrial.service`, `daemon-reload`, enables the
+   helper and restarts both (helper first).
+
+Nothing in the customer-facing state changes: users, homes, configs and the TLS store keep their
+owners, so a downgrade is a matter of reinstalling the old unit.
+
+`metrial doctor` checks: the panel process (`systemctl show metrial -p MainPID`) is not root and
+has `CapEff` 0, the helper answers `meta.ping` as uid 0, and the socket and its folder have the
+modes above.

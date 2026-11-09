@@ -1,0 +1,97 @@
+import { PlusIcon } from "lucide-react"
+import { useState } from "react"
+import { Link } from "react-router"
+
+import { DashboardBackdrop } from "@/components/shared/dashboard-tile"
+import { Page } from "@/components/shared/page"
+import { Button } from "@/components/ui/button"
+import { RecentActivity } from "@/features/activity"
+import { useLocalizedPath, useMessages } from "@/i18n"
+
+import { AttentionList } from "../components/attention-list"
+import { GetStartedView } from "../components/get-started-view"
+import { KpiTiles } from "../components/kpi-tiles"
+import { ServerHealthCard } from "../components/server-health-card"
+import { SubscriptionsTile } from "../components/subscriptions-tile"
+import { useOverview } from "../hooks/use-dashboard"
+import { dashboardMessages } from "../messages"
+
+/** Set when the admin leaves "Get started" for the dashboard on a server without subscriptions. */
+const SKIP_KEY = "metrial.overview.skipGetStarted"
+
+function readSkip(): boolean {
+  try {
+    return localStorage.getItem(SKIP_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Overview: the "Get started" view on a fresh server, otherwise dashboard tiles (stat row and
+ * chart tiles on a grey backdrop, an Alerts-style "Needs attention" table) otherwise.
+ */
+export function DashboardPage() {
+  const t = useMessages(dashboardMessages)
+  const localize = useLocalizedPath()
+  const overview = useOverview()
+  const [skipped, setSkipped] = useState(readSkip)
+  const fresh = overview.data?.subscriptions.total === 0
+
+  function setSkip(next: boolean) {
+    try {
+      if (next) localStorage.setItem(SKIP_KEY, "1")
+      else localStorage.removeItem(SKIP_KEY)
+    } catch {
+      // Private mode: the choice lasts for this visit only.
+    }
+    setSkipped(next)
+  }
+
+  if (overview.data && fresh && !skipped) {
+    return (
+      <GetStartedView overview={overview.data} onSkip={() => setSkip(true)} />
+    )
+  }
+
+  return (
+    <Page
+      title={t.title}
+      description={t.pageDescription}
+      actions={
+        <>
+          {fresh ? (
+            <Button variant="outline" onClick={() => setSkip(false)}>
+              {t.home.backToStart}
+            </Button>
+          ) : null}
+          <Button asChild>
+            <Link to={localize("/subscriptions?new=1")}>
+              <PlusIcon aria-hidden />
+              {t.newSubscription}
+            </Link>
+          </Button>
+        </>
+      }
+    >
+      <DashboardBackdrop>
+        <KpiTiles overview={overview.data} />
+        <div className="grid grid-cols-1 gap-2 @4xl/main:grid-cols-2">
+          <ServerHealthCard />
+          <SubscriptionsTile overview={overview.data} />
+        </div>
+      </DashboardBackdrop>
+      <AttentionList query={overview} />
+      <RecentActivity
+        title={t.activity.title}
+        actions={
+          <Button asChild variant="outline">
+            <Link to={localize("/settings/activity")}>
+              {t.activity.viewAll}
+            </Link>
+          </Button>
+        }
+      />
+    </Page>
+  )
+}

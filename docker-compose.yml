@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: metrial-postgres
+    environment:
+      POSTGRES_USER: metrial
+      POSTGRES_PASSWORD: metrial
+      POSTGRES_DB: metrial
+    ports:
+      - "127.0.0.1:5460:5432"
+    volumes:
+      - metrial-pg:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Customer database engines for local development (the panel creates customer DBs here).
+  mariadb:
+    image: mariadb:11
+    container_name: metrial-mariadb
+    environment:
+      MARIADB_ROOT_PASSWORD: metrial
+    ports:
+      - "127.0.0.1:3360:3306"
+    volumes:
+      - metrial-mariadb:/var/lib/mysql
+    restart: unless-stopped
+
+  pg-customers:
+    image: postgres:17-alpine
+    container_name: metrial-pg-customers
+    environment:
+      POSTGRES_PASSWORD: metrial
+    ports:
+      - "127.0.0.1:5461:5432"
+    volumes:
+      - metrial-pg-customers:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  metrial-pg:
+  metrial-mariadb:
+  metrial-pg-customers:
