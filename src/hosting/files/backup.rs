@@ -115,8 +115,20 @@ fn pack<W: Write>(
     if *count > 1_000_000 || depth > 128 {
         return Err(FilesError::Limit("backup entries/depth".into()));
     }
+    // Links (pnpm/node_modules, deploy trees) and sockets/FIFOs (container volumes) are not
+    // backed up: restore takes plain files and folders only, and they come back with the
+    // build or the app. Skipping them must not fail the whole backup.
+    let m = match d.symlink_metadata(p) {
+        Ok(m) => m,
+        // Gone between listing and here (a running app's temp file).
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if !m.is_dir() && !m.is_file() {
+        return Ok(());
+    }
+    // Every parent was visited as a real folder; this re-checks against a concurrent swap.
     checked(d, p)?;
-    let m = d.symlink_metadata(p)?;
     let mut h = tar::Header::new_gnu();
     h.set_mode(m.permissions().mode() & 0o777);
     h.set_mtime(

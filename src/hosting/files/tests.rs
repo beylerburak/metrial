@@ -563,12 +563,48 @@ fn backup_round_trip_excludes_and_selective_restore() {
 }
 
 #[test]
+fn backup_skips_links_and_sockets_and_keeps_the_rest() {
+    let (tmp, files) = fixture();
+    let home = tmp.path().join("a.test");
+    fs::create_dir_all(home.join("build/node_modules/.pnpm/pkg")).unwrap();
+    fs::write(home.join("build/node_modules/.pnpm/pkg/index.js"), "x").unwrap();
+    symlink(".pnpm/pkg", home.join("build/node_modules/pkg")).unwrap();
+    symlink("missing", home.join("build/dangling")).unwrap();
+    fs::create_dir_all(home.join("stacks/app/volumes/data")).unwrap();
+    let _sock =
+        std::os::unix::net::UnixListener::bind(home.join("stacks/app/volumes/data/run.sock"))
+            .unwrap();
+    fs::write(home.join("stacks/app/volumes/data/db"), "data").unwrap();
+    let mut archive = Vec::new();
+    files.backup_to(&mut archive, &[]).unwrap();
+    let names: Vec<_> = tar::Archive::new(Cursor::new(&archive))
+        .entries()
+        .unwrap()
+        .map(|e| e.unwrap().path().unwrap().into_owned())
+        .collect();
+    let has = |p: &str| names.iter().any(|n| n == Path::new(p));
+    assert!(has("build/node_modules/.pnpm/pkg/index.js"));
+    assert!(has("stacks/app/volumes/data/db"));
+    assert!(!has("build/node_modules/pkg"));
+    assert!(!has("build/dangling"));
+    assert!(!has("stacks/app/volumes/data/run.sock"));
+}
+
+#[test]
 fn backup_restore_refuses_archive_links_and_destination_links() {
     let (tmp, files) = fixture();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("data"), "protected").unwrap();
     symlink(outside.path(), tmp.path().join("a.test/escape")).unwrap();
-    assert!(files.backup_to(Vec::new(), &[]).is_err());
+    // Backup skips the link (never follows it): nothing from outside the home is archived.
+    let mut skipped = Vec::new();
+    files.backup_to(&mut skipped, &[]).unwrap();
+    assert!(
+        !tar::Archive::new(Cursor::new(&skipped))
+            .entries()
+            .unwrap()
+            .any(|e| e.unwrap().path().unwrap().starts_with("escape"))
+    );
     let mut archive = tar::Builder::new(Vec::new());
     let mut h = tar::Header::new_gnu();
     h.set_size(7);
