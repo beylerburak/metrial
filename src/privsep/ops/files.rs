@@ -241,6 +241,14 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
         sys_user: site.user,
         php_version: None,
     };
+    // A container subscription's home is read inside its user namespace (volume files of the
+    // image's users); every other backup runs in-process as the subscription user.
+    if let (FilesOp::Backup { excludes }, Some(out)) = (&op, fds.last())
+        && crate::hosting::files::userns::backup_to_fd(&ctx.hosting, &spec, out, excludes)
+            .map_err(fault)?
+    {
+        return Done::unit();
+    }
     let f = Files::new(&ctx.hosting, &spec, limits).map_err(fault)?;
     run(&f, op, fds.pop()).map_err(|e| match e {
         Failure::Files(e) => fault(e),

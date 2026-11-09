@@ -33,6 +33,13 @@ async fn main() {
     {
         std::process::exit(hosting::git::swap::main(&raw[2..]));
     }
+    // A backup's file walker inside the subscription's user namespace (hosting::files::userns).
+    if raw
+        .get(1)
+        .is_some_and(|s| s == hosting::files::userns::SUBCOMMAND)
+    {
+        std::process::exit(hosting::files::userns::main(&raw[2..]));
+    }
     if raw.get(1).is_some_and(|s| s == "__firewall-restore") {
         if raw.len() != 3 || !["system", "dev"].contains(&raw[2].as_str()) {
             std::process::exit(2);

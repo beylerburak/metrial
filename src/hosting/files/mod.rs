@@ -9,6 +9,7 @@ mod ops;
 mod tests;
 mod transfer;
 mod types;
+pub mod userns;
 mod zipout;
 pub use import::ImportRules;
 pub use types::*;
