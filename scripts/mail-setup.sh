@@ -168,6 +168,8 @@ LOGIN_SENDERS=""
 if [ -n "$(postconf -d local_login_sender_maps 2>/dev/null)" ]; then
   LOGIN_SENDERS="local_login_sender_maps = hash:$MAIL_DIR/local_senders, static:*"
 fi
+# smtputf8_enable = no: Dovecot LMTP does not offer SMTPUTF8 (2.4 only with mail_utf8_extensions), so a message a
+# client sent with SMTPUTF8 bounced at local delivery ("SMTPUTF8 is required"). Without it clients fall back to RFC 2047.
 postconf -e \
   "myhostname = $HOSTNAME_MAIL" \
   "myorigin = /etc/mailname" \
@@ -187,6 +189,7 @@ postconf -e \
   "virtual_mailbox_maps = hash:$MAIL_DIR/mailboxes" \
   "virtual_alias_maps = hash:$MAIL_DIR/aliases" \
   "virtual_transport = lmtp:unix:private/dovecot-lmtp" \
+  "smtputf8_enable = no" \
   "transport_maps = hash:$MAIL_DIR/transport" \
   "smtpd_tls_cert_file = $MAIL_DIR/tls/default.crt" \
   "smtpd_tls_key_file = $MAIL_DIR/tls/default.key" \
