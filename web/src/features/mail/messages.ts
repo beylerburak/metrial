@@ -134,6 +134,7 @@ export const mailMessages = defineMessages({
       menu: (address: string) => `Actions for ${address}`,
       quota: "Change quota",
       autoreply: "Auto-reply",
+      forward: "Forwarding",
       password: "Change password",
       webmail: "Open webmail",
       remove: "Delete",
@@ -249,6 +250,13 @@ export const mailMessages = defineMessages({
       subject: "Subject",
       body: "Text",
       until: "Last day (optional)",
+      forwardTitle: "Forwarding",
+      forwardTo: "Forward a copy to",
+      forwardToHint:
+        "Local or external addresses, one per line or separated by commas. Leave empty to turn forwarding off.",
+      forwardKeepCopy: "Keep a copy in this mailbox",
+      forwardKeepCopyHint:
+        "Off: only the addresses above get the mail. The mailbox itself receives nothing, so its auto-reply does not run.",
       submit: "Save",
     },
     password: {
@@ -526,6 +534,7 @@ export const mailMessages = defineMessages({
       menu: (address: string) => `${address} işlemleri`,
       quota: "Kotayı değiştir",
       autoreply: "Otomatik yanıt",
+      forward: "Yönlendirme",
       password: "Parolayı değiştir",
       webmail: "Web postasını aç",
       remove: "Sil",
@@ -642,6 +651,13 @@ export const mailMessages = defineMessages({
       subject: "Konu",
       body: "Metin",
       until: "Son gün (isteğe bağlı)",
+      forwardTitle: "Yönlendirme",
+      forwardTo: "Kopyasını şuraya yönlendir",
+      forwardToHint:
+        "Yerel ya da harici adresler; her satıra bir adres ya da virgülle ayır. Yönlendirmeyi kapatmak için boş bırak.",
+      forwardKeepCopy: "Bu posta kutusunda bir kopya sakla",
+      forwardKeepCopyHint:
+        "Kapalı: posta yalnızca yukarıdaki adreslere gider. Posta kutusunun kendisine hiçbir şey ulaşmaz, bu yüzden otomatik yanıtı da çalışmaz.",
       submit: "Kaydet",
     },
     password: {

@@ -56,6 +56,13 @@ export type AutoReply = {
   until: string | null
 }
 
+export type MailboxForward = {
+  /** Local or external addresses that get a copy of every incoming message; empty = off. */
+  to: string[]
+  /** Also keep a copy in the mailbox (always true without addresses). */
+  keep_copy: boolean
+}
+
 export type Mailbox = {
   id: number
   domain_id: number
@@ -68,6 +75,7 @@ export type Mailbox = {
   /** `null` before the first message arrived. */
   used_bytes: number | null
   autoreply: AutoReply
+  forward: MailboxForward
   /** Folder names and POP3 ids mail clients see (admins choose; Plesk for moved mailboxes). */
   client_layout: ClientLayout
   /** Has CRAM-MD5/DIGEST-MD5 hashes (password set since they are kept). */
@@ -169,6 +177,7 @@ export type AutoReplyInput = {
 export type MailboxChanges = {
   quota_mb?: number
   autoreply?: AutoReplyInput
+  forward?: { to?: string[]; keep_copy?: boolean }
   /** Admins only. */
   client_layout?: ClientLayout
 }

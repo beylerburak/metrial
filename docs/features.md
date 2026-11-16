@@ -157,7 +157,7 @@ and [architecture.md](architecture.md).
 ## Email hosting
 
 - Postfix + Dovecot + OpenDKIM from panel-rendered files; mail per domain, mailboxes with quota
-  (plan `max_mailboxes`; 0 = unlimited within the plan's disk, quotas not summed), aliases/forwarders, catch-all, auto-reply, DKIM per domain,
+  (plan `max_mailboxes`; 0 = unlimited within the plan's disk, quotas not summed), aliases/forwarders, mailbox forwarding (copies to other addresses, optionally keeping a copy), catch-all, auto-reply, DKIM per domain,
   DNS records with a live check, suspend = temporary reject. See [mail.md](mail.md).
 - Spam filtering with rspamd: per server/domain/mailbox thresholds (mark, Junk, reject), sender
   allow/deny lists, learning from Junk moves, counters. See [mail.md](mail.md#spam-filtering).

@@ -111,6 +111,7 @@ cron lines, PHP values, autoresponder texts, certificate PEMs, tar entries, SQL 
 | `wp-config.php` in a document root | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` set to the new database (logged without the password). |
 | Mail domain, mailboxes (quota, **password kept** via `mail_auth_view`), stored mail (Maildir++ incl. folders, `dovecot-uidlist` so IMAP UIDs survive) | Mail on the domain, mailboxes with the same password (also when shorter than the panel's own minimum: users keep logging in; Plesk hands out every mailbox password in clear through `mail_auth_view`, whatever it stores, so the Argon2id hash and the CRAM-MD5/DIGEST-MD5 hashes are made from it, see [mail.md › Client compatibility](mail.md#client-compatibility)) in Plesk's client layout (`INBOX.` folders, `Spam`, Plesk POP3 ids: clients see the same folders) and quota (see [Mailbox quota](#mailbox-quota)), Maildir copied as `vmail` (Plesk's UTF-8 folder names such as `.Gönderilen` become Dovecot's modified UTF-7 `.G&APY-nderilen`, `subscriptions` too). Dovecot index files and `maildirsize` are rebuilt here. |
 | Mailbox aliases, forwarders / mail groups (no mailbox), catch-all (`nonexist_mail = catch`) | Mail aliases to the mailbox, aliases with the targets, catch-all. |
+| Mailbox redirects (a mailbox that also forwards a copy) | [Mailbox forwarding](mail.md#mailbox-forwarding) with the copy kept (a redirect to the mailbox's own address is skipped). The plan shows it on the mailbox. |
 | Autoresponder (subject, text, end date) | Auto-reply. |
 | Crontab of the system user | Cron jobs as the new user; `/var/www/vhosts/<domain>` -> the new home, `/opt/plesk/php/X.Y/bin/php` -> `/usr/bin/phpX.Y`; each rewrite is logged. |
 | `.htaccess` access and rewrite rules in the document roots (nginx ignores them) | Block-path rules and rewrite rules on the domains serving that folder where the rule is unambiguous (WP Hide & Security Enhancer comes out complete); everything else that blocks, redirects, rewrites or asks for a password is listed for manual review. See [.htaccess rules](#htaccess-rules). |
@@ -235,8 +236,7 @@ Server-wide, not per subscription: `metrial mail-relay import --source <import s
 
 DNS zones (cutover is manual by design), FTP sub-accounts, protected folders, web statistics,
 Plesk backups, extensions (WordPress Toolkit, Imunify, ...), Plesk panel logins (customers are
-invited instead), mail for domain aliases, forwarding copies from a mailbox that also stores mail
-(a mailbox cannot also forward here), PostgreSQL and remote-server databases, `@reboot` cron
+invited instead), mail for domain aliases, PostgreSQL and remote-server databases, `@reboot` cron
 jobs and crontab variables, forwarding/no-hosting domains of a webspace, spam filter settings and
 mailing lists. The plan lists every such item per subscription.
 

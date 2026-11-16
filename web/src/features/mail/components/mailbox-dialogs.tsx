@@ -32,6 +32,7 @@ import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
 import { useMailMutations } from "../hooks/use-mail"
+import { splitTargets } from "../lib/use-format-bytes"
 import { mailMessages } from "../messages"
 import type {
   ClientLayout,
@@ -321,6 +322,72 @@ export function AutoReplyDialog({ mailbox, open, onOpenChange }: EditProps) {
           </Field>
         </>
       ) : null}
+    </FormDialog>
+  )
+}
+
+/** Modal: forward copies of a mailbox's incoming mail to other addresses. */
+export function ForwardDialog({ mailbox, open, onOpenChange }: EditProps) {
+  const t = useMessages(mailMessages).editMailbox
+  const { updateMailbox } = useMailMutations()
+  const errorMessage = useErrorMessage()
+  const [targets, setTargets] = useState(mailbox.forward.to.join("\n"))
+  const [keepCopy, setKeepCopy] = useState(mailbox.forward.keep_copy)
+  const list = splitTargets(targets)
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        if (!next) updateMailbox.reset()
+      }}
+      title={t.forwardTitle}
+      description={mailbox.address}
+      submitLabel={t.submit}
+      isPending={updateMailbox.isPending}
+      error={updateMailbox.isError ? errorMessage(updateMailbox.error) : null}
+      onSubmit={() =>
+        updateMailbox.mutate(
+          {
+            id: mailbox.id,
+            changes: {
+              // Without addresses the mailbox keeps its mail: the copy is always on.
+              forward: {
+                to: list,
+                keep_copy: list.length > 0 ? keepCopy : true,
+              },
+            },
+          },
+          { onSuccess: () => onOpenChange(false) }
+        )
+      }
+    >
+      <Field>
+        <FieldLabel htmlFor="mb-forward-to">{t.forwardTo}</FieldLabel>
+        <Textarea
+          id="mb-forward-to"
+          value={targets}
+          onChange={(e) => setTargets(e.target.value)}
+          rows={4}
+          placeholder={"name@example.com\nteam@example.org"}
+          spellCheck={false}
+          autoFocus
+        />
+        <FieldDescription>{t.forwardToHint}</FieldDescription>
+      </Field>
+      <Field orientation="horizontal">
+        <Switch
+          id="mb-forward-keep"
+          checked={list.length > 0 ? keepCopy : true}
+          disabled={list.length === 0}
+          onCheckedChange={setKeepCopy}
+        />
+        <div className="flex flex-col gap-0.5">
+          <FieldLabel htmlFor="mb-forward-keep">{t.forwardKeepCopy}</FieldLabel>
+          <FieldDescription>{t.forwardKeepCopyHint}</FieldDescription>
+        </div>
+      </Field>
     </FormDialog>
   )
 }

@@ -41,7 +41,7 @@ Installed by `scripts/mail-setup.sh` (also `scripts/install.sh --mail`), then `M
 |---|---|
 | `/etc/metrial/mail/domains` | `virtual_mailbox_domains` (`hash:`) |
 | `…/mailboxes` | `virtual_mailbox_maps`: `info@a.test a.test/info/Maildir/` |
-| `…/aliases` | `virtual_alias_maps`: identity entry per mailbox, aliases (`a@x b@y,c@z`), catch-all (`@x t`) |
+| `…/aliases` | `virtual_alias_maps`: entry per mailbox (identity `a@x a@x`; with [forwarding](#mailbox-forwarding) `a@x a@x,t1,t2` or `a@x t1,t2`), aliases (`a@x b@y,c@z`), catch-all (`@x t`) |
 | `…/senders` | `smtpd_sender_login_maps`: a mailbox sends as itself and as aliases that deliver to it |
 | `…/suspended` | `check_recipient_access`: `a.test 450 4.7.1 …` while the subscription is suspended |
 | `…/transport` | `transport_maps`: `a.test retry:4.7.1 …` (locally submitted mail is deferred too) |
@@ -118,6 +118,7 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
   Mailboxes and aliases share one namespace per domain. **Catch-all**: targets for unknown
   addresses (identity entries keep real mailboxes working).
 - **Auto-reply**: sieve `vacation`, at most once a day per sender, optional last day.
+- **Mailbox forwarding**: a mailbox can forward copies of its incoming mail, see below.
 - **Suspend** the subscription: incoming mail gets `450 4.7.1` (senders retry), local mail is
   deferred by `retry:`, logins (IMAP/POP3/SMTP AUTH) fail. Resume restores everything.
 - **Sending**: submission on 587 (STARTTLS) and 465 (TLS), SASL via Dovecot, the sender must be
@@ -131,6 +132,33 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
   (TLS) and 587 (STARTTLS); all serve the certificate of the name the client asks for (SNI),
   STARTTLS included. Logins: PLAIN and LOGIN, only over TLS (a login before STARTTLS is refused);
   CRAM-MD5 as well when `mail_legacy_auth` is on (DIGEST-MD5 is never offered, see Client compatibility).
+
+### Mailbox forwarding
+
+A mailbox can forward a copy of every incoming message to up to 50 other addresses (local or
+external, checked like alias targets: valid addresses, never its own) and, with **keep a copy**
+(default on), also store it. It is a property of the mailbox (`mailboxes.forward_to`,
+`forward_keep_copy`), not an alias: a mailbox and an alias cannot share an address, and this is
+what Plesk's mailbox redirect is.
+
+- **Rendered** into the mailbox's `virtual_alias_maps` line: `info@a.test info@a.test,t1,t2` with a
+  copy, `info@a.test t1,t2` without. A mailbox without targets always renders the identity line, so
+  turning the copy off with no targets is refused (`keep_copy` is on again when the targets are
+  cleared): mail is never dropped by a setting alone. The `senders` map is untouched: the targets
+  do not gain the right to send as the mailbox. The rendering validates the targets again.
+- **No copy** means no local delivery, so the mailbox's sieve script (auto-reply, spam filing) does
+  not run for that mail.
+- **External targets**: the message keeps its original envelope sender and is not re-signed or
+  rewritten (no SRS), so a receiver that checks SPF of the original sender's domain may reject it.
+  Forwarding to a mailbox of your own server is safe; for external targets, prefer senders
+  whose domains publish DKIM and DMARC.
+- Postfix expands a virtual address once per message, so two mailboxes forwarding to each other do
+  not loop.
+- Surfaces: UI (mailbox row menu **Forwarding**), `metrial mailbox update <address> --forward
+  <addr,addr,..|none> [--keep-copy on|off]` (`mailbox show` prints them), MCP `mailbox_update`
+  (`forward_to`, `forward_keep_copy`), `PATCH /api/mailboxes/:id` (`forward`); the action
+  `mailbox.update` logs `forward_targets` (count) and `forward_keep_copy`. The [Plesk import](import.md)
+  carries a mailbox's redirects over with the copy kept.
 
 ### Dovecot 2.3 and 2.4
 
@@ -221,7 +249,7 @@ not served (SRV hints cover clients that support them; others take the host from
 | `POST /api/domains/:id/mail/dkim` | New key and selector |
 | `GET /api/domains/:id/mail/records` / `dns` | Records / records with live check |
 | `POST /api/domains/:id/mailboxes` | `{local_part, password?, quota_mb?, client_layout?}` -> `201`, `password` once when generated (`client_layout`: admins) |
-| `GET` / `PATCH /api/mailboxes/:id` | `{quota_mb?, autoreply?: {enabled?, subject?, body?, until?}, client_layout?}`; a mailbox shows `client_layout` and `legacy_auth_ready` |
+| `GET` / `PATCH /api/mailboxes/:id` | `{quota_mb?, autoreply?: {enabled?, subject?, body?, until?}, forward?: {to?: [addr], keep_copy?}, client_layout?}`; a mailbox shows `forward: {to, keep_copy}`, `client_layout` and `legacy_auth_ready` |
 | `GET` / `POST /api/mail/relays`, `GET` / `PUT` / `DELETE /api/mail/relays/:id` | Outbound relays (admin): `{name, host, port?, tls?, username?, password?, recipient_domains?, sender_domains?, is_default?}` |
 | `POST /api/mail/relays/import` | `{source}` (import source id) -> `{created, updated, skipped}` |
 | `GET /api/mail/remote-domains/:id/preflight` | The [pre-flight](#pre-flight) report |

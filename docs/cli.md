@@ -221,7 +221,7 @@ MCP: `database_engines`, `database_server_list`, `database_server_test`, `databa
 metrial mail list [--subscription <sub>] | show <sub> | enable|disable|dkim|dns <domain> | remove <domain> --yes
 metrial mail catch-all <domain> --to <addr,..|none>
 metrial mailbox create <address> [--quota-mb 1024] [--password-stdin] | show|password <address> | remove <address> --yes
-metrial mailbox update <address> [--quota-mb ..] [--autoreply on|off] [--subject ..] [--body-file <file|->] [--until YYYY-MM-DD|none]
+metrial mailbox update <address> [--quota-mb ..] [--autoreply on|off] [--subject ..] [--body-file <file|->] [--until YYYY-MM-DD|none] [--forward <addr,..|none>] [--keep-copy on|off]
 metrial mail-alias create|update <address> --to <addr,addr> | remove <address> --yes
 metrial mail-spam show | set [--enabled on|off] [--action junk|header] [--junk-score 6] [--reject on|off] [--reject-score 15] [--greylist on|off] | list <sub>
 metrial mail-spam domain|mailbox <domain|address> [--enabled|--action|--junk-score|--reject|--reject-score <value|inherit>] [--allow a,b|none] [--deny a,b|none]
@@ -233,8 +233,8 @@ metrial mail-remote list | show <domain> | add|update <domain> --source <s> | cu
 Email hosting with Postfix, Dovecot and OpenDKIM, configured from panel-rendered files
 (`scripts/mail-setup.sh` or `install.sh --mail`, then `METRIAL_MAIL=1`). Per domain: mail on/off,
 mailboxes (generated password shown once, Dovecot `{ARGON2ID}` hashes, quota within the plan's
-`max_mailboxes` and `disk_mb`), aliases/forwarders to several addresses, catch-all, auto-reply
-(sieve vacation), DKIM key per domain, and the MX/SPF/DKIM/DMARC/SRV records with a live check.
+`max_mailboxes` and `disk_mb`), aliases/forwarders to several addresses, mailbox forwarding (copies, with or without a copy kept),
+catch-all, auto-reply (sieve vacation), DKIM key per domain, and the MX/SPF/DKIM/DMARC/SRV records with a live check.
 Suspending a subscription answers its mail with `450` and stops logins; removing mail, a mailbox,
 the domain or the subscription deletes the stored mail. UI: subscription tab **Mail**, admin page
 **Mail**. API, files and design: [mail.md](mail.md).

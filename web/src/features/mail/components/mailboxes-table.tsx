@@ -1,6 +1,7 @@
 import {
   ExternalLinkIcon,
   FolderTreeIcon,
+  ForwardIcon,
   GaugeIcon,
   KeyRoundIcon,
   MailIcon,
@@ -38,6 +39,7 @@ import { LayoutDialog } from "./layout-dialog"
 import {
   AutoReplyDialog,
   CredentialsDialog,
+  ForwardDialog,
   PasswordDialog,
   QuotaDialog,
 } from "./mailbox-dialogs"
@@ -48,7 +50,14 @@ import { useOpenWebmail } from "../hooks/use-webmail-sso"
 import { webmailOf } from "./webmail-link"
 
 type Panel = {
-  kind: "quota" | "autoreply" | "password" | "layout" | "spam" | "remove"
+  kind:
+    | "quota"
+    | "autoreply"
+    | "forward"
+    | "password"
+    | "layout"
+    | "spam"
+    | "remove"
   id: number
 }
 
@@ -266,6 +275,11 @@ export function MailboxesTable({
                     onSelect: at("autoreply"),
                   },
                   {
+                    label: t.forward,
+                    icon: ForwardIcon,
+                    onSelect: at("forward"),
+                  },
+                  {
                     label: t.password,
                     icon: KeyRoundIcon,
                     onSelect: at("password"),
@@ -321,6 +335,12 @@ export function MailboxesTable({
             key={`autoreply-${open.id}-${open.updated_at}`}
             mailbox={open}
             open={panel?.kind === "autoreply"}
+            onOpenChange={(next) => (next ? null : close())}
+          />
+          <ForwardDialog
+            key={`forward-${open.id}-${open.updated_at}`}
+            mailbox={open}
+            open={panel?.kind === "forward"}
             onOpenChange={(next) => (next ? null : close())}
           />
           {isAdmin ? (

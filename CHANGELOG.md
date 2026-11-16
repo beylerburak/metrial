@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Mailbox forwarding: a mailbox can forward copies of incoming mail to other addresses (local or
+  external) and optionally keep a copy, on the UI, CLI (`mailbox update --forward --keep-copy`),
+  MCP and API; the Plesk import carries mailbox redirects over.
+
 ## [0.1.0] - Unreleased
 
 Initial public release.
