@@ -2,8 +2,11 @@
 //! its own nginx vhost; served domains share the subscription's PHP-FPM pool and user.
 //!
 //! Layout inside the subscription home `<vhosts>/<main>`:
-//! - main: docroot `httpdocs`, logs `logs/`
-//! - others: docroot `<docroot>` (default `<name>`, aliases `httpdocs`), logs `logs/<name>/`
+//! - main: docroot `httpdocs`
+//! - others: docroot `<docroot>` (default `<name>`, aliases `httpdocs`)
+//!
+//! The nginx logs are not in the home: they are in the root-owned tree of
+//! [`crate::hosting::observability::sitelogs`] (`<main>/` and `<main>/<name>/`).
 
 mod dirs;
 pub mod options;

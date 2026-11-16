@@ -9,7 +9,7 @@
 #   --prefix NAME   container/network name prefix (default mt-e2e for debian:12, otherwise
 #                   mt-e2e-d13 / mt-e2e-u24); runs with different prefixes can go side by side
 #   --binary PATH   use this Linux (glibc <= 2.36) binary instead of building one in rust:1-bookworm
-#   --only LIST     run only these step groups (default: all): site rewrite sftp databases backups backupdest plans
+#   --only LIST     run only these step groups (default: all): site sitelogs rewrite sftp databases backups backupdest plans
 #                   suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup
 #                   (import only runs with E2E_IMPORT_* set: scripts/e2e/steps/85-import.sh)
 #   --keep          leave the containers and network running afterwards (for debugging)
@@ -144,7 +144,7 @@ else
 fi
 export ADMIN_PASSWORD
 
-for g in site rewrite sftp databases backups backupdest plans suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup; do
+for g in site sitelogs rewrite sftp databases backups backupdest plans suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup; do
   wanted "$g" || continue
   f=$(ls "$E2E"/steps/[1-9]*-"$g".sh 2>/dev/null | head -n1)
   [ -n "$f" ] || continue

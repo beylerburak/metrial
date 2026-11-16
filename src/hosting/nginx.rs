@@ -495,7 +495,7 @@ mod tests {
         render(&Vhost {
             domain: "example.com",
             docroot: Path::new("/var/www/vhosts/example.com/httpdocs"),
-            logs: Path::new("/var/www/vhosts/example.com/logs"),
+            logs: Path::new("/var/log/metrial/sites/example.com"),
             php_socket,
         })
     }
@@ -505,7 +505,7 @@ mod tests {
         let conf = vhost(Some("/run/php/metrial-example.com.sock"));
         assert!(conf.contains("server_name example.com www.example.com;"));
         assert!(conf.contains("root /var/www/vhosts/example.com/httpdocs;"));
-        assert!(conf.contains("error_log /var/www/vhosts/example.com/logs/error.log;"));
+        assert!(conf.contains("error_log /var/log/metrial/sites/example.com/error.log;"));
         assert!(conf.contains("fastcgi_pass unix:/run/php/metrial-example.com.sock;"));
         assert!(conf.contains("index index.php index.html;"));
     }

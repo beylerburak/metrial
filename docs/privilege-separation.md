@@ -148,9 +148,9 @@ Every request validates at the helper with the existing hosting validators. Shar
 | `access.password` | user, password or none | customer account; 12–1024 bytes, no newline/colon/NUL (sent to `chpasswd` on stdin) |
 | `access.remove` | user | customer account name (account may be gone) |
 | `access.terminal` | domain, user, rows, cols (1–500) | site pair; home derived by the helper; plan checks and the 2-session admission stay in the web process; PTY master returned, session |
-| `logs.read` / `logs.follow_open` / `logs.batch` | main, domain, user, query / kind, cursor (inode, position) | `valid_domain` both; site pair; kind allowlist (access, error, php-error, php-slow); `LogQuery::validate`; inode digits; read as the customer's uid; ≤ 512 KiB per answer |
-| `logs.prepare` / `logs.rotation` / `logs.remove_rotation` | main, domain, user | site pair; `valid_domain` |
-| `logs.php_slowlog` / `logs.php_reload` | domain / PHP versions (≤ 16) | `valid_domain`; `valid_php_version` |
+| `logs.read` / `logs.follow_open` / `logs.batch` | main, domain, user, query / kind, cursor (inode, position) | `valid_domain` both; site pair; kind allowlist (access, error, php-error, php-slow); `LogQuery::validate`; inode digits; read as the customer's uid (access, error and php-slow from the root-owned log tree through its group, php-error from the home); ≤ 512 KiB per answer |
+| `logs.prepare` / `logs.rotation` / `logs.remove_rotation` | main, domain, user | site pair; `valid_domain`; `prepare` creates the tree's folders and files by descriptor (`O_NOFOLLOW`), `root:<user's group>` 0750/0640, and says whether the vhost still names other log files; a domain named like a log file is refused; nothing in the home is opened |
+| `logs.php_slowlog` / `logs.php_reload` | domain / PHP versions (≤ 16) | `valid_domain`; `valid_php_version`; `php_slowlog` points the pools' `slowlog` at the tree (path built from the validated domain) |
 | `logs.journal` | domain, cursor, lines | unit name derived from the validated domain; cursor `[A-Za-z0-9=;_-]` ≤ 512; lines 1–1000 |
 | `firewall.state` / `firewall.apply` / `firewall.confirm` | – / policy / generation | `Firewall::validate`; the helper renders the nft script and arms the rollback timer with its own binary; generation digits and `-` |
 | `firewall.ban` / `firewall.unban` / `firewall.restore_bans` | ip, seconds / ip / list | IP parses; seconds 1–604800; at most 100 000 entries |
@@ -160,6 +160,33 @@ Every request validates at the helper with the existing hosting validators. Shar
 | `panel.state` / `panel.set_host` / `panel.renew` | – / host, tls, contact / contact, force | host `valid_panel_host` (fully qualified, lowercase, not `localhost`/an address); contact `valid_contact`; paths, port and the locations file are the helper's own; **the helper renders** the panel's server blocks from its state file, serves the new name next to the old one while the CA validates (HTTP-01, its own ACME directory and CA root), tests and reloads nginx and puts the previous vhost and state back on any failure |
 | `mail.set_hostname` | name | `valid_domain`; Postfix `myhostname` via `postconf -e`, `/etc/mailname`, the self-signed fallback pair for the name |
 | `panel.export_state` | none; fd: write end for a tar stream | exactly one descriptor; the configuration folder (`/etc/metrial`) and the certificate store are the helper's own paths; directories and regular files only (links and special files left out); the stream goes into the panel's encrypted backup repository ([backup-plans.md](backup-plans.md)) |
+
+## Root never opens a path a customer can influence
+
+The home and everything in it belongs to the subscription user, who can replace any file or folder
+there with a symlink at any moment (SFTP, PHP, a node app, the shell). So **no root process may open
+a path with a component inside a home**; where the helper must act on customer files it does so as
+the customer (the file engine, `runuser`) or through descriptors it pinned with `O_NOFOLLOW`. Audit
+of every place a root process (the helper, nginx's and PHP-FPM's masters, logrotate, systemd)
+touches something under a home:
+
+| Place | Finding |
+|---|---|
+| nginx `access_log` / `error_log` | **Was exploitable, fixed.** The root master opened `<home>/logs/{access,error}.log` (and `logs/<domain>/`) by path with `O_CREAT\|O_APPEND`, following symlinks, on start, reload and restart, so a customer could make root append request lines (URL, user agent) to any file. Now `/var/log/metrial/sites/<main>/...`, a root-owned tree ([observability.md](observability.md#where-the-files-are)). |
+| PHP-FPM pool `slowlog` | **Was exploitable, fixed.** FPM's master writes the slow log as root, to `<home>/logs/php-slow.log`. Now `sites/<main>/php-slow.log` in the tree; startup rewrites existing pools (one reload per PHP version). |
+| PHP-FPM pool `access.log`, `chroot`, `chdir`, `env`, `include` | Not set by metrial and not in the customer's directive allowlist (`php/directives.rs`), so a customer cannot add them. The pool files are root-owned. Safe. |
+| PHP `error_log` (`php_admin_value`) | Opened by the pool's worker **as the user** after the uid switch, a symlink gets the user's own rights. Stays in the home as `logs/php-error.log`. Safe. |
+| logrotate | The tree rotates as root without `su`: root-owned folders, nothing a customer can change. The home's `php-error.log` rotates under `su <user>`, so a customer symlink only reaches what the user can already write (verified in the end-to-end run, `scripts/e2e/steps/11-sitelogs.sh`). Debian/nginx's own policy for `/var/log/nginx` is copytruncate without the USR1 reopen (installer), so no root chown by path. Safe. |
+| TLS certificates | nginx's master reads keys and chains from `/var/lib/metrial/tls/<domain>/<generation>/` (root 0700); `check_cert` canonicalizes and refuses anything outside the store before it is rendered. ACME HTTP-01 challenges are served from the panel's challenge folder (an `alias` outside any home); uploads are written by the helper into the store. Safe. |
+| nginx docroot, `auth_basic_user_file`, rewrites | Docroots are read by the workers as `www-data` per request, the master never opens them. htpasswd files live in `<nginx-sites>/.metrial-auth` (root-owned). Rewrite and protection rules are rendered from validated structures, no `include` of a customer file. Safe. |
+| Provisioning, resume, PHP changes | Folders under the home are created/chowned through `O_NOFOLLOW` descriptors (`site.rs`), `canonicalize` only reads and the result is no longer rendered as a log path. Safe. |
+| Site removal | `remove_dir_all` of the home after `guard::site_dir` proved it is `<vhosts>/<domain>`; Rust's version never follows symlinks while deleting. The log tree is removed with it. Safe. |
+| Git deploy, builds, releases, `rm -rf` of a checkout | All run as the site user (`runuser`, transient units, `swap`). Safe. |
+| Files, archives, backups, restore, imports | Cap-std engine on a thread that dropped to the subscription's uid/gid. Safe. |
+| App, cron, container and compose units | `User=<m id>`; env files are root-only under `/etc/metrial/app-env`; output goes to the journal. `WorkingDirectory=` inside the home is a `chdir` of a process that runs as the user, `BindPaths=`/`ReadWritePaths=` name the home itself (a child of the root-owned vhosts root), no file is opened or written by root. Safe. |
+| SSH, SFTP | Keys are read from `/etc/metrial/ssh/keys/<user>` (never `~/.ssh`); the chroot jail is root-owned and the home is bind-mounted into it from the guarded path. Safe. |
+| Mail | Mailboxes are in `/var/vmail` (own user), never in a home. Safe. |
+| Panel-owned pools and scripts (phpMyAdmin, webmail) | Their logs are in `/var/log/metrial-adminer` and `/var/log/metrial-webmail`, owned by the tools' own service users and opened by their workers as those users; no customer owns or can influence any component. Safe. |
 
 ## What a compromised web process can still do (residual risk)
 
@@ -222,6 +249,7 @@ What it **cannot** do:
 | `/etc/metrial/pgweb.secret`, `pgweb.env` | `root:metrial` 640, root 600 | pgweb's connect token: the web process checks it, systemd hands it to pgweb; created by `pgweb-setup.sh` |
 | `/var/lib/metrial/backups/` | `metrial:metrial`, 700 | archives and staging (web process only) |
 | `/var/lib/metrial/tls/`, `security/`, `sftp/` | root | helper only |
+| `/var/log/metrial/sites/` | root, 755; `<main>/` and `<main>/<domain>/` `root:m<id>` 750; `*.log` `root:m<id>` 640 | nginx's and PHP-FPM's root masters write the logs, the subscription user reads them through its group; created by the helper, never by or for the customer |
 | `/var/lib/metrial/containers/` | root 711; `<user>/` the customer's, 700 | rootless Podman image storage of each user (helper creates and purges, Podman writes as the customer) |
 | everything else the panel writes (`/etc/nginx/metrial.d`, `/etc/php/*/fpm/pool.d`, `/etc/systemd/system/metrial-*`, `/etc/metrial/{mail,ssh,app-env}`, `/var/www/vhosts`) | unchanged (root or the customer) | helper only |
 

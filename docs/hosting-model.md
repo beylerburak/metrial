@@ -8,6 +8,7 @@ with its own home, PHP-FPM pool and nginx vhost. That user boundary is the contr
 |---|---|
 | nginx vhosts, domains, aliases, redirects | Files under the subscription home |
 | TLS certificates (Let's Encrypt, uploaded) | Code, `.env`, build output |
+| nginx access/error logs and the PHP slow log (`/var/log/metrial/sites`, read-only for the customer) | PHP's own `logs/php-error.log` |
 | PHP-FPM pool, PHP version, `php.ini` overrides | Git checkout, Composer/npm installs |
 | Databases and DB users | Their own processes in the shell |
 | Cron entries (so they are logged and limited) | Anything a normal unprivileged user can do |
@@ -25,6 +26,12 @@ Rules that follow from this:
    developers want SSH. Plan flag `shell_access: none | sftp | ssh`.
 4. **No root, no sudo, ever.** Full control means *as their own user*. For a
    customer who truly needs root, the answer is a VPS/container product, not shared hosting.
+5. **Root never opens a path inside a home.** The customer can swap any file or folder there for
+   a symlink at any time, and root processes (nginx's and PHP-FPM's masters open their log files
+   by path, following symlinks) would follow it. So what root processes write lives outside the
+   home: the nginx logs and PHP slow log in the root-owned `/var/log/metrial/sites/<main>/`, which
+   the customer can read but not change ([observability.md](observability.md#where-the-files-are),
+   [privilege-separation.md](privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)).
 
 ## Shell access options
 

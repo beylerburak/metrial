@@ -14,19 +14,73 @@ Use `metrial logs follow example.com --kind error` for live output (Ctrl-C to st
 PHP sources belong to the shared subscription pool. Node reads only the domain's systemd unit.
 Deployment logs remain under the existing deployment API/UI.
 
-Files live in `<subscription-home>/logs`, with additional-domain nginx files under
-`logs/<domain>`. Reads pass the home guard and open each log component with `O_NOFOLLOW`;
-non-regular files, symlinks and multiple hardlinks are refused. File reads and incremental parsing run on the existing file engine’s dedicated thread as the subscription user in system mode. Tail reads at most 2 MiB and
+### Where the files are
+
+nginx's master and PHP-FPM's master are root, and they open their log files **by path**, creating
+and appending, following symlinks, on every start, reload and restart. So no path they open may
+have a component a customer can change: the nginx logs and the PHP slow log are **not** in the
+subscription home. They live in a root-owned tree (the same idea as Plesk's
+`/var/www/vhosts/system/<domain>/logs`):
+
+```
+/var/log/metrial/sites                         root:root   0755   (development: <nginx-sites-parent>/sitelogs)
+  <main>/                                      root:m<id>  0750   group read for the subscription user only
+    access.log, error.log                      root:m<id>  0640   nginx, main domain
+    php-slow.log                               root:m<id>  0640   PHP-FPM slow log of the pool (a master writes it as root)
+    <domain>/                                  root:m<id>  0750   one folder per additional domain
+      access.log, error.log                    root:m<id>  0640
+```
+
+The helper (root) creates and repairs the tree through descriptors opened with `O_NOFOLLOW`
+(`hosting::observability::sitelogs`), built from validated names only: no path comes from a home,
+a request or the filesystem. The subscription user can read (through the group of the same name)
+but not write, rename or delete anything in it. An additional domain named `access.log`,
+`error.log` or `php-slow.log` is refused (it would collide with a file). Removing the
+subscription removes its folder, so a recycled group id never sees old logs. `php-error.log` is
+written by the pool's worker as the subscription user, so it stays in the home (`logs/php-error.log`).
+
+Old `logs/access.log`, `logs/error.log`, `logs/php-slow.log` and `logs/<domain>/` files left in a
+home by earlier versions stay where they are as plain customer files: nothing rotates them and no
+root process opens them again. They are not copied into the tree (the traffic collector would count
+them twice), and no symlink is created from the home to the tree: the SFTP/SSH jail
+(`/var/lib/metrial/sftp/<user>`) only contains the home, so a link to `/var/log/...` would dangle
+there. Customers read their logs in the panel, `metrial logs` and MCP (below).
+
+Reads open each log component with `O_NOFOLLOW`; non-regular files, symlinks and multiple
+hardlinks are refused. File reads and incremental parsing run on the existing file engine’s dedicated thread as the subscription user in system mode (the thread keeps only its primary group, which is what the tree grants read access to). Tail reads at most 2 MiB and
 returns at most 1,000 lines. File follow uses inode/offset cursors, rechecks access on each poll,
 and reads at most 4 MiB per poll. Node follow uses journald cursors with up to 1,000 messages
 per poll. The initial SSE event is `snapshot`; subsequent events are `lines`. Reconnecting resets the tail. Disconnecting the SSE client stops its polling. Missing files return an empty list.
 
 Rendering a domain also writes a panel-owned logrotate policy: `/etc/logrotate.d/metrial-<main>`
 in system mode, or `<nginx-sites-parent>/logrotate/metrial-<main>` in development. Policies
-rotate daily, retain 14 files, compress and use copytruncate **as the subscription user**, never root. Log files are precreated through the existing user-scoped file engine; legacy root-owned nginx logs, and logs nginx chowned to its worker user on a reopen, are adopted through guarded descriptors (startup repairs them). The installer replaces nginx's own logrotate policy with a copytruncate one without the USR1 reopen, because a reopen chowns every open log, customer logs included, to the worker user. As with all copytruncate policies,
+rotate daily, retain 14 files, compress and use copytruncate, in two stanzas:
+
+- The tree (`<main>/*.log` and `<main>/*/*.log`) rotates **as root, without `su`**. That is safe
+  because root only touches root-owned paths no customer can change, and it is the only thing
+  that works there: `su <user>` could not write the rotated copies into a root-owned folder. The
+  stanza names the folders, so it needs no change when domains come and go.
+- `<home>/logs/php-error.log` (the worker's file) rotates **as the subscription user** (`su`),
+  never root, as before.
+
+Log files are precreated by the helper in the tree; a file there owned by nginx's worker user
+(an nginx reopen chowns it) is taken back. The installer replaces nginx's own logrotate policy with a copytruncate one without the USR1 reopen, because a reopen makes the root master chown every open log by path to the worker user. As with all copytruncate policies,
 requests during the copy/truncate window can be lost; rotation between collector ticks can
 also discard unread lines. The system's existing logrotate timer must be installed/enabled.
-PHP pools log requests slower than five seconds to `logs/php-slow.log`. Startup upgrades existing policies and pools once, records `observability.initialize` for changed subscriptions, and reloads each affected PHP version once.
+PHP pools log requests slower than five seconds to `php-slow.log` of the tree.
+
+### Upgrade
+
+At start the panel upgrades every subscription once: it creates the tree, rewrites each pool's
+`slowlog` line (one PHP-FPM reload per affected version), rewrites the rotation policy, and
+re-renders every vhost that still names log files outside the tree, all of them in **one batch**
+(one `nginx -t` and one reload, split only above 1,000 vhosts; if the batch fails, each
+subscription is retried alone so one broken home blocks nobody). A vhost is "stale" when its file
+does not name the tree's `access.log`; once all are current a restart changes and reloads
+nothing. Changed subscriptions get an `observability.initialize` action-log entry. The traffic
+collector's stored (inode, offset) belongs to the old file, so on the new file's different inode
+it restarts at the start of the new file: nothing is counted twice; lines the old file received
+since the last tick (at most three minutes) are not counted.
 
 ## Traffic and resources
 

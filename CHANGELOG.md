@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
+  opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
+  inside the customer's home (`logs/`), creating and appending and following symlinks, on every
+  start, reload and restart. A customer could replace `logs/access.log` (or `logs/`) with a symlink
+  and make root append request lines to any file. Those logs now live in a root-owned tree,
+  `/var/log/metrial/sites/<main>/{access,error,php-slow}.log` and `<main>/<domain>/` for additional
+  domains (`root:m<id>` 0750/0640: the subscription user reads, nothing more), created by the
+  helper through `O_NOFOLLOW` descriptors from validated names. The log viewer, `metrial logs`, MCP
+  and the traffic collector read the new location; the tree rotates as root without `su`;
+  `php-error.log` (written by the worker as the user) stays in the home. Existing servers upgrade
+  at start: every subscription gets its tree, pools are repointed (one PHP-FPM reload per version)
+  and all vhosts are re-rendered in one batch (one `nginx -t` and reload). Old log files in homes
+  stay as plain customer files and are never opened by root again. See
+  [privilege-separation.md](docs/privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)
+  for the audit of every other place root touches a home.
+
 ### Added
 
 - Mailbox forwarding: a mailbox can forward copies of incoming mail to other addresses (local or

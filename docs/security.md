@@ -184,8 +184,8 @@ Reading 429s:
 
 ```sh
 metrial logs tail <domain> --kind access --status 429 --lines 50   # which IPs, which URLs
-awk '$9 == 429 {print $1}' /var/www/vhosts/<domain>/logs/access.log | sort | uniq -c | sort -rn | head
-grep 'limiting requests' /var/www/vhosts/<domain>/logs/error.log | tail   # zone mt_<key> = dynamic, mt_<key>_a = assets
+awk '$9 == 429 {print $1}' /var/log/metrial/sites/<main>/access.log | sort | uniq -c | sort -rn | head
+grep 'limiting requests' /var/log/metrial/sites/<main>/error.log | tail   # (an additional domain: <main>/<domain>/) zone mt_<key> = dynamic, mt_<key>_a = assets
 ```
 
 Many 429s from one IP on varied probe paths are a scanner: keep the level. 429s on a site's own

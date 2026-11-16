@@ -2,8 +2,9 @@
 //! PHP slow-log settings, and the journal of node apps. See docs/privilege-separation.md.
 //!
 //! The web process keeps parsing, cursors, filtering and the `/proc` and cgroup reads; the
-//! helper only opens and reads the files (as the customer's uid) and writes the root-owned
-//! configuration.
+//! helper only opens and reads the files (as the customer's uid), and writes the root-owned log
+//! tree (nginx's and PHP-FPM's logs live there, never in a home) and the other
+//! root-owned configuration.
 
 use std::{io, os::fd::OwnedFd};
 
