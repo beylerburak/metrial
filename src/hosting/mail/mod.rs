@@ -232,6 +232,10 @@ pub struct Dkim {
     pub selector: String,
 }
 
+fn keep_copy_default() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MailboxState {
@@ -240,6 +244,13 @@ pub struct MailboxState {
     /// 0 = unlimited.
     pub quota_mb: i32,
     pub autoreply: Option<AutoReply>,
+    /// Addresses every incoming message is copied to (empty = no forwarding).
+    #[serde(default)]
+    pub forward_to: Vec<String>,
+    /// Also deliver to the mailbox itself. Only meaningful with `forward_to`; a mailbox
+    /// without targets always delivers to itself.
+    #[serde(default = "keep_copy_default")]
+    pub forward_keep_copy: bool,
     #[serde(default)]
     pub layout: Layout,
     /// CRAM-MD5 / DIGEST-MD5 hashes in their stored form ([`legacy::LegacyHashes::encode`]).
@@ -608,6 +619,8 @@ mod tests {
                     spam: None,
                     quota_mb: 10,
                     autoreply: None,
+                    forward_to: vec![],
+                    forward_keep_copy: true,
                     layout: Default::default(),
                     legacy_hashes: None,
                 }],
@@ -660,6 +673,8 @@ mod tests {
                     spam: None,
                     quota_mb: 10,
                     autoreply: Some(reply),
+                    forward_to: vec![],
+                    forward_keep_copy: true,
                     layout: Default::default(),
                     legacy_hashes: None,
                 }],

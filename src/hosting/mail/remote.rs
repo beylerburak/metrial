@@ -489,6 +489,8 @@ mod tests {
                 spam: None,
                 quota_mb: 0,
                 autoreply: None,
+                forward_to: vec![],
+                forward_keep_copy: true,
                 layout: Default::default(),
                 legacy_hashes: None,
             }],

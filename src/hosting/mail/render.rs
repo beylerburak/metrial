@@ -6,10 +6,10 @@ use std::{collections::BTreeMap, io, path::Path};
 use super::dovecot::Dovecot;
 use super::legacy::LegacyHashes;
 use super::validate::{
-    sieve_quote, valid_body, valid_local_part, valid_password_hash, valid_selector, valid_subject,
-    valid_target,
+    MAX_TARGETS, sieve_quote, valid_body, valid_local_part, valid_password_hash, valid_selector,
+    valid_subject, valid_target,
 };
-use super::{AutoReply, DomainState, MailState, relay, remote, spam};
+use super::{AutoReply, DomainState, MailState, MailboxState, relay, remote, spam};
 use crate::hosting::{valid_domain, validate::invalid};
 
 const HEADER: &str = "# Managed by metrial. Manual changes are overwritten.\n";
@@ -39,6 +39,9 @@ fn check_domain(d: &DomainState) -> io::Result<()> {
             && LegacyHashes::decode(h).is_none()
         {
             return Err(invalid("CRAM-MD5/DIGEST-MD5 hashes of", &m.local));
+        }
+        if m.forward_to.len() > MAX_TARGETS || m.forward_to.iter().any(|t| !valid_target(t)) {
+            return Err(invalid("forward targets of", &m.local));
         }
         if let Some(r) = &m.autoreply
             && (!valid_subject(&r.subject) || !valid_body(&r.body))
@@ -132,8 +135,11 @@ pub fn render(state: &MailState, key_dir: &Path, dovecot: Dovecot) -> io::Result
         for m in &d.mailboxes {
             let addr = format!("{}@{n}", m.local);
             push("mailboxes", format!("{addr} {n}/{}/Maildir/", m.local));
-            // Identity entry, so a catch-all never swallows mail for a real mailbox.
-            push("aliases", format!("{addr} {addr}"));
+            // Identity entry, so a catch-all never swallows mail for a real mailbox. With
+            // forwarding it also lists the targets, without the identity when no copy is kept
+            // (a mailbox without targets always delivers to itself).
+            push("aliases", format!("{addr} {}", mailbox_targets(&addr, m)));
+            // Only the mailbox sends as itself: its forward targets do not gain that right.
             push("senders", format!("{addr} {addr}"));
             if d.active {
                 let quota = dovecot.quota_field(m.quota_mb);
@@ -223,6 +229,17 @@ pub fn render(state: &MailState, key_dir: &Path, dovecot: Dovecot) -> io::Result
     );
     files.insert("dovecot-auth.conf", auth_conf(state.legacy_auth));
     Ok(files)
+}
+
+/// Right side of a mailbox's `virtual_alias_maps` line: itself, its forward targets, or both.
+fn mailbox_targets(addr: &str, m: &MailboxState) -> String {
+    if m.forward_to.is_empty() {
+        addr.to_string()
+    } else if m.forward_keep_copy {
+        format!("{addr},{}", m.forward_to.join(","))
+    } else {
+        m.forward_to.join(",")
+    }
 }
 
 /// The login mechanisms Dovecot offers (IMAP, POP3 and SMTP AUTH through Postfix), included
@@ -342,6 +359,8 @@ mod tests {
             spam: None,
             quota_mb,
             autoreply: None,
+            forward_to: vec![],
+            forward_keep_copy: true,
             layout: Default::default(),
             legacy_hashes: None,
         }
@@ -416,6 +435,82 @@ mod tests {
         assert_eq!(body(&f, "dkim-signing"), ["*@a.test m1._domainkey.a.test"]);
         assert!(body(&f, "suspended").is_empty());
         assert!(f["domains"].starts_with("# Managed by metrial"));
+    }
+
+    #[test]
+    fn mailbox_forwarding() {
+        let mut d = domain("a.test");
+        d.mailboxes = vec![
+            // Copy kept: itself first, then the targets.
+            MailboxState {
+                forward_to: vec!["x@other.test".into(), "bob@a.test".into()],
+                ..mailbox("info", 100)
+            },
+            // No copy: only the targets.
+            MailboxState {
+                forward_to: vec!["y@other.test".into()],
+                forward_keep_copy: false,
+                ..mailbox("sales", 100)
+            },
+            // No copy but no targets: never drop mail, deliver to itself.
+            MailboxState {
+                forward_keep_copy: false,
+                ..mailbox("bob", 100)
+            },
+        ];
+        d.aliases.clear();
+        d.catch_all.clear();
+        let state = MailState {
+            domains: vec![d],
+            ..Default::default()
+        };
+        let f = render(&state, Path::new("/k"), Dovecot::V23).unwrap();
+        assert_eq!(
+            body(&f, "aliases"),
+            [
+                "bob@a.test bob@a.test",
+                "info@a.test info@a.test,x@other.test,bob@a.test",
+                "sales@a.test y@other.test"
+            ]
+        );
+        // Forwarding does not change who may send as whom, nor where mail is stored.
+        assert_eq!(
+            body(&f, "senders"),
+            [
+                "bob@a.test bob@a.test",
+                "info@a.test info@a.test",
+                "sales@a.test sales@a.test"
+            ]
+        );
+        assert_eq!(body(&f, "mailboxes").len(), 3);
+        assert_eq!(body(&f, "passwd").len(), 3);
+    }
+
+    #[test]
+    fn forward_targets_are_validated() {
+        for bad in [
+            "not-an-address",
+            "a@b.test\nevil@c.test",
+            "a@b.test,c@d.test",
+        ] {
+            let mut d = domain("a.test");
+            d.mailboxes[0].forward_to = vec![bad.into()];
+            let state = MailState {
+                domains: vec![d],
+                ..Default::default()
+            };
+            assert!(
+                render(&state, Path::new("/k"), Dovecot::V23).is_err(),
+                "{bad}"
+            );
+        }
+        let mut d = domain("a.test");
+        d.mailboxes[0].forward_to = (0..=MAX_TARGETS).map(|i| format!("u{i}@x.test")).collect();
+        let state = MailState {
+            domains: vec![d],
+            ..Default::default()
+        };
+        assert!(render(&state, Path::new("/k"), Dovecot::V23).is_err());
     }
 
     #[test]

@@ -232,6 +232,9 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial mailbox password <address> [--password-stdin]
        metrial mailbox update <address> [--quota-mb .. (0 = unlimited)] [--autoreply on|off] [--subject ..]
                               [--body-file <file|->] [--until YYYY-MM-DD|none]
+                              [--forward <addr,addr,..|none>] [--keep-copy on|off]
+                                                     forward copies of incoming mail (local or external);
+                                                     --keep-copy off needs forward addresses (default on)
                               [--layout metrial|plesk]   (admin) folders/POP3 ids its clients
                                                      know: plesk = INBOX. folders, Spam
        metrial mailbox remove <address> --yes        deletes the stored mail

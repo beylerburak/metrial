@@ -115,7 +115,9 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "Use a-z, 0-9, dot, - and _ before the @ (no dot at the start or end).",
     invalid_mail_target: "Enter valid email addresses, like name@example.com.",
     mail_target_required: "Enter at least one target address.",
-    mail_alias_to_itself: "An alias cannot forward to itself.",
+    mail_alias_to_itself: "An address cannot forward to itself.",
+    mail_keep_copy_needs_targets:
+      "Without forward addresses the mailbox always keeps its mail.",
     invalid_mail_password: "The password needs 8 to 128 characters.",
     invalid_quota: "Enter a quota in MB.",
     quota_required:
@@ -349,7 +351,9 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "@ işaretinden önce a-z, 0-9, nokta, - ve _ kullan (başta ve sonda nokta olmasın).",
     invalid_mail_target: "Geçerli e-posta adresleri gir, ör. ad@example.com.",
     mail_target_required: "En az bir hedef adres gir.",
-    mail_alias_to_itself: "Bir takma ad kendisine yönlendirilemez.",
+    mail_alias_to_itself: "Bir adres kendisine yönlendirilemez.",
+    mail_keep_copy_needs_targets:
+      "Yönlendirme adresi yoksa posta kutusu iletileri her zaman saklar.",
     invalid_mail_password: "Parola 8 ile 128 karakter arasında olmalı.",
     invalid_quota: "MB cinsinden bir kota gir.",
     quota_required: "Paketin disk sınırı var, kota sınırsız olamaz.",

@@ -20,9 +20,9 @@ pub use aliases::{NewAlias, create_alias, remove_alias, update_alias};
 pub use dns::{MailDnsCheck, MailRecord, MailRecordCheck, SET_MAIL_HOSTNAME, check_dns, records};
 pub use domains::{RemoveMailDomain, disable, enable, remove_domain, rotate_dkim, set_catch_all};
 pub use mailboxes::{
-    AutoReplyInput, MailboxChanges, MailboxCredentials, NewMailbox, RemoveMailbox, SetPassword,
-    create_imported_mailbox, create_mailbox, remove_mailbox, set_imported_password, set_password,
-    update_mailbox,
+    AutoReplyInput, ForwardInput, MailboxChanges, MailboxCredentials, NewMailbox, RemoveMailbox,
+    SetPassword, create_imported_mailbox, create_mailbox, remove_mailbox, set_imported_password,
+    set_password, update_mailbox,
 };
 
 pub use relays::{
@@ -112,6 +112,15 @@ pub struct AutoReplyView {
     pub until: Option<NaiveDate>,
 }
 
+/// Forwarding of a mailbox: copies of its incoming mail go to `to`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ForwardView {
+    /// Local or external addresses; empty = no forwarding.
+    pub to: Vec<String>,
+    /// Also keep a copy in the mailbox (without targets it always delivers there).
+    pub keep_copy: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Mailbox {
     pub id: i64,
@@ -125,6 +134,7 @@ pub struct Mailbox {
     /// Bytes stored; `null` before the first message arrived.
     pub used_bytes: Option<u64>,
     pub autoreply: AutoReplyView,
+    pub forward: ForwardView,
     /// `metrial` or `plesk`: the folder layout and POP3 ids its clients see (docs/mail.md ›
     /// Client compatibility).
     pub client_layout: String,
@@ -178,6 +188,8 @@ struct MailboxRow {
     autoreply_subject: String,
     autoreply_body: String,
     autoreply_until: Option<NaiveDate>,
+    forward_to: Vec<String>,
+    forward_keep_copy: bool,
     client_layout: String,
     legacy_auth_ready: bool,
     created_at: DateTime<Utc>,
@@ -188,6 +200,7 @@ macro_rules! mailbox_select {
     () => {
         "SELECT m.id, m.domain_id, d.subscription_id, d.name AS domain, m.local_part, m.quota_mb,
                 m.autoreply_enabled, m.autoreply_subject, m.autoreply_body, m.autoreply_until,
+                m.forward_to, m.forward_keep_copy,
                 m.client_layout, m.legacy_hashes <> '' AS legacy_auth_ready,
                 m.created_at, m.updated_at
          FROM mailboxes m JOIN domains d ON d.id = m.domain_id"
@@ -234,6 +247,10 @@ async fn with_usage(core: &Core, rows: Vec<MailboxRow>) -> CoreResult<Vec<Mailbo
                 subject: r.autoreply_subject,
                 body: r.autoreply_body,
                 until: r.autoreply_until,
+            },
+            forward: ForwardView {
+                to: r.forward_to,
+                keep_copy: r.forward_keep_copy,
             },
             client_layout: r.client_layout,
             legacy_auth_ready: r.legacy_auth_ready,
@@ -564,6 +581,8 @@ struct StateMailbox {
     autoreply_subject: String,
     autoreply_body: String,
     autoreply_until: Option<NaiveDate>,
+    forward_to: Vec<String>,
+    forward_keep_copy: bool,
     client_layout: String,
     legacy_hashes: String,
 }
@@ -588,7 +607,7 @@ async fn load_state(core: &Core, conn: &mut PgConnection) -> CoreResult<MailStat
     let mailboxes = sqlx::query_as::<_, StateMailbox>(
         "SELECT m.id, m.domain_id, m.local_part, m.password_hash, m.quota_mb, p.disk_mb,
                 m.autoreply_enabled, m.autoreply_subject, m.autoreply_body, m.autoreply_until,
-                m.client_layout, m.legacy_hashes
+                m.forward_to, m.forward_keep_copy, m.client_layout, m.legacy_hashes
          FROM mailboxes m JOIN domains d ON d.id = m.domain_id
          JOIN subscriptions s ON s.id = d.subscription_id JOIN plans p ON p.id = s.plan_id
          ORDER BY m.local_part",
@@ -631,6 +650,8 @@ async fn load_state(core: &Core, conn: &mut PgConnection) -> CoreResult<MailStat
                     body: m.autoreply_body,
                     until: m.autoreply_until,
                 }),
+                forward_to: m.forward_to,
+                forward_keep_copy: m.forward_keep_copy,
                 layout: host::Layout::parse(&m.client_layout).unwrap_or_default(),
                 legacy_hashes: if m.legacy_hashes.is_empty() {
                     None

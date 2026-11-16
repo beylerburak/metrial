@@ -512,9 +512,14 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
         Some("targets"),
     ),
     (
-        Exact("an alias cannot forward to itself"),
+        Exact("an address cannot forward to itself"),
         "mail_alias_to_itself",
         Some("targets"),
+    ),
+    (
+        Exact("a mailbox without forward targets always keeps its mail"),
+        "mail_keep_copy_needs_targets",
+        Some("keep_copy"),
     ),
     (
         Prefix("the password must be 8 to 128"),

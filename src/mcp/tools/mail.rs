@@ -9,7 +9,7 @@ use crate::core::{
     Actor, Core, CoreError, CoreResult,
     domains::webmail_cert,
     mail::{
-        self, AutoReplyInput, MailboxChanges, NewAlias, NewMailbox, RemoveMailDomain,
+        self, AutoReplyInput, ForwardInput, MailboxChanges, NewAlias, NewMailbox, RemoveMailDomain,
         RemoveMailbox, SetPassword,
     },
     some,
@@ -69,13 +69,15 @@ pub fn all() -> Vec<Tool> {
         Tool::new("mailbox_password", Write, "Set a mailbox password; without one a new password is generated and returned once.")
             .param("mailbox", address())
             .optional("password", string("8-128 characters; omit to generate one.")),
-        Tool::new("mailbox_update", Write, "Change a mailbox's quota and/or auto-reply (sent at most once a day per sender). Only given fields change.")
+        Tool::new("mailbox_update", Write, "Change a mailbox's quota, auto-reply (sent at most once a day per sender) and/or forwarding (copies of incoming mail to other addresses, local or external). Only given fields change.")
             .param("mailbox", address())
             .optional("quota_mb", integer("Quota in MB, at most the plan's disk; 0 = unlimited within the subscription's disk."))
             .optional("autoreply_enabled", boolean("Send the auto-reply."))
             .optional("autoreply_subject", string("Subject of the auto-reply (one line)."))
             .optional("autoreply_body", string("Text of the auto-reply."))
             .optional("autoreply_until", json!({ "type": ["string", "null"], "format": "date", "description": "Last day the auto-reply is sent (YYYY-MM-DD); null = no end." }))
+            .optional("forward_to", addresses("Forward a copy of every incoming message to these addresses (local or external); replaces the list, [] turns forwarding off."))
+            .optional("forward_keep_copy", boolean("Also keep a copy in the mailbox (default true). false needs forward addresses: the mailbox then no longer receives the mail itself, so its auto-reply and filters do not run."))
             .optional("client_layout", string("Admins: metrial or plesk (folders under INBOX., Spam, Plesk POP3 ids). Changing it on a mailbox in use looks like moved folders to its clients.")),
         Tool::new("mailbox_remove", Destructive, "Delete a mailbox and all mail stored in it.")
             .param("mailbox", address()),
@@ -155,6 +157,8 @@ struct UpdateArgs {
     autoreply_body: Option<String>,
     #[serde(default, deserialize_with = "some")]
     autoreply_until: Option<Option<NaiveDate>>,
+    forward_to: Option<Vec<String>>,
+    forward_keep_copy: Option<bool>,
     client_layout: Option<String>,
 }
 
@@ -280,10 +284,15 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 body: a.autoreply_body,
                 until: a.autoreply_until,
             };
+            let forward = ForwardInput {
+                to: a.forward_to,
+                keep_copy: a.forward_keep_copy,
+            };
             let changes = MailboxChanges {
                 id,
                 quota_mb: a.quota_mb,
                 autoreply: (autoreply != AutoReplyInput::default()).then_some(autoreply),
+                forward: (forward != ForwardInput::default()).then_some(forward),
                 client_layout: a.client_layout,
             };
             out(mail::update_mailbox(core, actor, changes).await?)

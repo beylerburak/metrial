@@ -511,6 +511,9 @@ pub fn build(
                 if b.autoreply.is_some() {
                     parts.push("auto-reply".into());
                 }
+                if !b.forwards.is_empty() {
+                    parts.push(format!("forwards a copy to {}", b.forwards.join(", ")));
+                }
                 parts.push("password kept".into());
                 let q = quota::resolve(b.quota_mb, inv.plan.mailbox_quota_mb, plan.disk_mb);
                 let mut it = item(
@@ -522,14 +525,6 @@ pub fn build(
                 it.quota_mb = Some(q.quota_mb);
                 it.quota_source = Some(q.source);
                 items.push(it);
-                if !b.forwards.is_empty() {
-                    unsupported.push(format!(
-                        "forwarding copies of {}@{} to {} (a mailbox cannot also forward here)",
-                        b.local_part,
-                        m.domain,
-                        b.forwards.join(", ")
-                    ));
-                }
             }
             for f in &m.forwarders {
                 items.push(item(
@@ -981,7 +976,21 @@ mod tests {
         assert!(
             p.unsupported
                 .iter()
-                .any(|u| u.contains("forwarding copies of info@shop.example"))
+                .all(|u| !u.contains("forwarding copies")),
+            "a mailbox's forwards are imported now: {:?}",
+            p.unsupported
+        );
+        let info = p
+            .items
+            .iter()
+            .find(|i| i.step == "mail" && i.label == "info@shop.example")
+            .expect("the mailbox is in the plan");
+        assert!(
+            info.detail
+                .as_deref()
+                .is_some_and(|d| d.contains("forwards a copy to x@y.test")),
+            "{:?}",
+            info.detail
         );
         assert!(
             p.items

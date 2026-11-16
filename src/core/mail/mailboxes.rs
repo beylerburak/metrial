@@ -57,6 +57,17 @@ pub struct AutoReplyInput {
     pub until: Option<Option<NaiveDate>>,
 }
 
+/// Forwarding of a mailbox; fields left out stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForwardInput {
+    /// Addresses (local or external) that get a copy of every incoming message; replaces the
+    /// stored list, `[]` turns forwarding off (and a copy is kept again).
+    pub to: Option<Vec<String>>,
+    /// Also deliver to the mailbox itself (default on). Needs forward targets to be turned off.
+    pub keep_copy: Option<bool>,
+}
+
 /// A change of a mailbox; fields left out stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +76,7 @@ pub struct MailboxChanges {
     pub id: i64,
     pub quota_mb: Option<i32>,
     pub autoreply: Option<AutoReplyInput>,
+    pub forward: Option<ForwardInput>,
     /// `metrial` or `plesk`: the folder layout (`INBOX.` prefix, `Spam`) and POP3 ids the
     /// mailbox's clients see. Admins only: switching it under a client looks like renamed folders.
     #[serde(default)]
@@ -393,6 +405,8 @@ struct Row {
     autoreply_subject: String,
     autoreply_body: String,
     autoreply_until: Option<NaiveDate>,
+    forward_to: Vec<String>,
+    forward_keep_copy: bool,
 }
 
 /// Locks the mailbox's subscription and the mail state; returns the target and the row.
@@ -405,7 +419,7 @@ async fn lock(conn: &mut PgConnection, id: i64) -> CoreResult<(Target, Row)> {
     let t = lock_target(conn, domain_id).await?;
     let row = sqlx::query_as::<_, Row>(
         "SELECT local_part, quota_mb, autoreply_enabled, autoreply_subject,
-                autoreply_body, autoreply_until
+                autoreply_body, autoreply_until, forward_to, forward_keep_copy
          FROM mailboxes WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -486,7 +500,32 @@ fn merge_autoreply(
     Ok((enabled, subject, body, until))
 }
 
-/// Changes quota and/or auto-reply.
+/// The forwarding after applying `input` to the stored one; checked. Without targets the
+/// mailbox delivers to itself, so a copy is always kept then (and turning the copy off with no
+/// targets is refused instead of ignored).
+fn merge_forward(
+    row: &Row,
+    address: &str,
+    input: Option<ForwardInput>,
+) -> CoreResult<(Vec<String>, bool)> {
+    let i = input.unwrap_or_default();
+    let to = match i.to {
+        Some(raw) => super::domains::targets(&raw, Some(address))?,
+        None => row.forward_to.clone(),
+    };
+    let keep_copy = i.keep_copy.unwrap_or(row.forward_keep_copy);
+    if to.is_empty() {
+        if i.keep_copy == Some(false) {
+            return Err(CoreError::invalid(
+                "a mailbox without forward targets always keeps its mail",
+            ));
+        }
+        return Ok((to, true));
+    }
+    Ok((to, keep_copy))
+}
+
+/// Changes quota, auto-reply and/or forwarding.
 pub async fn update_mailbox(core: &Core, actor: &Actor, ch: MailboxChanges) -> CoreResult<Mailbox> {
     access::mailbox(core, actor, ch.id).await?;
     let mut log = Entry::new("mailbox.update");
@@ -496,6 +535,14 @@ pub async fn update_mailbox(core: &Core, actor: &Actor, ch: MailboxChanges) -> C
     }
     if let Some(enabled) = ch.autoreply.as_ref().and_then(|a| a.enabled) {
         log.detail("autoreply", enabled);
+    }
+    if let Some(f) = &ch.forward {
+        if let Some(to) = &f.to {
+            log.detail("forward_targets", to.len());
+        }
+        if let Some(keep) = f.keep_copy {
+            log.detail("forward_keep_copy", keep);
+        }
     }
     if let Some(l) = &ch.client_layout {
         log.detail("client_layout", l);
@@ -521,10 +568,13 @@ pub async fn update_mailbox(core: &Core, actor: &Actor, ch: MailboxChanges) -> C
             check_quota(t.disk_mb, quota)?;
         }
         let (enabled, subject, body, until) = merge_autoreply(&row, ch.autoreply)?;
+        let address = format!("{}@{}", row.local_part, t.name);
+        let (forward_to, keep_copy) = merge_forward(&row, &address, ch.forward)?;
         sqlx::query(
             "UPDATE mailboxes SET quota_mb = $2, autoreply_enabled = $3, autoreply_subject = $4,
                                   autoreply_body = $5, autoreply_until = $6,
-                                  client_layout = COALESCE($7, client_layout), updated_at = now()
+                                  client_layout = COALESCE($7, client_layout),
+                                  forward_to = $8, forward_keep_copy = $9, updated_at = now()
              WHERE id = $1",
         )
         .bind(id)
@@ -534,6 +584,8 @@ pub async fn update_mailbox(core: &Core, actor: &Actor, ch: MailboxChanges) -> C
         .bind(&body)
         .bind(until)
         .bind(layout)
+        .bind(&forward_to)
+        .bind(keep_copy)
         .execute(&mut *tx)
         .await?;
         apply(core, &mut tx).await?;
@@ -646,6 +698,61 @@ mod tests {
     }
 
     #[test]
+    fn forwarding_merges_and_validates() {
+        let row = |to: &[&str], keep| Row {
+            local_part: "info".into(),
+            quota_mb: 10,
+            autoreply_enabled: false,
+            autoreply_subject: String::new(),
+            autoreply_body: String::new(),
+            autoreply_until: None,
+            forward_to: to.iter().map(|s| s.to_string()).collect(),
+            forward_keep_copy: keep,
+        };
+        let me = "info@a.test";
+        let input = |to: Option<&[&str]>, keep| {
+            Some(ForwardInput {
+                to: to.map(|t| t.iter().map(|s| s.to_string()).collect()),
+                keep_copy: keep,
+            })
+        };
+        // Nothing given: unchanged.
+        let (to, keep) = merge_forward(&row(&["x@b.test"], false), me, None).unwrap();
+        assert_eq!((to, keep), (vec!["x@b.test".to_string()], false));
+        // Targets are normalised; the copy switch defaults to the stored one.
+        let (to, keep) = merge_forward(
+            &row(&[], true),
+            me,
+            input(Some(&["X@B.test, y@c.test"]), None),
+        )
+        .unwrap();
+        assert_eq!(
+            (to, keep),
+            (vec!["x@b.test".into(), "y@c.test".into()], true)
+        );
+        // Copy off with targets.
+        let (_, keep) =
+            merge_forward(&row(&[], true), me, input(Some(&["x@b.test"]), Some(false))).unwrap();
+        assert!(!keep);
+        // Only the switch changes: the stored targets stay.
+        let (to, keep) =
+            merge_forward(&row(&["x@b.test"], true), me, input(None, Some(false))).unwrap();
+        assert_eq!((to.len(), keep), (1, false));
+        // Clearing the targets brings the copy back.
+        let (to, keep) =
+            merge_forward(&row(&["x@b.test"], false), me, input(Some(&[]), None)).unwrap();
+        assert!(to.is_empty() && keep);
+        // Copy off without targets would drop mail: refused, also when it is the stored state.
+        assert!(merge_forward(&row(&[], true), me, input(None, Some(false))).is_err());
+        assert!(
+            merge_forward(&row(&["x@b.test"], true), me, input(Some(&[]), Some(false))).is_err()
+        );
+        // Itself, bad addresses, too many.
+        assert!(merge_forward(&row(&[], true), me, input(Some(&["info@a.test"]), None)).is_err());
+        assert!(merge_forward(&row(&[], true), me, input(Some(&["nope"]), None)).is_err());
+    }
+
+    #[test]
     fn autoreplies_need_subject_and_text() {
         let row = Row {
             local_part: "info".into(),
@@ -654,6 +761,8 @@ mod tests {
             autoreply_subject: String::new(),
             autoreply_body: String::new(),
             autoreply_until: None,
+            forward_to: vec![],
+            forward_keep_copy: true,
         };
         let on = |subject: &str, body: &str| AutoReplyInput {
             enabled: Some(true),

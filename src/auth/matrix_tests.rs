@@ -662,6 +662,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
                     id: o.mailbox,
                     quota_mb: Some(2),
                     autoreply: None,
+                    forward: None,
                     client_layout: None,
                 },
             )

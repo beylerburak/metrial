@@ -19,7 +19,7 @@ pub(super) fn targets(raw: &[String], own: Option<&str>) -> CoreResult<Vec<Strin
             return Err(CoreError::invalid(format!("invalid target address: {t}")));
         }
         if own == Some(t.as_str()) {
-            return Err(CoreError::invalid("an alias cannot forward to itself"));
+            return Err(CoreError::invalid("an address cannot forward to itself"));
         }
         out.push(t);
     }

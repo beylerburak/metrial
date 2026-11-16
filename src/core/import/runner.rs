@@ -1294,12 +1294,45 @@ async fn step_mail(ctx: &mut Ctx<'_>) -> StepResult {
                         body: Some(r.body.clone()),
                         until: Some(r.until.filter(|d| *d >= crate::core::today())),
                     }),
+                    forward: None,
                     client_layout: None,
                 };
                 match mail::update_mailbox(ctx.core, ctx.actor, ch).await {
                     Ok(_) => ctx.log(format!("{address}: auto-reply set")).await,
                     Err(e) => {
                         ctx.problem(format!("{address}: auto-reply not set ({e})"))
+                            .await
+                    }
+                }
+            }
+            // Its own call: a bad auto-reply must not cost the forward (or the other way round).
+            // Plesk redirects of a mailbox keep a copy in it. A redirect to its own address
+            // is what the mailbox does anyway.
+            let forwards: Vec<String> = b
+                .forwards
+                .iter()
+                .filter(|f| **f != address)
+                .cloned()
+                .collect();
+            if !forwards.is_empty() {
+                let ch = mail::MailboxChanges {
+                    id,
+                    forward: Some(mail::ForwardInput {
+                        to: Some(forwards.clone()),
+                        keep_copy: Some(true),
+                    }),
+                    ..Default::default()
+                };
+                match mail::update_mailbox(ctx.core, ctx.actor, ch).await {
+                    Ok(_) => {
+                        ctx.log(format!(
+                            "{address}: forwards a copy to {}",
+                            forwards.join(", ")
+                        ))
+                        .await
+                    }
+                    Err(e) => {
+                        ctx.problem(format!("{address}: forward not set ({e})"))
                             .await
                     }
                 }

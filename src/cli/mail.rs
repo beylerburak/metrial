@@ -10,8 +10,9 @@ use crate::core::{
     Actor, Core, CoreError, CoreResult,
     domains::webmail_cert,
     mail::{
-        self, AutoReplyInput, MailDnsCheck, MailDomain, MailOverview, Mailbox, MailboxChanges,
-        MailboxCredentials, NewAlias, NewMailbox, RemoveMailDomain, RemoveMailbox, SetPassword,
+        self, AutoReplyInput, ForwardInput, MailDnsCheck, MailDomain, MailOverview, Mailbox,
+        MailboxChanges, MailboxCredentials, NewAlias, NewMailbox, RemoveMailDomain, RemoveMailbox,
+        SetPassword,
     },
     subscriptions,
 };
@@ -42,6 +43,9 @@ pub enum MailOp {
         address: String,
         quota_mb: Option<i32>,
         autoreply: Option<AutoReplyArgs>,
+        /// `--forward`: `Some(vec![])` for `none`.
+        forward: Option<Vec<String>>,
+        keep_copy: Option<bool>,
         layout: Option<String>,
     },
     MailboxRemove(String),
@@ -78,6 +82,22 @@ fn to_list(a: &mut Args, allow_none: bool) -> Result<Vec<String>, String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect())
+}
+
+/// `--forward <addr,addr,..|none>`.
+fn forward_list(v: &str) -> Result<Vec<String>, String> {
+    if v == "none" {
+        return Ok(Vec::new());
+    }
+    let list: Vec<String> = v
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if list.is_empty() {
+        return Err("--forward needs addresses (addr,addr,..) or none".into());
+    }
+    Ok(list)
 }
 
 fn until(a: &mut Args) -> Result<Option<Option<NaiveDate>>, String> {
@@ -140,14 +160,23 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<MailOp, String> {
                 until: until(a)?,
             };
             let autoreply = (r != AutoReplyArgs::default()).then_some(r);
+            let forward = a.value("forward")?.map(|v| forward_list(&v)).transpose()?;
+            let keep_copy = on_off(a, "keep-copy")?;
             let layout = a.value("layout")?;
-            if quota_mb.is_none() && autoreply.is_none() && layout.is_none() {
+            if quota_mb.is_none()
+                && autoreply.is_none()
+                && forward.is_none()
+                && keep_copy.is_none()
+                && layout.is_none()
+            {
                 return Err("nothing to change".into());
             }
             MailOp::MailboxUpdate {
                 address,
                 quota_mb,
                 autoreply,
+                forward,
+                keep_copy,
                 layout,
             }
         }
@@ -334,6 +363,8 @@ pub async fn run(core: &Core, op: MailOp, as_json: bool) -> CoreResult<()> {
             address,
             quota_mb,
             autoreply,
+            forward,
+            keep_copy,
             layout,
         } => {
             let id = mail::resolve_mailbox(core, &address).await?;
@@ -350,6 +381,10 @@ pub async fn run(core: &Core, op: MailOp, as_json: bool) -> CoreResult<()> {
                 id,
                 quota_mb,
                 autoreply,
+                forward: (forward.is_some() || keep_copy.is_some()).then_some(ForwardInput {
+                    to: forward,
+                    keep_copy,
+                }),
                 client_layout: layout,
             };
             show(
@@ -456,6 +491,13 @@ fn mailbox_fields(m: &Mailbox) -> String {
         if let Some(u) = m.autoreply.until {
             pairs.push(("until", u.to_string()));
         }
+    }
+    if !m.forward.to.is_empty() {
+        pairs.push(("forwards to", m.forward.to.join(", ")));
+        pairs.push((
+            "keeps a copy",
+            if m.forward.keep_copy { "yes" } else { "no" }.into(),
+        ));
     }
     pairs.push(("updated", time(&m.updated_at)));
     fields(&pairs)
@@ -729,6 +771,41 @@ mod tests {
         assert_eq!(r.enabled, Some(true));
         assert_eq!(r.until, Some(None));
         assert!(parse_args("mailbox", "update", &["i@a.test", "--until", "x"]).is_err());
+        assert_eq!(
+            parse_args(
+                "mailbox",
+                "update",
+                &[
+                    "i@a.test",
+                    "--forward",
+                    "x@b.test, y@c.test",
+                    "--keep-copy",
+                    "off"
+                ]
+            ),
+            Ok(MailOp::MailboxUpdate {
+                address: "i@a.test".into(),
+                quota_mb: None,
+                autoreply: None,
+                forward: Some(vec!["x@b.test".into(), "y@c.test".into()]),
+                keep_copy: Some(false),
+                layout: None,
+            })
+        );
+        assert!(matches!(
+            parse_args("mailbox", "update", &["i@a.test", "--forward", "none"]),
+            Ok(MailOp::MailboxUpdate { forward: Some(f), keep_copy: None, .. }) if f.is_empty()
+        ));
+        assert!(matches!(
+            parse_args("mailbox", "update", &["i@a.test", "--keep-copy", "on"]),
+            Ok(MailOp::MailboxUpdate {
+                forward: None,
+                keep_copy: Some(true),
+                ..
+            })
+        ));
+        assert!(parse_args("mailbox", "update", &["i@a.test", "--keep-copy", "x"]).is_err());
+        assert!(parse_args("mailbox", "update", &["i@a.test", "--forward", ","]).is_err());
         assert!(parse_args("mailbox", "remove", &["i@a.test"]).is_err());
         assert!(parse_args("mail", "nope", &[]).is_err());
     }
