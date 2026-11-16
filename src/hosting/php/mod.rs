@@ -28,11 +28,15 @@ pub struct Pool<'a> {
     pub user: &'a str,
     /// Site base dir (`<vhosts>/<domain>`), the only tree PHP may touch besides /tmp.
     pub base: &'a Path,
+    /// The pool's slow log. FPM's master writes it as root, so it is in the root-owned log tree
+    /// (`observability::sitelogs::php_slowlog`), never in the home.
+    pub slowlog: &'a Path,
 }
 
 /// Isolation, process manager and logging part of a pool, listening on `socket`.
 fn render_base(p: &Pool, socket: &str) -> String {
     let (domain, user, base) = (p.domain, p.user, p.base.display());
+    let slowlog = p.slowlog.display();
     format!(
         r#"; Managed by metrial. Manual changes are overwritten.
 [metrial-{domain}]
@@ -48,7 +52,7 @@ pm.process_idle_timeout = 10s
 security.limit_extensions = .php
 php_admin_value[open_basedir] = {base}/:/tmp/
 php_admin_value[error_log] = {base}/logs/php-error.log
-slowlog = {base}/logs/php-slow.log
+slowlog = {slowlog}
 request_slowlog_timeout = 5s
 php_admin_flag[log_errors] = on
 "#
@@ -135,6 +139,7 @@ mod tests {
                 domain: "a.test",
                 user: "m1",
                 base: Path::new("/var/www/vhosts/a.test"),
+                slowlog: Path::new("/var/log/metrial/sites/a.test/php-slow.log"),
             },
             "/run/php/metrial-a.test.sock",
         );
@@ -145,6 +150,8 @@ mod tests {
         assert!(conf.contains("listen.mode = 0660"));
         assert!(conf.contains("pm = ondemand"));
         assert!(conf.contains("open_basedir] = /var/www/vhosts/a.test/:/tmp/"));
+        assert!(conf.contains("\nslowlog = /var/log/metrial/sites/a.test/php-slow.log\n"));
+        assert!(!conf.contains("/var/www/vhosts/a.test/logs/php-slow"));
     }
 
     #[test]

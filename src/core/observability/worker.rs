@@ -64,7 +64,11 @@ async fn sample(core: &Core, traffic: bool) -> CoreResult<()> {
     Ok(())
 }
 
-/// Upgrade policies/pools once at startup; new domains already render the same settings.
+/// Upgrade once at startup; new domains already render the same settings. Per subscription:
+/// the root-owned log tree and its rotation policy, the PHP pools' slow log path (a reload per
+/// affected PHP version), and, for every vhost that still names log files outside the tree, a
+/// re-render. All stale vhosts of the server go through one batch (one `nginx -t` and one
+/// reload). Nothing runs again once everything is current, so a restart reloads nothing.
 async fn initialize(core: &Core) -> CoreResult<()> {
     let owners: Vec<(i64, String, String, Vec<String>)> =
         sqlx::query_as("SELECT s.id,s.domain,s.sys_user,array_agg(d.name) FROM subscriptions s JOIN domains d ON d.subscription_id=s.id GROUP BY s.id")
@@ -76,12 +80,15 @@ async fn initialize(core: &Core) -> CoreResult<()> {
         for (id, domain, user, domains) in owners {
             let result = (|| {
                 let mut prepared = false;
+                let mut stale = false;
                 for name in domains {
-                    prepared |= host.logs_prepare(&domain, &name, &user)?;
+                    let p = host.logs_prepare(&domain, &name, &user)?;
+                    prepared |= p.changed;
+                    stale |= p.vhost_stale;
                 }
                 let rotation = host.logs_rotation(&domain, &user)?;
                 let pools = host.logs_php_slowlog(&domain)?;
-                Ok::<_, crate::privsep::Fault>((rotation || prepared, pools))
+                Ok::<_, crate::privsep::Fault>((rotation || prepared, pools, stale))
             })();
             outcomes.push((id, result));
         }
@@ -89,12 +96,16 @@ async fn initialize(core: &Core) -> CoreResult<()> {
     })
     .await?;
     let mut changed = vec![];
+    let mut stale = vec![];
     let mut versions = std::collections::BTreeSet::new();
     for (id, outcome) in outcomes {
         match outcome {
-            Ok((rotation, pools)) => {
+            Ok((rotation, pools, vhost_stale)) => {
                 if rotation || !pools.is_empty() {
                     changed.push(id);
+                }
+                if vhost_stale {
+                    stale.push(id);
                 }
                 versions.extend(pools);
             }
@@ -117,9 +128,28 @@ async fn initialize(core: &Core) -> CoreResult<()> {
         Ok(host.logs_php_reload(versions.into_iter().collect())?)
     })
     .await;
-    for id in changed {
-        let log = super::super::actions::Entry::new("observability.initialize").subscription(id);
-        if let Err(e) = log.finish(core, &Actor::System, reloaded.clone()).await {
+    // The vhosts after the pools: nginx opens the new log files once, right away.
+    let mut rendered: std::collections::BTreeMap<i64, CoreResult<()>> =
+        super::super::domains::resync_all(core, &stale)
+            .await
+            .into_iter()
+            .collect();
+    let mut ids: Vec<i64> = changed.iter().chain(&stale).copied().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        let mut result = if changed.contains(&id) {
+            reloaded.clone()
+        } else {
+            Ok(())
+        };
+        let mut log =
+            super::super::actions::Entry::new("observability.initialize").subscription(id);
+        if let Some(r) = rendered.remove(&id) {
+            log.detail("vhosts_rerendered", r.is_ok());
+            result = result.and(r);
+        }
+        if let Err(e) = log.finish(core, &Actor::System, result).await {
             eprintln!("logging {id}: {e}");
         }
     }

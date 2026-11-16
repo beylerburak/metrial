@@ -122,8 +122,10 @@ async fn real_nginx_incremental_stats_and_scope() {
         "sh",
         "-c",
         &format!(
-            "truncate -s0 {}/logs/access.log",
-            core.hosting.vhosts_root.join(&domain).display()
+            "truncate -s0 {}/access.log",
+            crate::hosting::observability::sitelogs::domain_dir(&core.hosting, &domain, &domain)
+                .unwrap()
+                .display()
         ),
     ]);
     for path in ["/", "/", "/missing", "/missing"] {
@@ -248,8 +250,10 @@ async fn real_nginx_incremental_stats_and_scope() {
         "sh",
         "-c",
         &format!(
-            "truncate -s0 {}/logs/access.log",
-            core.hosting.vhosts_root.join(&domain).display()
+            "truncate -s0 {}/access.log",
+            crate::hosting::observability::sitelogs::domain_dir(&core.hosting, &domain, &domain)
+                .unwrap()
+                .display()
         ),
     ]);
     let r = client.get(format!("{base}/")).send().await.unwrap();

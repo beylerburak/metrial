@@ -384,8 +384,22 @@ pub(crate) async fn sync(
     subscription_id: i64,
     status: &str,
 ) -> CoreResult<()> {
+    let confs = confs_of(core, conn, subscription_id, Some(status)).await?;
+    super::security::render(core, conn, confs).await
+}
+
+/// The vhost configs of every domain of the subscription from the DB state (`status`: the new
+/// one, or the stored one). Locks the subscription row.
+async fn confs_of(
+    core: &Core,
+    conn: &mut PgConnection,
+    subscription_id: i64,
+    status: Option<&str>,
+) -> CoreResult<Vec<DomainConf>> {
     let mut owner = lock_owner(conn, subscription_id).await?;
-    owner.status = status.to_string();
+    if let Some(status) = status {
+        owner.status = status.to_string();
+    }
     let domains = domains_of(conn, subscription_id).await?;
     let certs = certificates_of(conn, subscription_id).await?;
     let mut confs: Vec<DomainConf> = domains
@@ -395,7 +409,7 @@ pub(crate) async fn sync(
     // Through the caller's transaction, so a runtime changed in it is rendered.
     super::apps::patch_confs(conn, &mut confs).await?;
     super::mail::patch_confs(core, conn, &mut confs).await?;
-    super::security::render(core, conn, confs).await
+    Ok(confs)
 }
 
 /// Re-renders every vhost of the subscription with its current status (after a change that
@@ -411,6 +425,58 @@ pub(crate) async fn resync(
         .await?
         .ok_or_else(|| CoreError::not_found("subscription"))?;
     sync(core, conn, subscription_id, &status).await
+}
+
+/// Vhosts per batch of [`resync_all`]: well below the helper's limit for one apply (2000).
+const RESYNC_BATCH: usize = 1000;
+
+/// Re-renders the vhosts of these subscriptions with their current status (an upgrade changed
+/// what a vhost contains, e.g. the log paths). All of them go through the helper in one batch,
+/// so the whole fleet costs one `nginx -t` and one reload (more only above [`RESYNC_BATCH`]
+/// vhosts). One broken home aborts a whole batch, so when it fails every subscription is
+/// retried on its own and the others still get through. The result is per subscription.
+pub(crate) async fn resync_all(core: &Core, ids: &[i64]) -> Vec<(i64, CoreResult<()>)> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    match resync_batches(core, ids).await {
+        Ok(()) => ids.iter().map(|id| (*id, Ok(()))).collect(),
+        Err(e) if ids.len() == 1 => vec![(ids[0], Err(e))],
+        Err(e) => {
+            eprintln!("re-rendering all vhosts at once failed ({e}); trying each subscription");
+            let mut out = Vec::new();
+            for id in ids {
+                out.push((*id, resync_alone(core, *id).await));
+            }
+            out
+        }
+    }
+}
+
+async fn resync_batches(core: &Core, ids: &[i64]) -> CoreResult<()> {
+    let mut ids = ids.iter().copied().peekable();
+    while ids.peek().is_some() {
+        let mut tx = core.db.begin().await?;
+        let mut confs = Vec::new();
+        while let Some(id) = ids.peek().copied() {
+            let more = confs_of(core, &mut tx, id, None).await?;
+            if !confs.is_empty() && confs.len() + more.len() > RESYNC_BATCH {
+                break;
+            }
+            confs.extend(more);
+            ids.next();
+        }
+        super::security::render(core, &mut tx, confs).await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+async fn resync_alone(core: &Core, id: i64) -> CoreResult<()> {
+    let mut tx = core.db.begin().await?;
+    resync(core, &mut tx, id).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Removes the vhosts of the additional domains and every stored certificate before the

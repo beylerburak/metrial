@@ -1,105 +1,18 @@
-//! User-owned log files and panel-owned logging configuration.
-use super::log_file;
-use crate::hosting::{HostingConfig, guard};
-use std::{
-    io,
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
-    path::Path,
-};
-/// Precreate log files as the subscription user. Adopt legacy root-owned nginx files by
-/// descriptor only, so rotation can safely run unprivileged even inside customer homes.
-pub fn prepare_logs(cfg: &HostingConfig, main: &str, domain: &str, user: &str) -> io::Result<bool> {
-    if !crate::hosting::valid_domain(domain) {
-        return Err(io::Error::other("invalid domain"));
-    }
-    let mut changed = false;
-    use crate::hosting::files::{Files, FilesError, Limits};
-    let files = Files::new(
-        cfg,
-        &crate::hosting::SiteSpec {
-            domain: main.into(),
-            sys_user: user.into(),
-            php_version: None,
-        },
-        Limits::default(),
-    )
-    .map_err(io::Error::other)?;
-    let uid = if cfg.system {
-        let out = std::process::Command::new("id")
-            .args(["-u", "--", user])
-            .output()?;
-        if !out.status.success() {
-            return Err(io::Error::other("unknown log owner"));
-        }
-        let uid = String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse::<u32>()
-            .map_err(io::Error::other)?;
-        if uid == 0 {
-            return Err(io::Error::other("root log owner refused"));
-        }
-        Some(uid)
-    } else {
-        None
-    };
-    // nginx's worker user, the same name nginx.conf runs as (scripts/install.sh).
-    let web_uid = crate::hosting::security::system_uid(crate::hosting::system::WEB_GROUP);
-    let kinds: &[&str] = if domain == main {
-        &["access", "error", "php-error", "php-slow"]
-    } else {
-        &["access", "error"]
-    };
-    files
-        .create_dir_all(&if domain == main {
-            "logs".into()
-        } else {
-            format!("logs/{domain}")
-        })
-        .map_err(io::Error::other)?;
-    for kind in kinds {
-        let name = match *kind {
-            "access" => "access.log",
-            "error" => "error.log",
-            "php-error" => "php-error.log",
-            _ => "php-slow.log",
-        };
-        let rel = if domain == main {
-            format!("logs/{name}")
-        } else {
-            format!("logs/{domain}/{name}")
-        };
-        match files.create_file(&rel) {
-            Ok(()) => {
-                changed = true;
-            }
-            Err(FilesError::AlreadyExists(_)) => {}
-            Err(e) => return Err(io::Error::other(e)),
-        }
-        let file = log_file(cfg, main, domain, kind)?;
-        if let Some(uid) = uid {
-            let meta = file.metadata()?;
-            let owner = meta.uid();
-            changed |= owner != uid || meta.mode() & 0o777 != 0o640;
-            // nginx's master chowns open logs to its worker user when it reopens them (USR1),
-            // so a file owned by the web server user is adopted like a root-owned one.
-            if owner != 0 && owner != uid && Some(owner) != web_uid {
-                return Err(io::Error::other("unexpected log file owner"));
-            }
-            // SAFETY: the descriptor is a guarded regular file with one link. fchown/fchmod
-            // affect that pinned file, never a customer-swapped path. Preserve its group.
-            unsafe {
-                if libc::fchown(file.as_raw_fd(), uid, u32::MAX) != 0
-                    || libc::fchmod(file.as_raw_fd(), 0o640) != 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-            }
-        }
-    }
-    Ok(changed)
-}
+//! Panel-owned logging configuration: the rotation policy and the PHP pools' slow log path.
+use crate::hosting::HostingConfig;
+use std::{io, path::Path};
 
-/// Root-owned rotation policy beside other panel configuration (outside customer homes).
+/// Root-owned rotation policy beside other panel configuration (outside customer homes), in
+/// two parts:
+///
+/// - The root-owned log tree ([`super::sitelogs`]) rotates as root, without `su`: nothing in
+///   it belongs to or can be changed by the subscription user, so root never touches a path a
+///   customer influences. `su <user>` would not even work there (the user cannot write the
+///   rotated copies). The policy names the folder of the main domain and of every additional
+///   domain, so it needs no update when domains change.
+/// - `php-error.log`, written by the pool's worker as the user, stays in the home and rotates
+///   as the user (`su`), as before. Old access/error logs left in a home by earlier versions are
+///   plain customer files that nothing rotates or opens any more.
 pub fn rotation(cfg: &HostingConfig, main: &str, user: &str) -> io::Result<bool> {
     if !crate::hosting::valid_domain(main) || !crate::hosting::validate::valid_sys_user(user) {
         return Err(io::Error::other("invalid rotation owner"));
@@ -107,14 +20,7 @@ pub fn rotation(cfg: &HostingConfig, main: &str, user: &str) -> io::Result<bool>
     let target = rotation_path(cfg, main)?;
     let root = target.parent().expect("rotation directory");
     std::fs::create_dir_all(root)?;
-    let logs = std::path::absolute(cfg.vhosts_root.join(main).join("logs"))?;
-    let path = logs
-        .to_str()
-        .filter(|p| !p.contains(['\n', '\r', '"', '\\']))
-        .ok_or_else(|| io::Error::other("invalid log path"))?;
-    let content = format!(
-        "# Managed by metrial\n\"{path}/*.log\" \"{path}/*/*.log\" {{\n    daily\n    rotate 14\n    compress\n    delaycompress\n    missingok\n    notifempty\n    copytruncate\n    su {user} {user}\n}}\n"
-    );
+    let content = rotation_policy(cfg, main, user)?;
     if std::fs::read_to_string(&target).ok().as_deref() == Some(&content) {
         return Ok(false);
     }
@@ -122,6 +28,25 @@ pub fn rotation(cfg: &HostingConfig, main: &str, user: &str) -> io::Result<bool>
     std::fs::write(&tmp, content)?;
     std::fs::rename(tmp, target)?;
     Ok(true)
+}
+
+fn quoted_path(path: &Path) -> io::Result<&str> {
+    path.to_str()
+        .filter(|p| !p.contains(['\n', '\r', '"', '\\']))
+        .ok_or_else(|| io::Error::other("invalid log path"))
+}
+
+const OPTIONS: &str = "    daily\n    rotate 14\n    compress\n    delaycompress\n    missingok\n    notifempty\n    copytruncate\n";
+
+/// The policy file's text (pure: no filesystem access).
+fn rotation_policy(cfg: &HostingConfig, main: &str, user: &str) -> io::Result<String> {
+    let site = super::sitelogs::site_dir(cfg, main)?;
+    let site = quoted_path(&site)?;
+    let home = std::path::absolute(cfg.vhosts_root.join(main).join("logs"))?;
+    let home = quoted_path(&home)?;
+    Ok(format!(
+        "# Managed by metrial\n\"{site}/*.log\" \"{site}/*/*.log\" {{\n{OPTIONS}}}\n\"{home}/php-error.log\" {{\n{OPTIONS}    su {user} {user}\n}}\n"
+    ))
 }
 
 fn rotation_path(cfg: &HostingConfig, main: &str) -> io::Result<std::path::PathBuf> {
@@ -146,15 +71,13 @@ pub fn remove_rotation(cfg: &HostingConfig, main: &str) -> io::Result<()> {
     }
 }
 
-/// Upgrade existing panel-owned PHP pools without changing their validated settings.
+/// Points the slow log of the domain's existing PHP pools at the root-owned log tree and adds
+/// it where a pool has none, without changing their validated settings. FPM's master opens the
+/// slow log as root, so it must never name a path in a home. Returns the PHP versions whose pool
+/// changed (they need a reload).
 pub fn ensure_php_logs(cfg: &HostingConfig, domain: &str) -> io::Result<Vec<String>> {
-    let Some(home) = guard::site_dir(&cfg.vhosts_root, domain)? else {
-        return Ok(vec![]);
-    };
-    let Some(logs) = guard::site_child(&home, "logs")? else {
-        return Ok(vec![]);
-    };
-    let path = logs
+    let path = super::sitelogs::php_slowlog(cfg, domain)?;
+    let path = path
         .to_str()
         .filter(|p| {
             p.bytes()
@@ -163,17 +86,97 @@ pub fn ensure_php_logs(cfg: &HostingConfig, domain: &str) -> io::Result<Vec<Stri
         .ok_or_else(|| io::Error::other("invalid PHP log path"))?;
     let mut versions = vec![];
     for (version, pool) in crate::hosting::php::existing_pools(cfg, domain) {
-        let mut content = std::fs::read_to_string(&pool)?;
-        if !content
-            .lines()
-            .any(|l| l.trim_start().starts_with("slowlog ="))
-        {
-            content.push_str(&format!(
-                "\nslowlog = {path}/php-slow.log\nrequest_slowlog_timeout = 5s\n"
-            ));
-            crate::hosting::php::write_pool(&pool, &content)?;
+        let content = std::fs::read_to_string(&pool)?;
+        if let Some(updated) = with_slowlog(&content, path) {
+            crate::hosting::php::write_pool(&pool, &updated)?;
             versions.push(version);
         }
     }
     Ok(versions)
+}
+
+/// `content` with exactly one `slowlog = <path>` line; `None` when it already has it.
+fn with_slowlog(content: &str, path: &str) -> Option<String> {
+    let line = format!("slowlog = {path}");
+    let is_slowlog = |l: &str| {
+        l.trim_start()
+            .strip_prefix("slowlog")
+            .is_some_and(|rest| rest.trim_start().starts_with('='))
+    };
+    let lines: Vec<&str> = content.lines().collect();
+    if lines.iter().filter(|l| is_slowlog(l)).count() == 1 && lines.iter().any(|l| l.trim() == line)
+    {
+        return None;
+    }
+    let had = lines.iter().any(|l| is_slowlog(l));
+    let mut out: Vec<String> = Vec::new();
+    let mut placed = false;
+    for l in lines {
+        if is_slowlog(l) {
+            if !placed {
+                out.push(line.clone());
+                placed = true;
+            }
+        } else {
+            out.push(l.to_string());
+        }
+    }
+    if !had {
+        out.push(line);
+        out.push("request_slowlog_timeout = 5s".into());
+    }
+    Some(out.join("\n") + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NEW: &str = "/var/log/metrial/sites/a.test/php-slow.log";
+
+    #[test]
+    fn slowlog_is_added_replaced_and_left_alone() {
+        let old = "[p]\nuser = m1\nslowlog = /var/www/vhosts/a.test/logs/php-slow.log\nrequest_slowlog_timeout = 5s\n";
+        let fixed = with_slowlog(old, NEW).unwrap();
+        assert_eq!(
+            fixed,
+            format!("[p]\nuser = m1\nslowlog = {NEW}\nrequest_slowlog_timeout = 5s\n")
+        );
+        assert!(with_slowlog(&fixed, NEW).is_none(), "idempotent");
+        assert_eq!(
+            with_slowlog("[p]\nuser = m1\n", NEW).unwrap(),
+            format!("[p]\nuser = m1\nslowlog = {NEW}\nrequest_slowlog_timeout = 5s\n")
+        );
+        // A duplicated line collapses to one.
+        let twice = format!("slowlog = {NEW}\nx = 1\nslowlog=/home/x\n");
+        assert_eq!(
+            with_slowlog(&twice, NEW).unwrap(),
+            format!("slowlog = {NEW}\nx = 1\n")
+        );
+    }
+
+    #[test]
+    fn rotation_policy_has_no_su_for_the_root_owned_tree() {
+        let cfg = HostingConfig::dev();
+        let text = rotation_policy(&cfg, "a.test", "m1").unwrap();
+        let site = super::super::sitelogs::site_dir(&cfg, "a.test").unwrap();
+        let (tree, home) = text
+            .split_once("\n\"")
+            .unwrap()
+            .1
+            .split_once("\n\"")
+            .unwrap();
+        // The tree's stanza names only the root-owned folders and carries no `su`.
+        assert!(
+            tree.starts_with(&format!("{}/*.log\"", site.display())),
+            "{tree}"
+        );
+        assert!(!tree.contains("su "), "{tree}");
+        // The home's stanza is only php-error.log, rotated as the user.
+        assert!(home.contains("/logs/php-error.log\" {"), "{home}");
+        assert!(home.trim_end().ends_with("su m1 m1\n}"), "{home}");
+        assert_eq!(text.matches("su m1 m1").count(), 1);
+        assert!(!text.contains("/logs/*.log"));
+        assert!(!text.contains("/logs/access.log"));
+    }
 }

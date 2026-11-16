@@ -94,6 +94,7 @@ mod tests {
             domain: "a.test",
             user: "m1",
             base: Path::new("/var/www/vhosts/a.test"),
+            slowlog: Path::new("/var/log/metrial/sites/a.test/php-slow.log"),
         }
     }
 

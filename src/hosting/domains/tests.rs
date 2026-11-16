@@ -71,12 +71,22 @@ fn extra_domain_gets_own_docroot_logs_and_shared_pool() {
     prepare(&env.cfg, &c).unwrap();
     let home = fs::canonicalize(env.root.join("vhosts/example.com")).unwrap();
     assert!(home.join("shop.test/index.html").exists());
-    assert!(home.join("logs/shop.test").is_dir());
+    // Logs are not in the home: nothing is created there for the domain.
+    assert!(!home.join("logs/shop.test").exists());
     let out = render(&env.cfg, &c).unwrap();
     assert!(out.contains("server_name shop.test;"));
     assert!(out.contains(&format!("root \"{}/shop.test\";", home.display())));
     assert!(out.contains("fastcgi_pass unix:/run/php/metrial-example.com-8.3.sock;"));
-    assert!(out.contains(&format!("{}/logs/shop.test/access.log", home.display())));
+    let tree = crate::hosting::observability::sitelogs::root(&env.cfg);
+    assert!(out.contains(&format!(
+        "{}/example.com/shop.test/access.log",
+        tree.display()
+    )));
+    assert!(out.contains(&format!(
+        "{}/example.com/shop.test/error.log",
+        tree.display()
+    )));
+    assert!(!out.contains(&home.join("logs").display().to_string()));
     // A second prepare keeps existing content.
     fs::write(home.join("shop.test/index.html"), "mine").unwrap();
     prepare(&env.cfg, &c).unwrap();
@@ -100,10 +110,16 @@ fn main_and_alias_share_httpdocs() {
     }
     let main_out = render(&env.cfg, &main).unwrap();
     assert!(main_out.contains("server_name example.com www.example.com;"));
-    assert!(main_out.contains("/logs/access.log"));
+    let tree = crate::hosting::observability::sitelogs::root(&env.cfg);
+    assert!(main_out.contains(&format!("{}/example.com/access.log", tree.display())));
+    assert!(!main_out.contains("/vhosts/example.com/logs"));
     let alias_out = render(&env.cfg, &alias).unwrap();
     assert!(alias_out.contains("/example.com/httpdocs\";"));
-    assert!(alias_out.contains("/logs/example.net/access.log"));
+    assert!(alias_out.contains(&format!(
+        "{}/example.com/example.net/access.log",
+        tree.display()
+    )));
+    assert!(!alias_out.contains("/vhosts/example.com/logs"));
 }
 
 #[test]
@@ -663,4 +679,32 @@ fn extra_hosts_are_validated() {
     r.hosts = vec!["x.test".into()];
     assert!(r.validate().is_err());
     assert!(prepare(&env.cfg, &r).is_err());
+}
+
+/// The customer owns `logs/` in the home and may replace it (or the files in it) with symlinks:
+/// the rendered nginx config must not depend on it, since nginx's root master opens the log
+/// paths it names.
+#[test]
+fn a_customer_symlink_at_the_home_logs_cannot_change_the_rendered_log_paths() {
+    let env = Env::new("hostile-logs");
+    let home = env.root.join("vhosts/example.com");
+    fs::remove_dir_all(home.join("logs")).unwrap();
+    symlink("/etc", home.join("logs")).unwrap();
+    let c = conf("example.com", files("httpdocs"));
+    prepare(&env.cfg, &c).unwrap();
+    let out = render(&env.cfg, &c).unwrap();
+    let tree = crate::hosting::observability::sitelogs::root(&env.cfg);
+    assert!(out.contains(&format!(
+        "access_log \"{}/example.com/access.log\";",
+        tree.display()
+    )));
+    assert!(out.contains(&format!(
+        "error_log \"{}/example.com/error.log\";",
+        tree.display()
+    )));
+    assert!(!out.contains("/logs/"), "{out}");
+    assert!(!out.contains("/etc"), "{out}");
+    // The files nginx will open exist in the tree before the config is applied.
+    assert!(tree.join("example.com/access.log").is_file());
+    assert!(!home.join("logs").join("access.log").exists());
 }

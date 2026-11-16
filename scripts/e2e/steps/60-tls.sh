@@ -80,7 +80,7 @@ always_https_on() {
 }
 
 tls_always_https_issue() {
-  local log=/var/www/vhosts/$AH_DOM/logs/access.log code
+  local log=/var/log/metrial/sites/$AH_DOM/access.log code
   m subscription create "$AH_DOM" --plan e2e >/dev/null || return 1
   # The probe resolves the name like Let's Encrypt would (here: the box's own resolver).
   boxsh "grep -q ' $AH_DOM\$' /etc/hosts || echo '$BOX_IP $AH_DOM' >> /etc/hosts"

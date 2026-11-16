@@ -20,6 +20,8 @@ pub fn remove(cfg: &HostingConfig, domain: &str, sys_user: &str) -> io::Result<(
     nginx::remove(&cfg.nginx_sites, domain, cfg.reload_nginx)?;
     php::remove_pools(cfg, domain, cfg.system)?;
     super::observability::remove_rotation(cfg, domain)?;
+    // The root-owned log tree goes with the site (a recycled group id must not see old logs).
+    super::observability::remove_site_logs(cfg, domain)?;
     if cfg.system && system::user_exists(sys_user) {
         delete_user_when_idle(sys_user)?;
     }

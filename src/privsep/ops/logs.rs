@@ -54,7 +54,7 @@ pub enum Req {
         inode: String,
         position: u64,
     },
-    /// Precreate the domain's log files owned by the subscription's user.
+    /// Create the domain's folders and log files in the root-owned log tree (nothing in the home).
     Prepare {
         main: String,
         domain: String,
@@ -86,6 +86,15 @@ pub enum Req {
 
 /// What a file read found: `None` when the log does not exist yet.
 pub type Found = Option<Batch>;
+
+/// Answer of [`Req::Prepare`].
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Prepared {
+    /// Something in the log tree was created or repaired.
+    pub changed: bool,
+    /// The domain's vhost file still names log files outside the tree: render it again.
+    pub vhost_stale: bool,
+}
 
 pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
     no_fds(&fds)?;
@@ -160,7 +169,12 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
         }
         Req::Prepare { main, domain, user } => {
             check_file_request(ctx, &main, &domain, &user)?;
-            Done::value(&obs::prepare_logs(cfg, &main, &domain, &user)?)
+            let changed = obs::prepare_logs(cfg, &main, &domain, &user)?;
+            let vhost_stale = obs::vhost_stale(cfg, &main, &domain)?;
+            Done::value(&Prepared {
+                changed,
+                vhost_stale,
+            })
         }
         Req::Rotation { main, user } => {
             account::site_user(cfg, &main, &user)?;
@@ -329,7 +343,7 @@ impl Host {
         Ok(total)
     }
 
-    pub fn logs_prepare(&self, main: &str, domain: &str, user: &str) -> Result<bool, Fault> {
+    pub fn logs_prepare(&self, main: &str, domain: &str, user: &str) -> Result<Prepared, Fault> {
         self.call(Request::Logs(Req::Prepare {
             main: main.into(),
             domain: domain.into(),
@@ -407,9 +421,11 @@ mod tests {
     }
 
     fn site(root: &std::path::Path) {
-        fs::create_dir_all(root.join("vhosts/a.test/logs/b.test")).unwrap();
+        // The home exists (readers pin it) but holds no nginx logs; those are in the tree.
+        fs::create_dir_all(root.join("vhosts/a.test")).unwrap();
+        fs::create_dir_all(root.join("nginx/sitelogs/a.test/b.test")).unwrap();
         fs::write(
-            root.join("vhosts/a.test/logs/access.log"),
+            root.join("nginx/sitelogs/a.test/access.log"),
             "one\ntwo error\nthree\n",
         )
         .unwrap();
@@ -686,7 +702,7 @@ mod tests {
             .unwrap();
         assert_eq!(open.lines.len(), 3);
         assert_eq!(open.position, 20);
-        let log = tmp.path().join("vhosts/a.test/logs/access.log");
+        let log = tmp.path().join("nginx/sitelogs/a.test/access.log");
         let mut text = fs::read_to_string(&log).unwrap();
         text.push_str("four\nfive");
         fs::write(&log, text).unwrap();
@@ -716,7 +732,7 @@ mod tests {
     fn busy_logs_are_read_in_bounded_chunks() {
         let tmp = tempfile::tempdir().unwrap();
         site(tmp.path());
-        let log = tmp.path().join("vhosts/a.test/logs/access.log");
+        let log = tmp.path().join("nginx/sitelogs/a.test/access.log");
         let line = format!("{}\n", "x".repeat(99));
         fs::write(&log, line.repeat(20_000)).unwrap(); // about 2 MB
         let host = Host::Local(std::sync::Arc::new(ctx(tmp.path())));
@@ -762,8 +778,49 @@ mod tests {
         host.logs_remove_rotation("a.test").unwrap();
         assert!(!conf.exists());
         host.logs_remove_rotation("a.test").unwrap();
-        host.logs_prepare("a.test", "a.test", "m1").unwrap();
-        assert!(tmp.path().join("vhosts/a.test/logs/php-slow.log").exists());
+        let first = host.logs_prepare("a.test", "a.test", "m1").unwrap();
+        assert!(first.changed);
+        // Everything is in the tree; nothing was created in the home.
+        let tree = tmp.path().join("nginx/sitelogs/a.test");
+        assert!(tree.join("php-slow.log").exists());
+        assert!(tree.join("error.log").exists());
+        assert!(!tmp.path().join("vhosts/a.test/logs").exists());
+        // No vhost yet: nothing to re-render. A vhost naming the home's log files is stale.
+        assert!(!first.vhost_stale);
+        fs::create_dir_all(tmp.path().join("nginx/sites")).unwrap();
+        let vhost = tmp.path().join("nginx/sites/a.test.conf");
+        fs::write(
+            &vhost,
+            "access_log /var/www/vhosts/a.test/logs/access.log;\n",
+        )
+        .unwrap();
+        let second = host.logs_prepare("a.test", "a.test", "m1").unwrap();
+        assert!(!second.changed);
+        assert!(second.vhost_stale);
+        fs::write(
+            &vhost,
+            format!("access_log {}/access.log;\n", tree.display()),
+        )
+        .unwrap();
+        assert!(
+            !host
+                .logs_prepare("a.test", "a.test", "m1")
+                .unwrap()
+                .vhost_stale
+        );
+        // A pool whose slow log still names the home is pointed at the tree (and reloaded).
+        assert!(host.logs_php_slowlog("a.test").unwrap().is_empty());
+        let pools = tmp.path().join("pool.d");
+        fs::create_dir_all(&pools).unwrap();
+        fs::write(
+            pools.join("metrial-a.test.conf"),
+            "[metrial-a.test]\nslowlog = /var/www/vhosts/a.test/logs/php-slow.log\n",
+        )
+        .unwrap();
+        assert_eq!(host.logs_php_slowlog("a.test").unwrap(), [String::new()]);
+        let pool = fs::read_to_string(pools.join("metrial-a.test.conf")).unwrap();
+        assert!(pool.contains(&format!("slowlog = {}/php-slow.log\n", tree.display())));
+        assert!(!pool.contains("/vhosts/"));
         assert!(host.logs_php_slowlog("a.test").unwrap().is_empty());
     }
 

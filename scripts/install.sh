@@ -553,6 +553,10 @@ if ! id -u metrial >/dev/null 2>&1; then
   run useradd --system --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin --user-group metrial
 fi
 run install -d -m 755 -o root -g root "$VHOSTS" "$STATE_DIR" "$STATE_DIR/tls" "$STATE_DIR/panel-acme" "$SITES_DIR" "$LIB_DIR"
+# The per-site nginx logs and PHP slow logs: nginx's and PHP-FPM's root masters open them by path, so
+# they live outside every home, root-owned (docs/observability.md). The helper creates a
+# folder per subscription (root:<its group> 0750) below it and repairs this one at start.
+run install -d -m 755 -o root -g root /var/log/metrial /var/log/metrial/sites
 # /etc/metrial is traverse-only (711, no listing): Dovecot, Postfix, OpenDKIM and sshd read files below it
 # (mail maps, DKIM keys, SSH login keys) as their own users. Secrets inside stay 600/700.
 run install -d -m 711 -o root -g root /etc/metrial

@@ -122,6 +122,7 @@ fn pool() -> Pool<'static> {
         domain: DOMAIN,
         user: "www-data",
         base: Path::new("/srv/site"),
+        slowlog: Path::new("/srv/slow.log"),
     }
 }
 

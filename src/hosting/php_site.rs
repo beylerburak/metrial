@@ -30,11 +30,15 @@ pub fn change_php(
     settings.validate()?;
     let base = fs::canonicalize(cfg.vhosts_root.join(domain))?;
     let docroot = fs::canonicalize(base.join("httpdocs"))?;
-    let logs = fs::canonicalize(base.join("logs"))?;
+    super::observability::prepare_logs(cfg, domain, domain, sys_user)?;
+    // nginx's and FPM's logs are in the root-owned tree, never in the home.
+    let logs = super::observability::sitelogs::domain_dir(cfg, domain, domain)?;
+    let slowlog = super::observability::sitelogs::php_slowlog(cfg, domain)?;
     let pool = Pool {
         domain,
         user: sys_user,
         base: &base,
+        slowlog: &slowlog,
     };
     let repoint = |socket: Option<&str>| {
         let conf = nginx::render(&nginx::Vhost {

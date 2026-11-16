@@ -1,8 +1,10 @@
-//! Docroot and log folders of a domain inside the subscription home.
+//! Docroot of a domain inside the subscription home, and where its logs are.
 //!
 //! The home belongs to the customer, so folders are created as the subscription user in
 //! system mode (root never creates or chowns inside it) and every component is checked for
-//! symlinks before a path is rendered into nginx config.
+//! symlinks before a path is rendered into nginx config. The logs are not in the home at all:
+//! nginx's master (root) opens them by path, so they live in a root-owned tree
+//! ([`crate::hosting::observability::sitelogs`]) and no customer-influenced path is rendered.
 
 use std::{
     fs, io,
@@ -18,6 +20,7 @@ pub struct Paths {
     pub home: PathBuf,
     /// `None` for redirects.
     pub docroot: Option<PathBuf>,
+    /// The root-owned folder of the domain's nginx logs (not inside the home).
     pub logs: PathBuf,
 }
 
@@ -25,14 +28,6 @@ fn docroot_rel(conf: &DomainConf) -> Option<String> {
     match &conf.target {
         Target::Files { docroot } => Some(docroot.clone()),
         Target::Redirect { .. } => None,
-    }
-}
-
-fn logs_rel(conf: &DomainConf) -> String {
-    if conf.is_main() {
-        "logs".into()
-    } else {
-        format!("logs/{}", conf.name)
     }
 }
 
@@ -45,13 +40,14 @@ fn home(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<PathBuf> {
     })
 }
 
-/// Canonical paths of existing folders; fails when one is missing or not plainly inside home.
+/// Canonical path of the existing docroot (fails when it is missing or not plainly inside home)
+/// and the domain's log folder (computed from validated names, nothing is looked up).
 pub fn resolve(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     let home = home(cfg, conf)?;
     let docroot = docroot_rel(conf)
         .map(|rel| checked(&home, &rel))
         .transpose()?;
-    let logs = checked(&home, &logs_rel(conf))?;
+    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, &conf.name)?;
     Ok(Paths {
         home,
         docroot,
@@ -59,7 +55,7 @@ pub fn resolve(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     })
 }
 
-/// Creates missing folders (and a placeholder page in a new docroot), then resolves.
+/// Creates the missing docroot (and a placeholder page in it), then resolves.
 pub fn prepare(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     let home = home(cfg, conf)?;
     if let Some(rel) = docroot_rel(conf)
@@ -67,7 +63,6 @@ pub fn prepare(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     {
         placeholder(cfg, &home.join(&rel), conf)?;
     }
-    ensure(cfg, &home, &logs_rel(conf), &conf.sys_user)?;
     resolve(cfg, conf)
 }
 

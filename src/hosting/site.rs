@@ -100,9 +100,9 @@ fn apply<'a>(
     if let Some(index) = safe::new_file(&docroot_dir, "index.html", 0o644)? {
         write_placeholder(index, &site.domain, owner)?;
     }
-    let (docroot, logs) = (base.join("httpdocs"), base.join("logs"));
+    let docroot = base.join("httpdocs");
 
-    serve(cfg, site, settings, &base, &docroot, &logs, created)
+    serve(cfg, site, settings, &base, &docroot, created)
 }
 
 /// Writes the PHP pool (when the site has PHP) and the normal nginx config. Shared by
@@ -114,10 +114,13 @@ pub(super) fn serve<'a>(
     settings: &PhpSettings,
     base: &Path,
     docroot: &Path,
-    logs: &Path,
     created: &mut Created<'a>,
 ) -> io::Result<()> {
+    // nginx's and FPM's logs live in the root-owned tree, never in the home (see
+    // observability::sitelogs). It must exist before nginx and FPM are told about it.
     super::observability::prepare_logs(cfg, &site.domain, &site.domain, &site.sys_user)?;
+    let logs = super::observability::sitelogs::domain_dir(cfg, &site.domain, &site.domain)?;
+    let slowlog = super::observability::sitelogs::php_slowlog(cfg, &site.domain)?;
     let socket = site
         .php_version
         .as_ref()
@@ -128,6 +131,7 @@ pub(super) fn serve<'a>(
                 domain: &site.domain,
                 user: &site.sys_user,
                 base,
+                slowlog: &slowlog,
             },
             version,
             settings,
@@ -145,7 +149,7 @@ pub(super) fn serve<'a>(
     let conf = nginx::render(&Vhost {
         domain: &site.domain,
         docroot,
-        logs,
+        logs: &logs,
         php_socket: socket.as_deref(),
     });
     created.nginx_conf = nginx::apply(&cfg.nginx_sites, &site.domain, &conf, cfg.reload_nginx)?;
@@ -166,6 +170,10 @@ pub(super) fn rollback(cfg: &HostingConfig, site: &SiteSpec, created: &Created) 
     }
     if let Some(user) = created.user {
         let _ = system::delete_user(user);
+    }
+    // The log tree of a site this call created goes with it (a recycled group id must not see it).
+    if created.base || created.user.is_some() {
+        let _ = super::observability::remove_site_logs(cfg, &site.domain);
     }
     if created.base {
         let _ = fs::remove_dir_all(cfg.vhosts_root.join(&site.domain));

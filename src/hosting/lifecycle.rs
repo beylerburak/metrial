@@ -38,10 +38,9 @@ pub fn resume_with(cfg: &HostingConfig, site: &SiteSpec, settings: &PhpSettings)
         )
     })?;
     let docroot = fs::canonicalize(base.join("httpdocs"))?;
-    let logs = fs::canonicalize(base.join("logs"))?;
 
     let mut created = Created::default();
-    let result = serve(cfg, site, settings, &base, &docroot, &logs, &mut created);
+    let result = serve(cfg, site, settings, &base, &docroot, &mut created);
     if result.is_err() {
         rollback(cfg, site, &created);
     }

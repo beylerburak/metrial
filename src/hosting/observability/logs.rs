@@ -10,32 +10,29 @@ use std::{
         unix::fs::MetadataExt,
     },
 };
-/// Open each component with O_NOFOLLOW, retaining directory descriptors to avoid rename races.
+/// Opens one log file. nginx's logs and the PHP slow log are read from the root-owned tree
+/// (see [`super::sitelogs`]); `php-error`, written by the pool's worker as the user, from the
+/// home. Every component is opened with `O_NOFOLLOW` through retained directory descriptors, so
+/// a rename race cannot redirect the read.
 pub fn log_file(cfg: &HostingConfig, main: &str, domain: &str, kind: &str) -> io::Result<File> {
-    let name = match kind {
-        "access" => "access.log",
-        "error" => "error.log",
-        "php-error" => "php-error.log",
-        "php-slow" => "php-slow.log",
-        _ => return Err(io::Error::other("invalid log kind")),
-    };
     if !crate::hosting::valid_domain(domain) {
         return Err(io::Error::other("invalid domain"));
     }
-    let home = guard::site_dir(&cfg.vhosts_root, main)?
-        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+    let (start, components) = match super::sitelogs::components(main, domain, kind)? {
+        Some(parts) => (super::sitelogs::root(cfg), parts),
+        None => (
+            guard::site_dir(&cfg.vhosts_root, main)?
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?,
+            vec!["logs".to_string(), "php-error.log".to_string()],
+        ),
+    };
     use std::os::unix::fs::OpenOptionsExt;
     let mut dir = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
-        .open(home)?;
-    let mut components = vec!["logs"];
-    if domain != main && !kind.starts_with("php-") {
-        components.push(domain);
-    }
-    components.push(name);
+        .open(start)?;
     for (i, component) in components.iter().enumerate() {
-        let c = std::ffi::CString::new(*component).map_err(io::Error::other)?;
+        let c = std::ffi::CString::new(component.as_str()).map_err(io::Error::other)?;
         let flags = libc::O_RDONLY
             | libc::O_NOFOLLOW
             | libc::O_CLOEXEC
