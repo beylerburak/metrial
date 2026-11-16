@@ -42,6 +42,8 @@ pub fn prepare_logs(cfg: &HostingConfig, main: &str, domain: &str, user: &str) -
     } else {
         None
     };
+    // nginx's worker user, the same name nginx.conf runs as (scripts/install.sh).
+    let web_uid = crate::hosting::security::system_uid(crate::hosting::system::WEB_GROUP);
     let kinds: &[&str] = if domain == main {
         &["access", "error", "php-error", "php-slow"]
     } else {
@@ -78,7 +80,9 @@ pub fn prepare_logs(cfg: &HostingConfig, main: &str, domain: &str, user: &str) -
             let meta = file.metadata()?;
             let owner = meta.uid();
             changed |= owner != uid || meta.mode() & 0o777 != 0o640;
-            if owner != 0 && owner != uid {
+            // nginx's master chowns open logs to its worker user when it reopens them (USR1),
+            // so a file owned by the web server user is adopted like a root-owned one.
+            if owner != 0 && owner != uid && Some(owner) != web_uid {
                 return Err(io::Error::other("unexpected log file owner"));
             }
             // SAFETY: the descriptor is a guarded regular file with one link. fchown/fchmod

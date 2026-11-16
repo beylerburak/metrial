@@ -23,7 +23,7 @@ per poll. The initial SSE event is `snapshot`; subsequent events are `lines`. Re
 
 Rendering a domain also writes a panel-owned logrotate policy: `/etc/logrotate.d/metrial-<main>`
 in system mode, or `<nginx-sites-parent>/logrotate/metrial-<main>` in development. Policies
-rotate daily, retain 14 files, compress and use copytruncate **as the subscription user**, never root. Log files are precreated through the existing user-scoped file engine; legacy root-owned nginx logs are adopted through guarded descriptors. As with all copytruncate policies,
+rotate daily, retain 14 files, compress and use copytruncate **as the subscription user**, never root. Log files are precreated through the existing user-scoped file engine; legacy root-owned nginx logs, and logs nginx chowned to its worker user on a reopen, are adopted through guarded descriptors (startup repairs them). The installer replaces nginx's own logrotate policy with a copytruncate one without the USR1 reopen, because a reopen chowns every open log, customer logs included, to the worker user. As with all copytruncate policies,
 requests during the copy/truncate window can be lost; rotation between collector ticks can
 also discard unread lines. The system's existing logrotate timer must be installed/enabled.
 PHP pools log requests slower than five seconds to `logs/php-slow.log`. Startup upgrades existing policies and pools once, records `observability.initialize` for changed subscriptions, and reloads each affected PHP version once.

@@ -329,6 +329,23 @@ if [ "$DRY_RUN" = 0 ]; then
     note "disabled /etc/nginx/conf.d/default.conf"
   fi
 fi
+# nginx's own rotation must never signal nginx to reopen its logs: on USR1 the root master
+# chowns every open log file (customer logs included, by path) to the worker user, which
+# locks the subscription user out of its own logs (traffic collector, metrial-<domain>
+# rotation) and lets a customer-placed symlink redirect that chown. copytruncate needs no
+# reopen. Same for the distribution and the nginx.org package.
+write_file /etc/logrotate.d/nginx 644 <<'EOF' || true
+# Managed by metrial: copytruncate, no USR1 reopen (see scripts/install.sh)
+/var/log/nginx/*.log {
+	daily
+	missingok
+	rotate 14
+	compress
+	delaycompress
+	notifempty
+	copytruncate
+}
+EOF
 HTTP3=0
 if nginx -V 2>&1 | grep -q -- '--with-http_v3_module'; then HTTP3=1; fi
 note "HTTP/3: $([ "$HTTP3" = 1 ] && echo available || echo not available)"
