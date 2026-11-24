@@ -25,7 +25,7 @@ import {
 } from "@/components/shared/data-view"
 import { Badge } from "@/components/ui/badge"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -70,6 +70,7 @@ export function SubscriptionsTable({
   emptyText,
 }: SubscriptionsTableProps) {
   const t = useMessages(subscriptionsMessages)
+  const isOperator = useIsOperator()
   const isAdmin = useIsAdmin()
   const common = useMessages(commonMessages)
   const localize = useLocalizedPath()
@@ -284,12 +285,12 @@ export function SubscriptionsTable({
           title: t.empty.title,
           description: emptyText ?? t.empty.description,
           action:
-            isAdmin && !hideCustomer ? (
+            isOperator && !hideCustomer ? (
               <OpenCreateButton label={t.add} />
             ) : undefined,
         }}
         rowActions={
-          !isAdmin
+          !isOperator
             ? undefined
             : (s) => {
                 const shown = displayStatus(s)
@@ -328,12 +329,17 @@ export function SubscriptionsTable({
                               disabled: shown === "expired",
                               onSelect: () => changeStatus(s, "resume"),
                             },
-                        {
-                          label: common.delete,
-                          icon: Trash2Icon,
-                          destructive: true,
-                          onSelect: () => setDeleting(s),
-                        },
+                        // Deleting is for full admins only.
+                        ...(isAdmin
+                          ? [
+                              {
+                                label: common.delete,
+                                icon: Trash2Icon,
+                                destructive: true,
+                                onSelect: () => setDeleting(s),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </>
@@ -341,13 +347,13 @@ export function SubscriptionsTable({
               }
         }
       />
-      {isAdmin ? (
+      {isOperator ? (
         <>
           <EditSubscriptionPeek
             subscription={editing}
             onClose={() => setEditing(null)}
           />
-          {deleting ? (
+          {isAdmin && deleting ? (
             <DeleteSubscriptionDialog
               key={deleting.id}
               subscription={deleting}

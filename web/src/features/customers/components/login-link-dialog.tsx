@@ -45,6 +45,9 @@ export function LoginLinkDialog({
           {invite?.emailed && email ? (
             <p className="text-sm">{t.emailed(email)}</p>
           ) : null}
+          {invite?.emailed === false && !invite.email_error ? (
+            <p className="text-sm text-secondary">{t.notEmailed}</p>
+          ) : null}
           {invite?.email_error ? (
             <p className="text-sm text-error">
               {t.emailFailed(invite.email_error)}

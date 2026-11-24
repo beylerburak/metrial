@@ -2,7 +2,7 @@ import { useEffect } from "react"
 import { useLocation } from "react-router"
 
 import { stripLocale } from "@/i18n"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useCustomers } from "@/features/customers"
 import { useSubscriptions } from "@/features/subscriptions"
 
@@ -19,12 +19,12 @@ const DETAIL_ROUTE = /^\/(subscriptions|customers)\/(\d+)\/?$/
  */
 export function RecentVisitRecorder() {
   const { pathname } = useLocation()
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const match = DETAIL_ROUTE.exec(stripLocale(pathname))
   if (!match) return null
   const id = Number(match[2])
   if (match[1] === "subscriptions") return <SubscriptionVisit id={id} />
-  return isAdmin ? <CustomerVisit id={id} /> : null
+  return isOperator ? <CustomerVisit id={id} /> : null
 }
 
 function SubscriptionVisit({ id }: { id: number }) {

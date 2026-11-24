@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { SettingsRow } from "@/components/shared/settings-rows"
 import { Button } from "@/components/ui/button"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 
@@ -14,7 +14,7 @@ import { BuildMemoryDialog } from "./build-memory-dialog"
 export function BuildMemoryRow({ domainId }: { domainId: number }) {
   const { memory: t } = useMessages(buildsMessages)
   const { formatMegabytes } = useFormatters()
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const query = useSiteBuild(domainId)
   const [open, setOpen] = useState(false)
   const build = query.data
@@ -36,7 +36,7 @@ export function BuildMemoryRow({ domainId }: { domainId: number }) {
         </span>
       }
       action={
-        isAdmin ? (
+        isOperator ? (
           <>
             <Button variant="outline" onClick={() => setOpen(true)}>
               {t.change}

@@ -13,6 +13,7 @@ import {
   DashboardTile,
 } from "@/components/shared/dashboard-tile"
 import { Badge } from "@/components/ui/badge"
+import { useIsAdmin } from "@/features/auth"
 import { INTL_LOCALES, useLocale, useLocalizedPath, useMessages } from "@/i18n"
 
 import { dashboardMessages } from "../messages"
@@ -22,6 +23,7 @@ import type { Overview } from "../types"
 export function KpiTiles({ overview: o }: { overview: Overview | undefined }) {
   const t = useMessages(dashboardMessages).kpi
   const localize = useLocalizedPath()
+  const isAdmin = useIsAdmin()
   const locale = INTL_LOCALES[useLocale()]
   const s = o?.subscriptions
   const c = o?.certificates
@@ -89,7 +91,8 @@ export function KpiTiles({ overview: o }: { overview: Overview | undefined }) {
             value={n(o?.databases)}
             hint={o ? t.databasesHint : undefined}
             icon={DatabaseIcon}
-            to={localize("/settings/database-servers")}
+            // The database servers page is for full admins only.
+            to={isAdmin ? localize("/settings/database-servers") : undefined}
           />
         </DashboardStatRow>
       </DashboardTile>

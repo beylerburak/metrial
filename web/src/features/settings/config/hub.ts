@@ -18,6 +18,7 @@ import {
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   StethoscopeIcon,
+  UsersIcon,
 } from "lucide-react"
 
 export type HubGroupKey =
@@ -28,6 +29,7 @@ export type HubEntryKey =
   | "general"
   | "email"
   | "notifications"
+  | "team"
   | "tokens"
   | "databaseServers"
   | "mailServer"
@@ -67,6 +69,7 @@ export const hubGroups: { key: HubGroupKey; entries: HubEntry[] }[] = [
         path: "/settings/notifications",
         icon: BellRingIcon,
       },
+      { key: "team", path: "/settings/team", icon: UsersIcon },
       { key: "tokens", path: "/settings/tokens", icon: KeyRoundIcon },
     ],
   },

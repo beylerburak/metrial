@@ -82,6 +82,15 @@ export function TokensTable({
       sortValue: (token) => scope(token),
     },
     {
+      id: "owner",
+      header: t.columns.owner,
+      width: "minmax(11rem,1.2fr)",
+      hideBelow: "lg",
+      // The panel user (admin or staff) who created the token; older tokens have none.
+      cell: (token) => <MutedCell>{token.user_email ?? "—"}</MutedCell>,
+      sortValue: (token) => token.user_email ?? "",
+    },
+    {
       id: "created",
       header: t.columns.created,
       width: "max-content",
@@ -185,7 +194,9 @@ export function TokensTable({
         filters={filters}
         getRowId={(token) => token.id}
         rowLabel={(token) => token.name}
-        search={(token) => `${token.name} ${scope(token)}`}
+        search={(token) =>
+          `${token.name} ${scope(token)} ${token.user_email ?? ""}`
+        }
         searchPlaceholder={t.search}
         defaultSort={{ id: "name", desc: false }}
         empty={{

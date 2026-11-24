@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { actionsQueryKey } from "@/features/activity"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 
 import { accessKey, changeAccess, fetchAccess } from "../api"
@@ -38,7 +38,7 @@ const Terminal = lazy(() => import("./terminal"))
  */
 export function AccessSection({ id }: { id: number }) {
   const t = useMessages(accessMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const query = useQuery({
     queryKey: accessKey(id),
     queryFn: () => fetchAccess(id),
@@ -66,7 +66,7 @@ export function AccessSection({ id }: { id: number }) {
   if (!info) return <Skeleton className="h-[480px] w-full rounded-xl" />
 
   // Customers manage keys and the password only while their plan allows shell access.
-  const manage = isAdmin || info.shell_access !== "none"
+  const manage = isOperator || info.shell_access !== "none"
   const canConnect = info.active && info.shell_access === "ssh"
   const command = `ssh ${info.port === 22 ? "" : `-p ${info.port} `}${info.user}@${info.host}`
 
@@ -205,7 +205,7 @@ export function AccessSection({ id }: { id: number }) {
     <>
       <ToolPanes left={left}>
         <PaneBar title={t.webTerminal}>
-          {isAdmin && canConnect ? (
+          {isOperator && canConnect ? (
             <CommandChip
               className="w-72 max-md:hidden"
               action={

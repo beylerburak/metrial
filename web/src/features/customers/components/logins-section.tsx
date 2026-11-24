@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
+import { customerLoginsQueryKey } from "../api"
 import { useCustomerLogins, useSetLoginDisabled } from "../hooks/use-logins"
 import { customersMessages } from "../messages"
 import type { CustomerLogin, LoginInvite } from "../types"
@@ -45,7 +46,8 @@ export function LoginsSection({ customerId }: { customerId: number }) {
   const t = useMessages(customersMessages).logins
   const errorMessage = useErrorMessage()
   const query = useCustomerLogins(customerId)
-  const toggle = useSetLoginDisabled(customerId)
+  const listKey = customerLoginsQueryKey(customerId)
+  const toggle = useSetLoginDisabled(listKey)
   const [adding, setAdding] = useState(false)
   const [link, setLink] = useState<{
     invite: LoginInvite
@@ -239,18 +241,18 @@ export function LoginsSection({ customerId }: { customerId: number }) {
         onInvite={(invite, email) => setLink({ invite, reset: false, email })}
       />
       <ResetPasswordDialog
-        customerId={customerId}
+        listKey={listKey}
         login={resetting}
         onClose={() => setResetting(null)}
         onInvite={(invite, email) => setLink({ invite, reset: true, email })}
       />
       <ResetTotpDialog
-        customerId={customerId}
+        listKey={listKey}
         login={resettingTotp}
         onClose={() => setResettingTotp(null)}
       />
       <DeleteLoginDialog
-        customerId={customerId}
+        listKey={listKey}
         login={deleting}
         onClose={() => setDeleting(null)}
       />

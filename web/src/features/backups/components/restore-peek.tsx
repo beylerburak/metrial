@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -54,7 +54,7 @@ type Props = {
 
 export function RestorePeek({ backup, onClose, onRestored }: Props) {
   const t = useMessages(backupsMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const errorMessage = useErrorMessage()
   const subscriptions = useSubscriptionOptions()
   const restore = useRestoreBackup()
@@ -128,7 +128,9 @@ export function RestorePeek({ backup, onClose, onRestored }: Props) {
               { value: "files", label: p.files },
               { value: "database", label: p.database },
               { value: "mail", label: p.mail },
-              ...(isAdmin ? [{ value: "full" as const, label: p.full }] : []),
+              ...(isOperator
+                ? [{ value: "full" as const, label: p.full }]
+                : []),
             ]}
           />
         </Field>
@@ -213,7 +215,7 @@ export function RestorePeek({ backup, onClose, onRestored }: Props) {
             autoComplete="off"
           />
         </Field>
-        {isAdmin ? (
+        {isOperator ? (
           <Field>
             <FieldLabel htmlFor="restore-clone">{p.clone}</FieldLabel>
             <Input id="restore-clone" name="clone" />

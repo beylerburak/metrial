@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { commonMessages, useMessages } from "@/i18n"
 
 import { mailMessages } from "../messages"
@@ -27,7 +27,7 @@ export function ClientDialog({
   const t = useMessages(mailMessages)
   const common = useMessages(commonMessages)
   const c = t.client
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const hosts = new Map<string, { setup: ClientSetup; names: string[] }>()
   for (const d of domains) {
     if (!d.mail) continue
@@ -97,7 +97,7 @@ export function ClientDialog({
             </div>
           ))}
         </dl>
-        {hasWebmail || isAdmin ? (
+        {hasWebmail || isOperator ? (
           <p className="text-sm text-secondary">
             {hasWebmail ? c.webmailAvailable : c.webmail}
           </p>

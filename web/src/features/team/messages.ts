@@ -1,0 +1,128 @@
+import { defineMessages } from "@/i18n"
+
+export const teamMessages = defineMessages({
+  en: {
+    title: "Team",
+    description:
+      "People who manage this panel. Admins can do everything; staff manage customers and their hosting, but not the server.",
+    invite: "Invite member",
+    search: "Search team",
+    empty: {
+      title: "No team members",
+      description: "Invite someone to help manage customers and hosting.",
+    },
+    columns: {
+      member: "Member",
+      role: "Role",
+      twoFactor: "2FA",
+      status: "Status",
+      lastLogin: "Last sign-in",
+    },
+    roles: { admin: "Admin", staff: "Staff" },
+    roleHints: {
+      admin: "Full access: server settings, team, deleting records.",
+      staff: "Manages customers and their hosting; no server settings or team.",
+    },
+    badges: {
+      active: "Active",
+      disabled: "Disabled",
+      invited: "Invite pending",
+      twoFactorOn: "On",
+      twoFactorOff: "Off",
+      you: "You",
+    },
+    filter: { role: "Role", status: "Status", twoFactor: "2FA" },
+    neverLoggedIn: "Never signed in",
+    actionsFor: (name: string) => `Actions for ${name}`,
+    actions: {
+      resetPassword: "Reset password link",
+      resetTotp: "Reset 2FA",
+      disable: "Disable",
+      enable: "Enable",
+      remove: "Delete",
+    },
+    disabledDone: (name: string) => `${name} disabled`,
+    enabledDone: (name: string) => `${name} enabled`,
+    addDialog: {
+      title: "Invite member",
+      description: "Add an admin or a staff member to the panel.",
+      name: "Name",
+      email: "Email",
+      emailPlaceholder: "name@company.com",
+      role: "Role",
+      access: "Access",
+      invite: "Send invite link",
+      setPassword: "Set password",
+      inviteHint:
+        "You get a link to share (also emailed when SMTP is set up); the person chooses their own password.",
+      password: "Password",
+      passwordHint: "At least 8 characters.",
+      submit: "Invite member",
+      added: (name: string) => `${name} added to the team`,
+      duplicate: "A user with this email already exists.",
+    },
+  },
+  tr: {
+    title: "Ekip",
+    description:
+      "Bu paneli yöneten kişiler. Yöneticiler her şeyi yapabilir; çalışanlar müşterileri ve hosting işlerini yönetir, sunucuyu yönetemez.",
+    invite: "Üye davet et",
+    search: "Ekipte ara",
+    empty: {
+      title: "Ekip üyesi yok",
+      description:
+        "Müşterileri ve hosting işlerini yönetmeye yardım etmesi için birini davet et.",
+    },
+    columns: {
+      member: "Üye",
+      role: "Rol",
+      twoFactor: "2FA",
+      status: "Durum",
+      lastLogin: "Son giriş",
+    },
+    roles: { admin: "Yönetici", staff: "Çalışan" },
+    roleHints: {
+      admin: "Tam yetki: sunucu ayarları, ekip, kayıt silme.",
+      staff:
+        "Müşterileri ve hosting işlerini yönetir; sunucu ayarı ve ekip yok.",
+    },
+    badges: {
+      active: "Aktif",
+      disabled: "Devre dışı",
+      invited: "Davet bekliyor",
+      twoFactorOn: "Açık",
+      twoFactorOff: "Kapalı",
+      you: "Sen",
+    },
+    filter: { role: "Rol", status: "Durum", twoFactor: "2FA" },
+    neverLoggedIn: "Hiç giriş yapmadı",
+    actionsFor: (name: string) => `${name} için işlemler`,
+    actions: {
+      resetPassword: "Şifre sıfırlama bağlantısı",
+      resetTotp: "2FA'yı sıfırla",
+      disable: "Devre dışı bırak",
+      enable: "Etkinleştir",
+      remove: "Sil",
+    },
+    disabledDone: (name: string) => `${name} devre dışı bırakıldı`,
+    enabledDone: (name: string) => `${name} etkinleştirildi`,
+    addDialog: {
+      title: "Üye davet et",
+      description: "Panele bir yönetici ya da çalışan ekle.",
+      name: "Ad",
+      email: "E-posta",
+      emailPlaceholder: "ad@sirket.com",
+      role: "Rol",
+      access: "Erişim",
+      invite: "Davet bağlantısı gönder",
+      setPassword: "Şifre belirle",
+      inviteHint:
+        "Paylaşacağın bir bağlantı alırsın (SMTP kuruluysa e-postayla da gider); kişi şifresini kendisi seçer.",
+      password: "Şifre",
+      passwordHint: "En az 8 karakter.",
+      submit: "Üye davet et",
+      added: (name: string) => `${name} ekibe eklendi`,
+      duplicate: "Bu e-postayla bir kullanıcı zaten var.",
+    },
+  },
+})

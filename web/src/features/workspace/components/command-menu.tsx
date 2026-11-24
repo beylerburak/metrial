@@ -23,7 +23,7 @@ import {
   useMessages,
 } from "@/i18n"
 
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator, useRole } from "@/features/auth"
 import { usePlans } from "@/features/plans"
 import { mainNavigationFor } from "../config/navigation"
 import { quickActions } from "../config/quick-actions"
@@ -127,9 +127,11 @@ function CommandMenuBody({
   const switchLocale = useSwitchLocale()
   const { theme, setTheme } = useTheme()
   const { nav, search, quick, quickHints } = useMessages(workspaceMessages)
+  const role = useRole()
   const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const results = useSearch(term)
-  const plans = usePlans({ enabled: isAdmin })
+  const plans = usePlans({ enabled: isOperator })
   const recentItems = useRecentItems()
 
   const query = term.trim().toLocaleLowerCase(locale)
@@ -150,26 +152,29 @@ function CommandMenuBody({
     ? search.placeholders[pageKey]
     : search.placeholder
 
-  const actions: Entry[] = isAdmin
-    ? quickActions.map((action) => ({
-        value: `action:${action.key}`,
-        icon: action.icon,
-        title: quick[action.key],
-        subtitle: quickHints[action.key],
-        hint: search.open,
-        onSelect: () => go(action.path),
-      }))
+  const actions: Entry[] = role
+    ? quickActions
+        .filter((action) => action.roles.includes(role))
+        .map((action) => ({
+          value: `action:${action.key}`,
+          icon: action.icon,
+          title: quick[action.key],
+          subtitle: quickHints[action.key],
+          hint: search.open,
+          onSelect: () => go(action.path),
+        }))
     : []
 
   const recent = recentItems.filter(
     (item) =>
-      (isAdmin || item.kind !== "customer") && matches(item.label, item.detail)
+      (isOperator || item.kind !== "customer") &&
+      matches(item.label, item.detail)
   )
   const isRecent = (hit: SearchHit) =>
     recent.some((item) => item.kind === hit.kind && item.id === hit.id)
   const hits = query
     ? (results.data ?? []).filter(
-        (hit) => (isAdmin || hit.kind !== "customer") && !isRecent(hit)
+        (hit) => (isOperator || hit.kind !== "customer") && !isRecent(hit)
       )
     : []
   const hitEntries = (kind: SearchHit["kind"]): Entry[] =>
@@ -209,7 +214,7 @@ function CommandMenuBody({
   }
 
   const pages: Entry[] = [
-    ...mainNavigationFor(isAdmin).map((item) => ({
+    ...mainNavigationFor(role).map((item) => ({
       value: `page:${item.path}`,
       icon: item.icon,
       title: nav[item.key],

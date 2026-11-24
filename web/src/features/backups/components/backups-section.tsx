@@ -6,7 +6,7 @@ import { Callout } from "@/components/shared/callout"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { SectionHeader } from "@/components/shared/section-card"
 import { Button } from "@/components/ui/button"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -36,7 +36,7 @@ export function BackupsSection({
   const backups = useBackups(subscriptionId)
   const quota = useBackupQuota(subscriptionId)
   const remove = useRemoveBackup()
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const recovery = useRecoveryKey()
   const [keyFor, setKeyFor] = useState<Backup | null>(null)
   const [recoveryKey, setRecoveryKey] = useState<RecoveryKey | null>(null)
@@ -165,7 +165,7 @@ export function BackupsSection({
         }
       />
       {/* Customers manage their own destinations here; admins have the Backup storage page. */}
-      {subscriptionId && !isAdmin ? (
+      {subscriptionId && !isOperator ? (
         <DestinationsSection returnSearch="tab=backups" />
       ) : null}
     </section>

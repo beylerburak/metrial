@@ -14,7 +14,7 @@ import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { SectionCard } from "@/components/shared/section-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { spamMessages } from "../../spam-messages"
@@ -25,6 +25,7 @@ import { SpamDialog } from "./spam-dialog"
 /** Mail tab › Spam filter: each mail domain's effective setting, lists and 24 h counters. */
 export function SpamSection({ spam }: { spam: SubscriptionSpam }) {
   const t = useMessages(spamMessages)
+  const isOperator = useIsOperator()
   const isAdmin = useIsAdmin()
   const localize = useLocalizedPath()
   const summary = useSpamSummary()
@@ -138,7 +139,7 @@ export function SpamSection({ spam }: { spam: SubscriptionSpam }) {
             ) : null
           }
         >
-          {isAdmin ? t.notInstalledAdmin : null}
+          {isOperator ? t.notInstalledAdmin : null}
         </Callout>
       ) : null}
       <DataView

@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import {
   TierBadge,
   containerTiersMessages,
@@ -45,7 +45,7 @@ export function SubscriptionContainerTier({
 }) {
   const { containerTier: t } = useMessages(subscriptionsMessages)
   const tiers = useMessages(containerTiersMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const [editing, setEditing] = useState(false)
   const effective = s.container_tier_effective
   const label = isTier(effective) ? tiers.tiers[effective] : effective
@@ -66,14 +66,14 @@ export function SubscriptionContainerTier({
         }
         description={s.container_tier ? t.own(label) : t.fromPlan(label)}
         action={
-          isAdmin ? (
+          isOperator ? (
             <Button variant="outline" onClick={() => setEditing(true)}>
               {t.change}
             </Button>
           ) : undefined
         }
       />
-      {isAdmin ? (
+      {isOperator ? (
         <Dialog open={editing} onOpenChange={setEditing}>
           {editing ? (
             <TierForm subscription={s} onClose={() => setEditing(false)} />
@@ -95,6 +95,7 @@ function TierForm({
   const tiers = useMessages(containerTiersMessages)
   const common = useMessages(commonMessages)
   const errorMessage = useErrorMessage()
+  const isAdmin = useIsAdmin()
   const mutation = useUpdateContainerTier()
   const plans = usePlans()
   const [choice, setChoice] = useState<ContainerTierChoice>(
@@ -143,9 +144,12 @@ function TierForm({
               </SelectItem>
               <SelectItem value="standard">{tiers.tiers.standard}</SelectItem>
               <SelectItem value="extended">{tiers.tiers.extended}</SelectItem>
-              <SelectItem value="trusted" disabled={hasCustomer}>
-                {tiers.tiers.trusted}
-              </SelectItem>
+              {/* The trusted tier is for full admins only (kept while already set). */}
+              {isAdmin || choice === "trusted" ? (
+                <SelectItem value="trusted" disabled={hasCustomer}>
+                  {tiers.tiers.trusted}
+                </SelectItem>
+              ) : null}
             </SelectContent>
           </Select>
           <FieldDescription>
@@ -155,7 +159,7 @@ function TierForm({
                 : null
               : tiers.hints[choice]}
           </FieldDescription>
-          {hasCustomer ? (
+          {hasCustomer && (isAdmin || choice === "trusted") ? (
             <FieldDescription>{t.trustedNeedsPlatform}</FieldDescription>
           ) : null}
         </Field>

@@ -18,6 +18,7 @@ import {
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   StethoscopeIcon,
+  UsersIcon,
 } from "lucide-react"
 
 export type SettingsPageKey =
@@ -25,6 +26,7 @@ export type SettingsPageKey =
   | "general"
   | "email"
   | "notifications"
+  | "team"
   | "tokens"
   | "databaseServers"
   | "mailServer"
@@ -53,6 +55,7 @@ export const settingsPages: {
   { key: "general", path: "/settings/general", icon: SlidersHorizontalIcon },
   { key: "email", path: "/settings/email", icon: SendIcon },
   { key: "notifications", path: "/settings/notifications", icon: BellRingIcon },
+  { key: "team", path: "/settings/team", icon: UsersIcon },
   { key: "tokens", path: "/settings/tokens", icon: KeyRoundIcon },
   {
     key: "databaseServers",

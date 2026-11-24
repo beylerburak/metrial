@@ -6,6 +6,7 @@ import { DashboardBackdrop } from "@/components/shared/dashboard-tile"
 import { Page } from "@/components/shared/page"
 import { Button } from "@/components/ui/button"
 import { RecentActivity } from "@/features/activity"
+import { useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { AttentionList } from "../components/attention-list"
@@ -35,8 +36,10 @@ export function DashboardPage() {
   const t = useMessages(dashboardMessages)
   const localize = useLocalizedPath()
   const overview = useOverview()
+  // Setting up a server ("Get started") is for full admins.
+  const isAdmin = useIsAdmin()
   const [skipped, setSkipped] = useState(readSkip)
-  const fresh = overview.data?.subscriptions.total === 0
+  const fresh = isAdmin && overview.data?.subscriptions.total === 0
 
   function setSkip(next: boolean) {
     try {
@@ -86,9 +89,7 @@ export function DashboardPage() {
         title={t.activity.title}
         actions={
           <Button asChild variant="outline">
-            <Link to={localize("/settings/activity")}>
-              {t.activity.viewAll}
-            </Link>
+            <Link to={localize("/activity")}>{t.activity.viewAll}</Link>
           </Button>
         }
       />

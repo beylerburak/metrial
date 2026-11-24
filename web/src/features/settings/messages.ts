@@ -32,6 +32,10 @@ export const settingsMessages = defineMessages({
           title: "Notifications",
           description: "Where the panel sends alerts",
         },
+        team: {
+          title: "Team",
+          description: "Admins and staff who manage this panel",
+        },
         tokens: {
           title: "API tokens",
           description: "Access for scripts, the CLI and AI assistants",
@@ -299,6 +303,10 @@ export const settingsMessages = defineMessages({
         notifications: {
           title: "Bildirimler",
           description: "Panelin uyarıları nereye gönderdiği",
+        },
+        team: {
+          title: "Ekip",
+          description: "Bu paneli yöneten yöneticiler ve çalışanlar",
         },
         tokens: {
           title: "API anahtarları",

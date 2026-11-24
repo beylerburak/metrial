@@ -23,7 +23,7 @@ import {
 } from "@/components/shared/data-view"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { Badge } from "@/components/ui/badge"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -77,7 +77,7 @@ export function MailboxesTable({
 }: MailboxesTableProps) {
   const t = useMessages(mailMessages).mailboxes
   const l = useMessages(layoutMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const s = useMessages(spamMessages)
   const sso = useOpenWebmail()
   const summary = useSpamSummary()
@@ -100,7 +100,7 @@ export function MailboxesTable({
       sortValue: (m) => m.address,
     },
     // Admins only, and only while some mailbox uses the Plesk layout.
-    ...(isAdmin && mailboxes.some((m) => m.client_layout === "plesk")
+    ...(isOperator && mailboxes.some((m) => m.client_layout === "plesk")
       ? [
           {
             id: "layout",
@@ -270,7 +270,7 @@ export function MailboxesTable({
                     icon: KeyRoundIcon,
                     onSelect: at("password"),
                   },
-                  ...(isAdmin
+                  ...(isOperator
                     ? [
                         {
                           label: l.action,
@@ -323,7 +323,7 @@ export function MailboxesTable({
             open={panel?.kind === "autoreply"}
             onOpenChange={(next) => (next ? null : close())}
           />
-          {isAdmin ? (
+          {isOperator ? (
             <LayoutDialog
               key={`layout-${open.id}-${open.updated_at}`}
               mailbox={open}

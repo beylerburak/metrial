@@ -1,4 +1,4 @@
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import {
   Select,
   SelectContent,
@@ -30,10 +30,11 @@ export function DestinationSelect({
   name?: string
 }) {
   const t = useMessages(backupsMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const destinations = useDestinations()
   const options = (destinations.data ?? []).filter(
-    (d) => !d.builtin && (!isAdmin || d.customer_id === null || d.id === value)
+    (d) =>
+      !d.builtin && (!isOperator || d.customer_id === null || d.id === value)
   )
   return (
     <Select

@@ -25,7 +25,14 @@ import { plansMessages } from "../messages"
 import type { Plan } from "../types"
 import { PlanFormFields } from "./plan-form-fields"
 
-export function PlansTable({ query }: { query: UseQueryResult<Plan[]> }) {
+export function PlansTable({
+  query,
+  readOnly = false,
+}: {
+  query: UseQueryResult<Plan[]>
+  /** Staff see the plans but cannot create, edit or delete them. */
+  readOnly?: boolean
+}) {
   const t = useMessages(plansMessages)
   const common = useMessages(commonMessages)
   const { formatLimit, formatLimitMegabytes } = useFormatters()
@@ -150,7 +157,7 @@ export function PlansTable({ query }: { query: UseQueryResult<Plan[]> }) {
         columns={columns}
         filters={filters}
         getRowId={(plan) => plan.id}
-        onRowClick={setEditing}
+        onRowClick={readOnly ? undefined : setEditing}
         rowLabel={(plan) => plan.name}
         search={(plan) => `${plan.name} ${plan.php_version}`}
         searchPlaceholder={t.search}
@@ -159,26 +166,30 @@ export function PlansTable({ query }: { query: UseQueryResult<Plan[]> }) {
           icon: <PackageIcon />,
           title: t.empty.title,
           description: t.empty.description,
-          action: <OpenCreateButton label={t.add} />,
+          action: readOnly ? undefined : <OpenCreateButton label={t.add} />,
         }}
-        rowActions={(plan) => (
-          <RowActionsMenu
-            label={t.actionsFor(plan.name)}
-            actions={[
-              {
-                label: common.edit,
-                icon: PencilIcon,
-                onSelect: () => setEditing(plan),
-              },
-              {
-                label: common.delete,
-                icon: Trash2Icon,
-                destructive: true,
-                onSelect: () => setDeleting(plan),
-              },
-            ]}
-          />
-        )}
+        rowActions={
+          readOnly
+            ? undefined
+            : (plan) => (
+                <RowActionsMenu
+                  label={t.actionsFor(plan.name)}
+                  actions={[
+                    {
+                      label: common.edit,
+                      icon: PencilIcon,
+                      onSelect: () => setEditing(plan),
+                    },
+                    {
+                      label: common.delete,
+                      icon: Trash2Icon,
+                      destructive: true,
+                      onSelect: () => setDeleting(plan),
+                    },
+                  ]}
+                />
+              )
+        }
       />
       <EditSidePeek
         key={editing?.id}

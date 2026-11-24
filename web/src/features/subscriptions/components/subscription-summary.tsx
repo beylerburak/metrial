@@ -4,7 +4,7 @@ import { Link } from "react-router"
 import { MetadataSection } from "@/components/shared/metadata-grid"
 import { inlineLinkClass } from "@/components/shared/page"
 import { Button } from "@/components/ui/button"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 
@@ -28,13 +28,13 @@ export function SubscriptionSummary({
   const { summary } = t.detail
   const { formatDate, formatDay } = useFormatters()
   const localize = useLocalizedPath()
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
 
   return (
     <MetadataSection
       title={summary.title}
       actions={
-        isAdmin ? (
+        isOperator ? (
           <Button variant="outline" onClick={onEdit}>
             <PencilIcon strokeWidth={1.5} />
             {t.detail.edit}
@@ -47,7 +47,7 @@ export function SubscriptionSummary({
           value:
             s.customer_id === null ? (
               <span title={t.platformHint}>{t.platform}</span>
-            ) : isAdmin ? (
+            ) : isOperator ? (
               <Link
                 to={localize(`/customers/${s.customer_id}`)}
                 className={inlineLinkClass}
@@ -60,7 +60,7 @@ export function SubscriptionSummary({
         },
         {
           label: summary.plan,
-          value: isAdmin ? (
+          value: isOperator ? (
             <Link to={localize("/plans")} className={inlineLinkClass}>
               {s.plan_name}
             </Link>

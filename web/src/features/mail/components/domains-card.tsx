@@ -28,7 +28,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -56,7 +56,7 @@ export function DomainsCard({ domains }: { domains: MailDomain[] }) {
   const t = useMessages(mailMessages).domains
   const { toggle } = useMailMutations()
   // DKIM keys, switching mail off and removing it change the server-wide mail setup.
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const [panel, setPanel] = useState<Panel | null>(null)
   const open = panel ? domains.find((d) => d.domain_id === panel.id) : undefined
   const close = () => setPanel(null)
@@ -71,7 +71,7 @@ export function DomainsCard({ domains }: { domains: MailDomain[] }) {
       list.push({ label: t.dns, icon: NetworkIcon, onSelect: at("dns") })
     }
     list.push({ label: t.catchAll, icon: InboxIcon, onSelect: at("catchAll") })
-    if (isAdmin && d.migration?.state === "remote") {
+    if (isOperator && d.migration?.state === "remote") {
       const ready = d.mail.enabled && d.mail.mailboxes > 0
       list.push({
         label: m.remote.cutover,
@@ -80,14 +80,14 @@ export function DomainsCard({ domains }: { domains: MailDomain[] }) {
         onSelect: at("cutover"),
       })
     }
-    if (isAdmin && d.migration?.state === "local") {
+    if (isOperator && d.migration?.state === "local") {
       list.push({
         label: m.remote.rollback,
         icon: Undo2Icon,
         onSelect: at("rollback"),
       })
     }
-    if (isAdmin) {
+    if (isOperator) {
       list.push(
         { label: t.dkim, icon: KeyRoundIcon, onSelect: at("dkim") },
         {
@@ -119,9 +119,9 @@ export function DomainsCard({ domains }: { domains: MailDomain[] }) {
                 <Switch
                   checked={on}
                   aria-label={t.switchLabel(d.name)}
-                  title={on && !isAdmin ? t.adminOnly : undefined}
+                  title={on && !isOperator ? t.adminOnly : undefined}
                   disabled={
-                    !d.supported || toggle.isPending || (on && !isAdmin)
+                    !d.supported || toggle.isPending || (on && !isOperator)
                   }
                   onCheckedChange={(next) =>
                     next

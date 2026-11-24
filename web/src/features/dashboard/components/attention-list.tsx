@@ -18,12 +18,12 @@ import { useLocalizedPath, useMessages } from "@/i18n"
 import { dashboardMessages } from "../messages"
 import type { Attention, Overview } from "../types"
 
-/** Where an item is fixed. */
+/** Where an item is fixed (`/activity` is the action log for admins and staff alike). */
 function attentionPath(a: Attention): string {
   if (a.kind === "subscription.provision_failed") {
-    return "/settings/activity?action=subscription.create"
+    return "/activity?action=subscription.create"
   }
-  if (a.subscription_id === null) return "/settings/activity"
+  if (a.subscription_id === null) return "/activity"
   if (a.kind.startsWith("certificate.")) {
     return `/subscriptions/${a.subscription_id}?tab=domains`
   }

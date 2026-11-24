@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -69,7 +69,7 @@ export function CreateMailboxDialog({
     String(diskMb === 0 ? 1024 : Math.min(1024, diskMb))
   )
   const [password, setPassword] = useState("")
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const [layout, setLayout] = useState<ClientLayout>("metrial")
   const domain = domains.find((x) => x.domain_id === domainId) ?? domains[0]
 
@@ -102,7 +102,7 @@ export function CreateMailboxDialog({
               quota_mb: Number(quota),
               ...(password ? { password } : {}),
               // Customers may not send it at all (403).
-              ...(isAdmin && layout !== "metrial"
+              ...(isOperator && layout !== "metrial"
                 ? { client_layout: layout }
                 : {}),
             },
@@ -185,7 +185,7 @@ export function CreateMailboxDialog({
         />
         <FieldDescription>{d.passwordHint}</FieldDescription>
       </Field>
-      {isAdmin ? (
+      {isOperator ? (
         <LayoutField id="mb-new-layout" value={layout} onChange={setLayout} />
       ) : null}
     </FormDialog>
