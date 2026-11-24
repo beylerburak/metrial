@@ -16,7 +16,7 @@ Conventions:
 - [Errors](#errors)
 - [Server, dashboard and search](#server-dashboard-and-search)
 - [Action log](#action-log)
-- [Customer logins, access and tokens](#customer-logins-and-access)
+- [Logins, roles, access and tokens](#logins-roles-and-access)
 - [Plans, customers, terms and notifications](#plans-customers-terms-and-notifications)
 - [Databases](#databases)
 - [Mail](#mail)
@@ -64,19 +64,52 @@ Every write through the core (UI, CLI, MCP, webhook, system) records one row in 
 
 `GET /api/actions?subscription_id=&customer_id=&actor=&action=&limit=&before=` answers `{"items": [...], "next_before": <id>|null}`, newest first (`customer_id` matches the customer record and all its subscriptions; `action` is exact or a prefix like `subscription.*`; `actor` is a kind or a label; `limit` default 50, max 200; pass `next_before` as `before` for the next page). The UI shows it under **Activity** and on each subscription page and customer page; the CLI as `metrial action list`; MCP as `action_list`.
 
-## Customer logins and access
+## Logins, roles and access
 
 ```sh
-metrial user list | add <email> --name <name> [--password-stdin] | remove <id|email> --yes
-metrial token list | create <name> [--customer ..] [--expires never|30d|90d|1y|YYYY-MM-DD] | enable <name> | disable <name> | revoke <name> --yes
+metrial user list | add <email> --name <name> [--customer <id|email> | --role admin|staff] [--password-stdin|--invite] | remove <id|email> --yes
+metrial token list | create <name> [--customer <id|email> | --user <id|email>] [--expires never|30d|90d|1y|YYYY-MM-DD] | enable <name> | disable <name> | revoke <name> --yes
 ```
 
-Logins are `admin` (everything) or `customer` (`users.customer_id`): a customer sees only the
-subscriptions of their customer, in the same UI with a reduced navigation (subscriptions,
-databases; inside a subscription files, domains/SSL, PHP, cron, git, activity, backups, mail,
-SFTP/SSH and the web terminal). Plans,
-customers, other subscriptions, server status, notifications, tokens and the subscription
-lifecycle (create, change, suspend, delete) stay admin-only.
+Logins have one of three roles:
+
+| | admin | staff | customer |
+|---|---|---|---|
+| Scope | everything | every customer's subscriptions and records | the subscriptions of one customer |
+| Subscriptions | create, change, suspend/resume, delete | create, change (plan, owner, term, tags, settings), suspend/resume; no delete | read and use their own |
+| Customers and plans | create, edit, delete | customers: list, show, create, edit (no delete); plans: list and show | none |
+| Customer logins | all | list, create, invite, reset password, disable/enable, reset 2FA (never for admin or staff logins) | none |
+| Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
+| "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
+| Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Panel team (admin and staff logins), other people's API tokens | yes | no | no |
+| Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
+| Own account (password, 2FA, sessions) | yes | yes | yes |
+| Own API tokens (`/account/tokens`, `metrial token create --user`) | yes | yes | no |
+
+A customer sees only the subscriptions of their customer, in the same UI with a reduced
+navigation (subscriptions, databases; inside a subscription files, domains/SSL, PHP, cron, git,
+activity, backups, mail, SFTP/SSH and the web terminal). Plans, customers, other subscriptions,
+server status, notifications, tokens and the subscription lifecycle (create, change, suspend,
+delete) stay with admins (and, as above, staff).
+
+**Staff** reach every subscription (customer-owned and platform-owned) with everything a
+customer may do, plus the extras in the table. Their route allowlist is `auth::policy::STAFF_ROUTES`
+(on top of `CUSTOMER_ROUTES`, minus backup destinations), their MCP allowlist
+`mcp::tools::policy::STAFF_TOOLS`; everything else stays admin-only, so a new route or tool is
+closed to staff until it is listed. In core, `Actor::is_admin()` means full admin (false for
+staff) and `access::require_operator` (admin or staff) opens an operation to staff, so every
+plain `require_admin` stays closed. Staff may use a configured DNS provider (wildcard SSL) but
+not list or edit provider accounts, and may restore, download and run subscription backups but
+not touch backup destinations, plans or Google OAuth. A full restore and a clone are open to
+both.
+
+**API tokens** belong to nobody (admin tokens), to a customer (`--customer`: confined to that
+customer) or to an admin or staff login (`--user`, or `POST /api/account/tokens` for one's own).
+A token owned by a login acts with that login's role at every call: an admin's token is an admin
+token, a staff login's token is a staff token (actor label `mcp:<token name>`), and tokens of a
+disabled or deleted login are rejected. Users and tokens stay CLI and web only, never MCP.
 
 Within a customer's own subscriptions:
 - **SFTP/SSH/terminal**: connection info always; SSH keys and the password only while the
@@ -93,8 +126,9 @@ Within a customer's own subscriptions:
 **Enforcement** is deny by default on every surface and again in core:
 - HTTP: `auth::policy::CUSTOMER_ROUTES` lists the routes a customer may call and which record
   their `{id}` addresses; anything else is `403 forbidden`, another customer's record `404`.
+  Staff get the same routes on every record plus `STAFF_ROUTES`.
 - MCP: `mcp::tools::policy::CUSTOMER_TOOLS` does the same per tool and argument; customer
-  tokens only see their tools in `tools/list`.
+  tokens only see their tools in `tools/list`, staff tokens the customer tools plus `STAFF_TOOLS`.
 - Core writes check `core::access` themselves (`require_admin`, `subscription`, `domain`, ...);
   cross-subscription reads go through `core::scoped` (lists, search, action log, certificates).
 - Tests: `auth::matrix_tests` reads every route from the router source and asserts 403 for
@@ -105,11 +139,13 @@ Within a customer's own subscriptions:
 
 | Request | Effect |
 |---|---|
-| `GET/POST /api/customers/:id/users` | Logins of a customer / add one: `{email, name, password?}`; without a password the answer carries `invite: {token, path, expires_at}` (set-password link, 7 days; no email is sent). |
-| `POST /api/users/:id/disable`, `/enable`, `DELETE /api/users/:id` | Disable (ends sessions) / enable / delete a login. The last admin cannot be removed or disabled. |
-| `POST /api/users/:id/password` | `{password}` sets it (ends sessions); `{}` returns a reset link (24 hours). |
-| `POST /api/users/:id/totp/reset` | Removes 2FA of a login. |
-| `POST /api/customers/:id/impersonate` | "Log in as customer": the admin's session acts as the customer until `POST /api/account/stop-impersonation`. Logged as `auth.impersonate`; meanwhile the actor is `customer` with label `<admin> as <customer email>`. |
+| `GET/POST /api/customers/:id/users` | Logins of a customer / add one: `{email, name, password?}`; without a password the answer carries `invite: {token, path, expires_at}` (set-password link, 7 days; emailed when panel SMTP is configured). Admin and staff. |
+| `GET/POST /api/team` | Admin only. Panel logins of role admin or staff / add one: `{email, name, role: admin\|staff, password?}`, same answer as above (`user.add` with the role in its detail). `GET /api/auth/me` answers `role: admin\|staff\|customer`. |
+| `POST /api/users/:id/disable`, `/enable`, `/password`, `/totp/reset` | Disable (ends sessions) / enable / set a password or return a reset link / remove 2FA of a login. Admins for every login (the last admin cannot be disabled); staff for customer logins only. |
+| `DELETE /api/users/:id` | Delete a login (admin only; the last admin cannot be removed). |
+| `GET/POST /api/account/tokens`, `PUT/DELETE /api/account/tokens/:name` | Admin and staff: the caller's own API tokens (`{name, expires?}`, `{enabled}`), same shapes as `/api/tokens`; the token's `user_id` is the caller. A login sees and changes only its own. |
+| `GET /api/tokens` | Admin only. All tokens; items carry `user_id` and `user_email` (null for admin and customer tokens). |
+| `POST /api/customers/:id/impersonate` | "Log in as customer": the admin's or staff's session acts as the customer until `POST /api/account/stop-impersonation`. Logged as `auth.impersonate`; meanwhile the actor is `customer` with label `<admin or staff email> as <customer email>`. |
 | `GET/POST /api/auth/invite/:token` | The set-password page (`/invite/:token`): `{email, name, purpose}` / `{password}`. |
 | `GET /api/account/sessions`, `DELETE /api/account/sessions/:id`, `POST /api/account/sessions/revoke-others` | The user menu's "Sessions". |
 | `POST /api/account/totp/enroll`, `/confirm {code}`, `/disable {password}` | Optional TOTP (RFC 6238, QR as SVG); confirming returns 10 single-use recovery codes. |
@@ -128,11 +164,13 @@ behind a trusted proxy).
 ```sh
 metrial user add ann@acme.test --name Ann --customer acme@acme.test --invite   # prints the link
 metrial user add ann@acme.test --name Ann --customer 3 --password-stdin
+metrial user add sam@agency.test --name Sam --role staff --invite   # an employee (staff login)
 metrial user list [--customer <id|email>]
 metrial user disable|enable <id|email>
 metrial user reset-password <id|email> [--password-stdin]   # link, or set it
 metrial user totp-reset <id|email>
 metrial token create acme-ci --customer acme@acme.test      # customer-scoped API token
+metrial token create sam-mcp --user sam@agency.test         # token that acts as that admin/staff login
 
 # A customer (or anyone with a token) uses the CLI against the panel over HTTP:
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools

@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Staff role: employees who work on every customer's subscriptions through the web panel and MCP
+  without full admin power (deny by default, explicit allowlists). Admins create the team with
+  `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
+  tokens (`/api/account/tokens`, `metrial token create --user`) that act with their role.
+
 ## [0.1.0] - Unreleased
 
 Initial public release.

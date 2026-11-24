@@ -32,8 +32,8 @@ and every change is recorded in an action log.
   subscription's home.
 - **Backups** — encrypted snapshots to local disk, S3-compatible storage or Google Drive,
   schedules, restore, server-wide backup plans and panel disaster recovery.
-- **Accounts and security** — customer logins with 2FA, API tokens, deny-by-default access
-  checks, brute-force protection, firewall and bans.
+- **Accounts and security** — admin, staff and customer logins with 2FA, API tokens,
+  deny-by-default access checks, brute-force protection, firewall and bans.
 - **Observability** — resource charts, logs and uptime checks.
 - **Import** — move subscriptions, sites, databases and mail from a Plesk server.
 

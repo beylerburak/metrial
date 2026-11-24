@@ -23,16 +23,37 @@ and [architecture.md](architecture.md).
   admin-owned subscriptions to no customer.
 - Notifications: expiring (7 days), expired, failed deployment, failed provisioning.
 
-## Customer login
+## Logins and roles
 
-- Customers get their own login (`users.role = admin | customer`, `users.customer_id`).
+- Three roles (`users.role = admin | staff | customer`, `users.customer_id` for customers):
+
+| | admin | staff | customer |
+|---|---|---|---|
+| Scope | everything | every customer's subscriptions and records | the subscriptions of one customer |
+| Subscriptions | create, change, suspend/resume, delete | create, change (plan, owner, term, tags, settings), suspend/resume; no delete | read and use their own |
+| Customers and plans | create, edit, delete | customers: list, show, create, edit (no delete); plans: list and show | none |
+| Customer logins | all | list, create, invite, reset password, disable/enable, reset 2FA (never for admin or staff logins) | none |
+| Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
+| "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
+| Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Panel team (admin and staff logins), other people's API tokens | yes | no | no |
+| Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
+| Own account (password, 2FA, sessions) | yes | yes | yes |
+| Own API tokens (`/account/tokens`, `metrial token create --user`) | yes | yes | no |
+
+- Staff are employees who run customers' hosting through the web panel and MCP without full
+  admin power. Safe by default: staff are denied everything that is not allowed to them
+  explicitly (`STAFF_ROUTES`, `STAFF_TOOLS`).
 - Same app, scoped: a customer sees only their subscriptions and only the tools their plan
   allows. Server enforces scope on every endpoint; the UI just hides what's not allowed.
-- Admin can "log in as customer" (impersonation, written to the action log).
+- Admins and staff can "log in as customer" (impersonation, written to the action log).
+- Admins create the team (`/api/team`, `metrial user add --role admin|staff`). Admins and staff
+  can own API tokens that act with their role.
 - Invites and password resets as copyable links, optional TOTP 2FA with
-  recovery codes, login rate limiting, session list, customer-scoped API tokens (optional
+  recovery codes, login rate limiting, session list, customer-scoped and user-owned API tokens (optional
   expiry, disable/enable without revoking, key hint of the last 4 characters) and
-  `metrial remote`. See the [README](../README.md) section "Customer logins and access".
+  `metrial remote`. See [cli.md](cli.md#logins-roles-and-access).
 
 ## File manager
 
