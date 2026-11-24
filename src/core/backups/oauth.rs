@@ -65,13 +65,14 @@ pub struct Started {
 /// Who started a flow; the same actor must complete it.
 fn actor_key(actor: &Actor) -> String {
     match actor {
-        Actor::User { id, .. } => format!("user:{id}"),
+        Actor::User { id, .. } | Actor::Staff { id, .. } => format!("user:{id}"),
         Actor::Customer {
             id, customer_id, ..
         } => format!("customer:{id}:{customer_id}"),
         Actor::Cli => "cli".into(),
         Actor::Mcp { token } => format!("mcp:{token}"),
         Actor::CustomerToken { token, customer_id } => format!("token:{token}:{customer_id}"),
+        Actor::StaffToken { token, user_id } => format!("token:{token}:u{user_id}"),
         Actor::System | Actor::Webhook => "none".into(),
     }
 }
@@ -103,6 +104,7 @@ pub async fn connect(core: &Core, actor: &Actor, input: Connect) -> CoreResult<S
         log.set_target("backup_destination", id);
     }
     let result = async {
+        access::deny_staff(actor)?;
         let client = destinations::google_client(core).await.ok_or_else(|| {
             CoreError::invalid("Google Drive is not configured: an admin sets the Google OAuth client in Settings")
         })?;
@@ -287,6 +289,7 @@ pub struct Complete {
 pub async fn complete(core: &Core, actor: &Actor, input: Complete) -> CoreResult<Destination> {
     let mut log = Entry::new("backup_destination.connect");
     let result = async {
+        access::deny_staff(actor)?;
         let row = load(core, &input.state).await?;
         if row.actor != actor_key(actor) {
             return Err(CoreError::invalid(

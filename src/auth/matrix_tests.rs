@@ -19,7 +19,7 @@ use axum::{
 };
 use tower::ServiceExt;
 
-use super::policy::{Scope, customer_scope, tests::protected_routes};
+use super::policy::{Scope, customer_scope, staff_scope, tests::protected_routes};
 use crate::core::{Actor, Core};
 use crate::state::AppState;
 
@@ -128,6 +128,40 @@ async fn customers_get_403_on_every_unlisted_route() {
         }
     }
     assert!(denied > 3 * 20, "only {denied} denials checked");
+}
+
+fn staff_actors() -> Vec<Actor> {
+    vec![
+        Actor::Staff {
+            id: 4,
+            email: "s@x.test".into(),
+        },
+        Actor::StaffToken {
+            token: "ops".into(),
+            user_id: 4,
+        },
+    ]
+}
+
+/// Staff reach every customer route and the listed extras; everything else answers 403
+/// before a handler (or the database) is touched.
+#[tokio::test]
+async fn staff_get_403_on_every_unlisted_route() {
+    let routes = protected_routes();
+    let mut denied = 0;
+    for actor in staff_actors() {
+        let app = app(lazy_core(), Some(actor.clone()));
+        for (m, p) in &routes {
+            if staff_scope(m, p).is_some() {
+                continue;
+            }
+            let (s, body) = status(&app, m, &format!("/api{}", concrete(p, 1)), None).await;
+            assert_eq!(s, StatusCode::FORBIDDEN, "{actor:?} {m} {p}: {body}");
+            assert!(body.contains("\"forbidden\""), "{m} {p}: {body}");
+            denied += 1;
+        }
+    }
+    assert!(denied > 2 * 40, "only {denied} denials checked");
 }
 
 struct Fixture {
@@ -832,4 +866,394 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     .await
     .unwrap();
     assert_eq!(logged, 2);
+}
+
+async fn call_json(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    cookie: &str,
+    body: &str,
+) -> (StatusCode, serde_json::Value) {
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::COOKIE, format!("metrial_session={cookie}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let s = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 22)
+        .await
+        .unwrap_or_default();
+    let json = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
+    (s, json)
+}
+
+async fn login(core: &Core, tag: &str, role: &str, customer: Option<i64>) -> (i64, String) {
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, name, password_hash, role, customer_id)
+         VALUES ($1, 'Matrix', '', $2, $3) RETURNING id",
+    )
+    .bind(format!("{role}-{tag}@matrix.test"))
+    .bind(role)
+    .bind(customer)
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    let cookie = super::session::create(&core.db, id, Default::default())
+        .await
+        .ok()
+        .unwrap();
+    (id, cookie)
+}
+
+/// A staff login over HTTP and core, against a real database: it reaches every subscription
+/// (platform-owned ones too) and the allowed extras, and is refused the admin surfaces; tokens
+/// of logins act with the login's role and stop when the login is disabled.
+#[tokio::test]
+async fn staff_session_and_tokens_against_a_database() {
+    use crate::core::{CoreError, tiers, tokens, users};
+    use crate::hosting::container::tier::Tier;
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the staff test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let core = f.core.clone();
+    let tag = f.tag.clone();
+    let customer_id: i64 =
+        sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+            .bind(f.own.subscription)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+    let (admin_id, admin) = login(&core, &tag, "admin", None).await;
+    let (staff_id, staff) = login(&core, &tag, "staff", None).await;
+    let app = app(core.clone(), None);
+    let g = |uri: String, cookie: &str| {
+        let (app, cookie) = (app.clone(), cookie.to_string());
+        async move { call_json(&app, Method::GET, &uri, &cookie, "").await }
+    };
+
+    // The session of a staff login is a staff actor.
+    let row = super::session::lookup(&core.db, &staff)
+        .await
+        .ok()
+        .flatten()
+        .unwrap();
+    assert_eq!(row.role, "staff");
+    assert!(matches!(row.actor(), Actor::Staff { id, .. } if id == staff_id));
+
+    // Every subscription: customer-owned, another customer's and the platform's own.
+    for id in [
+        f.own.subscription,
+        f.other.subscription,
+        f.platform.subscription,
+    ] {
+        let (s, _) = g(format!("/api/subscriptions/{id}"), &staff).await;
+        assert_eq!(s, StatusCode::OK, "subscription {id}");
+    }
+    let (s, list) = g("/api/subscriptions".into(), &staff).await;
+    assert_eq!(s, StatusCode::OK);
+    let ids: Vec<i64> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|x| x["id"].as_i64())
+        .collect();
+    for id in [
+        f.own.subscription,
+        f.other.subscription,
+        f.platform.subscription,
+    ] {
+        assert!(ids.contains(&id), "list misses {id}");
+    }
+    // The dashboard reads, customers and plans.
+    for uri in ["/api/customers", "/api/plans", "/api/actions"] {
+        let (s, _) = g(uri.into(), &staff).await;
+        assert_eq!(s, StatusCode::OK, "{uri}");
+    }
+    // Admin surfaces and deletes are closed.
+    for (m, uri) in [
+        (Method::GET, "/api/settings".to_string()),
+        (Method::GET, "/api/tokens".to_string()),
+        (Method::GET, "/api/team".to_string()),
+        (Method::POST, "/api/team".to_string()),
+        (Method::GET, "/api/backup-destinations".to_string()),
+        (
+            Method::DELETE,
+            format!("/api/subscriptions/{}", f.own.subscription),
+        ),
+        (Method::POST, "/api/plans".to_string()),
+        (Method::DELETE, format!("/api/customers/{customer_id}")),
+        (Method::DELETE, format!("/api/users/{admin_id}")),
+    ] {
+        let (s, _) = call_json(&app, m.clone(), &uri, &staff, "{}").await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{m} {uri}");
+    }
+
+    // Customer logins: staff create and manage them, never admin or staff logins.
+    let (s, made) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/customers/{customer_id}/users"),
+        &staff,
+        &format!(r#"{{"email":"c-{tag}@matrix.test","name":"C"}}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{made}");
+    assert_eq!(made["user"]["role"], "customer");
+    assert!(made["invite"]["path"].is_string());
+    let new_login = made["user"]["id"].as_i64().unwrap();
+    let (s, u) = call_json(
+        &app,
+        Method::POST,
+        &format!("/api/users/{new_login}/disable"),
+        &staff,
+        "",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{u}");
+    assert_eq!(u["disabled"], true);
+    for id in [admin_id, staff_id] {
+        let (s, _) = call_json(
+            &app,
+            Method::POST,
+            &format!("/api/users/{id}/disable"),
+            &staff,
+            "",
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "user {id}");
+        let (s, _) = call_json(
+            &app,
+            Method::POST,
+            &format!("/api/users/{id}/password"),
+            &staff,
+            "{}",
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "user {id}");
+    }
+
+    // Container tier: standard and extended yes, trusted never (for staff).
+    let platform = f.platform.subscription;
+    let (s, v) = call_json(
+        &app,
+        Method::PUT,
+        &format!("/api/subscriptions/{platform}/container-tier"),
+        &staff,
+        r#"{"tier":"trusted"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{v}");
+    let (s, v) = call_json(
+        &app,
+        Method::PUT,
+        &format!("/api/subscriptions/{platform}/container-tier"),
+        &staff,
+        r#"{"tier":"extended"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let staff_actor = row.actor();
+    let r = tiers::set_subscription_tier(&core, &staff_actor, platform, Some(Tier::Trusted)).await;
+    assert_eq!(r.err(), Some(CoreError::forbidden()));
+    tiers::set_subscription_tier(&core, &Actor::Cli, platform, None)
+        .await
+        .unwrap();
+
+    // The team: only admins list and create it.
+    let (s, v) = call_json(
+        &app,
+        Method::POST,
+        "/api/team",
+        &admin,
+        &format!(r#"{{"email":"team-{tag}@matrix.test","name":"T","role":"staff"}}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["user"]["role"], "staff");
+    assert!(v["invite"]["path"].is_string());
+    let (s, v) = call_json(
+        &app,
+        Method::POST,
+        "/api/team",
+        &admin,
+        r#"{"email":"x@matrix.test","name":"T","role":"customer"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let (s, team) = g("/api/team".into(), &admin).await;
+    assert_eq!(s, StatusCode::OK);
+    let roles: Vec<&str> = team
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|u| u["role"].as_str())
+        .collect();
+    assert!(roles.iter().all(|r| *r == "admin" || *r == "staff") && roles.contains(&"staff"));
+    assert!(team[0]["totp_enabled"].is_boolean() && team[0]["disabled"].is_boolean());
+
+    // Own tokens: created for the caller, visible only to the caller.
+    let (s, mine) = call_json(
+        &app,
+        Method::POST,
+        "/api/account/tokens",
+        &staff,
+        &format!(r#"{{"name":"s-{tag}","expires":"30d"}}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{mine}");
+    assert_eq!(mine["user_id"], staff_id);
+    let staff_token = mine["token"].as_str().unwrap().to_string();
+    let (s, theirs) = call_json(
+        &app,
+        Method::POST,
+        "/api/account/tokens",
+        &admin,
+        &format!(r#"{{"name":"a-{tag}"}}"#),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{theirs}");
+    let admin_token = theirs["token"].as_str().unwrap().to_string();
+    let (s, own) = g("/api/account/tokens".into(), &staff).await;
+    assert_eq!(s, StatusCode::OK);
+    let names: Vec<&str> = own
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, vec![format!("s-{tag}").as_str()]);
+    let (s, _) = call_json(
+        &app,
+        Method::PUT,
+        &format!("/api/account/tokens/a-{tag}"),
+        &staff,
+        r#"{"enabled":false}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = call_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/account/tokens/a-{tag}"),
+        &staff,
+        "",
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // `/api/tokens` (admin) shows the owner.
+    let (s, all) = g("/api/tokens".into(), &admin).await;
+    assert_eq!(s, StatusCode::OK);
+    let item = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == format!("s-{tag}"))
+        .unwrap();
+    assert_eq!(item["user_id"], staff_id);
+    assert_eq!(item["user_email"], format!("staff-{tag}@matrix.test"));
+    // A customer login has no tokens of its own.
+    let (_, customer) = login(&core, &format!("c{tag}"), "customer", Some(customer_id)).await;
+    let (s, _) = call_json(
+        &app,
+        Method::POST,
+        "/api/account/tokens",
+        &customer,
+        r#"{"name":"nope"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Authentication: the token acts with its owner's role.
+    let a = tokens::authenticate(&core, &staff_token)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(&a, Actor::StaffToken { user_id, .. } if *user_id == staff_id),
+        "{a:?}"
+    );
+    assert_eq!(a.label(), format!("mcp:s-{tag}"));
+    let b = tokens::authenticate(&core, &admin_token)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(&b, Actor::Mcp { .. }), "{b:?}");
+    // tools/list for the staff token: customer tools and extras, no admin tools.
+    let listed = crate::mcp::handle(
+        &core,
+        &a,
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+    )
+    .await
+    .unwrap();
+    let names: Vec<String> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect();
+    for want in [
+        "subscription_list",
+        "customer_create",
+        "plan_list",
+        "files_ls",
+    ] {
+        assert!(names.iter().any(|n| n == want), "{want}");
+    }
+    for not in [
+        "plan_create",
+        "subscription_remove",
+        "settings_show",
+        "user_list",
+        "backup_destination_list",
+    ] {
+        assert!(!names.iter().any(|n| n == not), "{not}");
+    }
+    // Disabling the login ends its tokens; enabling brings them back.
+    users::set_disabled(&core, &Actor::Cli, staff_id, true)
+        .await
+        .unwrap();
+    assert!(
+        tokens::authenticate(&core, &staff_token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    users::set_disabled(&core, &Actor::Cli, staff_id, false)
+        .await
+        .unwrap();
+    assert!(
+        tokens::authenticate(&core, &staff_token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    // A token of a deleted login is gone with it.
+    users::remove(&core, &Actor::Cli, &staff_id.to_string())
+        .await
+        .unwrap();
+    assert!(
+        tokens::authenticate(&core, &staff_token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Tokens only for admin and staff logins.
+    let r = tokens::create_for_user(&core, &Actor::Cli, "x", new_login, None).await;
+    assert!(r.is_err());
+    // The action log recorded the logins and the tokens.
+    for action in ["user.add", "token.create", "user.disable"] {
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM action_log WHERE action = $1")
+            .bind(action)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+        assert!(n > 0, "{action}");
+    }
 }

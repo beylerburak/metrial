@@ -1,6 +1,7 @@
-//! Which MCP tools a customer-scoped token may call. Deny by default: an unlisted tool is
-//! `Forbidden` for customers (and missing from their `tools/list`), so new tools are admin
-//! only until added here. Listed tools name the argument that addresses a record; it is
+//! Which MCP tools a customer-scoped or staff token may call. Deny by default: an unlisted tool
+//! is `Forbidden` for them (and missing from their `tools/list`), so new tools are admin only
+//! until added here. Staff may call every customer tool (on every record: they are not scoped
+//! to a customer) except [`STAFF_WITHHELD`], plus the explicit [`STAFF_TOOLS`]. Listed tools name the argument that addresses a record; it is
 //! resolved and checked with [`crate::core::access`] before the tool runs (another
 //! customer's record is `NotFound`). Core writes check again.
 
@@ -198,6 +199,59 @@ const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
     ("mailbox_spam_set", &[("mailbox", Mailbox)]),
 ];
 
+/// What staff may call beyond the customer tools: customers (no delete), plans (read),
+/// subscriptions (no remove; the container tier `trusted` is refused in core), mail on/off,
+/// SSL renewal, the build queue, PHP versions and the read-only dashboard data. Users, tokens,
+/// settings, setup, import, services, server security, database servers, DNS provider and
+/// Cloudflare config, mail server/relays/migration, notification channels, backup plans and
+/// destinations and the delete of subscriptions, customers and plans are admin only.
+const STAFF_TOOLS: &[&str] = &[
+    "customer_list",
+    "customer_show",
+    "customer_create",
+    "customer_update",
+    "plan_list",
+    "subscription_create",
+    "subscription_update",
+    "subscription_suspend",
+    "subscription_resume",
+    "subscription_tag",
+    "subscription_container_tier",
+    "mail_disable",
+    "ssl_renew",
+    "build_queue",
+    "php_versions",
+    "server_overview",
+    "server_status",
+];
+
+/// Customer tools that stay with admins: backup destinations (and Google OAuth).
+const STAFF_WITHHELD: &[&str] = &[
+    "backup_destination_list",
+    "backup_destination_create",
+    "backup_destination_connect_google",
+    "backup_destination_update",
+    "backup_destination_remove",
+    "backup_destination_test",
+];
+
+/// Whether staff may call the tool.
+pub fn staff_allowed(tool: &str) -> bool {
+    !STAFF_WITHHELD.contains(&tool)
+        && (STAFF_TOOLS.contains(&tool) || customer_rule(tool).is_some())
+}
+
+/// Whether `actor` sees and may call the tool at all (records are checked per call).
+pub fn allowed(actor: &Actor, tool: &str) -> bool {
+    if actor.is_admin() {
+        true
+    } else if actor.is_staff() {
+        staff_allowed(tool)
+    } else {
+        customer_rule(tool).is_some()
+    }
+}
+
 pub fn customer_rule(tool: &str) -> Option<&'static [(&'static str, Arg)]> {
     CUSTOMER_TOOLS
         .iter()
@@ -241,10 +295,18 @@ async fn target(core: &Core, arg: Arg, key: &str) -> CoreResult<Target> {
     })
 }
 
-/// Ok for admins; for customer actors only listed tools on their own records.
+/// Ok for admins; for staff only [`staff_allowed`] tools (on every record); for customer
+/// actors only listed tools on their own records.
 pub async fn authorize(core: &Core, actor: &Actor, tool: &Tool, args: &Value) -> CoreResult<()> {
     if actor.is_admin() {
         return Ok(());
+    }
+    if actor.is_staff() {
+        return if staff_allowed(tool.name) {
+            Ok(())
+        } else {
+            Err(CoreError::forbidden())
+        };
     }
     let rule = customer_rule(tool.name).ok_or_else(CoreError::forbidden)?;
     for (name, arg) in rule {
@@ -296,6 +358,115 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn staff() -> Actor {
+        Actor::StaffToken {
+            token: "ops".into(),
+            user_id: 4,
+        }
+    }
+
+    #[test]
+    fn staff_lists_match_real_tools() {
+        let tools = all();
+        for name in STAFF_TOOLS.iter().chain(STAFF_WITHHELD) {
+            assert!(tools.iter().any(|t| t.name == *name), "unknown tool {name}");
+        }
+        // The extra tools are not customer tools (those need no second entry).
+        for name in STAFF_TOOLS {
+            assert!(customer_rule(name).is_none(), "{name} is a customer tool");
+        }
+        for name in STAFF_WITHHELD {
+            assert!(
+                customer_rule(name).is_some() && !staff_allowed(name),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn staff_sees_customer_tools_and_the_extras_only() {
+        let (staff, customer) = (staff(), customer());
+        for (name, _) in CUSTOMER_TOOLS {
+            assert!(allowed(&customer, name), "{name}");
+            assert_eq!(
+                allowed(&staff, name),
+                !STAFF_WITHHELD.contains(name),
+                "{name}"
+            );
+        }
+        for name in [
+            "customer_create",
+            "plan_list",
+            "subscription_update",
+            "subscription_container_tier",
+            "mail_disable",
+            "server_status",
+        ] {
+            assert!(allowed(&staff, name) && !allowed(&customer, name), "{name}");
+        }
+        // Admin only: users, tokens-adjacent reads, config, deletes, server-level security.
+        for name in [
+            "plan_create",
+            "plan_update",
+            "plan_remove",
+            "customer_remove",
+            "subscription_remove",
+            "subscription_check_expiry",
+            "user_list",
+            "settings_show",
+            "settings_set",
+            "setup_status",
+            "import_run",
+            "service_action",
+            "service_list",
+            "ban_add",
+            "ban_list",
+            "database_server_list",
+            "dns_provider_list",
+            "dns_provider_create",
+            "cloudflare_set",
+            "mail_server",
+            "mail_relay_list",
+            "mail_remote_list",
+            "mail_remove",
+            "mail_dkim",
+            "mail_webmail_cert",
+            "notify_channel_list",
+            "notification_list",
+            "backup_plan_list",
+            "backup_plan_create",
+            "backup_destination_list",
+            "backup_targets",
+            "build_memory",
+        ] {
+            assert!(!allowed(&staff, name), "{name} must be admin only");
+            assert!(allowed(&Actor::Cli, name));
+        }
+    }
+
+    /// Every tool staff may not call is forbidden before any database access (the pool
+    /// points nowhere), and a staff token never needs a record lookup for the ones it may.
+    #[tokio::test]
+    async fn unlisted_tools_are_forbidden_for_staff() {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+            .unwrap();
+        let core = Core::new(
+            db,
+            std::sync::Arc::new(crate::hosting::HostingConfig::dev()),
+        );
+        let mut denied = 0;
+        for t in all() {
+            if staff_allowed(t.name) {
+                continue;
+            }
+            let r = call(&core, &staff(), t.name, json!({ "confirm": true })).await;
+            assert_eq!(r, Some(Err(CoreError::forbidden())), "{}", t.name);
+            denied += 1;
+        }
+        assert!(denied >= 40, "only {denied}");
     }
 
     /// Generated from the tool list: every tool not on the allowlist is forbidden for a

@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 
 use super::{check_password, find};
-use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry, secret};
+use crate::core::{Core, CoreError, CoreResult, actions::Entry, secret};
 
 const BYTES: usize = 32;
 
@@ -174,18 +174,7 @@ pub async fn accept_invite(core: &Core, token: &str, password: &str) -> CoreResu
         .await?;
     tx.commit().await?;
     let user = find(core, &user_id.to_string()).await?;
-    let actor = match user.customer_id {
-        Some(customer_id) => Actor::Customer {
-            id: user.id,
-            email: user.email.clone(),
-            customer_id,
-            impersonator: None,
-        },
-        None => Actor::User {
-            id: user.id,
-            email: user.email.clone(),
-        },
-    };
+    let actor = super::session_actor(&user);
     let mut log = Entry::new("user.invite_accept");
     log.set_target("user", user.id);
     log.label(&user.email);

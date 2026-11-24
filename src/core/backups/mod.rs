@@ -462,9 +462,9 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
             mail: false,
         });
         // A full restore also rewrites plan, term and status, and a clone creates a
-        // subscription: both are admin-only. Customers restore files, databases and mail.
+        // subscription: both are for operators. Customers restore files, databases and mail.
         if mode == "full" || input.clone_domain.is_some() {
-            access::require_admin(actor)?;
+            access::require_operator(actor)?;
         }
         if mode != "files" && input.path.is_some() {
             return Err(CoreError::invalid(

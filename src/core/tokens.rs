@@ -1,6 +1,8 @@
 //! API tokens for the HTTP MCP endpoint (`Authorization: Bearer <token>`). Only the SHA-256 of
-//! a token is stored; the token itself is shown once, at creation. A token is an admin token
-//! or scoped to one customer (it then reaches only that customer's subscriptions).
+//! a token is stored; the token itself is shown once, at creation. A token is an admin token,
+//! scoped to one customer (it then reaches only that customer's subscriptions), or owned by an
+//! admin or staff login (it then acts with that login's role for as long as the login is
+//! enabled).
 
 use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use serde::Serialize;
@@ -18,6 +20,10 @@ pub struct ApiToken {
     pub last_used_at: Option<DateTime<Utc>>,
     /// `None`: admin token; else the customer it is scoped to.
     pub customer_id: Option<i64>,
+    /// The admin or staff login that owns the token; it acts with that login's role.
+    pub user_id: Option<i64>,
+    /// The owner's email.
+    pub user_email: Option<String>,
     /// Last 4 characters of the token, for display only. `None` for tokens made before it existed.
     pub hint: Option<String>,
     /// After this moment the token is rejected. `None`: never expires.
@@ -28,7 +34,9 @@ pub struct ApiToken {
 
 macro_rules! columns {
     () => {
-        "id, name, created_at, last_used_at, customer_id, hint, expires_at, enabled"
+        "id, name, created_at, last_used_at, customer_id, user_id,
+         (SELECT u.email FROM users u WHERE u.id = api_tokens.user_id) AS user_email,
+         hint, expires_at, enabled"
     };
 }
 
@@ -98,6 +106,39 @@ pub async fn list(core: &Core) -> CoreResult<Vec<ApiToken>> {
     .await?)
 }
 
+/// The login behind a web session of an admin or staff: the only actors with tokens of
+/// their own.
+fn own_user(actor: &Actor) -> CoreResult<i64> {
+    match actor {
+        Actor::User { id, .. } | Actor::Staff { id, .. } => Ok(*id),
+        _ => Err(CoreError::forbidden()),
+    }
+}
+
+/// The tokens the actor's own login owns (admin and staff web sessions).
+pub async fn list_own(core: &Core, actor: &Actor) -> CoreResult<Vec<ApiToken>> {
+    let user = own_user(actor)?;
+    Ok(sqlx::query_as::<_, ApiToken>(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM api_tokens WHERE user_id = $1 ORDER BY id"
+    ))
+    .bind(user)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+/// Who a new token belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Owner {
+    /// An admin token.
+    Admin,
+    /// Scoped to one customer.
+    Customer(i64),
+    /// An admin or staff login: the token acts with its role.
+    User(i64),
+}
+
 /// A token for one customer (`Some`) or an admin token (`None`), optionally expiring at
 /// `expires_at` (see [`parse_expiry`]).
 pub async fn create_scoped(
@@ -108,16 +149,53 @@ pub async fn create_scoped(
     expires_at: Option<DateTime<Utc>>,
 ) -> CoreResult<CreatedToken> {
     crate::core::access::require_admin(actor)?;
+    let owner = customer_id.map_or(Owner::Admin, Owner::Customer);
+    create_for(core, actor, name, owner, expires_at).await
+}
+
+/// A token owned by the admin or staff login `user_id` (admins only). The token acts with that
+/// login's role and ends when the login is disabled or deleted.
+pub async fn create_for_user(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    user_id: i64,
+    expires_at: Option<DateTime<Utc>>,
+) -> CoreResult<CreatedToken> {
+    crate::core::access::require_admin(actor)?;
+    create_for(core, actor, name, Owner::User(user_id), expires_at).await
+}
+
+/// A token owned by the acting admin or staff login.
+pub async fn create_own(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    expires_at: Option<DateTime<Utc>>,
+) -> CoreResult<CreatedToken> {
+    let user = own_user(actor)?;
+    create_for(core, actor, name, Owner::User(user), expires_at).await
+}
+
+async fn create_for(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    owner: Owner,
+    expires_at: Option<DateTime<Utc>>,
+) -> CoreResult<CreatedToken> {
     let name = name.trim().to_lowercase();
     let mut log = Entry::new("token.create");
     log.label(&name);
-    if let Some(c) = customer_id {
-        log.detail("customer_id", c);
+    match owner {
+        Owner::Admin => {}
+        Owner::Customer(c) => log.detail("customer_id", c),
+        Owner::User(u) => log.detail("user_id", u),
     }
     if let Some(at) = expires_at {
         log.detail("expires_at", at.to_rfc3339());
     }
-    let result = insert(core, &name, customer_id, expires_at).await;
+    let result = insert(core, &name, owner, expires_at).await;
     if let Ok(created) = &result {
         log.set_target("token", created.info.id);
     }
@@ -127,9 +205,14 @@ pub async fn create_scoped(
 async fn insert(
     core: &Core,
     name: &str,
-    customer_id: Option<i64>,
+    owner: Owner,
     expires_at: Option<DateTime<Utc>>,
 ) -> CoreResult<CreatedToken> {
+    let (customer_id, user_id) = match owner {
+        Owner::Admin => (None, None),
+        Owner::Customer(c) => (Some(c), None),
+        Owner::User(u) => (None, Some(u)),
+    };
     if !valid_name(name) {
         return Err(CoreError::invalid(
             "token name must be 1-40 characters of a-z, 0-9, '.', '_' or '-'",
@@ -138,15 +221,31 @@ async fn insert(
     if expires_at.is_some_and(|at| at <= Utc::now()) {
         return Err(CoreError::invalid("the expiry date is in the past"));
     }
+    if let Some(user_id) = user_id {
+        let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&core.db)
+            .await?;
+        match role.as_deref() {
+            None => return Err(CoreError::not_found("user")),
+            Some("admin" | "staff") => {}
+            Some(_) => {
+                return Err(CoreError::invalid(
+                    "tokens belong to admin and staff logins; a customer token is scoped with a customer",
+                ));
+            }
+        }
+    }
     let token = format!("{PREFIX}{}", secret::random_hex(BYTES)?);
     let info = sqlx::query_as::<_, ApiToken>(concat!(
-        "INSERT INTO api_tokens (name, token_hash, customer_id, hint, expires_at)
-         VALUES ($1, $2, $3, $4, $5) RETURNING ",
+        "INSERT INTO api_tokens (name, token_hash, customer_id, user_id, hint, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ",
         columns!()
     ))
     .bind(name)
     .bind(secret::sha256_hex(&token))
     .bind(customer_id)
+    .bind(user_id)
     .bind(hint_of(&token))
     .bind(expires_at)
     .fetch_one(&core.db)
@@ -161,14 +260,30 @@ async fn insert(
 
 pub async fn revoke(core: &Core, actor: &Actor, name: &str) -> CoreResult<ApiToken> {
     crate::core::access::require_admin(actor)?;
+    revoke_by(core, actor, name, None).await
+}
+
+/// Revokes one of the acting login's own tokens; another login's is `NotFound`.
+pub async fn revoke_own(core: &Core, actor: &Actor, name: &str) -> CoreResult<ApiToken> {
+    let user = own_user(actor)?;
+    revoke_by(core, actor, name, Some(user)).await
+}
+
+async fn revoke_by(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    owner: Option<i64>,
+) -> CoreResult<ApiToken> {
     let name = name.trim().to_lowercase();
     let mut log = Entry::new("token.revoke");
     log.label(&name);
     let result = sqlx::query_as::<_, ApiToken>(concat!(
-        "DELETE FROM api_tokens WHERE name = $1 RETURNING ",
+        "DELETE FROM api_tokens WHERE name = $1 AND ($2::bigint IS NULL OR user_id = $2) RETURNING ",
         columns!()
     ))
     .bind(&name)
+    .bind(owner)
     .fetch_optional(&core.db)
     .await
     .map_err(CoreError::from)
@@ -187,6 +302,27 @@ pub async fn set_enabled(
     enabled: bool,
 ) -> CoreResult<ApiToken> {
     crate::core::access::require_admin(actor)?;
+    set_enabled_by(core, actor, name, enabled, None).await
+}
+
+/// Disables or enables one of the acting login's own tokens; another login's is `NotFound`.
+pub async fn set_enabled_own(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    enabled: bool,
+) -> CoreResult<ApiToken> {
+    let user = own_user(actor)?;
+    set_enabled_by(core, actor, name, enabled, Some(user)).await
+}
+
+async fn set_enabled_by(
+    core: &Core,
+    actor: &Actor,
+    name: &str,
+    enabled: bool,
+    owner: Option<i64>,
+) -> CoreResult<ApiToken> {
     let name = name.trim().to_lowercase();
     let mut log = Entry::new(if enabled {
         "token.enable"
@@ -195,11 +331,13 @@ pub async fn set_enabled(
     });
     log.label(&name);
     let result = sqlx::query_as::<_, ApiToken>(concat!(
-        "UPDATE api_tokens SET enabled = $2 WHERE name = $1 RETURNING ",
+        "UPDATE api_tokens SET enabled = $2
+         WHERE name = $1 AND ($3::bigint IS NULL OR user_id = $3) RETURNING ",
         columns!()
     ))
     .bind(&name)
     .bind(enabled)
+    .bind(owner)
     .fetch_optional(&core.db)
     .await
     .map_err(CoreError::from)
@@ -231,17 +369,58 @@ pub async fn authenticate(core: &Core, token: &str) -> CoreResult<Option<Actor>>
     if !usable(row.enabled, row.expires_at, Utc::now()) {
         return Ok(None);
     }
+    let owner = match row.user_id {
+        Some(id) => sqlx::query_as::<_, (String, bool)>(
+            "SELECT role, disabled_at IS NOT NULL FROM users WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&core.db)
+        .await?
+        .map(|(role, disabled)| LoginState { role, disabled }),
+        None => None,
+    };
+    let Some(actor) = actor_of(&row, owner) else {
+        return Ok(None);
+    };
     sqlx::query("UPDATE api_tokens SET last_used_at = now() WHERE id = $1")
         .bind(row.id)
         .execute(&core.db)
         .await?;
-    Ok(Some(match row.customer_id {
+    Ok(Some(actor))
+}
+
+/// The login a token belongs to, as far as authentication needs it.
+struct LoginState {
+    role: String,
+    disabled: bool,
+}
+
+/// What a token acts as. A token owned by a login acts with that login's role and is refused
+/// when the login is gone, disabled or a customer; a customer-scoped token is confined to
+/// its customer; any other token is an admin token.
+fn actor_of(row: &ApiToken, owner: Option<LoginState>) -> Option<Actor> {
+    if let Some(user_id) = row.user_id {
+        let owner = owner.filter(|o| !o.disabled)?;
+        return match owner.role.as_str() {
+            "admin" => Some(Actor::Mcp {
+                token: row.name.clone(),
+            }),
+            "staff" => Some(Actor::StaffToken {
+                token: row.name.clone(),
+                user_id,
+            }),
+            _ => None,
+        };
+    }
+    Some(match row.customer_id {
         Some(customer_id) => Actor::CustomerToken {
-            token: row.name,
+            token: row.name.clone(),
             customer_id,
         },
-        None => Actor::Mcp { token: row.name },
-    }))
+        None => Actor::Mcp {
+            token: row.name.clone(),
+        },
+    })
 }
 
 #[cfg(test)]
@@ -271,6 +450,73 @@ mod tests {
     fn hint_is_the_last_four_characters() {
         assert_eq!(hint_of(&format!("mt_{}abcd", "0".repeat(60))), "abcd");
         assert_eq!(hint_of("ab"), "ab");
+    }
+
+    fn token(customer_id: Option<i64>, user_id: Option<i64>) -> ApiToken {
+        ApiToken {
+            id: 1,
+            name: "ops".into(),
+            created_at: at(2026, 1, 1),
+            last_used_at: None,
+            customer_id,
+            user_id,
+            user_email: None,
+            hint: None,
+            expires_at: None,
+            enabled: true,
+        }
+    }
+
+    fn owner(role: &str, disabled: bool) -> Option<LoginState> {
+        Some(LoginState {
+            role: role.into(),
+            disabled,
+        })
+    }
+
+    #[test]
+    fn a_token_acts_as_its_owners_role() {
+        // Without an owner: today's behaviour.
+        assert_eq!(
+            actor_of(&token(None, None), None),
+            Some(Actor::Mcp {
+                token: "ops".into()
+            })
+        );
+        assert_eq!(
+            actor_of(&token(Some(7), None), None),
+            Some(Actor::CustomerToken {
+                token: "ops".into(),
+                customer_id: 7
+            })
+        );
+        // An admin login's token is an admin token, a staff login's a staff token.
+        assert_eq!(
+            actor_of(&token(None, Some(2)), owner("admin", false)),
+            Some(Actor::Mcp {
+                token: "ops".into()
+            })
+        );
+        let staff = actor_of(&token(None, Some(4)), owner("staff", false)).unwrap();
+        assert_eq!(
+            staff,
+            Actor::StaffToken {
+                token: "ops".into(),
+                user_id: 4
+            }
+        );
+        assert!(staff.is_staff() && !staff.is_admin() && staff.customer_scope().is_none());
+    }
+
+    #[test]
+    fn a_token_of_a_disabled_missing_or_customer_login_is_refused() {
+        assert_eq!(actor_of(&token(None, Some(4)), owner("staff", true)), None);
+        assert_eq!(actor_of(&token(None, Some(2)), owner("admin", true)), None);
+        assert_eq!(actor_of(&token(None, Some(4)), None), None);
+        assert_eq!(
+            actor_of(&token(None, Some(9)), owner("customer", false)),
+            None
+        );
     }
 
     fn at(y: i32, m: u32, d: u32) -> DateTime<Utc> {

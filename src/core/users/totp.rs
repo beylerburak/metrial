@@ -151,14 +151,15 @@ pub async fn totp_disable(core: &Core, actor: &Actor, password: &str) -> CoreRes
     log.finish(core, actor, result).await
 }
 
-/// Admin: removes a user's 2FA (lost phone and recovery codes).
+/// Admin (staff: customer logins only): removes a user's 2FA (lost phone and recovery codes).
 pub async fn totp_reset(core: &Core, actor: &Actor, id: i64) -> CoreResult<super::User> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     let mut log = Entry::new("user.totp_reset");
     log.set_target("user", id);
     let result = async {
         let user = find(core, &id.to_string()).await?;
         log.label(&user.email);
+        super::may_manage(actor, &user)?;
         clear(core, id).await?;
         find(core, &id.to_string()).await
     }

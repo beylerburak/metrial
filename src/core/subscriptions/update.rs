@@ -60,7 +60,7 @@ pub async fn update(
     id: i64,
     changes: SubscriptionChanges,
 ) -> CoreResult<Subscription> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.update").subscription(id);
     let result = apply(core, &mut log, id, changes).await;
     let expired_now = match &result {

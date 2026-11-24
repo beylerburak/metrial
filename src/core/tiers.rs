@@ -88,15 +88,19 @@ pub(crate) async fn refuse_below(
     )))
 }
 
-/// Sets (or with `None` clears) the subscription's own container tier. Admins only; `trusted`
-/// only for a subscription without a customer. Logged as `subscription.container_tier`.
+/// Sets (or with `None` clears) the subscription's own container tier. Admins and staff;
+/// `trusted` only by an admin and only for a subscription without a customer. Logged as `subscription.container_tier`.
 pub async fn set_subscription_tier(
     core: &Core,
     actor: &Actor,
     id: i64,
     tier: Option<Tier>,
 ) -> CoreResult<Subscription> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
+    // `trusted` lifts the container confinement: only a full admin grants it.
+    if tier == Some(Tier::Trusted) && !actor.is_admin() {
+        return Err(CoreError::forbidden());
+    }
     let mut log = Entry::new("subscription.container_tier").subscription(id);
     log.detail("tier", tier.map_or("plan", Tier::as_str));
     let result = apply(core, &mut log, id, tier).await;

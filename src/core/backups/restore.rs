@@ -78,7 +78,7 @@ pub(super) async fn databases(
             .ok_or_else(|| CoreError::invalid("invalid backup database owner"))?;
         let destination = format!("{}_{}", site.sys_user, suffix);
         // The account's own password hash, put back after an import made with a temporary
-        // password (an admin restoring without the customer's password, disaster recovery).
+        // password (an admin or staff restoring without the customer's password, disaster recovery).
         let mut put_back: Option<String> = None;
         let (id, password, new_password) = if let Some(current) = existing
             .iter()
@@ -91,7 +91,7 @@ pub(super) async fn databases(
                 .cloned();
             match given {
                 Some(password) => (current.id, password, None),
-                None if actor.is_admin() => {
+                None if actor.is_operator() => {
                     let svc = databases::service(core).await?;
                     let owner = site.sys_user.as_str();
                     let hash = svc
@@ -427,7 +427,7 @@ pub(super) async fn panel(
         )
         .await?;
     }
-    if actor.is_admin()
+    if actor.is_operator()
         && let Some(tags) = source.get("tags").and_then(Value::as_array)
         && !tags.is_empty()
     {

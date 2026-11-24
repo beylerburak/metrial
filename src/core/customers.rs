@@ -133,7 +133,7 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<CustomerDetail> {
 }
 
 pub async fn create(core: &Core, actor: &Actor, input: NewCustomer) -> CoreResult<Customer> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("customer.create");
     log.label(input.email.trim().to_lowercase());
     let result = insert(core, input).await;
@@ -167,7 +167,7 @@ pub async fn update(
     id: i64,
     input: NewCustomer,
 ) -> CoreResult<Customer> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("customer.update");
     log.set_target("customer", id);
     log.label(input.email.trim().to_lowercase());

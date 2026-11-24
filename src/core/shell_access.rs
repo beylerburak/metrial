@@ -95,7 +95,7 @@ pub async fn change(core: &Core, actor: &Actor, id: i64, change: Change) -> Core
                 return Err(CoreError::not_found("SSH key"));
             }
         }
-        if !actor.is_admin() {
+        if !actor.is_operator() {
             // Customers manage keys and the password only while their plan allows shell access.
             let plan: Option<String> = sqlx::query_scalar(
                 "SELECT p.shell_access FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",

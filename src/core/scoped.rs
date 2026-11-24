@@ -76,7 +76,7 @@ pub async fn actions(core: &Core, actor: &Actor, filter: &ActionFilter) -> CoreR
 /// Customers find their own subscriptions and domains, never customers.
 pub async fn search(core: &Core, actor: &Actor, query: &SearchQuery) -> CoreResult<Vec<SearchHit>> {
     let hits = server::search(core, query).await?;
-    if actor.is_admin() {
+    if actor.is_operator() {
         return Ok(hits);
     }
     let hits = hits.into_iter().filter(|h| h.kind != "customer").collect();

@@ -68,7 +68,7 @@ enum Change {
 /// Serves the 503 "suspended" page instead of the site and stops its PHP pool. Files and the
 /// system user stay. Idempotent.
 pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.suspend").subscription(id);
     let result = change_status(core, &mut log, id, Change::Suspend).await;
     log.finish(core, actor, result).await
@@ -77,7 +77,7 @@ pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscrip
 /// Serves the site again from the DB state. Idempotent. `Conflict` once the term has ended:
 /// extend it first (updating the end date resumes an expired subscription by itself).
 pub async fn resume(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.resume").subscription(id);
     let result = change_status(core, &mut log, id, Change::Resume).await;
     log.finish(core, actor, result).await

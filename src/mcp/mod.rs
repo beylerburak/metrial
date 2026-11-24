@@ -68,10 +68,10 @@ pub async fn handle(core: &Core, actor: &Actor, msg: Value) -> Option<Value> {
         "initialize" => result(id, initialize(&params)),
         "ping" => result(id, json!({})),
         "tools/list" => {
-            // A customer token lists only the tools it may call.
+            // A customer or staff token lists only the tools it may call.
             let tools: Vec<Value> = tools::all()
                 .iter()
-                .filter(|t| actor.is_admin() || tools::policy::customer_rule(t.name).is_some())
+                .filter(|t| tools::policy::allowed(actor, t.name))
                 .map(tools::Tool::describe)
                 .collect();
             result(id, json!({ "tools": tools }))

@@ -46,7 +46,12 @@ pub async fn terminal(
         Some(url) => origin == url.trim_end_matches('/'),
         None => origin == format!("http://{host}") || origin == format!("https://{host}"),
     };
-    if !valid || !matches!(actor, Actor::User { .. } | Actor::Customer { .. }) {
+    if !valid
+        || !matches!(
+            actor,
+            Actor::User { .. } | Actor::Staff { .. } | Actor::Customer { .. }
+        )
+    {
         return Err(ApiError::Unauthorized);
     }
     crate::core::access::subscription(&core, &actor, id).await?;

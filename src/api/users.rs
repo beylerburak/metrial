@@ -1,5 +1,5 @@
-//! Customer logins, managed by an admin from the customer page (admin only; enforced in core
-//! and by the route policy).
+//! Logins: customer logins (managed by admins and staff from the customer page) and the panel
+//! team (admin and staff logins, admins only). Enforced in core and by the route policy.
 
 use axum::{
     Extension, Json,
@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::core::{
     Actor, Core,
-    users::{self, CreatedUser, NewUser, PasswordReset, User},
+    users::{self, CreatedUser, NewUser, PanelRole, PasswordReset, User},
 };
 use crate::error::ApiResult;
 
@@ -43,6 +43,41 @@ pub async fn create(
         name: body.name,
         password: body.password.filter(|p| !p.is_empty()),
         customer_id: Some(customer),
+        role: None,
+    };
+    Ok(Json(users::add(&core, &actor, input).await?))
+}
+
+/// The panel team: logins with role admin or staff.
+pub async fn team(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+) -> ApiResult<Json<Vec<User>>> {
+    Ok(Json(users::list_team(&core, &actor).await?))
+}
+
+#[derive(Deserialize)]
+pub struct NewTeamMember {
+    email: String,
+    name: String,
+    /// `admin` or `staff`.
+    role: String,
+    /// Absent: the answer carries an invite link instead.
+    #[serde(default)]
+    password: Option<String>,
+}
+
+pub async fn team_create(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Json(body): Json<NewTeamMember>,
+) -> ApiResult<Json<CreatedUser>> {
+    let input = NewUser {
+        email: body.email,
+        name: body.name,
+        password: body.password.filter(|p| !p.is_empty()),
+        customer_id: None,
+        role: Some(PanelRole::parse(&body.role)?),
     };
     Ok(Json(users::add(&core, &actor, input).await?))
 }

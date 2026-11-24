@@ -333,13 +333,13 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial server overview                       counts and what needs attention
        metrial search <term> [--limit 5]             subscriptions, customers, domains
        metrial user list [--customer <id|email>]
-       metrial user add <email> --name <name> [--customer <id|email>] [--password-stdin|--invite]
+       metrial user add <email> --name <name> [--customer <id|email> | --role admin|staff] [--password-stdin|--invite]
        metrial user remove <id|email> --yes
        metrial user disable|enable <id|email>
        metrial user reset-password <id|email> [--password-stdin]   prints a reset link without
        metrial user totp-reset <id|email>             removes two-factor authentication
        metrial token list
-       metrial token create <name> [--customer <id|email>] [--expires <never|30d|90d|1y|YYYY-MM-DD>]
+       metrial token create <name> [--customer <id|email> | --user <id|email>] [--expires <never|30d|90d|1y|YYYY-MM-DD>]
       metrial token enable <name> | disable <name>
        metrial token revoke <name> --yes
    remote (METRIAL_URL + METRIAL_TOKEN; a customer token sees only its subscriptions):
@@ -1280,6 +1280,7 @@ mod tests {
             Op::User(super::super::users::UserOp::TokenCreate {
                 name: "claude".into(),
                 customer: None,
+                user: None,
                 expires: None
             })
         );

@@ -69,7 +69,7 @@ pub async fn enable(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<Ma
 
 /// Stops accepting mail for a domain; mailboxes, aliases and stored mail stay.
 pub async fn disable(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<MailDomain> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     let mut log = start("mail.disable", domain_id);
     let result = switch(core, &mut log, domain_id, false).await;
     log.finish(core, actor, result).await?;
