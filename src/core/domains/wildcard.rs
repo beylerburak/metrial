@@ -129,7 +129,7 @@ pub async fn issue_wildcard(
     access::domain(core, actor, input.id).await?;
     // Choosing a provider spends the admin's credentials: admin only.
     if input.provider.is_some() {
-        access::require_admin(actor)?;
+        access::require_operator(actor)?;
     }
     let mut log = Entry::new("ssl.issue_wildcard");
     log.set_target("domain", input.id);

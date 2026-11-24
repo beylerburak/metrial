@@ -184,7 +184,7 @@ pub async fn create(
     actor: &Actor,
     input: NewSubscription,
 ) -> CoreResult<Subscription> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
     let domain = input.domain.trim().trim_end_matches('.').to_lowercase();
     log.label(&domain);

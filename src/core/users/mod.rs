@@ -1,4 +1,5 @@
-//! Panel logins: admins, and customer logins that see only their customer's subscriptions.
+//! Panel logins: admins, staff (employees who work on every customer's subscriptions without
+//! full admin power), and customer logins that see only their customer's subscriptions.
 
 mod invite;
 mod manage;
@@ -24,7 +25,7 @@ pub struct User {
     pub email: String,
     pub name: String,
     pub created_at: DateTime<Utc>,
-    /// `admin` or `customer`.
+    /// `admin`, `staff` or `customer`.
     pub role: String,
     /// The customer a `customer` login belongs to.
     pub customer_id: Option<i64>,
@@ -43,14 +44,40 @@ macro_rules! select {
     };
 }
 
+/// The role of a panel (non-customer) login.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelRole {
+    Admin,
+    Staff,
+}
+
+impl PanelRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PanelRole::Admin => "admin",
+            PanelRole::Staff => "staff",
+        }
+    }
+
+    pub fn parse(role: &str) -> CoreResult<Self> {
+        match role.trim().to_lowercase().as_str() {
+            "admin" => Ok(PanelRole::Admin),
+            "staff" => Ok(PanelRole::Staff),
+            _ => Err(CoreError::invalid("role must be admin or staff")),
+        }
+    }
+}
+
 /// Not `Deserialize`/`Debug` on purpose: carries a plain password.
 pub struct NewUser {
     pub email: String,
     pub name: String,
     /// `None`: no password yet, the result carries an invite link instead.
     pub password: Option<String>,
-    /// `Some`: a customer login of this customer; `None`: an admin.
+    /// `Some`: a customer login of this customer (`role` must then be `None`).
     pub customer_id: Option<i64>,
+    /// The role of a panel login (no customer): `None` is an admin.
+    pub role: Option<PanelRole>,
 }
 
 /// A new login and, when it has no password yet, its invite link (shown once).
@@ -79,13 +106,24 @@ pub async fn list(core: &Core) -> CoreResult<Vec<User>> {
     )
 }
 
-/// The logins of one customer (admin only).
+/// The panel team: logins with role admin or staff (admin only).
+pub async fn list_team(core: &Core, actor: &Actor) -> CoreResult<Vec<User>> {
+    access::require_admin(actor)?;
+    Ok(sqlx::query_as::<_, User>(concat!(
+        select!(),
+        " WHERE role IN ('admin', 'staff') ORDER BY id"
+    ))
+    .fetch_all(&core.db)
+    .await?)
+}
+
+/// The logins of one customer (admins and staff).
 pub async fn list_for_customer(
     core: &Core,
     actor: &Actor,
     customer_id: i64,
 ) -> CoreResult<Vec<User>> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     Ok(
         sqlx::query_as::<_, User>(concat!(select!(), " WHERE customer_id = $1 ORDER BY id"))
             .bind(customer_id)
@@ -106,11 +144,17 @@ pub async fn find(core: &Core, key: &str) -> CoreResult<User> {
     .ok_or_else(|| CoreError::not_found("user"))
 }
 
+/// Creates a login. Customer logins (admins and staff); admin and staff logins (admins only).
 pub async fn add(core: &Core, actor: &Actor, input: NewUser) -> CoreResult<CreatedUser> {
-    access::require_admin(actor)?;
+    if input.customer_id.is_some() {
+        access::require_operator(actor)?;
+    } else {
+        access::require_admin(actor)?;
+    }
     let mut log = Entry::new("user.add");
     let email = input.email.trim().to_lowercase();
     log.label(&email);
+    log.detail("role", role_of(&input));
     if let Some(customer) = input.customer_id {
         log.detail("customer_id", customer);
     }
@@ -126,7 +170,20 @@ pub async fn add(core: &Core, actor: &Actor, input: NewUser) -> CoreResult<Creat
     log.finish(core, actor, result).await
 }
 
+fn role_of(input: &NewUser) -> &'static str {
+    match (input.customer_id, input.role) {
+        (Some(_), _) => "customer",
+        (None, Some(role)) => role.as_str(),
+        (None, None) => "admin",
+    }
+}
+
 async fn insert(core: &Core, email: String, input: NewUser) -> CoreResult<CreatedUser> {
+    if input.customer_id.is_some() && input.role.is_some() {
+        return Err(CoreError::invalid(
+            "a customer login has no panel role: give a role or a customer, not both",
+        ));
+    }
     let name = input.name.trim();
     if email.is_empty() || !email.contains('@') {
         return Err(CoreError::invalid("invalid email"));
@@ -138,11 +195,7 @@ async fn insert(core: &Core, email: String, input: NewUser) -> CoreResult<Create
         Some(p) => check_password(p)?,
         None => String::new(),
     };
-    let role = if input.customer_id.is_some() {
-        "customer"
-    } else {
-        "admin"
-    };
+    let role = role_of(&input);
     let mut tx = core.db.begin().await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO users (email, name, password_hash, role, customer_id)
@@ -214,11 +267,41 @@ pub async fn remove(core: &Core, actor: &Actor, key: &str) -> CoreResult<User> {
     log.finish(core, actor, result).await
 }
 
-/// The user id behind a session actor (an impersonating admin's own id).
+/// The user id behind a session actor (an impersonating admin's or staff's own id).
 pub fn actor_user_id(actor: &Actor) -> Option<i64> {
     match actor {
-        Actor::User { id, .. } | Actor::Customer { id, .. } => Some(*id),
+        Actor::User { id, .. } | Actor::Staff { id, .. } | Actor::Customer { id, .. } => Some(*id),
         _ => None,
+    }
+}
+
+/// The actor a login's own session acts as (no impersonation).
+pub(crate) fn session_actor(user: &User) -> Actor {
+    match (user.role.as_str(), user.customer_id) {
+        ("customer", Some(customer_id)) => Actor::Customer {
+            id: user.id,
+            email: user.email.clone(),
+            customer_id,
+            impersonator: None,
+        },
+        ("staff", _) => Actor::Staff {
+            id: user.id,
+            email: user.email.clone(),
+        },
+        _ => Actor::User {
+            id: user.id,
+            email: user.email.clone(),
+        },
+    }
+}
+
+/// May `actor` manage (disable, reset the password or 2FA of) this login? Customer logins:
+/// admins and staff. Admin and staff logins: admins only.
+pub(crate) fn may_manage(actor: &Actor, user: &User) -> CoreResult<()> {
+    if user.role == "customer" {
+        access::require_operator(actor)
+    } else {
+        access::require_admin(actor)
     }
 }
 
@@ -227,6 +310,7 @@ pub fn actor_user_id(actor: &Actor) -> Option<i64> {
 pub(crate) fn self_id(actor: &Actor) -> CoreResult<i64> {
     match actor {
         Actor::User { id, .. }
+        | Actor::Staff { id, .. }
         | Actor::Customer {
             id,
             impersonator: None,

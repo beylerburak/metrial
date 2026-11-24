@@ -1,5 +1,6 @@
 //! Who may touch what. Admins (web admins, `cli`, admin API tokens, the panel itself) reach
-//! everything; a customer actor ([`Actor::customer_scope`]) reaches only the subscriptions of
+//! everything; staff ([`Actor::is_staff`]) reach every subscription and record like an admin
+//! but only the admin operations that opt in with [`require_operator`]; a customer actor ([`Actor::customer_scope`]) reaches only the subscriptions of
 //! its customer and the records below them, never the platform owner's own subscriptions
 //! (those without a customer).
 //!
@@ -106,8 +107,28 @@ pub fn require_admin(actor: &Actor) -> CoreResult<()> {
     }
 }
 
-/// Ok when `actor` may reach `target`. Admins pass without a query (the operation itself
-/// reports a missing record); a customer gets `NotFound` for anything not theirs.
+/// Operations an employee may do too: admins and staff, never customers.
+pub fn require_operator(actor: &Actor) -> CoreResult<()> {
+    if actor.is_operator() {
+        Ok(())
+    } else {
+        Err(CoreError::forbidden())
+    }
+}
+
+/// For operations that customers may do on their own records and admins on all, but that staff
+/// may not touch at all (backup destinations): everyone but staff.
+pub fn deny_staff(actor: &Actor) -> CoreResult<()> {
+    if actor.is_staff() {
+        Err(CoreError::forbidden())
+    } else {
+        Ok(())
+    }
+}
+
+/// Ok when `actor` may reach `target`. Operators (admins and staff) pass without a query
+/// (the operation itself reports a missing record); a customer gets `NotFound` for anything
+/// not theirs.
 pub async fn check(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
     let Some(customer_id) = actor.customer_scope() else {
         return Ok(());
@@ -162,7 +183,7 @@ pub async fn ssh_key(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
     check(core, actor, Target::SshKey(id)).await
 }
 
-/// The subscription ids `actor` may see; `None` = all (admin).
+/// The subscription ids `actor` may see; `None` = all (admin, staff).
 pub async fn visible_subscriptions(core: &Core, actor: &Actor) -> CoreResult<Option<Vec<i64>>> {
     let Some(customer_id) = actor.customer_scope() else {
         return Ok(None);
@@ -235,6 +256,26 @@ mod tests {
     }
 
     #[test]
+    fn operators_are_admins_and_staff() {
+        let staff = Actor::Staff {
+            id: 2,
+            email: "s@x.test".into(),
+        };
+        let staff_token = Actor::StaffToken {
+            token: "t".into(),
+            user_id: 2,
+        };
+        for a in [&staff, &staff_token] {
+            assert_eq!(require_admin(a), Err(CoreError::forbidden()));
+            assert!(require_operator(a).is_ok());
+        }
+        assert!(require_operator(&Actor::Cli).is_ok());
+        assert_eq!(deny_staff(&staff), Err(CoreError::forbidden()));
+        assert!(deny_staff(&customer()).is_ok() && deny_staff(&Actor::Cli).is_ok());
+        assert_eq!(require_operator(&customer()), Err(CoreError::forbidden()));
+    }
+
+    #[test]
     fn platform_subscriptions_belong_to_no_customer() {
         assert!(owns(Some(3), 3));
         assert!(!owns(Some(4), 3));
@@ -251,6 +292,18 @@ mod tests {
         assert!(subscription(&core, &Actor::Cli, 1).await.is_ok());
         assert!(
             visible_subscriptions(&core, &Actor::Cli)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // So do staff: they reach every subscription.
+        let staff = Actor::Staff {
+            id: 2,
+            email: "s@x.test".into(),
+        };
+        assert!(subscription(&core, &staff, 1).await.is_ok());
+        assert!(
+            visible_subscriptions(&core, &staff)
                 .await
                 .unwrap()
                 .is_none()

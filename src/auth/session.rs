@@ -27,7 +27,7 @@ pub struct UserRow {
 }
 
 impl UserRow {
-    /// Admin, customer login, or admin acting as a customer.
+    /// Admin, staff, customer login, or admin/staff acting as a customer.
     pub fn actor(&self) -> Actor {
         match (self.role.as_str(), self.customer_id, self.as_customer_id) {
             ("customer", Some(customer_id), _) => Actor::Customer {
@@ -41,6 +41,10 @@ impl UserRow {
                 email: self.as_customer_email.clone().unwrap_or_default(),
                 customer_id,
                 impersonator: Some(self.email.clone()),
+            },
+            ("staff", _, _) => Actor::Staff {
+                id: self.id,
+                email: self.email.clone(),
             },
             _ => Actor::User {
                 id: self.id,
@@ -108,7 +112,7 @@ pub async fn lookup(db: &PgPool, token: &str) -> ApiResult<Option<UserRow>> {
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          LEFT JOIN customers c ON c.id = u.customer_id
-         LEFT JOIN customers ac ON ac.id = s.as_customer_id AND u.role = 'admin'
+         LEFT JOIN customers ac ON ac.id = s.as_customer_id AND u.role IN ('admin', 'staff')
          WHERE s.id = $1 AND s.expires_at > now() AND u.disabled_at IS NULL",
     )
     .bind(&id)
@@ -195,6 +199,13 @@ mod tests {
             Some(4)
         );
         let imp = row("admin", None, Some(9)).actor();
+        assert_eq!(imp.customer_scope(), Some(9));
+        assert_eq!(imp.label(), "a@x.test as c@x.test");
+        // Staff: unscoped, not an admin; logged in as a customer they are confined like one.
+        let staff = row("staff", None, None).actor();
+        assert!(matches!(staff, Actor::Staff { id: 1, .. }));
+        assert!(staff.is_staff() && !staff.is_admin() && staff.customer_scope().is_none());
+        let imp = row("staff", None, Some(9)).actor();
         assert_eq!(imp.customer_scope(), Some(9));
         assert_eq!(imp.label(), "a@x.test as c@x.test");
     }

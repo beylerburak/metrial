@@ -404,6 +404,15 @@ pub fn router() -> Router<AppState> {
             "/tokens/{name}",
             put(tokens::set_enabled).delete(tokens::revoke),
         )
+        .route(
+            "/account/tokens",
+            get(tokens::list_own).post(tokens::create_own),
+        )
+        .route(
+            "/account/tokens/{name}",
+            put(tokens::set_enabled_own).delete(tokens::revoke_own),
+        )
+        .route("/team", get(users::team).post(users::team_create))
         .route("/server/status", get(server::status))
         .route("/server/overview", get(server::overview))
         .route("/search", get(server::search))

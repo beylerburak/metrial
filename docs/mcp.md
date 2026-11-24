@@ -14,12 +14,13 @@ metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror t
 
 ## Tokens
 
-HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call (see [Customer logins and access](cli.md#customer-logins-and-access)).
+HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call. A token created with `--user` (or by the login itself under `/api/account/tokens`) acts with that login's role: an admin login's token is an admin token, a staff login's token reaches every subscription with the customer tools plus a short allowlist (customers, plan list, subscription create/update/suspend/resume/tag/container tier, mail off, SSL renew, build queue, PHP versions, server overview and status); `tools/list` shows it only those. A token of a disabled or deleted login is rejected. See [Logins, roles and access](cli.md#logins-roles-and-access).
 
 ```sh
 metrial token create mcp-agent          # prints the token once; only its SHA-256 and its last 4 characters (shown as ••••••abcd) are stored
 metrial token create ci --expires 90d   # never (default) | 30d | 90d | 1y | YYYY-MM-DD (works through that day, UTC)
 metrial token create acme-ci --customer acme@acme.test   # customer-scoped token
+metrial token create sam-mcp --user sam@agency.test       # token of an admin/staff login: acts with its role
 metrial token disable ci                # rejected like an unknown token until `token enable ci`; both are logged
 metrial token list                      # names, key hint, scope, created, last used, expires, enabled
 metrial token revoke mcp-agent --yes

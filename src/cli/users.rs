@@ -1,4 +1,4 @@
-//! `metrial user ...` and `metrial token ...`: logins (admins and customer logins) and API
+//! `metrial user ...` and `metrial token ...`: logins (admin, staff and customer logins) and API
 //! tokens. Not exposed over MCP on purpose: credentials stay on the shell.
 
 use super::args::Args;
@@ -18,8 +18,10 @@ pub enum UserOp {
         email: String,
         name: String,
         password_stdin: bool,
-        /// Customer id or email: a customer login instead of an admin.
+        /// Customer id or email: a customer login instead of a panel login.
         customer: Option<String>,
+        /// `admin` (default) or `staff`: the role of a panel login. Not with `--customer`.
+        role: Option<String>,
         /// No password: print a set-password link.
         invite: bool,
     },
@@ -36,6 +38,8 @@ pub enum UserOp {
     TokenCreate {
         name: String,
         customer: Option<String>,
+        /// An admin or staff login (id or email) that owns the token: it acts with its role.
+        user: Option<String>,
         /// `never`, `30d`, `90d`, `1y` or `YYYY-MM-DD`; none means never.
         expires: Option<String>,
     },
@@ -57,6 +61,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<UserOp, Stri
                 name: a.required_value("name")?,
                 password_stdin: a.switch("password-stdin")?,
                 customer: a.value("customer")?,
+                role: a.value("role")?,
                 invite: a.switch("invite")?,
             };
             if let UserOp::Add {
@@ -66,6 +71,14 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<UserOp, Stri
             } = op
             {
                 return Err("use either --password-stdin or --invite".to_string());
+            }
+            if let UserOp::Add {
+                customer: Some(_),
+                role: Some(_),
+                ..
+            } = op
+            {
+                return Err("use either --customer or --role".to_string());
             }
             Ok(op)
         })(),
@@ -85,11 +98,21 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<UserOp, Stri
         ("user", "totp-reset") => a.required("user").map(UserOp::TotpReset),
         ("token", "list") => Ok(UserOp::TokenList),
         ("token", "create") => (|| {
-            Ok(UserOp::TokenCreate {
+            let op = UserOp::TokenCreate {
                 name: a.required("name")?,
                 customer: a.value("customer")?,
+                user: a.value("user")?,
                 expires: a.value("expires")?,
-            })
+            };
+            if let UserOp::TokenCreate {
+                customer: Some(_),
+                user: Some(_),
+                ..
+            } = op
+            {
+                return Err("use either --customer or --user".to_string());
+            }
+            Ok(op)
         })(),
         ("token", "enable") => a.required("name").map(UserOp::TokenEnable),
         ("token", "disable") => a.required("name").map(UserOp::TokenDisable),
@@ -138,9 +161,11 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
             name,
             password_stdin,
             customer,
+            role,
             invite,
         } => {
             let customer_id = customer_id(core, customer).await?;
+            let role = role.as_deref().map(users::PanelRole::parse).transpose()?;
             let password = if invite {
                 None
             } else {
@@ -151,6 +176,7 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
                 name,
                 password,
                 customer_id,
+                role,
             };
             let created = users::add(core, actor, input).await?;
             let base = crate::core::settings::public_url(core)
@@ -222,7 +248,7 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
                     k.hint
                         .as_ref()
                         .map_or_else(|| "-".into(), |h| format!("******{h}")),
-                    scope(k.customer_id),
+                    scope(k.customer_id, k.user_email.as_deref()),
                     time(&k.created_at),
                     opt_time(&k.last_used_at),
                     k.expires_at.as_ref().map_or_else(|| "never".into(), time),
@@ -234,6 +260,7 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
         UserOp::TokenCreate {
             name,
             customer,
+            user,
             expires,
         } => {
             let customer_id = customer_id(core, customer).await?;
@@ -241,8 +268,13 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
                 Some(input) => tokens::parse_expiry(input, chrono::Utc::now())?,
                 None => None,
             };
-            let created =
-                tokens::create_scoped(core, actor, &name, customer_id, expires_at).await?;
+            let created = match user {
+                Some(key) => {
+                    let owner = users::find(core, &key).await?;
+                    tokens::create_for_user(core, actor, &name, owner.id, expires_at).await?
+                }
+                None => tokens::create_scoped(core, actor, &name, customer_id, expires_at).await?,
+            };
             show(as_json, &created, |c| {
                 let expiry = c.info.expires_at.as_ref().map_or_else(
                     || "never expires".into(),
@@ -251,7 +283,7 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
                 format!(
                     "token {} ({}, {expiry}) created; it is shown only once:\n{}\n",
                     c.info.name,
-                    scope(c.info.customer_id),
+                    scope(c.info.customer_id, c.info.user_email.as_deref()),
                     c.token
                 )
             });
@@ -272,10 +304,12 @@ pub async fn run(core: &Core, op: UserOp, as_json: bool) -> CoreResult<()> {
     Ok(())
 }
 
-fn scope(customer_id: Option<i64>) -> String {
-    match customer_id {
-        Some(id) => format!("customer #{id}"),
-        None => "admin".into(),
+/// Whose power a token has: a customer's, a login's (its role) or an admin's.
+fn scope(customer_id: Option<i64>, user_email: Option<&str>) -> String {
+    match (customer_id, user_email) {
+        (Some(id), _) => format!("customer #{id}"),
+        (None, Some(email)) => format!("user {email}"),
+        (None, None) => "admin".into(),
     }
 }
 
@@ -331,9 +365,22 @@ mod tests {
                 name: "Ann".into(),
                 password_stdin: true,
                 customer: None,
+                role: None,
                 invite: false,
             }
         );
+        assert_eq!(
+            parse_line("user add s@b.c --name Sam --role staff --invite").unwrap(),
+            UserOp::Add {
+                email: "s@b.c".into(),
+                name: "Sam".into(),
+                password_stdin: false,
+                customer: None,
+                role: Some("staff".into()),
+                invite: true,
+            }
+        );
+        assert!(parse_line("user add s@b.c --name Sam --role staff --customer 4").is_err());
         assert_eq!(
             parse_line("user add c@d.e --name C --customer 4 --invite").unwrap(),
             UserOp::Add {
@@ -341,6 +388,7 @@ mod tests {
                 name: "C".into(),
                 password_stdin: false,
                 customer: Some("4".into()),
+                role: None,
                 invite: true,
             }
         );
@@ -370,14 +418,26 @@ mod tests {
             UserOp::TokenCreate {
                 name: "ci".into(),
                 customer: Some("acme@x.test".into()),
+                user: None,
                 expires: None
             }
         );
+        assert_eq!(
+            parse_line("token create ops --user sam@x.test --expires 30d").unwrap(),
+            UserOp::TokenCreate {
+                name: "ops".into(),
+                customer: None,
+                user: Some("sam@x.test".into()),
+                expires: Some("30d".into())
+            }
+        );
+        assert!(parse_line("token create ops --user 2 --customer 3").is_err());
         assert_eq!(
             parse_line("token create ci --expires 90d").unwrap(),
             UserOp::TokenCreate {
                 name: "ci".into(),
                 customer: None,
+                user: None,
                 expires: Some("90d".into())
             }
         );

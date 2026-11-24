@@ -1,14 +1,16 @@
-//! Admin actions on a login (disable, password reset) and changing one's own password.
+//! Admin (and, for customer logins, staff) actions on a login (disable, password reset) and changing one's own password.
 
 use serde::Serialize;
 
-use super::{Invite, User, actor_user_id, check_password, find, invite, keep_an_admin, self_id};
+use super::{
+    Invite, User, actor_user_id, check_password, find, invite, keep_an_admin, may_manage, self_id,
+};
 use crate::auth;
 use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry};
 
 /// Disables (ends all sessions, login refused) or enables a login.
 pub async fn set_disabled(core: &Core, actor: &Actor, id: i64, disabled: bool) -> CoreResult<User> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     let mut log = Entry::new(if disabled {
         "user.disable"
     } else {
@@ -18,6 +20,7 @@ pub async fn set_disabled(core: &Core, actor: &Actor, id: i64, disabled: bool) -
     let result = async {
         let user = find(core, &id.to_string()).await?;
         log.label(&user.email);
+        may_manage(actor, &user)?;
         if disabled {
             if actor_user_id(actor) == Some(id) {
                 return Err(CoreError::conflict("you cannot disable your own login"));
@@ -60,13 +63,14 @@ pub async fn reset_password(
     id: i64,
     password: Option<String>,
 ) -> CoreResult<PasswordReset> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     let mut log = Entry::new("user.password_reset");
     log.set_target("user", id);
     log.detail("link", password.is_none());
     let result = async {
         let user = find(core, &id.to_string()).await?;
         log.label(&user.email);
+        may_manage(actor, &user)?;
         let mut tx = core.db.begin().await?;
         let invite = match password {
             Some(p) => {

@@ -116,11 +116,11 @@ pub async fn impersonate(
     session: &str,
     customer_id: i64,
 ) -> CoreResult<()> {
-    access::require_admin(actor)?;
+    access::require_operator(actor)?;
     let mut log = Entry::new("auth.impersonate");
     log.set_target("customer", customer_id);
     let result = async {
-        let Actor::User { id, .. } = actor else {
+        let (Actor::User { id, .. } | Actor::Staff { id, .. }) = actor else {
             return Err(CoreError::invalid(
                 "only a web session can log in as a customer",
             ));

@@ -36,7 +36,7 @@ pub struct RenewReport {
 /// read again from the certificates; last, `webmail.<domain>` names no certificate covers get
 /// one of their own and those due are renewed (`webmail_cert.issue` entries).
 pub async fn renew_due(core: &Core, actor: &Actor) -> CoreResult<RenewReport> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     if let Err(e) = super::ssl::refresh_names(core).await {
         eprintln!("tls: cannot refresh certificate names: {e}");
     }

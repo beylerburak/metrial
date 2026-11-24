@@ -181,8 +181,9 @@ async fn customer_name(core: &Core, id: Option<i64>) -> CoreResult<Option<String
         .await?)
 }
 
-/// Admins see every destination; a customer sees their own and the shared admin ones.
+/// Admins see every destination (staff none: backup destinations are the admin's); a customer sees their own and the shared admin ones.
 pub async fn list(core: &Core, actor: &Actor) -> CoreResult<Vec<Destination>> {
+    access::deny_staff(actor)?;
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT * FROM backup_destinations
          WHERE $1::bigint IS NULL OR customer_id=$1 OR (customer_id IS NULL AND customer_access)
@@ -207,6 +208,7 @@ pub async fn show(core: &Core, actor: &Actor, id: i64) -> CoreResult<Destination
 
 /// The destination if `actor` may see it (shared admin destinations included).
 async fn visible(core: &Core, actor: &Actor, id: i64) -> CoreResult<Row> {
+    access::deny_staff(actor)?;
     let r = row(core, id).await?;
     match actor.customer_scope() {
         None => Ok(r),
@@ -219,6 +221,7 @@ async fn visible(core: &Core, actor: &Actor, id: i64) -> CoreResult<Row> {
 
 /// The destination if `actor` may change it.
 async fn owned(core: &Core, actor: &Actor, id: i64) -> CoreResult<Row> {
+    access::deny_staff(actor)?;
     let r = row(core, id).await?;
     match actor.customer_scope() {
         None => Ok(r),
@@ -378,6 +381,7 @@ pub async fn create(core: &Core, actor: &Actor, input: NewDestination) -> CoreRe
     log.label(&input.name);
     log.detail("kind", &input.kind);
     let result = async {
+        access::deny_staff(actor)?;
         let name = valid_name(&input.name)?;
         let customer_id = match actor.customer_scope() {
             Some(c) => {

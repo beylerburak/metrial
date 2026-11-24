@@ -43,7 +43,7 @@ pub async fn set_tags(
     id: i64,
     tags: Vec<String>,
 ) -> CoreResult<Subscription> {
-    crate::core::access::require_admin(actor)?;
+    crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.tags").subscription(id);
     let result = async {
         let tags = normalize_tags(tags)?;

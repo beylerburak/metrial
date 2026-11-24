@@ -37,17 +37,22 @@ pub async fn verb(core: &Core, actor: &Actor, input: Input) -> CoreResult<Output
 
 - `Core` (`core/mod.rs`): `db: PgPool`, `hosting: Arc<HostingConfig>`, plus background tasks
   (`core.spawn(...)`, `core.wait_background()`). Clone freely.
-- `Actor` (`core/actor.rs`): `User { id, email }` (web admin), `Cli` (shell, also
+- `Actor` (`core/actor.rs`): `User { id, email }` (web admin), `Staff { id, email }` (web staff
+  login) and `StaffToken { token, user_id }` (API token of a staff login), `Cli` (shell, also
   `metrial mcp` over stdio), `Mcp { token }` (HTTP MCP, label `mcp:<name>`), `System`,
   `Webhook`, plus the customer-scoped `Customer { id, email, customer_id, impersonator }`
-  (customer login, or an admin "logged in as customer") and `CustomerToken { token,
-  customer_id }`. `actor.customer_scope()` is `Some(customer)` for the scoped ones.
-- **Access** (`core/access.rs`): core writes start with `access::require_admin(actor)?` or
+  (customer login, or an admin/staff "logged in as customer") and `CustomerToken { token,
+  customer_id }`. `actor.customer_scope()` is `Some(customer)` for the scoped ones; staff are
+  not scoped. `is_admin()` means full admin (false for staff), `is_operator()` admin or staff.
+- **Access** (`core/access.rs`): core writes start with `access::require_admin(actor)?`
+  (`require_operator` where staff may too) or
   `access::subscription|domain|cron_job|database(core, actor, id).await?` (another customer's
   record is `NotFound`, admin-only is `Forbidden`). Reads that span subscriptions go through
   `core/scoped.rs`. Adapters check single-record reads before calling them: HTTP by the
-  allowlist in `auth/policy.rs`, MCP by `mcp/tools/policy.rs`. Both deny customers by default,
-  so a new route or tool is admin-only until you add it to the allowlist (tests enforce this).
+  allowlist in `auth/policy.rs`, MCP by `mcp/tools/policy.rs`. Both deny customers and staff by
+  default, so a new route or tool is admin-only until you add it to the allowlist
+  (`CUSTOMER_ROUTES`/`CUSTOMER_TOOLS`, which staff inherit, or `STAFF_ROUTES`/`STAFF_TOOLS`;
+  tests enforce this).
 - `CoreError` (`core/error.rs`): `Invalid` (400 / exit 2), `NotFound("what")` (404),
   `Conflict` (409), `Internal` (500, message only in logs). `sqlx` unique/fk/check
   violations map to `Conflict`/`Invalid` automatically.

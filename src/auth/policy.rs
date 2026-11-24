@@ -1,5 +1,7 @@
-//! Which API routes a customer actor may call. Deny by default: a route that is not listed
-//! here answers 403 for customers, so new routes are admin-only until someone adds them.
+//! Which API routes a customer or staff actor may call. Deny by default: a route that is not
+//! listed here answers 403 for customers and staff, so new routes are admin-only until someone
+//! adds them. Staff may call every customer route (on every record, they are not scoped to a
+//! customer) plus the explicit [`STAFF_ROUTES`].
 //! Listed routes name the record their `{id}` addresses; the middleware checks ownership with
 //! [`crate::core::access`] (another customer's record answers 404). `Own` routes take no id;
 //! their handlers scope the result to the actor (lists, search, the actor's own account).
@@ -39,6 +41,9 @@ use Scope::*;
 
 /// `(method or "*", path pattern, scope)`. A pattern ending in `/**` matches everything below.
 pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
+    // API tokens of one's own are for admins and staff; this comes before the account rule.
+    ("*", "/account/tokens", Deny),
+    ("*", "/account/tokens/{name}", Deny),
     // Own account and lists scoped by their handlers.
     ("*", "/account/**", Own),
     ("GET", "/subscriptions", Own),
@@ -113,6 +118,55 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("*", "/cron/{id}/**", CronJob),
 ];
 
+/// What staff may do beyond the customer routes (which they may call on every record), and
+/// the customer routes they may not. Looked up before [`CUSTOMER_ROUTES`], first match wins.
+/// Routes without a record in the path are `Own`: core checks them (`require_operator`,
+/// `require_admin`, the role of the addressed login). Everything unlisted is admin only:
+/// users of role admin/staff, other people's tokens, settings, setup, import, services,
+/// doctor, server-level security, database servers, DNS provider and Cloudflare accounts,
+/// mail server and relays, mail migration, notification channels, backup destinations, backup
+/// plans and Google OAuth, and deleting subscriptions, customers and plans.
+pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
+    // Backup destinations (and Google OAuth) are the admin's, though customers manage their own.
+    ("*", "/backup-destinations", Deny),
+    ("*", "/backup-destinations/**", Deny),
+    // Own API tokens.
+    ("*", "/account/tokens", Own),
+    ("*", "/account/tokens/{name}", Own),
+    // Customers: list, show, create, update; never delete.
+    ("GET", "/customers", Own),
+    ("POST", "/customers", Own),
+    ("GET", "/customers/{id}", Own),
+    ("PUT", "/customers/{id}", Own),
+    // Customer logins (core refuses the logins of admins and staff).
+    ("GET", "/customers/{id}/users", Own),
+    ("POST", "/customers/{id}/users", Own),
+    ("POST", "/users/{id}/disable", Own),
+    ("POST", "/users/{id}/enable", Own),
+    ("POST", "/users/{id}/password", Own),
+    ("POST", "/users/{id}/totp/reset", Own),
+    // "Log in as customer", logged as `<staff email> as <customer>`.
+    ("POST", "/customers/{id}/impersonate", Own),
+    // Plans: read only.
+    ("GET", "/plans", Own),
+    // Subscriptions: create, change plan/owner/term, suspend/resume, tags, container tier
+    // (core refuses `trusted`); never delete.
+    ("POST", "/subscriptions", Own),
+    ("PATCH", "/subscriptions/{id}", Subscription),
+    ("POST", "/subscriptions/{id}/suspend", Subscription),
+    ("POST", "/subscriptions/{id}/resume", Subscription),
+    ("PUT", "/subscriptions/{id}/tags", Subscription),
+    ("PUT", "/subscriptions/{id}/container-tier", Subscription),
+    // Mail on/off per domain. Removing mail and DKIM keys stay admin only.
+    ("POST", "/domains/{id}/mail/disable", Domain),
+    // Builds of every site and the PHP versions list.
+    ("GET", "/builds", Own),
+    ("GET", "/php/versions", Own),
+    // Read-only dashboard data.
+    ("GET", "/server/overview", Own),
+    ("GET", "/server/status", Own),
+];
+
 fn matches(pattern: &str, path: &str) -> bool {
     match pattern.strip_suffix("/**") {
         Some(prefix) => path
@@ -132,6 +186,17 @@ pub fn customer_scope(method: &Method, path: &str) -> Option<Scope> {
         .filter(|s| *s != Deny)
 }
 
+/// The scope of a route for staff; `None` = admin only. Same input as [`customer_scope`].
+pub fn staff_scope(method: &Method, path: &str) -> Option<Scope> {
+    match STAFF_ROUTES
+        .iter()
+        .find(|(m, p, _)| (*m == "*" || *m == method.as_str()) && matches(p, path))
+    {
+        Some(r) => Some(r.2).filter(|s| *s != Deny),
+        None => customer_scope(method, path),
+    }
+}
+
 fn target(scope: Scope, id: i64) -> Option<Target> {
     Some(match scope {
         Own => return None,
@@ -149,8 +214,9 @@ fn target(scope: Scope, id: i64) -> Option<Target> {
     })
 }
 
-/// Middleware after [`super::require_auth`]: admins pass; customers only reach listed routes
-/// and only their own records.
+/// Middleware after [`super::require_auth`]: admins pass; staff reach the customer routes and
+/// [`STAFF_ROUTES`] on every record; customers only reach listed routes and only their own
+/// records.
 pub async fn authorize(
     State(core): State<Core>,
     req: Request,
@@ -170,7 +236,12 @@ pub async fn authorize(
         .map(|m| m.as_str().to_string())
         .ok_or_else(CoreError::forbidden)?;
     let path = path.strip_prefix("/api").unwrap_or(&path);
-    let scope = customer_scope(req.method(), path).ok_or_else(CoreError::forbidden)?;
+    let scope = if actor.is_staff() {
+        staff_scope(req.method(), path)
+    } else {
+        customer_scope(req.method(), path)
+    }
+    .ok_or_else(CoreError::forbidden)?;
     let (mut parts, body) = req.into_parts();
     if scope != Own {
         let params = RawPathParams::from_request_parts(&mut parts, &())
@@ -357,7 +428,7 @@ pub(crate) mod tests {
             "/subscriptions/{id}/files/uploads/{upload}/finish".to_string()
         )));
         // No stale rule: every allowlist entry matches at least one real route.
-        for (m, p, _) in CUSTOMER_ROUTES {
+        for (m, p, _) in CUSTOMER_ROUTES.iter().chain(STAFF_ROUTES) {
             assert!(
                 routes
                     .iter()
@@ -394,5 +465,171 @@ pub(crate) mod tests {
                 assert_eq!(customer_scope(&m, &p), None, "{m} {p} must be admin only");
             }
         }
+    }
+
+    fn staff_allows(m: Method, p: &str) -> bool {
+        staff_scope(&m, p).is_some()
+    }
+
+    #[test]
+    fn staff_gets_the_customer_routes_and_the_listed_extras() {
+        // Everything customers may call, on every record, except backup destinations.
+        for (m, p) in protected_routes() {
+            match customer_scope(&m, &p) {
+                Some(scope) if p.starts_with("/backup-destinations") => {
+                    assert_eq!(
+                        staff_scope(&m, &p),
+                        None,
+                        "{m} {p} (customer scope {scope:?})"
+                    );
+                }
+                Some(scope) => assert_eq!(staff_scope(&m, &p), Some(scope), "{m} {p}"),
+                None => {}
+            }
+        }
+        for (m, p) in [
+            (Method::GET, "/subscriptions"),
+            (Method::GET, "/subscriptions/{id}"),
+            (
+                Method::POST,
+                "/subscriptions/{id}/files/uploads/{upload}/finish",
+            ),
+            (Method::POST, "/domains/{id}/ssl/wildcard"),
+            (Method::POST, "/domains/{id}/ssl/self-signed"),
+            (Method::GET, "/subscriptions/{id}/terminal"),
+            (Method::POST, "/mailboxes/{id}/webmail"),
+            (Method::POST, "/databases/{id}/adminer"),
+            (Method::POST, "/backups/restore"),
+            (Method::GET, "/backups/{id}/download"),
+            (Method::GET, "/actions"),
+            (Method::GET, "/search"),
+            (Method::POST, "/account/password"),
+            (Method::GET, "/account/tokens"),
+            (Method::POST, "/account/tokens"),
+            (Method::PUT, "/account/tokens/{name}"),
+            (Method::DELETE, "/account/tokens/{name}"),
+            (Method::GET, "/customers"),
+            (Method::POST, "/customers"),
+            (Method::GET, "/customers/{id}"),
+            (Method::PUT, "/customers/{id}"),
+            (Method::GET, "/customers/{id}/users"),
+            (Method::POST, "/customers/{id}/users"),
+            (Method::POST, "/users/{id}/disable"),
+            (Method::POST, "/users/{id}/enable"),
+            (Method::POST, "/users/{id}/password"),
+            (Method::POST, "/users/{id}/totp/reset"),
+            (Method::POST, "/customers/{id}/impersonate"),
+            (Method::GET, "/plans"),
+            (Method::POST, "/subscriptions"),
+            (Method::PATCH, "/subscriptions/{id}"),
+            (Method::POST, "/subscriptions/{id}/suspend"),
+            (Method::POST, "/subscriptions/{id}/resume"),
+            (Method::PUT, "/subscriptions/{id}/tags"),
+            (Method::PUT, "/subscriptions/{id}/container-tier"),
+            (Method::POST, "/domains/{id}/mail/enable"),
+            (Method::POST, "/domains/{id}/mail/disable"),
+            (Method::GET, "/server/overview"),
+            (Method::GET, "/server/status"),
+        ] {
+            assert!(staff_allows(m.clone(), p), "staff must reach {m} {p}");
+        }
+    }
+
+    #[test]
+    fn staff_is_denied_the_admin_surfaces() {
+        for (m, p) in [
+            (Method::GET, "/settings"),
+            (Method::PUT, "/settings"),
+            (Method::GET, "/setup"),
+            (Method::GET, "/tokens"),
+            (Method::POST, "/tokens"),
+            (Method::PUT, "/tokens/{name}"),
+            (Method::DELETE, "/tokens/{name}"),
+            (Method::GET, "/team"),
+            (Method::POST, "/team"),
+            (Method::DELETE, "/users/{id}"),
+            (Method::DELETE, "/subscriptions/{id}"),
+            (Method::POST, "/plans"),
+            (Method::PUT, "/plans/{id}"),
+            (Method::DELETE, "/plans/{id}"),
+            (Method::DELETE, "/customers/{id}"),
+            (Method::GET, "/database-servers"),
+            (Method::PUT, "/database-servers/{engine}"),
+            (Method::GET, "/dns-providers"),
+            (Method::POST, "/dns-providers"),
+            (Method::GET, "/cloudflare"),
+            (Method::GET, "/notification-channels"),
+            (Method::GET, "/services"),
+            (Method::GET, "/doctor"),
+            (Method::GET, "/import/sources"),
+            (Method::GET, "/firewall"),
+            (Method::GET, "/bans"),
+            (Method::GET, "/security/overview"),
+            (Method::GET, "/mail/server"),
+            (Method::GET, "/mail/relays"),
+            (Method::GET, "/mail/sources"),
+            (Method::GET, "/mail/remote-domains"),
+            (Method::DELETE, "/domains/{id}/mail"),
+            (Method::POST, "/domains/{id}/mail/dkim"),
+            (Method::GET, "/backup-targets"),
+            (Method::GET, "/backup-destinations"),
+            (Method::POST, "/backup-destinations"),
+            (Method::GET, "/backup-destinations/google"),
+            (Method::POST, "/backup-destinations/google/connect"),
+            (Method::POST, "/backup-destinations/oauth/complete"),
+            (Method::PUT, "/backup-destinations/{id}"),
+            (Method::GET, "/backup-plans"),
+            (Method::POST, "/backup-plans"),
+            (Method::GET, "/notifications"),
+            (Method::GET, "/mail/spam"),
+        ] {
+            assert!(!staff_allows(m.clone(), p), "staff must not reach {m} {p}");
+        }
+    }
+
+    /// What staff may call that customers may not is exactly this list: changing it is a
+    /// deliberate decision.
+    #[test]
+    fn staff_extras_are_exactly_the_documented_ones() {
+        let mut extras: Vec<String> = protected_routes()
+            .into_iter()
+            .filter(|(m, p)| staff_scope(m, p).is_some() && customer_scope(m, p).is_none())
+            .map(|(m, p)| format!("{m} {p}"))
+            .collect();
+        extras.sort();
+        let mut want: Vec<String> = [
+            "GET /account/tokens",
+            "POST /account/tokens",
+            "PUT /account/tokens/{name}",
+            "DELETE /account/tokens/{name}",
+            "GET /builds",
+            "GET /customers",
+            "POST /customers",
+            "GET /customers/{id}",
+            "PUT /customers/{id}",
+            "GET /customers/{id}/users",
+            "POST /customers/{id}/users",
+            "POST /customers/{id}/impersonate",
+            "POST /domains/{id}/mail/disable",
+            "GET /php/versions",
+            "GET /plans",
+            "POST /subscriptions",
+            "PATCH /subscriptions/{id}",
+            "PUT /subscriptions/{id}/container-tier",
+            "POST /subscriptions/{id}/resume",
+            "POST /subscriptions/{id}/suspend",
+            "PUT /subscriptions/{id}/tags",
+            "GET /server/overview",
+            "GET /server/status",
+            "POST /users/{id}/disable",
+            "POST /users/{id}/enable",
+            "POST /users/{id}/password",
+            "POST /users/{id}/totp/reset",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        want.sort();
+        assert_eq!(extras, want);
     }
 }
