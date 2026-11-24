@@ -11,7 +11,10 @@ export function Redirect({ to }: { to: string }) {
   return <Navigate to={`${localize(to)}${search}${hash}`} replace />
 }
 
-/** Customers keep their own activity page; an admin's action log lives in Tools & Settings. */
+/**
+ * Staff and customers have the action log as a page of its own; an admin's lives in Tools &
+ * Settings.
+ */
 export function ActivityRoute() {
   const isAdmin = useIsAdmin()
   return isAdmin ? <Redirect to="/settings/activity" /> : <ActivityPage />

@@ -24,7 +24,7 @@ import {
 } from "@/components/shared/data-view"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { Badge } from "@/components/ui/badge"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -86,6 +86,7 @@ export function MailboxesTable({
 }: MailboxesTableProps) {
   const t = useMessages(mailMessages).mailboxes
   const l = useMessages(layoutMessages)
+  const isOperator = useIsOperator()
   const isAdmin = useIsAdmin()
   const s = useMessages(spamMessages)
   const sso = useOpenWebmail()
@@ -108,8 +109,8 @@ export function MailboxesTable({
       cell: (m) => <PrimaryCell icon={MailIcon} title={m.address} />,
       sortValue: (m) => m.address,
     },
-    // Admins only, and only while some mailbox uses the Plesk layout.
-    ...(isAdmin && mailboxes.some((m) => m.client_layout === "plesk")
+    // Admins and staff, and only while some mailbox uses the Plesk layout.
+    ...(isOperator && mailboxes.some((m) => m.client_layout === "plesk")
       ? [
           {
             id: "layout",

@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CustomerActivitySection } from "@/features/activity"
-import { useImpersonate } from "@/features/auth"
+import { useImpersonate, useIsAdmin } from "@/features/auth"
 import {
   CustomerSubscriptions,
   type Subscription,
@@ -51,6 +51,8 @@ export function CustomerDetailPage() {
   const navigate = useNavigate()
   const errorMessage = useErrorMessage()
   const impersonate = useImpersonate()
+  // Staff manage customers but cannot delete them.
+  const isAdmin = useIsAdmin()
   const [editing, setEditing] = useState<Customer | null>(null)
   const [deleting, setDeleting] = useState<Customer | null>(null)
   const customer = query.data
@@ -89,26 +91,28 @@ export function CustomerDetailPage() {
               <PencilIcon />
               {common.edit}
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t.actionsFor(customer.name)}
-                >
-                  <MoreHorizontalIcon size={18} strokeWidth={1.5} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => setDeleting(customer)}
-                >
-                  <Trash2Icon />
-                  {t.deleteDialog.submit}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {isAdmin ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t.actionsFor(customer.name)}
+                  >
+                    <MoreHorizontalIcon size={18} strokeWidth={1.5} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => setDeleting(customer)}
+                  >
+                    <Trash2Icon />
+                    {t.deleteDialog.submit}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </>
         ) : null
       }
@@ -159,11 +163,13 @@ export function CustomerDetailPage() {
         }
       </QueryBoundary>
       <EditCustomerPeek customer={editing} onClose={() => setEditing(null)} />
-      <DeleteCustomerDialog
-        customer={deleting}
-        onClose={() => setDeleting(null)}
-        onDeleted={() => void navigate(localize("/customers"))}
-      />
+      {isAdmin ? (
+        <DeleteCustomerDialog
+          customer={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => void navigate(localize("/customers"))}
+        />
+      ) : null}
     </Page>
   )
 }

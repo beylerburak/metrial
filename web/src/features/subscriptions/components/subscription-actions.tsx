@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
+import { useIsAdmin } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -43,6 +44,7 @@ export function SubscriptionActions({
 }) {
   const { detail } = useMessages(subscriptionsMessages)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const isAdmin = useIsAdmin()
   const status = useSubscriptionStatus()
   const errorMessage = useErrorMessage()
 
@@ -92,21 +94,28 @@ export function SubscriptionActions({
             <ArrowLeftRightIcon />
             {detail.changeOwner}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => setDeleteOpen(true)}
-          >
-            <Trash2Icon />
-            {detail.delete}
-          </DropdownMenuItem>
+          {/* Deleting is for full admins only. */}
+          {isAdmin ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => setDeleteOpen(true)}
+              >
+                <Trash2Icon />
+                {detail.delete}
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      <DeleteSubscriptionDialog
-        subscription={subscription}
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-      />
+      {isAdmin ? (
+        <DeleteSubscriptionDialog
+          subscription={subscription}
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+        />
+      ) : null}
     </>
   )
 }

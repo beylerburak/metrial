@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { commonMessages, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -29,10 +29,10 @@ export function SubscriptionTags({
   subscription: Subscription
 }) {
   const { tags: t } = useMessages(subscriptionsMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const [editing, setEditing] = useState(false)
 
-  if (!isAdmin && subscription.tags.length === 0) {
+  if (!isOperator && subscription.tags.length === 0) {
     return null
   }
 
@@ -43,7 +43,7 @@ export function SubscriptionTags({
           {tag}
         </Badge>
       ))}
-      {isAdmin ? (
+      {isOperator ? (
         <Button
           variant="ghost"
           size="2xs"
@@ -60,7 +60,7 @@ export function SubscriptionTags({
           )}
         </Button>
       ) : null}
-      {isAdmin ? (
+      {isOperator ? (
         <Dialog open={editing} onOpenChange={setEditing}>
           {editing ? (
             <TagsForm

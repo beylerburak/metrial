@@ -15,7 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useIsAdmin } from "@/features/auth"
+import { useRole } from "@/features/auth"
 import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
 
 import type { NavItem, NavSection } from "../config/navigation"
@@ -38,8 +38,9 @@ function CreateControl({ item }: { item: NavItem }) {
   const { quick } = useMessages(workspaceMessages)
   const localize = useLocalizedPath()
   const { isMobile, setOpenMobile } = useSidebar()
+  const role = useRole()
   const action = quickActions.find((entry) => entry.key === item.create)
-  if (!action) return null
+  if (!action || !role || !action.roles.includes(role)) return null
   return (
     <SidebarHoverControl asChild>
       <Link
@@ -57,7 +58,6 @@ function NavEntry({ item }: { item: NavItem }) {
   const { pathname } = useLocation()
   const { nav } = useMessages(workspaceMessages)
   const localize = useLocalizedPath()
-  const isAdmin = useIsAdmin()
   const { state, isMobile, setOpenMobile } = useSidebar()
   const label = nav[item.key]
   const row = (
@@ -92,7 +92,7 @@ function NavEntry({ item }: { item: NavItem }) {
     <SidebarHoverControl kind="passive">
       <ArrowUpRightIcon aria-hidden strokeWidth={1.5} />
     </SidebarHoverControl>
-  ) : isAdmin && item.create ? (
+  ) : item.create ? (
     <CreateControl item={item} />
   ) : null
 

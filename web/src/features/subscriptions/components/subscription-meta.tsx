@@ -2,7 +2,7 @@ import { UserRoundIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { subscriptionsMessages } from "../messages"
@@ -20,7 +20,7 @@ export function SubscriptionMeta({
 }) {
   const messages = useMessages(subscriptionsMessages)
   const t = messages.detail.summary
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const localize = useLocalizedPath()
   const customer = (
     <>
@@ -35,7 +35,7 @@ export function SubscriptionMeta({
         <Badge variant="outline" size="sm" title={messages.platformHint}>
           {messages.platform}
         </Badge>
-      ) : isAdmin ? (
+      ) : isOperator ? (
         <Link
           to={localize(`/customers/${s.customer_id}`)}
           className="inline-flex items-center gap-1.5 text-foreground underline-offset-2 hover:underline"

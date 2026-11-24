@@ -11,6 +11,7 @@ import {
   RequireAdmin,
   RequireAuth,
   RequireGuest,
+  RequireOperator,
 } from "@/features/auth"
 import { BansPage, FirewallPage, SecurityPage } from "@/features/security"
 import { BackupStoragePage } from "@/features/backups"
@@ -38,6 +39,7 @@ import {
   SubscriptionsPage,
 } from "@/features/subscriptions"
 import { SetupPage } from "@/features/setup"
+import { TeamPage } from "@/features/team"
 import { TokensPage } from "@/features/tokens"
 import { DesignSystemPage } from "@/features/design-system"
 import { WorkspaceLayout, type PageHandle } from "@/features/workspace"
@@ -66,7 +68,8 @@ function appRoutes(locale: Locale): RouteObject[] {
           element: <WorkspaceLayout />,
           children: [
             {
-              element: <RequireAdmin />,
+              // Admins and staff.
+              element: <RequireOperator />,
               children: [
                 {
                   index: true,
@@ -88,6 +91,12 @@ function appRoutes(locale: Locale): RouteObject[] {
                   element: <PlansPage />,
                   handle: page("plans"),
                 },
+              ],
+            },
+            {
+              // Full admins: Tools & Settings, the team, the design gallery.
+              element: <RequireAdmin />,
+              children: [
                 {
                   path: "settings",
                   element: <SettingsPage />,
@@ -116,6 +125,11 @@ function appRoutes(locale: Locale): RouteObject[] {
                 {
                   path: "settings/notifications",
                   element: <NotificationChannelsPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/team",
+                  element: <TeamPage />,
                   handle: page("settings"),
                 },
                 {

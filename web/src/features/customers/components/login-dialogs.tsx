@@ -1,3 +1,4 @@
+import type { QueryKey } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -24,7 +25,8 @@ import { customersMessages } from "../messages"
 import type { CustomerLogin, LoginInvite } from "../types"
 
 type DialogProps = {
-  customerId: number
+  /** The list query the login belongs to (refreshed afterwards). */
+  listKey: QueryKey
   /** The login being acted on; the dialog is closed while null. */
   login: CustomerLogin | null
   onClose: () => void
@@ -32,14 +34,14 @@ type DialogProps = {
 
 /** Reset a login's password: a fresh reset link (default) or a password set right here. */
 export function ResetPasswordDialog({
-  customerId,
+  listKey,
   login,
   onClose,
   onInvite,
 }: DialogProps & { onInvite: (invite: LoginInvite, email: string) => void }) {
   const t = useMessages(customersMessages).logins
   const errorMessage = useErrorMessage()
-  const mutation = useResetLoginPassword(customerId)
+  const mutation = useResetLoginPassword(listKey)
   const [mode, setMode] = useState<"link" | "set">("link")
   const [password, setPassword] = useState("")
 
@@ -109,10 +111,10 @@ export function ResetPasswordDialog({
   )
 }
 
-export function ResetTotpDialog({ customerId, login, onClose }: DialogProps) {
+export function ResetTotpDialog({ listKey, login, onClose }: DialogProps) {
   const t = useMessages(customersMessages).logins.totpDialog
   const errorMessage = useErrorMessage()
-  const mutation = useResetLoginTotp(customerId)
+  const mutation = useResetLoginTotp(listKey)
 
   return (
     <ConfirmDialog
@@ -141,10 +143,10 @@ export function ResetTotpDialog({ customerId, login, onClose }: DialogProps) {
   )
 }
 
-export function DeleteLoginDialog({ customerId, login, onClose }: DialogProps) {
+export function DeleteLoginDialog({ listKey, login, onClose }: DialogProps) {
   const t = useMessages(customersMessages).logins.deleteDialog
   const errorMessage = useErrorMessage()
-  const mutation = useDeleteLogin(customerId)
+  const mutation = useDeleteLogin(listKey)
 
   return (
     <ConfirmDialog

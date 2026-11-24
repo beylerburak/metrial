@@ -4,7 +4,7 @@ import {
   SidebarFooter,
   SidebarHeader,
 } from "@/components/ui/sidebar"
-import { useIsAdmin } from "@/features/auth"
+import { useRole } from "@/features/auth"
 import { useMessages } from "@/i18n"
 
 import { navigationFor } from "../config/navigation"
@@ -19,7 +19,7 @@ import { WorkspaceBrand } from "./workspace-brand"
  */
 export function AppSidebar() {
   const { sidebar } = useMessages(workspaceMessages)
-  const isAdmin = useIsAdmin()
+  const role = useRole()
 
   return (
     <Sidebar
@@ -30,7 +30,7 @@ export function AppSidebar() {
         <WorkspaceBrand />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain sections={navigationFor(isAdmin)} />
+        <NavMain sections={navigationFor(role)} />
       </SidebarContent>
       <SidebarFooter>
         <div className="relative z-20 w-full">

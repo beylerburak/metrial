@@ -57,6 +57,7 @@ export const workspaceMessages = defineMessages({
         general: "General",
         email: "Outgoing email",
         notifications: "Notifications",
+        team: "Team",
         tokens: "API tokens",
         databaseServers: "Database servers",
         mailServer: "Mail server",
@@ -95,6 +96,7 @@ export const workspaceMessages = defineMessages({
       password: "Change password",
       twoFactor: "Two-factor authentication",
       sessions: "Sessions",
+      apiTokens: "API tokens",
     },
   },
   tr: {
@@ -153,6 +155,7 @@ export const workspaceMessages = defineMessages({
         general: "Genel",
         email: "Giden e-posta",
         notifications: "Bildirimler",
+        team: "Ekip",
         tokens: "API anahtarları",
         databaseServers: "Veritabanı sunucuları",
         mailServer: "Mail sunucusu",
@@ -191,6 +194,7 @@ export const workspaceMessages = defineMessages({
       password: "Şifreyi değiştir",
       twoFactor: "İki adımlı doğrulama",
       sessions: "Oturumlar",
+      apiTokens: "API anahtarları",
     },
   },
 })

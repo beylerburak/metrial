@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query"
 
 import { actionsQueryKey } from "@/features/activity"
 
@@ -19,39 +24,43 @@ export function useCustomerLogins(customerId: number) {
   })
 }
 
-/** Wraps a login mutation so the list and the action log refresh afterwards. */
-function useLoginMutation<TData, TVariables>(
-  customerId: number,
+/**
+ * Wraps a login mutation so the list (`listKey`: a customer's logins, or the team) and the
+ * action log refresh afterwards.
+ */
+export function useLoginMutation<TData, TVariables>(
+  listKey: QueryKey,
   mutationFn: (variables: TVariables) => Promise<TData>
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: customerLoginsQueryKey(customerId),
-      })
+      void queryClient.invalidateQueries({ queryKey: listKey })
       void queryClient.invalidateQueries({ queryKey: actionsQueryKey })
     },
   })
 }
 
 export function useCreateLogin(customerId: number) {
-  return useLoginMutation(customerId, createCustomerLogin)
+  return useLoginMutation(
+    customerLoginsQueryKey(customerId),
+    createCustomerLogin
+  )
 }
 
-export function useSetLoginDisabled(customerId: number) {
-  return useLoginMutation(customerId, setLoginDisabled)
+export function useSetLoginDisabled(listKey: QueryKey) {
+  return useLoginMutation(listKey, setLoginDisabled)
 }
 
-export function useDeleteLogin(customerId: number) {
-  return useLoginMutation(customerId, deleteLogin)
+export function useDeleteLogin(listKey: QueryKey) {
+  return useLoginMutation(listKey, deleteLogin)
 }
 
-export function useResetLoginPassword(customerId: number) {
-  return useLoginMutation(customerId, resetLoginPassword)
+export function useResetLoginPassword(listKey: QueryKey) {
+  return useLoginMutation(listKey, resetLoginPassword)
 }
 
-export function useResetLoginTotp(customerId: number) {
-  return useLoginMutation(customerId, resetLoginTotp)
+export function useResetLoginTotp(listKey: QueryKey) {
+  return useLoginMutation(listKey, resetLoginTotp)
 }

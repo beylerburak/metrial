@@ -11,9 +11,15 @@ export type ApiToken = {
   expires_at: string | null
   /** A disabled token is rejected like an unknown one. */
   enabled: boolean
+  /** The panel user (admin or staff) who owns the token; `null` for older tokens. */
+  user_id: number | null
+  user_email: string | null
 }
 
 export type TokenExpiry = "never" | "30d" | "90d" | "1y"
+
+/** An own token (account page): a name and an expiry only, scoped to the signed-in user. */
+export type NewAccountToken = { name: string; expires?: TokenExpiry | string }
 
 /** Returned once at creation; `token` is never shown again. */
 export type CreatedToken = ApiToken & { token: string }

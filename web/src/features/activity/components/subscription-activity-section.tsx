@@ -1,7 +1,7 @@
 import { Link } from "react-router"
 
 import { SectionCard } from "@/components/shared/section-card"
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { activityMessages } from "../messages"
@@ -16,7 +16,7 @@ export function SubscriptionActivitySection({
   subscriptionId: number
 }) {
   const t = useMessages(activityMessages)
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const localize = useLocalizedPath()
 
   return (
@@ -26,7 +26,7 @@ export function SubscriptionActivitySection({
       title={t.section.title}
       actions={
         // The full log page is admin-only.
-        isAdmin ? (
+        isOperator ? (
           <Link
             to={localize(`/activity?subscription=${subscriptionId}`)}
             className="rounded-xs text-sm text-muted-foreground outline-none hover:text-foreground hover:underline kbd:focus-visible:ring-2 kbd:focus-visible:ring-ring/40"

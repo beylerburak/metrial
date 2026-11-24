@@ -11,8 +11,12 @@ import {
   updateSettings,
 } from "../api"
 
-export function useSettings() {
-  return useQuery({ queryKey: settingsQueryKey, queryFn: fetchSettings })
+export function useSettings({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: settingsQueryKey,
+    queryFn: fetchSettings,
+    enabled,
+  })
 }
 
 /** Public addresses, interface addresses and the mail host name (with a DNS lookup). */

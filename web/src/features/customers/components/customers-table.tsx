@@ -22,7 +22,7 @@ import {
   type DataViewFilter,
 } from "@/components/shared/data-view"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
-import { useImpersonate } from "@/features/auth"
+import { useImpersonate, useIsAdmin } from "@/features/auth"
 import { useSubscriptions } from "@/features/subscriptions"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
@@ -42,6 +42,8 @@ export function CustomersTable({
   const navigate = useNavigate()
   const errorMessage = useErrorMessage()
   const impersonate = useImpersonate()
+  // Staff manage customers but cannot delete them.
+  const isAdmin = useIsAdmin()
   const subscriptions = useSubscriptions().data
   const [editing, setEditing] = useState<Customer | null>(null)
   const [deleting, setDeleting] = useState<Customer | null>(null)
@@ -180,22 +182,28 @@ export function CustomersTable({
                   icon: PencilIcon,
                   onSelect: () => setEditing(x),
                 },
-                {
-                  label: common.delete,
-                  icon: Trash2Icon,
-                  destructive: true,
-                  onSelect: () => setDeleting(x),
-                },
+                ...(isAdmin
+                  ? [
+                      {
+                        label: common.delete,
+                        icon: Trash2Icon,
+                        destructive: true,
+                        onSelect: () => setDeleting(x),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </>
         )}
       />
       <EditCustomerPeek customer={editing} onClose={() => setEditing(null)} />
-      <DeleteCustomerDialog
-        customer={deleting}
-        onClose={() => setDeleting(null)}
-      />
+      {isAdmin ? (
+        <DeleteCustomerDialog
+          customer={deleting}
+          onClose={() => setDeleting(null)}
+        />
+      ) : null}
     </>
   )
 }

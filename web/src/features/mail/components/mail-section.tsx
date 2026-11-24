@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { hasRoom } from "@/lib/limits"
 
@@ -43,6 +43,7 @@ export function MailSection({ subscriptionId }: { subscriptionId: number }) {
 
 function Overview({ overview: o }: { overview: MailOverview }) {
   const t = useMessages(mailMessages)
+  const isOperator = useIsOperator()
   const isAdmin = useIsAdmin()
   const localize = useLocalizedPath()
   const { toggle } = useMailMutations()
@@ -54,14 +55,19 @@ function Overview({ overview: o }: { overview: MailOverview }) {
   return (
     <div className="flex flex-col gap-8">
       {!o.server_enabled ? (
-        isAdmin ? (
+        isOperator ? (
           <Callout
             icon={InfoIcon}
             lead={t.serverOffTitle}
             action={
-              <Button variant="outline" size="sm" asChild>
-                <Link to={localize("/settings/mail")}>{t.openMailServer}</Link>
-              </Button>
+              // The mail server page is for full admins only.
+              isAdmin ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={localize("/settings/mail")}>
+                    {t.openMailServer}
+                  </Link>
+                </Button>
+              ) : undefined
             }
           >
             {t.serverOffAdmin}
@@ -130,8 +136,7 @@ function MailboxesCard({
   const full = !hasRoom(o.max_mailboxes, used)
   const formatBytes = useFormatBytes()
   const disk = o.disk_mb > 0 ? `${o.disk_mb} MB` : t.unlimitedDisk
-  const diskFull =
-    o.disk_mb > 0 && o.mail_used_bytes >= o.disk_mb * 1024 * 1024
+  const diskFull = o.disk_mb > 0 && o.mail_used_bytes >= o.disk_mb * 1024 * 1024
   const blocked = full
     ? t.limitReached
     : domains.length === 0

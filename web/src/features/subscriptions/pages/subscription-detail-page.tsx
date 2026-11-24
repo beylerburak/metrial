@@ -15,7 +15,7 @@ import {
 import { useState } from "react"
 import { useParams, useSearchParams } from "react-router"
 
-import { useIsAdmin } from "@/features/auth"
+import { useIsOperator } from "@/features/auth"
 import { SubscriptionActivitySection } from "@/features/activity"
 import {
   BackupsSection,
@@ -73,7 +73,7 @@ export function SubscriptionDetailPage() {
   const query = useSubscription(Number(id) || 0)
   const t = useMessages(subscriptionsMessages)
   const subscription = query.data
-  const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const { tabs } = useMessages(domainsMessages)
   const obs = useMessages(observabilityMessages)
   const access = useMessages(accessMessages)
@@ -111,7 +111,7 @@ export function SubscriptionDetailPage() {
         subscription ? (
           <>
             <VisitSiteButton subscription={subscription} />
-            {isAdmin ? (
+            {isOperator ? (
               <SubscriptionActions
                 subscription={subscription}
                 onEdit={() => setEditing(true)}
@@ -180,7 +180,7 @@ export function SubscriptionDetailPage() {
                   <TermNotice
                     subscription={subscription}
                     action={
-                      isAdmin ? (
+                      isOperator ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -270,7 +270,7 @@ export function SubscriptionDetailPage() {
           }
         }}
       </QueryBoundary>
-      {isAdmin ? (
+      {isOperator ? (
         <EditSubscriptionPeek
           subscription={editing && subscription ? subscription : null}
           onClose={() => setEditing(false)}

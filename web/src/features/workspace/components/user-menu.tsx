@@ -24,8 +24,10 @@ import {
   SessionsDialog,
   TotpDialog,
   useCurrentUser,
+  useIsOperator,
   useLogout,
 } from "@/features/auth"
+import { AccountTokensDialog } from "@/features/tokens"
 import { LOCALE_LABELS, LOCALES, useLocale, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -69,13 +71,15 @@ function ChoiceItem({
 export function UserMenu() {
   const user = useCurrentUser()
   const logoutMutation = useLogout()
+  // Own API tokens are for admins and staff (a customer, or an admin acting as one, has none).
+  const isOperator = useIsOperator()
   const { theme, setTheme } = useTheme()
   const locale = useLocale()
   const switchLocale = useSwitchLocale()
   const { account } = useMessages(workspaceMessages)
-  const [dialog, setDialog] = useState<"password" | "totp" | "sessions" | null>(
-    null
-  )
+  const [dialog, setDialog] = useState<
+    "password" | "totp" | "sessions" | "tokens" | null
+  >(null)
 
   return (
     <>
@@ -174,6 +178,15 @@ export function UserMenu() {
             <MonitorIcon />
             {account.sessions}
           </DropdownMenuItem>
+          {isOperator ? (
+            <DropdownMenuItem
+              className={itemClassName}
+              onSelect={() => setDialog("tokens")}
+            >
+              <KeyRoundIcon />
+              {account.apiTokens}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator className="-mx-1 my-1" />
           <DropdownMenuItem
             className={itemClassName}
@@ -197,6 +210,12 @@ export function UserMenu() {
         open={dialog === "sessions"}
         onOpenChange={(open) => !open && setDialog(null)}
       />
+      {isOperator ? (
+        <AccountTokensDialog
+          open={dialog === "tokens"}
+          onOpenChange={(open) => !open && setDialog(null)}
+        />
+      ) : null}
     </>
   )
 }

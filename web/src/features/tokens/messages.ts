@@ -32,6 +32,7 @@ export const tokensMessages = defineMessages({
     columns: {
       name: "Name",
       scope: "Scope",
+      owner: "Owner",
       key: "Key",
       created: "Created",
       lastUsed: "Last used",
@@ -102,6 +103,35 @@ export const tokensMessages = defineMessages({
       copied: "Copied",
       endpoint: "Endpoint",
     },
+    account: {
+      menu: "API tokens",
+      title: "API tokens",
+      description:
+        "Your own tokens let an agent (MCP) or a script act as you. Everything they do is logged under your name.",
+      add: "Create token",
+      empty: "You have no tokens yet.",
+      created: (date: string) => `Created ${date}`,
+      lastUsed: (when: string) => `Last used ${when}`,
+      neverUsed: "Never used",
+      expires: (date: string) => `Expires ${date}`,
+      noExpiry: "Never expires",
+      expiredOn: (date: string) => `Expired ${date}`,
+      revokeFor: (name: string) => `Revoke ${name}`,
+      form: {
+        title: "Create API token",
+        description: "The token is shown once, right after it is created.",
+        submit: "Create token",
+      },
+      shown: {
+        title: (name: string) => `Token ${name}`,
+        warning: "Copy it now. It is not shown again.",
+        token: "Token",
+        mcpHint: "Connect an agent over MCP",
+        endpoint: "Endpoint",
+        header: "Header",
+        done: "Done",
+      },
+    },
   },
   tr: {
     title: "API anahtarları",
@@ -134,6 +164,7 @@ export const tokensMessages = defineMessages({
     columns: {
       name: "Ad",
       scope: "Kapsam",
+      owner: "Sahibi",
       key: "Anahtar",
       created: "Oluşturulma",
       lastUsed: "Son kullanım",
@@ -204,6 +235,36 @@ export const tokensMessages = defineMessages({
       copy: "Komutu kopyala",
       copied: "Kopyalandı",
       endpoint: "Uç nokta",
+    },
+    account: {
+      menu: "API anahtarları",
+      title: "API anahtarları",
+      description:
+        "Kendi anahtarların bir ajanın (MCP) ya da betiğin senin adına çalışmasını sağlar. Yaptıkları her şey senin adınla günlüğe yazılır.",
+      add: "Anahtar oluştur",
+      empty: "Henüz anahtarın yok.",
+      created: (date: string) => `${date} tarihinde oluşturuldu`,
+      lastUsed: (when: string) => `Son kullanım: ${when}`,
+      neverUsed: "Hiç kullanılmadı",
+      expires: (date: string) => `Bitiş: ${date}`,
+      noExpiry: "Süresi dolmaz",
+      expiredOn: (date: string) => `${date} tarihinde doldu`,
+      revokeFor: (name: string) => `${name} anahtarını iptal et`,
+      form: {
+        title: "API anahtarı oluştur",
+        description:
+          "Anahtar yalnızca bir kez, oluşturulduktan hemen sonra gösterilir.",
+        submit: "Anahtar oluştur",
+      },
+      shown: {
+        title: (name: string) => `${name} anahtarı`,
+        warning: "Şimdi kopyala. Bir daha gösterilmez.",
+        token: "Anahtar",
+        mcpHint: "Bir ajanı MCP ile bağla",
+        endpoint: "Uç nokta",
+        header: "Başlık",
+        done: "Tamam",
+      },
     },
   },
 })

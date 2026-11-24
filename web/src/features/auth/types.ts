@@ -1,4 +1,4 @@
-export type Role = "admin" | "customer"
+export type Role = "admin" | "staff" | "customer"
 
 export type Impersonation = {
   customer_id: number
