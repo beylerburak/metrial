@@ -107,6 +107,49 @@ Why a push deployed or skipped a site is stored: `metrial git show <domain>` (*l
 built by that deployment (it fetches when its slot comes); one that arrives while a deployment
 runs marks the site to deploy again right after.
 
+## Node apps: things that bite
+
+Checklist for a git-deployed node site (Next.js and similar). Each item has broken a real
+deployment.
+
+**Lock file.** `npm ci` refuses a `package-lock.json` that is out of sync with `package.json`,
+which also happens when the lock was written by a different npm major (typical error:
+`Missing: @emnapi/runtime from lock file`). Fix the lock (`npm install` with the server's npm,
+commit it), or build with `npm install --no-audit --no-fund && npm run build`.
+
+**Bind to loopback.** The app runs sandboxed and cannot list network interfaces. `next start`
+without a host binds to every interface and then crashes in `os.networkInterfaces()`
+(`uv_interface_addresses ... error 97`); the port stays open but requests hang. Start it with
+the host and the port metrial assigns:
+
+    node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$PORT"
+
+(`HOSTNAME` is only read by Next's standalone `server.js`.)
+
+**Data the app writes lives outside the release.** Every deployment is a fresh copy of the
+repository in `.deploy/<site>/releases/<id>`, and `httpdocs` switches to it. Anything the app
+writes into its own tree (an admin panel's JSON content, uploads, form submissions) is gone
+after the next deploy. Keep it in a folder of the subscription home and link it in:
+
+- The release is copied with `rsync --safe-links`, so links that point outside the repository
+  are dropped. Create them when the app starts, not only in the build: make the site command a
+  small script in the subscription home that links the folders into the working directory and
+  then `exec`s the server.
+- If pages are prerendered from that data, link it in the build command too, so the build
+  reads the live data and not the copy in the repository.
+- Seed the folder from the repository once and never overwrite it (`cp -rn`); after go-live the
+  live data, not git, is the source.
+- Never place it under `httpdocs` or another path nginx can serve: form submissions often hold
+  personal data.
+
+**Files added at runtime are not served from `public/`.** `next start` only serves files that
+were in `public/` when it started, so an image uploaded after that returns 404. Serve uploads
+through a route that reads them from disk (and validates the folder and file name), or restart
+the app after an upload.
+
+**Build memory.** A Next.js build needs about 1 GB; check the peak in `metrial deployment show`
+and raise it with `metrial build memory <domain> <MB>` when it sits at the cap.
+
 ## Tuning a large server
 
 Nothing is required: limits derive from the server. On a large shared server consider:
