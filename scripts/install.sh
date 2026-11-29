@@ -456,10 +456,10 @@ if [ "$PGVECTOR" = 1 ]; then
   # package the install carries on; `metrial doctor` warns (db.pgvector) until it is installed.
   if [ "$DRY_RUN" = 1 ] || apt-cache show "postgresql-$PG_MAJOR-pgvector" >/dev/null 2>&1; then
     apt_install "postgresql-$PG_MAJOR-pgvector"
+    note "customers enable it per database: metrial database extension enable <database> vector"
   else
     note "pgvector is not packaged for $CODENAME (postgresql-$PG_MAJOR-pgvector not in the configured apt sources); skipped. Debian 13 and Ubuntu 24.04 have it"
   fi
-  note "customers enable it per database: metrial database extension enable <database> vector"
 fi
 
 MYSQL_ADMIN_URL=$(env_get METRIAL_MYSQL_ADMIN_URL)
