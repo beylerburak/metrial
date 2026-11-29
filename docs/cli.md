@@ -205,7 +205,7 @@ metrial subscription tag <sub> --tags client-a,client-b   # groups for the subsc
 | `GET /api/notifications?unread=&limit=` | `{"items": [...], "unread": n}`, newest first (limit default 20, max 100). |
 | `POST /api/notifications/:id/read`, `POST /api/notifications/read` | Mark one / all read. |
 
-**Terms.** A subscription runs from `starts_at` (default today) through `ends_at` (inclusive; `null` = no end). The server runs an expiry job at startup and every 5 minutes: active subscriptions whose last day has passed are suspended (`subscription.expire`, actor `system`, `suspend_reason = expired`; manual suspensions keep `manual`). An expired subscription cannot be resumed; extend `ends_at` instead (this resumes it).
+**Terms.** A subscription runs from `starts_at` (default today) through `ends_at` (inclusive; `null` = no end). The server runs an expiry job at startup and every 5 minutes: active subscriptions whose last day has passed are suspended (`subscription.expire`, actor `system`, `suspend_reason = expired`; manual suspensions keep `manual`). An expired subscription cannot be resumed; extend `ends_at` instead (this resumes it: site, other domains, cron, apps, shell access and mail).
 
 **Notifications** (header bell, CLI `notification list`, MCP `notification_list`): `subscription.expiring` (once per subscription and end date, 7 days or less before the end), `subscription.expired`, `deployment.failed` and `subscription.provision_failed`.
 

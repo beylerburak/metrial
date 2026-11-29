@@ -119,8 +119,9 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
   addresses (identity entries keep real mailboxes working).
 - **Auto-reply**: sieve `vacation`, at most once a day per sender, optional last day.
 - **Mailbox forwarding**: a mailbox can forward copies of its incoming mail, see below.
-- **Suspend** the subscription: incoming mail gets `450 4.7.1` (senders retry), local mail is
-  deferred by `retry:`, logins (IMAP/POP3/SMTP AUTH) fail. Resume restores everything.
+- **Suspend** the subscription (by hand or when its term ends): incoming mail gets `450 4.7.1`
+  (senders retry), local mail is deferred by `retry:`, logins (IMAP/POP3/SMTP AUTH) fail. Resume,
+  or extending an expired term, restores everything.
 - **Sending**: submission on 587 (STARTTLS) and 465 (TLS), SASL via Dovecot, the sender must be
   the login or an alias that delivers to it (`reject_sender_login_mismatch`). OpenDKIM signs
   mail from authenticated users and local submission (`InternalHosts`), auto-replies included;
