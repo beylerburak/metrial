@@ -24,7 +24,7 @@ mail_guard_drops() { box nft list table inet e2e_guard | grep -o 'packets [0-9]*
 # An ended term defers the domain's mail and stops its logins; extending the term (not a manual
 # resume) must bring both back.
 expiry_suspends_mail() {
-  docker exec "$BOX" runuser -u postgres -- psql metrial -qc "update subscriptions set ends_at = current_date - 1 where domain = '$SITE'" >/dev/null || return 1
+  docker exec "$BOX" runuser -u postgres -- psql metrial -qc "update subscriptions set starts_at = least(starts_at, current_date - 1), ends_at = current_date - 1 where domain = '$SITE'" >/dev/null || return 1
   m subscription check-expiry >/dev/null || return 1
   docker exec "$BOX" grep -q "^$SITE " /etc/metrial/mail/suspended || { echo "mail for $SITE is not deferred"; return 1; }
   ! docker exec "$BOX" doveadm auth test "info@$SITE" "$MAIL_PW" >/dev/null 2>&1 || { echo "info@$SITE still logs in"; return 1; }
