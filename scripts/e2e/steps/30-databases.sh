@@ -680,13 +680,17 @@ ext_import_fresh() {
 step_databases_extensions() {
   step "3 databases: PostgreSQL extensions"
   [ -n "$PG_DB" ] || { skip "PostgreSQL extensions" "no PostgreSQL database"; return; }
-  check "extensions: the allowlist is listed, vector available (pgvector installed) and not yet installed" ext_listed
-  check "extension enable vector: the customer's db user can SELECT '[1,2,3]'::vector and use an hnsw index" ext_vector_usable
-  check "extension disable: needs --yes, refused while a column uses it, works once unused" ext_disable_guarded
+  # Debian 12 has no pgvector package: install.sh then carries on without it.
+  local vec=1 why="postgresql-*-pgvector is not installed on this box (not packaged for this release)"
+  box bash -c 'dpkg -l "postgresql-*-pgvector" 2>/dev/null | grep -q "^ii"' || vec=0
+  vskip() { if [ "$vec" = 1 ]; then check "$@"; else skip "$1" "$why"; fi; }
+  vskip "extensions: the allowlist is listed, vector available (pgvector installed) and not yet installed" ext_listed
+  vskip "extension enable vector: the customer's db user can SELECT '[1,2,3]'::vector and use an hnsw index" ext_vector_usable
+  vskip "extension disable: needs --yes, refused while a column uses it, works once unused" ext_disable_guarded
   check "extension enable plpython3u/adminpack/dblink/injection and on MariaDB: refused, nothing installed" ext_refused
   check "extension enable pg_trgm (contrib) works for the customer's user" ext_trusted_one
-  check "extension enable/disable are in the action log" ext_logged
-  check "a dump with vector + pg_trgm imports into a fresh database as the customer" ext_import_fresh
-  check "doctor: db.pgvector passes" ext_doctor
+  vskip "extension enable/disable are in the action log" ext_logged
+  vskip "a dump with vector + pg_trgm imports into a fresh database as the customer" ext_import_fresh
+  vskip "doctor: db.pgvector passes" ext_doctor
 }
 # ---------------------------------------------------------------- end PostgreSQL extensions

@@ -452,7 +452,13 @@ if [ "$PGVECTOR" = 1 ]; then
     PG_MAJOR=$(psql_admin -c "SELECT current_setting('server_version_num')::int / 10000")
   fi
   [ -n "$PG_MAJOR" ] || PG_MAJOR="<major>"
-  apt_install "postgresql-$PG_MAJOR-pgvector"
+  # Not every release packages it (Debian 12 does not, Debian 13 and Ubuntu 24.04 do). Without the
+  # package the install carries on; `metrial doctor` warns (db.pgvector) until it is installed.
+  if [ "$DRY_RUN" = 1 ] || apt-cache show "postgresql-$PG_MAJOR-pgvector" >/dev/null 2>&1; then
+    apt_install "postgresql-$PG_MAJOR-pgvector"
+  else
+    note "pgvector is not packaged for $CODENAME (postgresql-$PG_MAJOR-pgvector not in the configured apt sources); skipped. Debian 13 and Ubuntu 24.04 have it"
+  fi
   note "customers enable it per database: metrial database extension enable <database> vector"
 fi
 
