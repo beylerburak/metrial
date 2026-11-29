@@ -31,6 +31,7 @@ expiry_suspends_mail() {
   echo "mail deferred (450), login refused"
 }
 renewal_restores_mail() {
+  m subscription show "$SITE" | grep -q '^status *suspended' || { echo "$SITE was not expired before the renewal"; return 1; }
   m subscription update "$SITE" --ends none >/dev/null || return 1
   ! docker exec "$BOX" grep -q "^$SITE " /etc/metrial/mail/suspended || { echo "mail for $SITE is still deferred"; return 1; }
   docker exec "$BOX" doveadm auth test "info@$SITE" "$MAIL_PW" 2>&1 | grep -q 'auth succeeded' || { echo "info@$SITE cannot log in"; return 1; }
