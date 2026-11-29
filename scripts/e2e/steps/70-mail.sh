@@ -21,6 +21,22 @@ nft list table inet e2e_guard | grep -c counter'
 
 mail_guard_drops() { box nft list table inet e2e_guard | grep -o 'packets [0-9]*' | awk '{s += $2} END {print s + 0}'; }
 
+# An ended term defers the domain's mail and stops its logins; extending the term (not a manual
+# resume) must bring both back.
+expiry_suspends_mail() {
+  docker exec "$BOX" runuser -u postgres -- psql metrial -qc "update subscriptions set ends_at = current_date - 1 where domain = '$SITE'" >/dev/null || return 1
+  m subscription check-expiry >/dev/null || return 1
+  docker exec "$BOX" grep -q "^$SITE " /etc/metrial/mail/suspended || { echo "mail for $SITE is not deferred"; return 1; }
+  ! docker exec "$BOX" doveadm auth test "info@$SITE" "$MAIL_PW" >/dev/null 2>&1 || { echo "info@$SITE still logs in"; return 1; }
+  echo "mail deferred (450), login refused"
+}
+renewal_restores_mail() {
+  m subscription update "$SITE" --ends none >/dev/null || return 1
+  ! docker exec "$BOX" grep -q "^$SITE " /etc/metrial/mail/suspended || { echo "mail for $SITE is still deferred"; return 1; }
+  docker exec "$BOX" doveadm auth test "info@$SITE" "$MAIL_PW" 2>&1 | grep -q 'auth succeeded' || { echo "info@$SITE cannot log in"; return 1; }
+  echo "mail accepted, info@$SITE logs in"
+}
+
 # The python snippets run in the box (smtplib/imaplib are part of the standard library).
 smtp_deliver_and_read() { # delivers sender@elsewhere.test -> info@site.test on :25, reads it over IMAPS
   docker exec -i -e MAILPW="$MAIL_PW" "$BOX" python3 - <<'PY'
@@ -550,6 +566,8 @@ step_mail() {
   check "the auto-reply is sent for mail to info@" autoreply_answers
   check "Postfix has no relayhost and the queue is empty" bash -c \
     "[ -z \"\$(docker exec $BOX postconf -h relayhost)\" ] && [ \"\$(docker exec $BOX postqueue -p)\" = 'Mail queue is empty' ] && echo 'no relayhost, queue empty'"
+  check "expired term: mail for $SITE is deferred and its logins stop" expiry_suspends_mail
+  check "term extended (subscription update --ends): mail and logins are back" renewal_restores_mail
   step_webmail
   step_mail_sni
   check "no SMTP packet tried to leave the container network (guard counter is 0)" bash -c \

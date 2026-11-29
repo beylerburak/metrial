@@ -230,7 +230,10 @@ async fn apply(
     }
     if plan_id != cur.plan_id {
         crate::core::slice::refresh_subscription_in(core, &mut tx, id).await?;
-        // The effective quota of unlimited mailboxes follows the plan's disk.
+    }
+    if renewed || plan_id != cur.plan_id {
+        // Renewed: the expiry deferred the mail and stopped logins; both come back.
+        // New plan: the effective quota of unlimited mailboxes follows the plan's disk.
         crate::core::mail::sync(core, &mut tx, id).await?;
     }
     crate::core::shell_access::sync(core, &mut tx, id).await?;

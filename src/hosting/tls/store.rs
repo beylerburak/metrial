@@ -51,12 +51,15 @@ pub(super) fn lock(root: &Path) -> Result<File, TlsError> {
         }
     }
 }
+/// Creates `path` with exactly `mode`: the process umask (0077 in some root shells) would
+/// otherwise strip the read bits nginx needs on public files such as challenge probes.
 pub(super) fn write_new(path: &Path, bytes: &[u8], mode: u32) -> Result<(), TlsError> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(mode)
         .open(path)?;
+    file.set_permissions(fs::Permissions::from_mode(mode))?;
     file.write_all(bytes)?;
     file.sync_all()?;
     Ok(())
