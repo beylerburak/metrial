@@ -19,6 +19,25 @@ use serde::Serialize;
 use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, as_id};
 use crate::auth;
 
+/// Verifies the signed-in user's current password behind the login limiter (see
+/// `auth::limiter::check_current_password`).
+fn verify_current_password(email: &str, password: &str, stored: &str) -> CoreResult<()> {
+    let ok = auth::limiter::check_current_password(
+        auth::limiter::global(),
+        email,
+        std::time::Instant::now(),
+        || auth::verify_password(password, stored),
+    )
+    .map_err(|secs| {
+        CoreError::invalid(format!("too many failed attempts, try again in {secs} s"))
+    })?;
+    if ok {
+        Ok(())
+    } else {
+        Err(CoreError::invalid("the current password is wrong"))
+    }
+}
+
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct User {
     pub id: i64,

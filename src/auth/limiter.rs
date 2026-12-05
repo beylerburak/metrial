@@ -90,6 +90,29 @@ pub fn keys(email: &str, ip: Option<&str>) -> Vec<String> {
     keys
 }
 
+/// Checks a signed-in user's current password against the login limiter's per-account bucket,
+/// so a stolen session cannot brute-force it through the change-password or 2FA-disable
+/// endpoints: refused while the account is locked, a wrong password counts as a failure,
+/// a right one clears the bucket. `Err` carries the seconds to wait.
+pub fn check_current_password(
+    limiter: &Limiter,
+    email: &str,
+    now: Instant,
+    verify: impl FnOnce() -> bool,
+) -> Result<bool, u64> {
+    let keys = keys(&email.trim().to_lowercase(), None);
+    if let Some(secs) = limiter.retry_after(&keys, now) {
+        return Err(secs);
+    }
+    if verify() {
+        limiter.succeed(&keys[0]);
+        Ok(true)
+    } else {
+        limiter.fail(&keys, now);
+        Ok(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +170,28 @@ mod tests {
         }
         l.fail(&k, now + FORGET);
         assert_eq!(l.retry_after(&k, now + FORGET), None);
+    }
+
+    #[test]
+    fn current_password_checks_share_the_account_bucket() {
+        let l = Limiter::default();
+        let now = Instant::now();
+        for _ in 0..ACCOUNT_FREE {
+            assert_eq!(
+                check_current_password(&l, "A@b.c", now, || false),
+                Ok(false)
+            );
+        }
+        // Locked: refused without even verifying (a right password does not get through).
+        let r = check_current_password(&l, "a@b.c", now, || panic!("must not verify"));
+        assert_eq!(r, Err(30));
+        // The login path sees the same lock.
+        assert_eq!(l.retry_after(&keys("a@b.c", None), now), Some(30));
+        let later = now + Duration::from_secs(31);
+        assert_eq!(
+            check_current_password(&l, "a@b.c", later, || true),
+            Ok(true)
+        );
+        assert_eq!(l.retry_after(&keys("a@b.c", None), later), None);
     }
 }

@@ -1029,11 +1029,29 @@ EOF
         fastcgi_param PATH_INFO "";
         client_max_body_size 128m;
         fastcgi_read_timeout 300s;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security \$metrial_panel_hsts always;
     }
     location ~ ^/phpmyadmin/.*\.php\$ { return 404; }
-    location /phpmyadmin/js/ { alias $PMA_DIR/js/; }
-    location /phpmyadmin/themes/ { alias $PMA_DIR/themes/; }
-    location /phpmyadmin/doc/html/ { alias $PMA_DIR/doc/html/; }
+    location /phpmyadmin/js/ {
+        alias $PMA_DIR/js/;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security \$metrial_panel_hsts always;
+    }
+    location /phpmyadmin/themes/ {
+        alias $PMA_DIR/themes/;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security \$metrial_panel_hsts always;
+    }
+    location /phpmyadmin/doc/html/ {
+        alias $PMA_DIR/doc/html/;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security \$metrial_panel_hsts always;
+    }
     location = /phpmyadmin/favicon.ico { alias $PMA_DIR/favicon.ico; }
     location /phpmyadmin/ { return 404; }
 EOF

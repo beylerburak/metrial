@@ -5,7 +5,6 @@ use serde::Serialize;
 use super::{
     Invite, User, actor_user_id, check_password, find, invite, keep_an_admin, may_manage, self_id,
 };
-use crate::auth;
 use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry};
 
 /// Disables (ends all sessions, login refused) or enables a login.
@@ -114,14 +113,13 @@ pub async fn change_password(core: &Core, actor: &Actor, input: ChangePassword) 
     let mut log = Entry::new("user.password_change");
     log.set_target("user", id);
     let result = async {
-        let stored: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&core.db)
-            .await?
-            .ok_or_else(|| CoreError::not_found("user"))?;
-        if !auth::verify_password(&input.current, &stored) {
-            return Err(CoreError::invalid("the current password is wrong"));
-        }
+        let (stored, email): (String, String) =
+            sqlx::query_as("SELECT password_hash, email FROM users WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&core.db)
+                .await?
+                .ok_or_else(|| CoreError::not_found("user"))?;
+        super::verify_current_password(&email, &input.current, &stored)?;
         let hash = check_password(&input.password)?;
         let mut tx = core.db.begin().await?;
         sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
