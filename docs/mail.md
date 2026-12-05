@@ -577,7 +577,7 @@ unbound ~12 MB; ClamAV ~1.3 GB when on.
 | Greylisting | on | only mail whose score is already suspicious (>= 4) from senders not seen before is deferred once (rspamd's greylist module; local and logged-in senders and rspamd's list of large providers are never greylisted), so known good senders are not delayed. Server setting `greylist` |
 | Outbound rate limit | on | a logged-in mailbox may send 100 messages at once, then 100 an hour; beyond that `4xx` (a stolen password cannot burn the server's IP). Mail submitted on the machine without a login (PHP `mail()`, `sendmail`, SMTP from 127.0.0.1) has its own bucket per envelope sender domain (per address for the server's own name: one per Linux user), same numbers; held messages stay queued and go out later. Outbound mail is scanned like inbound and refused from the server's reject score |
 | Attachment policy | on | executables and scripts (`.exe`, `.scr`, `.js`, `.vbs`, `.bat`, ... also inside archives, double extensions) are rejected in and out (`force_actions` rule `METRIAL_BAD_ATTACHMENT`) |
-| Antivirus (ClamAV via rspamd's antivirus module) | on with >= 4 GB available memory | a virus or an Office document with macros (`OLE2BlockMacros`) is rejected; `--antivirus` / `--no-antivirus` force it. `freshclam` keeps the signatures current |
+| Antivirus (ClamAV via rspamd's antivirus module) | on with >= 4 GB available memory | a virus or an Office document with macros (`OLE2BlockMacros`) is rejected; `--antivirus` / `--no-antivirus` force it. `freshclam` keeps the signatures current (the daemon; on Debian 13 setup masks the redundant `clamav-freshclam-once.timer`, which failed nightly on the daemon's log lock) |
 
 Setup details:
 
@@ -651,9 +651,9 @@ domains). Every write re-renders `policy.json` (the rule re-reads it for the nex
 
 ### Learning
 
-Dovecot **IMAPSieve**: copying or moving a message into Junk pipes it to
+Dovecot **IMAPSieve**: copying or moving a message into Junk (or `Spam`, the junk folder of Plesk-layout mailboxes) pipes it to
 `/usr/local/lib/metrial/spam/bin/metrial-learn spam` (`rspamc learn_spam` on the controller socket),
-moving it out of Junk (not to Trash) to `... ham`. One Bayes per server; it starts classifying after
+moving it out of Junk or Spam (not to Trash) to `... ham`. One Bayes per server; it starts classifying after
 200 learned messages of each kind, and autolearns from clear cases (score >= 12 spam, <= -2 ham).
 The two scripts (`/usr/local/lib/metrial/spam/sieve/learn-{spam,ham}.sieve`, root-owned) are not
 precompiled with `sievec` (on Dovecot 2.4 it does not load the imapsieve/extprograms plugins);
