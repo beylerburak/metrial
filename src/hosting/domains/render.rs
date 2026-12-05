@@ -163,7 +163,7 @@ fn routes(routes: &[super::RouteProxy]) -> String {
         .collect()
 }
 
-/// Turns a static-site block into a redirect: no root/index, `location /` returns the URL,
+/// Turns a static-site block into a redirect: no root/index/symlink setting, `location /` returns the URL,
 /// `.php` is not special. The ACME challenge location stays.
 fn redirect(conf: &str, code: u16, url: &str, keep_path: bool) -> String {
     // The request path and query are appended to the target (`/a?x=1` -> `<url>/a?x=1`).
@@ -178,7 +178,11 @@ fn redirect(conf: &str, code: u16, url: &str, keep_path: bool) -> String {
             &format!("return {code} \"{target}\";"),
         )
         .lines()
-        .filter(|l| !l.starts_with("    root ") && !l.starts_with("    index "))
+        .filter(|l| {
+            !l.starts_with("    root ")
+                && !l.starts_with("    index ")
+                && !l.starts_with("    disable_symlinks ")
+        })
         .map(|l| format!("{l}\n"))
         .collect()
 }

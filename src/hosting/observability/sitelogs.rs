@@ -294,14 +294,16 @@ pub fn prepare_logs(cfg: &HostingConfig, main: &str, domain: &str, user: &str) -
     Ok(changed)
 }
 
-/// Whether the vhost file of `domain` still names other log files than the tree's: it was
+/// Whether the vhost file of `domain` still names other log files than the tree's, or serves a
+/// docroot without the symlink protection ([`crate::hosting::nginx::DISABLE_SYMLINKS`]): it was
 /// rendered by an older version (or the log paths were restored by hand) and must be rendered
 /// again. A missing vhost file is not stale. Reads the panel-owned vhost only.
 pub fn vhost_stale(cfg: &HostingConfig, main: &str, domain: &str) -> io::Result<bool> {
     let expected = domain_dir(cfg, main, domain)?.join("access.log");
     let path = cfg.nginx_sites.join(format!("{domain}.conf"));
     match fs::read_to_string(path) {
-        Ok(conf) => Ok(!conf.contains(&*expected.to_string_lossy())),
+        Ok(conf) => Ok(!conf.contains(&*expected.to_string_lossy())
+            || crate::hosting::nginx::lacks_symlink_protection(&conf, &cfg.webmail_root)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
     }

@@ -13,6 +13,26 @@ pub struct Vhost<'a> {
     pub php_socket: Option<&'a str>,
 }
 
+/// Set in every server block that serves files from a customer's docroot (it is inherited by all
+/// locations, `try_files` included). All subscription homes are traversable by nginx's worker
+/// (`www-data`), so without it a customer could link to another customer's group-readable file
+/// and have nginx serve it. `if_not_owner` refuses a symlink whose target has another owner than
+/// the link itself, so a site's own links (shared folders, a release link) keep working, and
+/// `from=$document_root` starts checking below the docroot: the docroot's own path (it may be a
+/// link of the site, or lie below root-owned folders) is not examined.
+pub const DISABLE_SYMLINKS: &str = "disable_symlinks if_not_owner from=$document_root;";
+
+/// Whether `conf` serves a docroot without [`DISABLE_SYMLINKS`] (a vhost rendered by an older
+/// version, to be rendered again): it has a `root` other than Roundcube's (webmail is root-owned
+/// and keeps its own settings) and no `disable_symlinks` at all.
+pub fn lacks_symlink_protection(conf: &str, webmail_root: &Path) -> bool {
+    let webmail = format!("    root {};", quoted(webmail_root));
+    !conf.contains("disable_symlinks")
+        && conf
+            .lines()
+            .any(|l| l.starts_with("    root ") && l != webmail)
+}
+
 /// Renders the nginx server block for one site. Inputs must already be validated
 /// (domain: hostname characters only, socket derived from the domain).
 pub fn render(v: &Vhost) -> String {
@@ -44,6 +64,7 @@ fn render_http(v: &Vhost, challenge: &str) -> String {
         ),
     };
     let names = default_server_names(domain);
+    let symlinks = DISABLE_SYMLINKS;
     format!(
         r#"# Managed by metrial. Manual changes are overwritten.
 server {{
@@ -53,6 +74,7 @@ server {{
 
     root {root};
     index {index};
+    {symlinks}
 
     access_log {logs}/access.log;
     error_log {logs}/error.log;
@@ -508,6 +530,43 @@ mod tests {
         assert!(conf.contains("error_log /var/log/metrial/sites/example.com/error.log;"));
         assert!(conf.contains("fastcgi_pass unix:/run/php/metrial-example.com.sock;"));
         assert!(conf.contains("index index.php index.html;"));
+    }
+
+    #[test]
+    fn docroot_vhosts_refuse_symlinks_of_other_owners() {
+        for socket in [Some("/run/php/s.sock"), None] {
+            let conf = vhost(socket);
+            assert!(conf.contains("    disable_symlinks if_not_owner from=$document_root;\n"));
+            assert!(!lacks_symlink_protection(&conf, Path::new("/w")));
+            // At server level, before the locations that inherit it.
+            assert!(conf.find("disable_symlinks").unwrap() < conf.find("location").unwrap());
+        }
+        assert!(!render_suspended("example.com").contains("disable_symlinks"));
+    }
+
+    #[test]
+    fn old_vhosts_are_found_by_the_missing_directive() {
+        let webmail = Path::new("/var/lib/roundcube/public_html");
+        let old = "server {\n    root /var/www/vhosts/a.test/httpdocs;\n}\n";
+        assert!(lacks_symlink_protection(old, webmail));
+        let quoted_root = "server {\n    root \"/var/www/vhosts/a.test/httpdocs\";\n}\n";
+        assert!(lacks_symlink_protection(quoted_root, webmail));
+        // Nothing to protect: a redirect or suspended vhost, or only the webmail block's root.
+        assert!(!lacks_symlink_protection(
+            "server {\n    return 301 x;\n}\n",
+            webmail
+        ));
+        let only_webmail = format!("server {{\n    root {};\n}}\n", quoted(webmail));
+        assert!(!lacks_symlink_protection(&only_webmail, webmail));
+        // The webmail root next to an unprotected docroot is still found.
+        assert!(lacks_symlink_protection(
+            &format!("{old}{only_webmail}"),
+            webmail
+        ));
+        assert!(!lacks_symlink_protection(
+            &format!("{old}    {DISABLE_SYMLINKS}\n"),
+            webmail
+        ));
     }
 
     #[test]

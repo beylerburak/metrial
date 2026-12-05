@@ -185,6 +185,93 @@ fn redirect_returns_url_and_keeps_challenge() {
     assert!(render(&env.cfg, &c).unwrap().contains("return 503"));
 }
 
+/// The directive every server block with a customer docroot carries (and nobody else).
+const NO_SYMLINKS: &str = "disable_symlinks if_not_owner from=$document_root;";
+
+#[test]
+fn every_docroot_variant_refuses_foreign_symlinks() {
+    let env = Env::new("symlinks");
+    let mut c = conf("example.com", files("httpdocs"));
+    let cert = |names: &[&str]| StoredCertificate {
+        private_key: "/tls/k.pem".into(),
+        fullchain: "/tls/c.pem".into(),
+        info: CertificateInfo {
+            domains: names.iter().map(|n| n.to_string()).collect(),
+            expires_at: i64::MAX,
+            issuer: String::new(),
+        },
+    };
+    prepare(&env.cfg, &c).unwrap();
+    // Static site, plain HTTP: before any location, so every one inherits it.
+    let out = render(&env.cfg, &c).unwrap();
+    assert_eq!(out.matches(NO_SYMLINKS).count(), 1);
+    assert!(out.find(NO_SYMLINKS).unwrap() < out.find("location").unwrap());
+    // Both server blocks serve files (HTTPS) or redirect from the same docroot (HTTP).
+    c.cert = Some(cert(&["example.com"]));
+    c.force_https = true;
+    assert_eq!(
+        render(&env.cfg, &c).unwrap().matches(NO_SYMLINKS).count(),
+        2
+    );
+    c.force_https = false;
+    c.hsts = true;
+    c.http3 = true;
+    assert_eq!(
+        render(&env.cfg, &c).unwrap().matches(NO_SYMLINKS).count(),
+        2
+    );
+    // Serving options rewrite the locations, never the server-level setting.
+    c.site.url_mode = crate::hosting::domains::options::UrlMode::CleanUrls;
+    let out = render(&env.cfg, &c).unwrap();
+    assert!(out.contains("try_files $uri $uri.html $uri/ =404;"));
+    assert_eq!(out.matches(NO_SYMLINKS).count(), 2);
+    c.site.url_mode = Default::default();
+    // App with static files first, and app-only (the docroot still serves the routes' fallbacks).
+    for static_fallback in [true, false] {
+        c.app = Some(AppProxy {
+            port: 20001,
+            static_fallback,
+            routes: vec![],
+        });
+        assert_eq!(
+            render(&env.cfg, &c).unwrap().matches(NO_SYMLINKS).count(),
+            2,
+            "static_fallback {static_fallback}"
+        );
+    }
+    c.app = None;
+    // Extra host names share the blocks.
+    c.hosts = vec!["alias.example.com".into()];
+    assert_eq!(
+        render(&env.cfg, &c).unwrap().matches(NO_SYMLINKS).count(),
+        2
+    );
+    c.hosts.clear();
+    // No docroot, no setting: suspended and redirect vhosts.
+    c.suspended = true;
+    assert!(!render(&env.cfg, &c).unwrap().contains("disable_symlinks"));
+    let mut r = conf(
+        "old.test",
+        Target::Redirect {
+            url: "https://example.com/".into(),
+            code: 301,
+            keep_path: true,
+        },
+    );
+    prepare(&env.cfg, &r).unwrap();
+    assert!(!render(&env.cfg, &r).unwrap().contains("disable_symlinks"));
+    r.cert = Some(cert(&["old.test"]));
+    assert!(!render(&env.cfg, &r).unwrap().contains("disable_symlinks"));
+    // Roundcube is root-owned and keeps its own settings.
+    c.webmail = true;
+    c.suspended = false;
+    assert!(
+        !render::render_webmail(&env.cfg, &c)
+            .unwrap()
+            .contains("disable_symlinks")
+    );
+}
+
 #[test]
 fn tls_and_suspension_follow_conf() {
     let env = Env::new("tls");

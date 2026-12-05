@@ -16,6 +16,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Customers could read each other's files: every subscription home is traversable by nginx's worker
+  (`www-data`), and vhosts followed symlinks, so a link such as
+  `ln -s /var/www/vhosts/b.com/httpdocs/wp-config.php x.txt` in one docroot served another
+  customer's group-readable file (or any file `www-data` can read). Every vhost with a docroot now
+  sets `disable_symlinks if_not_owner from=$document_root;`: a link is followed only when its
+  target has the same owner as the link, so a site's own links keep working. Existing servers
+  have all vhosts re-rendered in one batch at start (one `nginx -t` and reload). See
+  [security.md](docs/security.md#customers-cannot-read-each-others-files-through-symlinks).
+
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
   opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
   inside the customer's home (`logs/`), creating and appending and following symlinks, on every

@@ -77,7 +77,17 @@ fn rendering_security_and_toggles() {
         2
     );
     assert!(conf.contains("alias \"/tls/challenges/\""));
+    // Both blocks (the redirecting one too) carry the symlink protection of the docroot; the
+    // PHP and static locations inherit it.
+    assert_eq!(
+        conf.matches("disable_symlinks if_not_owner from=$document_root;")
+            .count(),
+        2
+    );
+    assert!(http.contains("disable_symlinks if_not_owner from=$document_root;"));
+    assert!(https.contains("disable_symlinks if_not_owner from=$document_root;"));
     let suspended = render_vhost(&v, Path::new("/tls"), Some(&cert), &options, true).unwrap();
+    assert!(!suspended.contains("disable_symlinks"));
     assert_eq!(suspended.matches("return 503").count(), 2);
     assert!(!suspended.contains("fastcgi_pass"));
     assert!(!suspended.contains("return 308"));
@@ -90,6 +100,27 @@ fn rendering_security_and_toggles() {
     assert!(!conf.contains("return 308"));
     let plain = render_vhost(&v, Path::new("/tls"), None, &options, false).unwrap();
     assert!(!plain.contains("443"));
+    assert_eq!(
+        plain
+            .matches("disable_symlinks if_not_owner from=$document_root;")
+            .count(),
+        1
+    );
+    // Static-only (no PHP) serves the same docroot.
+    let no_php = Vhost {
+        domain: "example.com",
+        docroot: Path::new("/site/httpdocs"),
+        logs: Path::new("/logs"),
+        php_socket: None,
+    };
+    let static_only =
+        render_vhost(&no_php, Path::new("/tls"), Some(&cert), &options, false).unwrap();
+    assert_eq!(
+        static_only
+            .matches("disable_symlinks if_not_owner from=$document_root;")
+            .count(),
+        2
+    );
     // www served, but the certificate was ordered without it (no DNS record then): plain HTTP
     // answers www (its next order validates there), HTTPS names only what the certificate has.
     options.include_www = true;
