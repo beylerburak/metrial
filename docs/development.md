@@ -47,6 +47,8 @@ cd web && npm run build && npm run lint
 
 Some integration tests need containers or a throwaway database (for example `METRIAL_TEST_DATABASE_URL` for the access-matrix tests, and the systemd image described under [Cron jobs and app runtimes](cli.md#cron-jobs-and-app-runtimes)). Never point test variables at a database you care about.
 
+`METRIAL_TEST_SFTP=1` is a safety switch for `tests/docker/sftp/verify.sh`, the end-to-end SFTP/SSH check (real logins, uploads served by nginx, chroot traversal, PAM cgroups, suspension, key revocation). The script refuses to run unless it is set, together with `METRIAL_SYSTEM=1` and a `DATABASE_URL` containing `metrial_sftp`. It must run inside a disposable Debian 12 systemd container, never on a real host; setup is in [shell-access.md](shell-access.md#testing).
+
 ## Release build
 
 ```sh

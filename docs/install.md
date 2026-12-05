@@ -25,7 +25,7 @@ does not run on Debian 12. `docker run --rm -v "$PWD:/src" -w /src rust:1-bookwo
 gives one that runs on all three.
 
 At the end the installer runs `metrial doctor` and asks for the first admin (or use
-`--admin-email` with `--admin-password-file`, or later `metrial user add`). Signing in then opens
+`--admin-email` (and `--admin-name`) with `--admin-password-file`, or later `metrial user add`). Signing in then opens
 the [first-run setup](#first-run-setup) wizard: public address, panel and mail names, certificate,
 plan defaults. Everything the installer flags set is only the starting point; after that the panel
 holds the values and a re-run keeps them.
@@ -44,14 +44,19 @@ holds the values and a re-run keeps them.
 | `--mariadb` | MariaDB server plus an admin account `metrial_admin` for customer databases. |
 | `--postgres-customers` | Customer PostgreSQL databases on the panel's cluster (superuser role `metrial_admin`). |
 | `--with-pgvector` | Install `postgresql-<major>-pgvector` on the panel's cluster, so customers can enable the `vector` extension (`metrial database extension enable <db> vector`). Debian 12 has no such package: the install notes it and continues, and `metrial doctor` warns; Debian 13 and Ubuntu 24.04 have it. |
+| `--trusted-containers` | Allows the `trusted` container tier ([container-tiers.md](container-tiers.md)): rootful Podman, unconfined seccomp/AppArmor, any capability and host devices, for platform-owned subscriptions an admin marks trusted. Off by default: then the helper refuses trusted containers whatever the panel says. Implies `--containers`. |
 | `--build-tools` | `nodejs`, `npm`, `composer` for git deploy build commands. |
 | `--containers` | Rootless Podman (`podman`, `uidmap`, `passt`, `slirp4netns`, `fuse-overlayfs`, `catatonit`) and `/var/lib/metrial/containers` for the `container` site runtime; sets `METRIAL_CONTAINERS=1`. Without it the runtime is off and refused. `metrial doctor` checks Podman, `newuidmap`/`newgidmap`, the rootless network backend (`METRIAL_CONTAINER_NETWORK=auto|pasta|slirp4netns`; auto picks slirp4netns where AppArmor confines pasta, [container-tiers.md](container-tiers.md#server-notes)), user namespaces and the storage folder. |
 | `--mail` | Email hosting: Postfix, Dovecot (IMAP/POP3/LMTP, sieve), OpenDKIM via `scripts/mail-setup.sh`, and Roundcube webmail (`webmail.<domain>`) via `scripts/webmail-setup.sh` (needs `scripts/webmail/` next to it: the single sign-on plugin); sets `METRIAL_MAIL=1` and `METRIAL_WEBMAIL=1`. See [mail.md](mail.md); Dovecot 2.3 and 2.4 are both supported. |
 | `--no-webmail` | With `--mail`: leave Roundcube out. |
-| `--no-db-ui` | Leave the database web UIs (phpMyAdmin and pgweb, see [Database web UI](#database-web-ui)) out. Without it, phpMyAdmin is installed whenever MariaDB/MySQL is configured and pgweb whenever PostgreSQL is. |
+| `--no-spam` | With `--mail`: no spam filtering (rspamd and its unbound resolver). |
+| `--no-db-ui` | Leave the database web UIs (phpMyAdmin and pgweb, see [Database web UI](#database-web-ui)) out. `--no-adminer` is the old name of this flag. Without it, phpMyAdmin is installed whenever MariaDB/MySQL is configured and pgweb whenever PostgreSQL is. |
+| `--admin-email ADDRESS` / `--admin-name NAME` / `--admin-password-file FILE` | Create this panel admin at the end of the install (name default `Admin`). The password is read from the file; without `--admin-password-file` the installer prompts for it. |
 | `--panel-port PORT` | Local port of the panel (default 8080, bound to 127.0.0.1). |
 | `--dry-run` | Prints every command and file it would write; changes nothing (works without root). |
-| `--yes` | Never prompt. `--force` runs on untested distributions. |
+| `--yes` | Never prompt. |
+| `--force` | Continue on an untested distribution. |
+| `-h`, `--help` | Print the option list and exit. |
 
 ## What it sets up
 

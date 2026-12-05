@@ -192,7 +192,7 @@ and [architecture.md](architecture.md).
   conflicts, what is not migrated), background runs with steps, cancel and resume, cutover
   checklist. Customers, plans, subscriptions, domains, PHP, files, MySQL databases (+ WordPress
   config), mail with the original passwords and stored mail, cron, certificates. Read-only on
-  the source. A `Source` trait keeps the importer extensible to other panels. See [import.md](import.md).
+  the source. Plesk is the only supported source today; cPanel is planned (the `Source` trait is the extension point, see [import.md](import.md#adding-cpanel)). See [import.md](import.md).
 
 ## First-run server setup
 

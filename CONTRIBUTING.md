@@ -19,7 +19,7 @@ offer metrial under a commercial license in addition to the AGPL-3.0.
 
 ## Development setup
 
-You need a stable Rust toolchain (edition 2024), Node.js 20+ with npm, and Docker for the local
+You need a stable Rust toolchain (edition 2024), Node.js 20+ with npm (CI uses 22), and Docker for the local
 PostgreSQL.
 
 ```sh
@@ -67,9 +67,9 @@ Run these before opening a pull request; CI runs the same:
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cd web && npm run lint && npm run build
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cd web && npm ci && npm run lint && npm run build
 ```
 
 Some integration tests need a throwaway database or containers and are skipped unless their
