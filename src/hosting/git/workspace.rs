@@ -383,7 +383,7 @@ mod tests {
         write(
             r,
             "sites/alpha/package.json",
-            &pkg("gani", &[("@b/kit", "workspace:*"), ("astro", "catalog:")]),
+            &pkg("site-a", &[("@b/kit", "workspace:*"), ("astro", "catalog:")]),
         );
         write(
             r,
@@ -400,7 +400,7 @@ mod tests {
         write(
             r,
             "packages/commerce/core/package.json",
-            &pkg("@b/shop", &[("@b/kit", "workspace:*"), ("gani", "1.0.0")]),
+            &pkg("@b/shop", &[("@b/kit", "workspace:*"), ("site-a", "1.0.0")]),
         );
         let w = resolve(r, "sites/alpha").unwrap();
         assert_eq!(w.deps, vec!["packages/kit", "packages/seo"]);
