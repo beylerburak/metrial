@@ -45,6 +45,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Google Drive backup failures now name Drive's reason and message (for example
+  `userRateLimitExceeded`) instead of a bare "HTTP 403". Rate limits, 429 and 5xx are retried with
+  exponential backoff and jitter (Retry-After honoured; resumable uploads continue from the
+  acknowledged offset), and the daily upload limit and full Drive get clear hints.
+- An incremental backup item reports the upload's error rather than the secondary "Broken pipe"
+  from reading the home or mailbox.
 - Mail setup on Debian 13: the redundant `clamav-freshclam-once.timer` (it failed every night on the
   freshclam daemon's log lock and left a permanently failed unit) is disabled and masked when the
   antivirus is on.

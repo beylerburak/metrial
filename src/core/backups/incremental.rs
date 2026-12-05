@@ -163,6 +163,33 @@ pub(super) fn skip_mail_file(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Error;
+    #[test]
+    fn upload_error_beats_secondary_broken_pipe() {
+        let upload = Error::other("Google Drive refused the upload (HTTP 403 x)");
+        let e = super::combine::<()>(
+            Err(upload),
+            Err("Broken pipe (os error 32)".into()),
+            "reading the home failed",
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("refused the upload"), "{e}");
+    }
+    #[test]
+    fn real_producer_failure_wins_and_ok_passes() {
+        let e = super::combine::<()>(
+            Err(Error::other("unexpected end of tar")),
+            Err("permission denied".into()),
+            "reading the home failed",
+        )
+        .unwrap_err();
+        assert_eq!(e.to_string(), "reading the home failed: permission denied");
+        let e = super::combine(Ok(1), Err("Broken pipe".into()), "x").unwrap_err();
+        assert!(e.to_string().starts_with("x:"));
+        let e = super::combine::<()>(Err(Error::other("upload")), Ok(()), "x").unwrap_err();
+        assert_eq!(e.to_string(), "upload");
+        assert_eq!(super::combine(Ok(7), Ok(()), "x").unwrap(), 7);
+    }
     #[test]
     fn mail_files_kept_and_skipped() {
         for skip in [
@@ -260,10 +287,12 @@ pub(super) async fn run(
                     std::io::BufReader::with_capacity(256 * 1024, std::fs::File::from(r)),
                     |_| false,
                 );
-                let produced = rt.block_on(producer).map_err(std::io::Error::other)?;
-                produced
-                    .map_err(|e| std::io::Error::other(format!("reading the home failed: {e}")))?;
-                top.push(repo::tree::dir_node("files", tree?, 0o750, now));
+                let produced = rt
+                    .block_on(producer)
+                    .map_err(std::io::Error::other)?
+                    .map_err(|e| e.to_string());
+                let tree = combine(tree, produced, "reading the home failed")?;
+                top.push(repo::tree::dir_node("files", tree, 0o750, now));
             }
             if let Some(svc) = db_service {
                 let mut nodes = Vec::new();
@@ -302,17 +331,18 @@ pub(super) async fn run(
                         std::io::BufReader::with_capacity(256 * 1024, std::fs::File::from(r)),
                         skip_mail_file,
                     );
-                    rt.block_on(producer)
+                    let produced = rt
+                        .block_on(producer)
                         .map_err(std::io::Error::other)?
-                        .map_err(|f| {
-                            std::io::Error::other(format!(
-                                "reading mailbox {local}@{domain} failed: {}",
-                                f.message
-                            ))
-                        })?;
+                        .map_err(|f| f.message);
+                    let tree = combine(
+                        tree,
+                        produced,
+                        &format!("reading mailbox {local}@{domain} failed"),
+                    )?;
                     nodes.push(repo::tree::dir_node(
                         &format!("{local}@{domain}"),
-                        tree?,
+                        tree,
                         0o700,
                         now,
                     ));
@@ -352,6 +382,28 @@ pub(super) async fn run(
         snapshot: Some(snapshot),
         stats: json!(stats),
     })
+}
+
+/// Joins the two halves of a tar pipe. When the consumer (the repository writer, i.e. the
+/// upload) fails first it drops the pipe and the producer only sees a broken pipe: that is
+/// secondary, so the consumer's error is reported. Any other producer failure wins (a dying
+/// producer leaves a truncated tar for the consumer to choke on).
+fn combine<T>(
+    consumer: std::io::Result<T>,
+    producer: Result<(), String>,
+    what: &str,
+) -> std::io::Result<T> {
+    match (consumer, producer) {
+        (Ok(v), Ok(())) => Ok(v),
+        (Err(e), Ok(())) => Err(e),
+        (Err(e), Err(p)) if broken_pipe(&p) => Err(e),
+        (_, Err(p)) => Err(std::io::Error::other(format!("{what}: {p}"))),
+    }
+}
+
+fn broken_pipe(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.contains("broken pipe") || t.contains("os error 32") || t.contains("epipe")
 }
 
 /// Records the place of the repository new runs use (after a Drive folder change).
