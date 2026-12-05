@@ -9,6 +9,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Per-domain access log privacy: `metrial domain set <domain> --access-log-query full|strip|off`
+  (API `PATCH /api/domains/:id` `access_log_query`, MCP `domain_set`, UI Access log in the SSL
+  panel, migration 0057). `strip` logs the path without the query string through a server-wide
+  `metrial_noquery` log format (`conf.d/metrial-logformat.conf`, written by the installer and,
+  idempotently, by the panel at startup); `off` writes no access log, so the site's traffic
+  statistics stay empty. `full` (default) is unchanged. `docs/security.md` explains how apps take
+  the client address from `X-Forwarded-For`.
 - `metrial doctor` warns about problems that went unnoticed for days: failed systemd units
   (`systemd.failed_units`) and half-configured Debian packages from `dpkg --audit`
   (`packages.broken`) on a server, no enabled notification channel (`notifications.channel`), and

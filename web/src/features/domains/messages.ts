@@ -167,6 +167,17 @@ export const domainsMessages = defineMessages({
           "One per line, at most 20. The site also answers on these names and the app receives the original Host header. Each needs a DNS record pointing here; order the certificate again afterwards (only names that resolve are included, the others are served over HTTP until then).",
         extraSave: "Save host names",
       },
+      accessLog: {
+        title: "Access log",
+        description: "What the site's nginx access log records.",
+        label: "Request URLs in the log",
+        full: "Full URL (with query string)",
+        strip: "Path only (no query string)",
+        off: "No access log",
+        hint: "Query strings can hold tokens, email addresses and reset codes. Path only keeps them out of the log; traffic statistics still work.",
+        offHint:
+          "Nothing is logged for this site, so its traffic statistics and the access log viewer stay empty.",
+      },
       settings: "HTTPS settings",
       settingsHint: "Applied once a certificate is installed.",
       forceHttps: "Redirect HTTP to HTTPS",
@@ -435,6 +446,17 @@ export const domainsMessages = defineMessages({
         extraHint:
           "Her satıra bir ad, en fazla 20. Site bu adlarda da yanıt verir ve uygulama özgün Host başlığını alır. Her biri için bu sunucuyu gösteren bir DNS kaydı gerekir; sonrasında sertifikayı yeniden alın (yalnızca çözümlenen adlar eklenir, diğerleri o zamana kadar HTTP üzerinden sunulur).",
         extraSave: "Adları kaydet",
+      },
+      accessLog: {
+        title: "Erişim günlüğü",
+        description: "Sitenin nginx erişim günlüğüne neler yazıldığı.",
+        label: "Günlükteki istek adresleri",
+        full: "Tam adres (sorgu dizesiyle)",
+        strip: "Yalnızca yol (sorgu dizesi yok)",
+        off: "Erişim günlüğü tutma",
+        hint: "Sorgu dizeleri belirteç, e-posta adresi ve sıfırlama kodu taşıyabilir. Yalnızca yol, bunları günlüğün dışında tutar; trafik istatistikleri çalışmaya devam eder.",
+        offHint:
+          "Bu site için hiçbir şey kaydedilmez; trafik istatistikleri ve erişim günlüğü görüntüleyicisi boş kalır.",
       },
       settings: "HTTPS ayarları",
       settingsHint: "Sertifika kurulunca uygulanır.",

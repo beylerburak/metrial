@@ -36,7 +36,7 @@ import { useFormatters } from "@/lib/use-formatters"
 import { useDomainError } from "../hooks/use-domain-error"
 import { useSslMutations, useUpdateDomain } from "../hooks/use-domain-mutations"
 import { domainsMessages } from "../messages"
-import type { Domain, SslOptions } from "../types"
+import type { AccessLogQuery, Domain, SslOptions } from "../types"
 import { SslBadge } from "./badges"
 import { DomainPeek } from "./domain-peek"
 import { ProbeResultCallout } from "./probe-result"
@@ -358,6 +358,40 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
           </form>
         ) : null}
       </FormSection>
+
+      {domain.kind !== "redirect" ? (
+        <FormSection
+          title={s.accessLog.title}
+          description={s.accessLog.description}
+        >
+          <Field>
+            <FieldLabel htmlFor="domain-access-log">
+              {s.accessLog.label}
+            </FieldLabel>
+            <Select
+              value={domain.access_log_query}
+              disabled={update.isPending}
+              onValueChange={(v) =>
+                update.mutate({ access_log_query: v as AccessLogQuery })
+              }
+            >
+              <SelectTrigger id="domain-access-log" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="full">{s.accessLog.full}</SelectItem>
+                <SelectItem value="strip">{s.accessLog.strip}</SelectItem>
+                <SelectItem value="off">{s.accessLog.off}</SelectItem>
+              </SelectContent>
+            </Select>
+            <FieldDescription>
+              {domain.access_log_query === "off"
+                ? s.accessLog.offHint
+                : s.accessLog.hint}
+            </FieldDescription>
+          </Field>
+        </FormSection>
+      ) : null}
 
       <FormSection title={s.settings} description={s.settingsHint}>
         <ToggleRow

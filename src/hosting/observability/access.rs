@@ -9,7 +9,8 @@ pub struct Access {
     pub referrer: String,
     pub bot: bool,
 }
-/// nginx's built-in combined format, also accepted when optional UA/referrer are absent.
+/// nginx's built-in combined format and metrial's `metrial_noquery` variant (the URI without
+/// query string), also accepted when optional UA/referrer are absent.
 pub fn parse_access(line: &str) -> Option<Access> {
     let ip = line
         .split_whitespace()
@@ -26,9 +27,12 @@ pub fn parse_access(line: &str) -> Option<Access> {
     let mut quoted = rest.split('"');
     quoted.next()?;
     let request = quoted.next()?;
-    let path = request
-        .split_whitespace()
-        .nth(1)?
+    // `METHOD URI PROTOCOL`; the URI may hold spaces in the `metrial_noquery` format (`$uri` is
+    // decoded), so it is everything between the method and the protocol.
+    let (_, target) = request.split_once(' ')?;
+    let path = target
+        .rsplit_once(' ')
+        .map_or(target, |(uri, _)| uri)
         .split('?')
         .next()?
         .chars()

@@ -34,6 +34,9 @@ export type DnsRecord = {
   value: string
 }
 
+/** `full`: query strings included; `strip`: path only; `off`: no access log and no traffic statistics. */
+export type AccessLogQuery = "full" | "strip" | "off"
+
 export type Domain = {
   id: number
   subscription_id: number
@@ -51,6 +54,8 @@ export type Domain = {
   force_https: boolean
   hsts: boolean
   http3: boolean
+  /** What the access log keeps of the request URI. */
+  access_log_query: AccessLogQuery
   created_at: string
   certificate: Certificate | null
   docroot_path: string | null
@@ -80,6 +85,8 @@ export type DomainUpdate = {
   www?: boolean
   /** Replaces the extra host names; `[]` clears. */
   hosts?: string[]
+  /** `strip` logs the path without the query string; `off` disables the access log. */
+  access_log_query?: AccessLogQuery
 }
 
 export type DnsStatus =

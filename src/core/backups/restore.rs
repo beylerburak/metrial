@@ -253,6 +253,15 @@ pub(super) async fn panel(
             },
         )
         .await?;
+        // The access log mode (absent in backups made before migration 0057).
+        if let Some(mode) = d["access_log_query"].as_str().filter(|m| *m != "full") {
+            let update = domains::DomainUpdate {
+                id,
+                access_log_query: Some(mode.to_string()),
+                ..Default::default()
+            };
+            domains::restore_hosts(core, actor, update).await?;
+        }
         // Extra host names (absent in backups made before migration 0040). A name now taken
         // elsewhere (restoring next to the original) is skipped; the rest of the restore goes on.
         if let Some(hosts) = d["hosts"].as_array().filter(|h| !h.is_empty()) {
@@ -260,6 +269,7 @@ pub(super) async fn panel(
                 id,
                 www: None,
                 hosts: Some(decode(Value::Array(hosts.clone()))?),
+                access_log_query: None,
             };
             match domains::restore_hosts(core, actor, update).await {
                 Err(e @ (CoreError::Conflict(_) | CoreError::Invalid(_))) => {

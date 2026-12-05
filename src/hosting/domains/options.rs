@@ -70,6 +70,40 @@ impl AssetCache {
     }
 }
 
+/// What a site's access log keeps of the request URI (per domain, `domains.access_log_query`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLogQuery {
+    /// nginx's `combined` format: the full request line, query string included.
+    #[default]
+    Full,
+    /// `combined` with `$uri` instead of the request URI: no query string on disk.
+    Strip,
+    /// No access log at all. Traffic statistics of the site read that log and stay empty.
+    Off,
+}
+
+impl AccessLogQuery {
+    pub const ALL: [&'static str; 3] = ["full", "strip", "off"];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Strip => "strip",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "full" => Some(Self::Full),
+            "strip" => Some(Self::Strip),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
+}
+
 /// One response header added to every response of the site.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -38,7 +38,7 @@ use sqlx::PgConnection;
 use super::{Core, CoreError, CoreResult, as_id, blocking};
 use crate::hosting::{
     HostingConfig,
-    domains::{DomainConf, Target},
+    domains::{AccessLogQuery, DomainConf, Target},
     tls::{CertificateInfo, StoredCertificate},
 };
 
@@ -61,6 +61,9 @@ pub struct Domain {
     pub force_https: bool,
     pub hsts: bool,
     pub http3: bool,
+    /// What the access log keeps of the request URI: `full` (default), `strip` (no query
+    /// string) or `off` (no log, no traffic statistics).
+    pub access_log_query: String,
     /// DNS provider for wildcard certificates; `null` = manual.
     pub dns_provider_id: Option<i64>,
     pub created_at: DateTime<Utc>,
@@ -344,6 +347,7 @@ fn conf(owner: &Owner, d: &Domain, cert: Option<&Certificate>) -> DomainConf {
         webmail: false,
         webmail_cert: None,
         site: Default::default(),
+        access_log_query: AccessLogQuery::parse(&d.access_log_query).unwrap_or_default(),
     }
 }
 

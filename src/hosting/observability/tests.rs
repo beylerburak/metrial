@@ -12,6 +12,20 @@ fn combined() {
     assert!(parse_access("junk").is_none());
 }
 #[test]
+fn noquery_format() {
+    let line = "203.0.113.9 - - [05/Nov/2026:13:04:30 +0300] \"GET /my page HTTP/2.0\" 200 7 \"-\" \"curl/8\"";
+    let a = parse_access(line).unwrap();
+    assert_eq!(a.path, "/my page");
+    assert_eq!(a.status, 200);
+    assert_eq!(a.bytes, 7);
+    assert!(!a.bot);
+    let b = parse_access(
+        "203.0.113.9 - - [05/Nov/2026:13:04:30 +0300] \"GET /hello HTTP/1.1\" 304 0 \"-\" \"-\"",
+    )
+    .unwrap();
+    assert_eq!(b.path, "/hello");
+}
+#[test]
 fn cursor_and_partial_lines() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("log");

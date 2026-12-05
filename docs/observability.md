@@ -13,6 +13,34 @@ Use `metrial logs follow example.com --kind error` for live output (Ctrl-C to st
 `--status` is an exact HTTP status and applies only to access logs; text filtering is literal.
 PHP sources belong to the shared subscription pool. Node reads only the domain's systemd unit.
 Deployment logs remain under the existing deployment API/UI.
+Deployment logs remain under the existing deployment API/UI.
+
+### Query strings in access logs
+
+Query strings can hold tokens, email addresses and reset codes, and nginx's `combined` format
+logs the whole request URI. Each domain has an access log mode (`domains.access_log_query`):
+
+| Mode | nginx line | Effect |
+|---|---|---|
+| `full` (default) | `access_log "<tree>/access.log";` | `combined`: query string included |
+| `strip` | `access_log "<tree>/access.log" metrial_noquery;` | `combined` with `$request_method $uri $server_protocol` instead of `$request`: the path only, no arguments (the referrer header is still logged as sent) |
+| `off` | `access_log off;` | no access log for the site |
+
+Change it with `metrial domain set <domain> --access-log-query full|strip|off`, `PATCH
+/api/domains/:id` `{access_log_query}`, MCP `domain_set` or **Access log** in the domain's SSL
+panel; the vhost is re-rendered and nginx reloaded. The change applies to new requests only:
+lines already written keep their query strings until the log rotates away.
+
+The format is defined once, server-wide, in `conf.d/metrial-logformat.conf` (next to
+`metrial.conf`, which includes the sites; nginx needs a format defined before the `access_log`
+that names it). The installer writes it and the panel rewrites it at startup when it is missing or
+different, so servers installed earlier get it without a re-install. The access-log parser behind
+traffic statistics reads both formats (the path is taken from the request line without arguments).
+
+**`off` disables traffic statistics for that site**: requests, visitors, status codes, bandwidth,
+top pages and referrers come from the access log, so they stay empty (and the access log viewer
+shows nothing) until the mode is changed back. Nothing is back-filled for the period it was off.
+`error.log` is unaffected. Backups carry the mode.
 
 ### Where the files are
 

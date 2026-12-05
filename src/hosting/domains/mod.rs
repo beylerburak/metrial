@@ -13,7 +13,7 @@ pub mod options;
 mod render;
 mod validate;
 
-pub use options::SiteOptions;
+pub use options::{AccessLogQuery, SiteOptions};
 pub use render::{render, render_webmail};
 pub use validate::{redirect_host, valid_docroot};
 
@@ -72,6 +72,9 @@ pub struct DomainConf {
     /// URL mode, response headers and asset cache of a site that serves files.
     #[serde(default)]
     pub site: SiteOptions,
+    /// What the access log keeps of the request URI (also for redirects and suspended sites).
+    #[serde(default)]
+    pub access_log_query: AccessLogQuery,
 }
 
 /// Where a domain's app listens (`127.0.0.1:<port>`), see [`super::runtime`].

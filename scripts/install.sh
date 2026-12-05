@@ -970,6 +970,15 @@ server_names_hash_bucket_size 128;
 include $SITES_DIR/*.conf;
 EOF
 
+# The log format of sites with `access_log_query strip` (no query strings in the access log). Same
+# text as src/hosting/nginx.rs LOG_FORMAT_CONF (the panel rewrites it when it differs). It sorts
+# before metrial.conf, and nginx needs a format defined before the access_log naming it.
+write_file /etc/nginx/conf.d/metrial-logformat.conf 644 <<'EOF' || true
+# Managed by metrial: access log format of sites that do not log query strings.
+log_format metrial_noquery '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" '
+                           '$status $body_bytes_sent "$http_referer" "$http_user_agent"';
+EOF
+
 write_file "$STATE_DIR/default/index.html" 644 <<'EOF' || true
 <!doctype html>
 <meta charset="utf-8">

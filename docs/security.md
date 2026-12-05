@@ -460,6 +460,16 @@ renders nothing for them. Development never invokes host nftables.
 
 Nftables syntax follows the [upstream manual](https://netfilter.org/projects/nftables/manpage.html).
 
+## Client address behind nginx
+
+Every site vhost passes `X-Forwarded-For` to proxied apps with nginx's `$proxy_add_x_forwarded_for`,
+which appends the address of the connecting peer to whatever the client sent. The client can put
+anything in the first entries of the header, so an app must not take the first value as the
+visitor. The last entry is the one nginx added: with metrial's nginx directly in front of the app,
+that is the client address (behind Cloudflare with the real-IP file enabled, nginx already replaces
+the peer address with `CF-Connecting-IP`, see [cloudflare.md](cloudflare.md)). Apps behind further
+proxies should trust exactly as many trailing entries as they have trusted hops, and no more.
+
 ## Known limitations
 
 - Tenant apps (Node and container runtimes) listen on `127.0.0.1` ports. There is no per-tenant network namespace yet, so other tenants' code on the same server can connect to those ports. Apps must not trust loopback callers: authenticate every request, whatever its source address.
