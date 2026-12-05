@@ -20,6 +20,9 @@ pub fn render(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<String> {
     };
     crate::hosting::observability::prepare_logs(cfg, &conf.main, &conf.name, &conf.sys_user)?;
     crate::hosting::observability::rotation(cfg, &conf.main, &conf.sys_user)?;
+    if conf.access_log_query == super::AccessLogQuery::Strip {
+        nginx::ensure_log_format(&nginx::log_format_path(cfg))?;
+    }
     let proxied = conf.app.is_some() && matches!(conf.target, Target::Files { .. });
     let socket =
         (conf.php && !proxied && !conf.suspended && matches!(conf.target, Target::Files { .. }))
@@ -57,12 +60,13 @@ pub fn render(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<String> {
         (Target::Files { .. }, Some(app)) if !conf.suspended => proxy(&out, app),
         _ => out,
     };
-    Ok(match conf.target {
+    let out = match conf.target {
         Target::Files { .. } if !conf.suspended => {
             super::options::apply_serving(&out, &conf.site, socket.is_none() && !proxied)
         }
         _ => out,
-    })
+    };
+    Ok(nginx::apply_access_log(&out, conf.access_log_query))
 }
 
 /// The `webmail.<domain>` server block(s) of a mail domain, appended to the domain's vhost

@@ -1,6 +1,8 @@
 use std::{fs, io, path::Path};
 
 use super::{
+    HostingConfig,
+    domains::AccessLogQuery,
     exec,
     tls::{StoredCertificate, TlsError, TlsOptions},
 };
@@ -140,6 +142,75 @@ server {{
 }}
 "#
     )
+}
+
+/// Name of the server-wide `log_format` of sites that log without the query string.
+pub const LOG_FORMAT: &str = "metrial_noquery";
+
+/// Marks `access_log off;` as chosen (not a vhost that lost its log path), see
+/// [`crate::hosting::observability::vhost_stale`].
+pub const ACCESS_LOG_OFF: &str = "access_log off;  # metrial: access_log_query off";
+
+/// http-context file defining [`LOG_FORMAT`]: nginx's `combined` with `$request_method $uri
+/// $server_protocol` in place of `$request`. `$uri` is the normalized path without arguments.
+pub const LOG_FORMAT_CONF: &str = "# Managed by metrial: access log format of sites that do not log query strings.\n\
+log_format metrial_noquery '$remote_addr - $remote_user [$time_local] \"$request_method $uri $server_protocol\" '\n\
+                           '$status $body_bytes_sent \"$http_referer\" \"$http_user_agent\"';\n";
+
+/// Where [`LOG_FORMAT_CONF`] lives: `conf.d/metrial-logformat.conf` next to the site folder
+/// (`/etc/nginx/metrial.d` -> `/etc/nginx/conf.d/...`). It sorts before `metrial.conf`, which
+/// includes the sites, and nginx needs a format defined before the `access_log` naming it.
+pub fn log_format_path(cfg: &HostingConfig) -> std::path::PathBuf {
+    cfg.nginx_sites
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("conf.d")
+        .join("metrial-logformat.conf")
+}
+
+/// Writes [`LOG_FORMAT_CONF`] when it is missing or different. No reload: the file does nothing
+/// until a vhost names the format, and applying that vhost tests and reloads nginx. Returns
+/// whether the file changed.
+pub fn ensure_log_format(path: &Path) -> io::Result<bool> {
+    if fs::read_to_string(path).is_ok_and(|t| t == LOG_FORMAT_CONF) {
+        return Ok(false);
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("conf.tmp");
+    fs::write(&tmp, LOG_FORMAT_CONF)?;
+    fs::rename(tmp, path)?;
+    Ok(true)
+}
+
+/// Applies the domain's access log mode to every site access log line of a rendered vhost
+/// (`access_log "<dir>/access.log";`): `full` leaves them, `strip` names [`LOG_FORMAT`], `off`
+/// turns the log off.
+pub fn apply_access_log(conf: &str, mode: AccessLogQuery) -> String {
+    if mode == AccessLogQuery::Full {
+        return conf.to_string();
+    }
+    let mut out = String::with_capacity(conf.len());
+    for line in conf.lines() {
+        let t = line.trim_start();
+        if t.starts_with("access_log ") && t.ends_with("access.log\";") {
+            let indent = &line[..line.len() - t.len()];
+            match mode {
+                AccessLogQuery::Strip => {
+                    out.push_str(&format!(
+                        "{indent}{} {LOG_FORMAT};",
+                        t.trim_end_matches(';')
+                    ));
+                }
+                _ => out.push_str(&format!("{indent}{ACCESS_LOG_OFF}")),
+            }
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Paths are administrator-controlled; quoting still prevents nginx syntax injection.
@@ -520,6 +591,64 @@ mod tests {
             logs: Path::new("/var/log/metrial/sites/example.com"),
             php_socket,
         })
+    }
+
+    fn tls_vhost(mode: AccessLogQuery, suspended: bool) -> String {
+        let v = Vhost {
+            domain: "example.com",
+            docroot: Path::new("/srv/example.com/httpdocs"),
+            logs: Path::new("/var/log/metrial/sites/example.com"),
+            php_socket: None,
+        };
+        let conf = render_tls(
+            &v,
+            Path::new("/var/lib/metrial"),
+            None,
+            &TlsOptions::default(),
+            suspended,
+        )
+        .unwrap();
+        apply_access_log(&conf, mode)
+    }
+
+    #[test]
+    fn access_log_modes() {
+        for suspended in [false, true] {
+            let full = tls_vhost(AccessLogQuery::Full, suspended);
+            assert!(full.contains("access_log \"/var/log/metrial/sites/example.com/access.log\";"));
+            assert!(!full.contains(LOG_FORMAT));
+            let strip = tls_vhost(AccessLogQuery::Strip, suspended);
+            assert!(strip.contains(
+                "access_log \"/var/log/metrial/sites/example.com/access.log\" metrial_noquery;"
+            ));
+            assert!(strip.contains("error_log"));
+            let off = tls_vhost(AccessLogQuery::Off, suspended);
+            assert_eq!(off.matches(ACCESS_LOG_OFF).count(), 1);
+            assert!(!off.contains("access.log"));
+            assert!(off.contains("error.log"));
+        }
+    }
+
+    #[test]
+    fn access_log_mode_touches_every_server_block_but_not_other_logs() {
+        let conf = "server {\n    access_log \"/l/a/access.log\";\n}\nserver {\n    access_log off;\n    access_log \"/l/a/access.log\";\n}\n";
+        let strip = apply_access_log(conf, AccessLogQuery::Strip);
+        assert_eq!(strip.matches("metrial_noquery;").count(), 2);
+        assert!(strip.contains("    access_log off;\n"));
+        assert_eq!(apply_access_log(conf, AccessLogQuery::Full), conf);
+    }
+
+    #[test]
+    fn log_format_file_is_written_once() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("conf.d/metrial-logformat.conf");
+        assert!(ensure_log_format(&path).unwrap());
+        assert!(!ensure_log_format(&path).unwrap());
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("log_format metrial_noquery "));
+        assert!(text.contains("$request_method $uri $server_protocol"));
+        fs::write(&path, "old").unwrap();
+        assert!(ensure_log_format(&path).unwrap());
     }
 
     #[test]

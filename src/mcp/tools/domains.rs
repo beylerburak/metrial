@@ -29,9 +29,10 @@ pub fn all() -> Vec<Tool> {
             .optional("redirect_keep_path", boolean("Append the request path and query to the target (default false).")),
         Tool::new("domain_show", Read, "Show one domain with its certificate and the DNS records to set.")
             .param("domain", domain()),
-        Tool::new("domain_set", Write, "Change a domain: www=true also serves www.<name> (vhost, DNS records to set, next certificate order), www=false stops. Re-renders the vhost.")
+        Tool::new("domain_set", Write, "Change a domain: www=true also serves www.<name> (vhost, DNS records to set, next certificate order), www=false stops; access_log_query sets what the site's access log keeps of the request URI (full = query strings included, strip = path only, off = no access log and no traffic statistics for the site). Give at least one. Re-renders the vhost.")
             .param("domain", domain())
-            .param("www", boolean("Also serve www.<name>.")),
+            .optional("www", boolean("Also serve www.<name>."))
+            .optional("access_log_query", json!({ "type": "string", "enum": ["full", "strip", "off"], "description": "full: nginx combined format (default); strip: log the path without the query string (tokens, emails, reset codes stay out of the log); off: no access log, so the site's traffic statistics stay empty." })),
         Tool::new("domain_hosts", Write, "Set the extra host names of a served domain (not a redirect): the vhost answers on them too, on HTTP and HTTPS, with the original Host header passed unchanged to the app, path routes, PHP or static files (several hosts to one app, like server aliases). Replaces the whole list; [] clears. At most 20 fully qualified names, each unique across all domains, www names and extra names, and not under another subscription's domain. Point their DNS at the server, then ssl_issue (names that resolve are added to the certificate; the others are served on HTTP only until then). domain_show lists them.")
             .param("domain", domain())
             .param("hosts", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list of extra host names, e.g. [\"katalog.example.com\"]; [] clears." })),
@@ -112,7 +113,8 @@ struct AddArgs {
 #[serde(deny_unknown_fields)]
 struct DomainSetArgs {
     domain: Key,
-    www: bool,
+    www: Option<bool>,
+    access_log_query: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -170,11 +172,15 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "domain_set" => {
             let a: DomainSetArgs = parse(args)?;
+            if a.www.is_none() && a.access_log_query.is_none() {
+                return Err(CoreError::invalid("give www and/or access_log_query"));
+            }
             let id = dom(core, &a.domain).await?;
             let input = DomainUpdate {
                 id,
-                www: Some(a.www),
+                www: a.www,
                 hosts: None,
+                access_log_query: a.access_log_query,
             };
             out(domains::update(core, actor, input).await?)
         }
@@ -185,6 +191,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 id,
                 www: None,
                 hosts: Some(a.hosts),
+                access_log_query: None,
             };
             out(domains::update(core, actor, input).await?)
         }

@@ -245,6 +245,16 @@ fn a_stale_vhost_is_one_that_names_other_log_files() {
     )
     .unwrap();
     assert!(!vhost_stale(&cfg, "a.test", "a.test").unwrap());
+    // `access_log_query off` names no log file on purpose.
+    fs::write(
+        &conf,
+        format!(
+            "server {{\n    root \"/d\";\n    disable_symlinks if_not_owner from=$document_root;\n    {}\n}}\n",
+            crate::hosting::nginx::ACCESS_LOG_OFF
+        ),
+    )
+    .unwrap();
+    assert!(!vhost_stale(&cfg, "a.test", "a.test").unwrap());
 }
 
 #[test]

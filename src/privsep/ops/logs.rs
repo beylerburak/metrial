@@ -171,6 +171,9 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
         Req::Prepare { main, domain, user } => {
             check_file_request(ctx, &main, &domain, &user)?;
             let changed = obs::prepare_logs(cfg, &main, &domain, &user)?;
+            // The server-wide format of `access_log_query strip` exists on every server that
+            // started this version, before any vhost names it.
+            obs::ensure_log_format(cfg)?;
             let vhost_stale = obs::vhost_stale(cfg, &main, &domain)?;
             Done::value(&Prepared {
                 changed,

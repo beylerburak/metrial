@@ -302,11 +302,19 @@ pub fn vhost_stale(cfg: &HostingConfig, main: &str, domain: &str) -> io::Result<
     let expected = domain_dir(cfg, main, domain)?.join("access.log");
     let path = cfg.nginx_sites.join(format!("{domain}.conf"));
     match fs::read_to_string(path) {
-        Ok(conf) => Ok(!conf.contains(&*expected.to_string_lossy())
+        Ok(conf) => Ok(!(conf.contains(&*expected.to_string_lossy())
+            || conf.contains(crate::hosting::nginx::ACCESS_LOG_OFF))
             || crate::hosting::nginx::lacks_symlink_protection(&conf, &cfg.webmail_root)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
     }
+}
+
+/// Writes the server-wide nginx `log_format` of `access_log_query strip` when it is missing or
+/// different (idempotent, no reload). Returns whether the file changed.
+pub fn ensure_log_format(cfg: &HostingConfig) -> io::Result<bool> {
+    let path = crate::hosting::nginx::log_format_path(cfg);
+    crate::hosting::nginx::ensure_log_format(&path)
 }
 
 /// Removes the subscription's whole tree (a new subscription may get the same group id, which

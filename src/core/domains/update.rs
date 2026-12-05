@@ -8,7 +8,7 @@ use super::{
 };
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 use crate::hosting::{
-    domains::{check_hosts, redirect_host},
+    domains::{AccessLogQuery, check_hosts, redirect_host},
     valid_domain,
 };
 
@@ -27,6 +27,11 @@ pub struct DomainUpdate {
     /// name after the next order (`ssl issue`) or upload.
     #[serde(default)]
     pub hosts: Option<Vec<String>>,
+    /// What the site's access log keeps of the request URI: `full` (nginx's combined format,
+    /// the default), `strip` (the path without the query string) or `off` (no access log: the
+    /// site's traffic statistics stay empty).
+    #[serde(default)]
+    pub access_log_query: Option<String>,
 }
 
 /// Changes the domain's settings and re-renders its vhost (also when nothing changed, which
@@ -51,6 +56,16 @@ async fn update_with_reservation(
     check_reservation: bool,
 ) -> CoreResult<DomainView> {
     crate::core::access::domain(core, actor, input.id).await?;
+    let mut input = input;
+    if let Some(mode) = input.access_log_query.take() {
+        let mode = AccessLogQuery::parse(&mode).ok_or_else(|| {
+            CoreError::invalid(format!(
+                "access_log_query must be one of {}",
+                AccessLogQuery::ALL.join(", ")
+            ))
+        })?;
+        input.access_log_query = Some(mode.as_str().to_string());
+    }
     let mut log = Entry::new("domain.update");
     log.set_target("domain", input.id);
     if let Some(www) = input.www {
@@ -58,6 +73,9 @@ async fn update_with_reservation(
     }
     if let Some(h) = &input.hosts {
         log.detail("hosts", h);
+    }
+    if let Some(mode) = &input.access_log_query {
+        log.detail("access_log_query", mode);
     }
     let result = apply(core, &mut log, input, check_reservation).await;
     log.finish(core, actor, result).await
@@ -117,11 +135,13 @@ async fn apply(
         }
     }
     let d = sqlx::query_as::<_, super::Domain>(
-        "UPDATE domains SET www = $2, hosts = $3 WHERE id = $1 RETURNING *",
+        "UPDATE domains SET www = $2, hosts = $3, access_log_query = COALESCE($4, access_log_query)
+         WHERE id = $1 RETURNING *",
     )
     .bind(input.id)
     .bind(www)
     .bind(&hosts)
+    .bind(&input.access_log_query)
     .fetch_one(&mut *tx)
     .await?;
     let cert = certificate(&mut tx, input.id).await?;

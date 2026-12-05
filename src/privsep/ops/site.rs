@@ -578,6 +578,7 @@ mod tests {
             app: None,
             webmail: false,
             webmail_cert: None,
+            access_log_query: Default::default(),
             site: Default::default(),
         }
     }

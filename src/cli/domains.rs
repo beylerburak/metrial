@@ -20,8 +20,8 @@ pub enum DomainOp {
     Add(String, NewDomain),
     Show(String),
     Dns(String),
-    /// `domain set <domain> --www on|off`.
-    Set(String, Option<bool>),
+    /// `domain set <domain> [--www on|off] [--access-log-query full|strip|off]`.
+    Set(String, Option<bool>, Option<String>),
     /// `domain hosts <domain> [--add a,b] [--remove a] [--clear]`; without flags it lists them.
     Hosts {
         domain: String,
@@ -109,10 +109,14 @@ fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
             ("domain", "set") => {
                 let key = a.required("domain")?;
                 let www = on_off(a, "www")?;
-                if www.is_none() {
-                    return Err("domain set needs --www on|off".into());
+                let access_log_query = a.value("access-log-query")?;
+                if www.is_none() && access_log_query.is_none() {
+                    return Err(
+                        "domain set needs --www on|off and/or --access-log-query full|strip|off"
+                            .into(),
+                    );
                 }
-                DomainOp::Set(key, www)
+                DomainOp::Set(key, www, access_log_query)
             }
             ("domain", "hosts") => {
                 let domain = a.required("domain")?;
@@ -212,12 +216,13 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             let id = domains::resolve(core, &key).await?;
             show(as_json, &domains::get(core, id).await?, domain_fields);
         }
-        DomainOp::Set(key, www) => {
+        DomainOp::Set(key, www, access_log_query) => {
             let id = domains::resolve(core, &key).await?;
             let input = DomainUpdate {
                 id,
                 www,
                 hosts: None,
+                access_log_query,
             };
             show(
                 as_json,
@@ -242,6 +247,7 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
                     id,
                     www: None,
                     hosts: Some(hosts),
+                    access_log_query: None,
                 };
                 show(
                     as_json,
@@ -580,6 +586,7 @@ fn domain_fields(v: &DomainView) -> String {
         ("force https", flag(d.force_https)),
         ("hsts", flag(d.hsts)),
         ("http/3", flag(d.http3)),
+        ("access log", access_log_label(&d.access_log_query)),
     ]);
     if !v.dns_records.is_empty() {
         out.push_str("dns records:\n");
@@ -588,6 +595,15 @@ fn domain_fields(v: &DomainView) -> String {
         }
     }
     out
+}
+
+/// `full`, `strip (no query strings)` or `off (no traffic statistics)`.
+fn access_log_label(mode: &str) -> String {
+    match mode {
+        "strip" => "strip (no query strings)".into(),
+        "off" => "off (no traffic statistics)".into(),
+        other => other.into(),
+    }
 }
 
 #[cfg(test)]
@@ -624,7 +640,19 @@ mod tests {
         ));
         assert_eq!(
             parse_line("domain set blog.example.org --www off"),
-            Some(Ok(DomainOp::Set("blog.example.org".into(), Some(false))))
+            Some(Ok(DomainOp::Set(
+                "blog.example.org".into(),
+                Some(false),
+                None
+            )))
+        );
+        assert_eq!(
+            parse_line("domain set a.test --access-log-query strip"),
+            Some(Ok(DomainOp::Set(
+                "a.test".into(),
+                None,
+                Some("strip".into())
+            )))
         );
         assert!(matches!(parse_line("domain set a.test"), Some(Err(_))));
         assert_eq!(
