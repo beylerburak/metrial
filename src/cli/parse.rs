@@ -112,6 +112,9 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial database list [--subscription <subscription>]
        metrial database create <subscription> <name> --engine mysql|postgres
        metrial database password <database>          prints the new password once
+       metrial database update <database> --connection-limit <1-500>
+                                                     simultaneous connections of the database account
+                                                     (default 20; admins and staff)
        metrial database open-ui <database> [--lang en|tr]
                                                      prints a one-time link into the database's web UI
                                                      (phpMyAdmin for MariaDB, Adminer for PostgreSQL;

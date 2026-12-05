@@ -4,12 +4,15 @@
 use sqlx::{Connection, PgConnection, Row};
 
 use super::{
-    ClientCommand, CreatedDatabase, DatabaseConfig, DatabaseEngine, DatabaseInfo, DbError, Engine,
+    ClientCommand, CreatedDatabase, DatabaseConfig, DatabaseEngine, DatabaseInfo, DbError,
+    DumpSession, Engine,
+    dump::DumpGuard,
     name::{self, check_owned, escape_like, quote_pg},
     temp::{self, TempAccount},
     url::AdminUrl,
 };
 
+#[derive(Clone)]
 pub struct PgEngine {
     admin_url: String,
     admin: AdminUrl,
@@ -59,6 +62,52 @@ impl PgEngine {
 
     fn client_args(&self) -> Vec<String> {
         client_args(&self.admin.host, self.admin.port)
+    }
+
+    /// `pg_dump` as the temporary account `user` (password in the environment, never in the
+    /// arguments). `--no-owner --no-privileges` keep the dump restorable by any role.
+    ///
+    /// Row-level security: the account acts as the database's owner, who is exempt from the
+    /// policies of its own tables unless one is `FORCE ROW LEVEL SECURITY`. `pg_dump` then stops
+    /// with an error rather than writing partial data; `--enable-row-security` is not used, so a
+    /// dump is complete or it fails.
+    fn dump_command(&self, db: &str, user: &str, password: &str) -> ClientCommand {
+        let mut args = self.client_args();
+        args.extend(["-U".into(), user.to_string()]);
+        args.extend(["--no-owner", "--no-privileges", "-d", db].map(String::from));
+        ClientCommand {
+            program: self.pg_dump.clone(),
+            args,
+            env: vec![("PGPASSWORD".into(), password.to_string())],
+        }
+    }
+
+    fn limit_sql(db: &str, connection_limit: u32) -> String {
+        format!(
+            "ALTER ROLE {} CONNECTION LIMIT {connection_limit}",
+            quote_pg(db)
+        )
+    }
+
+    /// Applies each account's connection limit (idempotent). Accounts that do not exist on the
+    /// server are skipped. Callers pass only accounts the panel manages.
+    pub async fn enforce_limits(&self, accounts: &[(String, u32)]) -> Result<usize, DbError> {
+        let mut conn = self.connect().await?;
+        let mut updated = 0;
+        for (user, limit) in accounts {
+            let present: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM pg_roles WHERE rolname = $1")
+                    .bind(user)
+                    .fetch_one(&mut conn)
+                    .await?;
+            if present > 0 {
+                super::raw_sql(&Self::limit_sql(user, *limit))
+                    .execute(&mut conn)
+                    .await?;
+                updated += 1;
+            }
+        }
+        Ok(updated)
     }
 
     /// Where the database web UI connects to this server.
@@ -236,7 +285,12 @@ impl DatabaseEngine for PgEngine {
         Engine::Postgres
     }
 
-    async fn create(&self, owner: &str, suffix: &str) -> Result<CreatedDatabase, DbError> {
+    async fn create(
+        &self,
+        owner: &str,
+        suffix: &str,
+        connection_limit: u32,
+    ) -> Result<CreatedDatabase, DbError> {
         let db = name::full_name(owner, suffix)?;
         let password = name::generate_password();
         let mut conn = self.connect().await?;
@@ -256,7 +310,7 @@ impl DatabaseEngine for PgEngine {
         super::raw_sql(&format!(
             "CREATE ROLE {q} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
              CONNECTION LIMIT {limit} PASSWORD '{password}'",
-            limit = super::MAX_CONNECTIONS_PER_USER
+            limit = connection_limit
         ))
         .execute(&mut conn)
         .await?;
@@ -289,6 +343,23 @@ impl DatabaseEngine for PgEngine {
             name: db,
             password,
         })
+    }
+
+    async fn set_connection_limit(
+        &self,
+        owner: &str,
+        db: &str,
+        connection_limit: u32,
+    ) -> Result<(), DbError> {
+        check_owned(owner, db)?;
+        let mut conn = self.connect().await?;
+        if !Self::exists(&mut conn, db).await? {
+            return Err(DbError::NotFound(db.into()));
+        }
+        super::raw_sql(&Self::limit_sql(db, connection_limit))
+            .execute(&mut conn)
+            .await?;
+        Ok(())
     }
 
     async fn list(&self, owner: &str) -> Result<Vec<DatabaseInfo>, DbError> {
@@ -351,15 +422,14 @@ impl DatabaseEngine for PgEngine {
         Ok(())
     }
 
-    fn dump_command(&self, owner: &str, db: &str) -> Result<ClientCommand, DbError> {
-        check_owned(owner, db)?;
-        let mut args = self.client_args();
-        args.extend(["-U".into(), self.admin.user.clone()]);
-        args.extend(["--no-owner", "--no-privileges", "-d", db].map(String::from));
-        Ok(ClientCommand {
-            program: self.pg_dump.clone(),
-            args,
-            env: vec![("PGPASSWORD".into(), self.admin.password.clone())],
+    async fn dump_session(&self, owner: &str, db: &str) -> Result<DumpSession, DbError> {
+        // A temporary login that is a member of the database's own role and acts as it: the
+        // dump runs with the owner's rights on this one database, never as the admin.
+        let account = self.create_temp(owner, db, temp::dump_expiry()).await?;
+        let command = self.dump_command(db, &account.user, &account.password);
+        Ok(DumpSession {
+            command,
+            guard: DumpGuard::pg(self.clone(), account.user),
         })
     }
 
@@ -400,19 +470,46 @@ mod tests {
         );
     }
 
-    #[test]
-    fn commands_validate_and_hide_password() {
-        let e = PgEngine::from_config(&DatabaseConfig {
+    fn engine() -> PgEngine {
+        PgEngine::from_config(&DatabaseConfig {
             pg_admin_url: Some("postgres://postgres:rootpw@h:5433/postgres".into()),
             pg_dump: "pg_dump".into(),
             psql: "psql".into(),
             ..Default::default()
         })
-        .unwrap();
-        let c = e.dump_command("m1", "m1_a").unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn dump_logs_in_as_the_temporary_account_not_the_admin() {
+        let c = engine().dump_command("m1_a", "mt_tmp_00000010_deadbeef", "temppw");
         assert!(c.args.iter().all(|a| !a.contains("rootpw")));
+        assert!(c.args.iter().all(|a| !a.contains("temppw")));
+        let at = c.args.iter().position(|a| a == "-U").unwrap();
+        assert_eq!(c.args[at + 1], "mt_tmp_00000010_deadbeef");
+        assert!(!c.args.contains(&"postgres".to_string()));
         assert!(c.args.contains(&"5433".to_string()));
-        assert!(e.dump_command("m2", "m1_a").is_err());
+        assert!(c.args.contains(&"--no-owner".to_string()));
+        assert!(c.args.contains(&"--no-privileges".to_string()));
+        assert!(!c.args.contains(&"--enable-row-security".to_string()));
+        // The admin password is never handed to the client; the temporary one is.
+        assert_eq!(
+            c.env,
+            vec![("PGPASSWORD".to_string(), "temppw".to_string())]
+        );
+    }
+
+    #[test]
+    fn connection_limit_statement() {
+        assert_eq!(
+            PgEngine::limit_sql("m1_shop", 40),
+            "ALTER ROLE \"m1_shop\" CONNECTION LIMIT 40"
+        );
+    }
+
+    #[test]
+    fn commands_validate_and_hide_password() {
+        let e = engine();
         assert!(e.import_command("m1", "m1_a; x", "pw").is_err());
         assert!(PgEngine::from_config(&DatabaseConfig::default()).is_none());
     }

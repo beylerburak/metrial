@@ -103,7 +103,7 @@ pub(super) async fn databases(
                         Ok(p) => p,
                         // Known to the panel, missing on the server (a rebuilt server).
                         Err(crate::hosting::database::DbError::NotFound(_)) => {
-                            svc.create(engine, owner, suffix)
+                            svc.create(engine, owner, suffix, current.connection_limit)
                                 .await
                                 .map_err(databases::db_error)?
                                 .password

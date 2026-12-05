@@ -269,8 +269,8 @@ pub(super) async fn run(
                 let mut nodes = Vec::new();
                 for db in &dbs {
                     let path = tmp.path().join(format!("db-{}.sql", db.id));
-                    let dump = svc
-                        .export_backup(db.engine, &site.sys_user, &db.name)
+                    let dump = rt
+                        .block_on(svc.export_backup(db.engine, &site.sys_user, &db.name))
                         .map_err(|e| std::io::Error::other(e.to_string()))?;
                     rt.block_on(crate::hosting::database::export_to_file(dump, &path))
                         .map_err(|e| std::io::Error::other(format!("database dump failed: {e}")))?;

@@ -291,6 +291,7 @@ async fn archive_run(
             for db in dbs {
                 let dump = databases
                     .export_backup(db.engine, &site.sys_user, &db.name)
+                    .await
                     .map_err(internal)?;
                 crate::hosting::database::export_to_file(
                     dump,

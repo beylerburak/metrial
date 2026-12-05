@@ -9,7 +9,7 @@ use crate::core::{
     Actor, Core, CoreError, CoreResult,
     databases::{
         self, Database, DatabaseCredentials, DatabaseExtension, Engine, ImportDatabase, LeftBehind,
-        NewDatabase, RemoveDatabase, ServerStatus, SetServer, adminer::Lang,
+        NewDatabase, RemoveDatabase, ServerStatus, SetServer, UpdateDatabase, adminer::Lang,
     },
     subscriptions,
 };
@@ -52,6 +52,10 @@ pub enum DbOp {
         engine: Engine,
     },
     Password(String),
+    Update {
+        database: String,
+        connection_limit: Option<i64>,
+    },
     /// A one-time login link into the database's web UI (phpMyAdmin for MariaDB/MySQL, pgweb
     /// for PostgreSQL): `database open-ui` (alias `database adminer`).
     OpenUi {
@@ -133,6 +137,10 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<DbOp, String> {
                 .map_err(|_| "--engine must be mysql or postgres".to_string())?,
         },
         "password" => DbOp::Password(a.required("database")?),
+        "update" => DbOp::Update {
+            database: a.required("database")?,
+            connection_limit: a.number("connection-limit")?,
+        },
         "open-ui" | "adminer" => DbOp::OpenUi {
             database: a.required("database")?,
             lang: match a.value("lang")? {
@@ -251,6 +259,18 @@ pub async fn run(core: &Core, op: DbOp, as_json: bool) -> CoreResult<()> {
             let id = databases::resolve(core, &key).await?;
             let changed = databases::change_password(core, actor, id).await?;
             show(as_json, &changed, credentials);
+        }
+        DbOp::Update {
+            database,
+            connection_limit,
+        } => {
+            let id = databases::resolve(core, &database).await?;
+            let input = UpdateDatabase {
+                id,
+                connection_limit,
+            };
+            let updated = databases::update(core, actor, input).await?;
+            show(as_json, &updated, |d| table(std::slice::from_ref(d)));
         }
         DbOp::OpenUi { database, lang } => {
             let id = databases::resolve(core, &database).await?;
@@ -508,6 +528,7 @@ fn table(list: &[Database]) -> String {
         "NAME",
         "USER",
         "SIZE",
+        "CONN",
         "CREATED",
     ]);
     for d in list {
@@ -518,6 +539,7 @@ fn table(list: &[Database]) -> String {
             d.name.clone(),
             d.user.clone(),
             size(d.size_bytes),
+            d.connection_limit.to_string(),
             time(&d.created_at),
         ]);
     }

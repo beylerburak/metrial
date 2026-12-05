@@ -299,7 +299,12 @@ mod tests {
         });
         let owner = format!("te{}", std::process::id() % 10000);
         let db = svc
-            .create(super::super::Engine::Postgres, &owner, "vec")
+            .create(
+                super::super::Engine::Postgres,
+                &owner,
+                "vec",
+                super::super::DEFAULT_CONNECTION_LIMIT,
+            )
             .await
             .unwrap();
         let states = svc.pg_extensions(&owner, &db.name).await.unwrap();

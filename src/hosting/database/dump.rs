@@ -8,36 +8,120 @@ use tokio::{
     process::{Child, ChildStdout, Command},
 };
 
-use super::{ClientCommand, DbError};
+use super::{ClientCommand, DbError, mysql::MysqlEngine, postgres::PgEngine};
+
+/// A dump client plus what must be cleaned up after it: the temporary account it logs in as.
+pub struct DumpSession {
+    pub command: ClientCommand,
+    pub guard: DumpGuard,
+}
+
+/// The temporary account a dump logs in as, and the engine that drops it.
+enum Account {
+    Pg(PgEngine, String),
+    Mysql(MysqlEngine, String),
+}
+
+impl Account {
+    async fn drop_now(self) {
+        let (user, dropped) = match &self {
+            Account::Pg(e, user) => (user, e.drop_temp(user).await),
+            Account::Mysql(e, user) => (user, e.drop_temp(user).await),
+        };
+        if let Err(e) = dropped {
+            // The sweep (`adminer::sweep`) drops it when its expiry passes.
+            eprintln!("database dump: cannot drop {user}: {e}");
+        }
+    }
+}
+
+/// Owns a dump's temporary account (and the 0600 file holding its login, if any). The account
+/// is dropped by [`DumpGuard::release`]; when the guard is dropped without that (the dump was
+/// abandoned), the drop is queued on the runtime. A leftover account is dropped by the
+/// panel's sweep once its expiry has passed.
+pub struct DumpGuard {
+    account: Option<Account>,
+    /// Removed from disk when the guard goes away.
+    _secret: Option<tempfile::NamedTempFile>,
+}
+
+impl DumpGuard {
+    pub fn pg(engine: PgEngine, user: String) -> Self {
+        Self {
+            account: Some(Account::Pg(engine, user)),
+            _secret: None,
+        }
+    }
+
+    pub fn mysql(engine: MysqlEngine, user: String, secret: tempfile::NamedTempFile) -> Self {
+        Self {
+            account: Some(Account::Mysql(engine, user)),
+            _secret: Some(secret),
+        }
+    }
+
+    /// Drops the account now.
+    pub async fn release(mut self) {
+        if let Some(account) = self.account.take() {
+            account.drop_now().await;
+        }
+    }
+}
+
+impl Drop for DumpGuard {
+    fn drop(&mut self) {
+        if let Some(account) = self.account.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(account.drop_now());
+        }
+    }
+}
 
 /// A running dump. Read `stdout` to the end, then call [`Dump::finish`] to learn whether the
 /// client succeeded.
 pub struct Dump {
     pub stdout: ChildStdout,
     child: Child,
+    guard: Option<DumpGuard>,
 }
 
 impl Dump {
-    pub(super) fn spawn(cmd: ClientCommand) -> Result<Self, DbError> {
+    pub(super) async fn spawn(cmd: ClientCommand, guard: DumpGuard) -> Result<Self, DbError> {
         let program = cmd.program.clone();
-        let mut child = Command::from(cmd.into_command(None))
+        let spawned = Command::from(cmd.into_command(None))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| DbError::Client(format!("{program}: {e}")))?;
+            .spawn();
+        let mut child = match spawned {
+            Ok(child) => child,
+            Err(e) => {
+                guard.release().await;
+                return Err(DbError::Client(format!("{program}: {e}")));
+            }
+        };
         let stdout = child.stdout.take().expect("piped stdout");
-        Ok(Self { stdout, child })
+        Ok(Self {
+            stdout,
+            child,
+            guard: Some(guard),
+        })
     }
 
-    /// Waits for the client; its stderr is the error message on failure.
+    /// Waits for the client (then drops the dump's temporary account); its stderr is the error
+    /// message on failure.
     pub async fn finish(mut self) -> Result<(), DbError> {
         let mut err = String::new();
         if let Some(mut s) = self.child.stderr.take() {
             let _ = s.read_to_string(&mut err).await;
         }
-        let status = self.child.wait().await?;
+        let status = self.child.wait().await;
+        if let Some(guard) = self.guard.take() {
+            guard.release().await;
+        }
+        let status = status?;
         if status.success() {
             Ok(())
         } else {

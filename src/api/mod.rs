@@ -238,7 +238,10 @@ pub fn router() -> Router<AppState> {
             post(database_servers::check),
         )
         .route("/databases", get(databases::list_all))
-        .route("/databases/{id}", delete(databases::remove))
+        .route(
+            "/databases/{id}",
+            delete(databases::remove).patch(databases::update),
+        )
         .route("/databases/{id}/password", post(databases::change_password))
         .route("/adminer", get(databases::adminer_status))
         .route("/databases/{id}/adminer", post(databases::adminer_open))

@@ -263,10 +263,10 @@ async fn serve(core: Core) {
     core::domains::start_replacement(&core);
     core::cloudflare::start(&core);
 
-    // Panel-managed MariaDB accounts created before the connection limit existed.
+    // Panel-managed database accounts: bring them to the connection limit stored per database.
     match core::databases::enforce_connection_limits(&core).await {
         Ok(0) => {}
-        Ok(n) => eprintln!("applied the database connection limit to {n} MariaDB account(s)"),
+        Ok(n) => eprintln!("applied the database connection limit to {n} account(s)"),
         Err(e) => eprintln!("cannot apply the database connection limit: {e}"),
     }
 
