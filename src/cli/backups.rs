@@ -23,7 +23,7 @@ pub enum BackupOp {
     DestRemove(i64),
     DestTest(i64),
     DestConnect(Connect),
-    Remove(i64),
+    Remove(i64, bool),
     Download(i64, String),
     Restore(String, Restore, Option<String>),
     Schedule(i64, Option<Schedule>),
@@ -58,7 +58,7 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
         "remove" => {
             let n = id(a)?;
             confirmed(a, "backup remove")?;
-            BackupOp::Remove(n)
+            BackupOp::Remove(n, a.switch("force")?)
         }
         "download" => BackupOp::Download(id(a)?, a.required_value("output")?),
         "restore" => {
@@ -368,7 +368,9 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             }
             serde_json::to_value(started)
         }
-        BackupOp::Remove(id) => serde_json::to_value(backups::remove(core, actor, id).await?),
+        BackupOp::Remove(id, force) => {
+            serde_json::to_value(backups::remove(core, actor, id, force).await?)
+        },
         BackupOp::Restore(key, mut input, password_file) => {
             input.subscription_id = subscriptions::resolve(core, &key).await?;
             input.confirm = match &input.clone_domain {

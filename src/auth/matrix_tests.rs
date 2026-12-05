@@ -557,7 +557,9 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
             "download",
         );
         nf(
-            backups::remove(core, &me, o.backup).await.map(|_| ()),
+            backups::remove(core, &me, o.backup, false)
+                .await
+                .map(|_| ()),
             "remove",
         );
         nf(

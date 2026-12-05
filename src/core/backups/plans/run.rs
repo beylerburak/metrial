@@ -437,7 +437,12 @@ async fn prune_plan(
     for b in rows {
         if !keep.contains(&b.id) {
             forgot |= b.mode == "incremental";
-            super::super::remove(core, &Actor::System, b.id).await?;
+            // A row whose remote data cannot be deleted stays (visible, removable with
+            // `--force`); it must not block the rest of the retention run.
+            match super::super::remove(core, &Actor::System, b.id, false).await {
+                Ok(_) => {}
+                Err(e) => eprintln!("retention: backup {} not removed: {e}", b.id),
+            }
         }
     }
     if collect && forgot {

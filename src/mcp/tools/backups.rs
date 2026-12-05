@@ -9,7 +9,7 @@ pub fn all() -> Vec<Tool> {
     Tool::new("backup_prune",Kind::Write,"Free data no remaining incremental snapshot of the subscription references on a destination.").param("subscription_id",integer("Subscription id")).optional("destination_id",integer("Backup destination id (default: local storage)")),
     Tool::new("backup_restore",Kind::Destructive,"Overlay files from backup into an existing subscription. Supports full, files, single path, database and clone restore.").param("id",integer("Backup id")).param("subscription_id",integer("Destination subscription id")).param("domain",string("Destination domain confirmation")).optional("mode",string("files, database, mail or full")).optional("database",string("Source database name")).optional("clone_domain",string("New clone domain")).optional("mailbox",string("Mailbox address (mode mail)")).optional("passwords",json!({"type":"object","additionalProperties":{"type":"string"}})).optional("path",string("Single relative path")).optional("safety_snapshot",boolean("Back up destination first")),
     Tool::new("backup_quota",Kind::Read,"Local backup usage (count, bytes) of a subscription against its plan quota (0 = unlimited).").param("subscription_id",integer("Subscription id")),
-    Tool::new("backup_remove",Kind::Destructive,"Delete an archive.").param("id",integer("Backup id")),
+    Tool::new("backup_remove",Kind::Destructive,"Delete an archive. With force, a backup whose remote data is gone or unreachable is still forgotten (the result warns what may remain remotely).").param("id",integer("Backup id")).optional("force",boolean("Remove the record even if the remote delete fails")),
     Tool::new("backup_schedule",Kind::Read,"Read the effective UTC schedule (scope 0 for global default).").param("scope",integer("Scope")),
     Tool::new("backup_schedule_set",Kind::Write,"Save a UTC backup schedule: {scope, enabled, frequency: hourly|daily|weekly|monthly, hour, minute, weekday 1-7, day_of_month 1-28, destination_id (null = local storage), mode: incremental|archive, content: {files, databases, mail}, keep_last, keep_daily, keep_weekly, keep_monthly, excludes}.").param("settings",json!({"type":"object"})),
     Tool::new("backup_download",Kind::Read,"Get the authenticated HTTP archive download URL.").param("id",integer("Backup id")),
@@ -40,6 +40,15 @@ struct Filter {
 #[serde(deny_unknown_fields)]
 struct Id {
     id: i64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemoveArgs {
+    id: i64,
+    #[serde(default)]
+    confirm: bool,
+    #[serde(default)]
+    force: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -100,9 +109,9 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             out(backups::create(core, actor, a).await?)
         }
         "backup_remove" => {
-            let a: Confirmed = parse(args)?;
+            let a: RemoveArgs = parse(args)?;
             confirm(a.confirm, name)?;
-            out(backups::remove(core, actor, a.id).await?)
+            out(backups::remove(core, actor, a.id, a.force).await?)
         }
         "backup_restore" => {
             let a: RestoreArgs = parse(args)?;

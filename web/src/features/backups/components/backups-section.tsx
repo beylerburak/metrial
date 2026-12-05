@@ -150,18 +150,23 @@ export function BackupsSection({
         onOpenChange={(open) => !open && setRemoving(null)}
         title={t.removeDialog.title(removing?.domain ?? "")}
         description={t.removeDialog.description}
-        submitLabel={t.removeDialog.submit}
+        submitLabel={
+          remove.error ? t.removeDialog.force : t.removeDialog.submit
+        }
         destructive
         isPending={remove.isPending}
         error={remove.error ? errorMessage(remove.error) : null}
         onConfirm={() =>
           removing &&
-          remove.mutate(removing.id, {
-            onSuccess: () => {
-              setRemoving(null)
-              toast.success(t.removedToast)
-            },
-          })
+          remove.mutate(
+            { id: removing.id, force: !!remove.error },
+            {
+              onSuccess: () => {
+                setRemoving(null)
+                toast.success(t.removedToast)
+              },
+            }
+          )
         }
       />
       {/* Customers manage their own destinations here; admins have the Backup storage page. */}

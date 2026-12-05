@@ -125,13 +125,20 @@ metrial backup restore <id> <destination subscription> --yes [--mode files|full|
     [--path httpdocs/index.html] [--database postgres:m1_shop]
     [--clone-domain clone.example.com] [--password-file /root/passwords.json]
     [--safety-snapshot true]
-metrial backup remove <id> --yes
+metrial backup remove <id> --yes [--force]
 metrial backup schedule <scope> [--settings '<Schedule JSON>']
 ```
 
 MCP: `backup_targets`, `backup_list`, `backup_create`, `backup_download` (authenticated HTTP
 URL), `backup_restore`, `backup_remove`, `backup_schedule`, `backup_schedule_set`,
 `backup_prune`, and the `backup_destination_*` tools.
+`backup remove --force` (API `DELETE /api/backups/<id>?force=true`, MCP `force: true`, and
+"Remove record anyway" in the web dialog after a failed delete) forgets a backup whose remote
+data is gone or unreachable (moved folder, permission denied): it still tries the remote delete,
+but on failure removes the record and local copy anyway and returns a `warning` naming what may
+remain remotely; the action log notes `forced` and the remote error. Scheduled and plan retention
+never force: a row it cannot delete is skipped (logged) so the rest of the run completes, and it
+stays listed until removed with `--force`.
 Destructive MCP calls require `confirm: true`; restore also requires `domain` matching the
 destination or clone domain. HTTP restore uses `confirm: "destination.domain"`.
 

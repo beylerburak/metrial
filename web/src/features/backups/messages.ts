@@ -60,6 +60,7 @@ export const backupsMessages = defineMessages({
       description:
         "The backup is removed from its destination. This can't be undone.",
       submit: "Delete backup",
+      force: "Remove record anyway",
     },
     quota: {
       line: (count: string, size: string) => `${count} · ${size}`,
@@ -360,6 +361,7 @@ export const backupsMessages = defineMessages({
       title: (domain: string) => `${domain} yedeği silinsin mi?`,
       description: "Yedek hedefinden kaldırılır. Bu işlem geri alınamaz.",
       submit: "Yedeği sil",
+      force: "Kaydı yine de kaldır",
     },
     quota: {
       line: (count: string, size: string) => `${count} · ${size}`,
