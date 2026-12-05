@@ -711,8 +711,13 @@ itself, the panel stays the source of truth.
 leaves it out; the script also runs on its own and is safe to repeat). It installs the
 **distribution's** `roundcube-core`, `roundcube-sqlite3` and `roundcube-plugins`, so security
 updates arrive through apt: Roundcube 1.6.5 on Debian 12, 1.6.20 on Debian 13, 1.6.6 on Ubuntu
-24.04 (all 1.6 LTS). The Debian package is used as code only; its own configuration, database
-(dbconfig) and web server snippets are left untouched.
+24.04 (all 1.6 LTS). The Debian package is used as code only; its web server snippets are left
+untouched. Its postinst runs Roundcube's `update.sh` against the package's own database (dbconfig),
+which Debian 13's package fails on without a database type. The script therefore sets dbconfig to a
+throwaway SQLite database under `/var/lib/dbconfig-common/sqlite3/roundcube` (`dbc_dbtype`,
+`dbc_basepath`, `dbc_upgrade=false` in `/etc/dbconfig-common/roundcube.conf`) and runs
+`dpkg --configure -a` when `dpkg --audit` lists Roundcube packages, so an unattended upgrade
+recovers and a re-run repairs a broken server. metrial never uses that database.
 
 | Part | What |
 |---|---|

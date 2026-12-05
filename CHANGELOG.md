@@ -14,6 +14,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
   tokens (`/api/account/tokens`, `metrial token create --user`) that act with their role.
 
+### Fixed
+
+- Roundcube package upgrades no longer fail on Debian 13. Its `roundcube-core` postinst ran
+  `update.sh` with an empty dbconfig database type and left `roundcube-core` and
+  `roundcube-plugins` half-configured after every upgrade. `webmail-setup.sh` gives the package a
+  throwaway SQLite database (metrial never uses it), runs `dpkg --configure -a` when packages are
+  broken, and repairs existing servers on a re-run.
+
 ### Security
 
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
