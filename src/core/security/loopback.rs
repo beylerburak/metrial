@@ -1,0 +1,163 @@
+//! Loopback isolation (docs/security.md): keeps the helper's `inet metrial_loopback` table in
+//! step with the app ports the panel assigned (node apps, extra processes, stack routes) and the
+//! subscription user that owns each one. One background task does every sync, so they never
+//! overlap: at panel start, shortly after [`changed`] (apps, processes, stacks, domains and
+//! subscriptions call it after a change), and every few minutes as a backstop (it also brings
+//! the table back if something flushed it). Development mode syncs nothing.
+//!
+//! A failed sync never fails the change that triggered it: the previous table stays in force, the
+//! error is logged and `doctor` shows it (`network.loopback_isolation`).
+
+use std::{collections::BTreeSet, ops::RangeInclusive, sync::OnceLock, time::Duration};
+
+use tokio::sync::Notify;
+
+use crate::{
+    core::{Core, CoreResult, blocking},
+    hosting::security::loopback::PortOwner,
+};
+
+/// The panel setting that switches it off (`metrial settings set loopback_isolation off`).
+pub const SETTING: &str = "loopback_isolation";
+
+/// Backstop between syncs when nothing changed.
+const BACKSTOP: Duration = Duration::from_secs(300);
+
+/// Changes that arrive together (a stack exposing several routes) become one sync.
+const SETTLE: Duration = Duration::from_millis(300);
+
+fn wake() -> &'static Notify {
+    static WAKE: OnceLock<Notify> = OnceLock::new();
+    WAKE.get_or_init(Notify::new)
+}
+
+/// Asks for a sync soon. Cheap and non-blocking; call it after the change is committed.
+pub fn loopback_changed() {
+    wake().notify_one();
+}
+
+/// Starts the sync task (system mode only).
+pub fn spawn_loopback(core: &Core) {
+    if !core.hosting.system {
+        return;
+    }
+    let core = core.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = sync(&core).await {
+                eprintln!("loopback isolation: {e}");
+            }
+            tokio::select! {
+                _ = wake().notified() => tokio::time::sleep(SETTLE).await,
+                _ = tokio::time::sleep(BACKSTOP) => {}
+            }
+        }
+    });
+}
+
+/// Whether the setting leaves it on (the default).
+fn enabled(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "off")
+}
+
+/// The assigned ports with their owners that the helper accepts (inside the app pool `range`),
+/// and how many were left out because the pool was changed after they were assigned.
+fn owners(rows: Vec<(i32, String)>, range: &RangeInclusive<u16>) -> (Vec<PortOwner>, usize) {
+    let mut skipped = 0;
+    let set: BTreeSet<(u16, String)> = rows
+        .into_iter()
+        .filter_map(|(port, user)| match u16::try_from(port) {
+            Ok(p) if range.contains(&p) => Some((p, user)),
+            _ => {
+                skipped += 1;
+                None
+            }
+        })
+        .collect();
+    let list = set
+        .into_iter()
+        .map(|(port, user)| PortOwner { port, user })
+        .collect();
+    (list, skipped)
+}
+
+/// Sends the current list (or the switch-off) to the helper.
+async fn sync(core: &Core) -> CoreResult<()> {
+    let on = enabled(
+        crate::core::settings::stored_value(core, SETTING)
+            .await
+            .as_deref(),
+    );
+    let rows: Vec<(i32, String)> = if on {
+        sqlx::query_as(
+            "SELECT r.port, s.sys_user FROM site_runtimes r
+               JOIN domains d ON d.id = r.domain_id
+               JOIN subscriptions s ON s.id = d.subscription_id
+              WHERE r.port IS NOT NULL
+             UNION
+             SELECT p.port, s.sys_user FROM site_processes p
+               JOIN domains d ON d.id = p.domain_id
+               JOIN subscriptions s ON s.id = d.subscription_id
+              WHERE p.port IS NOT NULL
+             UNION
+             SELECT c.port, s.sys_user FROM compose_routes c
+               JOIN compose_stacks k ON k.id = c.stack_id
+               JOIN subscriptions s ON s.id = k.subscription_id",
+        )
+        .fetch_all(&core.db)
+        .await?
+    } else {
+        Vec::new()
+    };
+    let (ports, skipped) = owners(rows, &crate::hosting::runtime::range_from_env());
+    if skipped > 0 {
+        eprintln!(
+            "loopback isolation: {skipped} assigned port(s) outside METRIAL_APP_PORT_RANGE are not guarded"
+        );
+    }
+    let host = core.host();
+    blocking("loopback isolation", move || {
+        Ok(host.firewall_loopback(on, &ports)?)
+    })
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn on_unless_switched_off() {
+        assert!(enabled(None));
+        assert!(enabled(Some("on")));
+        assert!(!enabled(Some("off")));
+        assert!(!enabled(Some(" off ")));
+    }
+
+    #[test]
+    fn owners_are_deduplicated_and_kept_inside_the_pool() {
+        let rows = vec![
+            (20001, "m1".to_string()),
+            (20001, "m1".to_string()),
+            (20002, "m2".to_string()),
+            (8080, "m3".to_string()),
+            (70000, "m3".to_string()),
+        ];
+        let (list, skipped) = owners(rows, &(20000..=29999));
+        assert_eq!(
+            list,
+            vec![
+                PortOwner {
+                    port: 20001,
+                    user: "m1".into()
+                },
+                PortOwner {
+                    port: 20002,
+                    user: "m2".into()
+                },
+            ]
+        );
+        assert_eq!(skipped, 2);
+    }
+}

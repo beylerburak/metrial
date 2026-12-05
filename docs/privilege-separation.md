@@ -155,6 +155,7 @@ Every request validates at the helper with the existing hosting validators. Shar
 | `firewall.state` / `firewall.apply` / `firewall.confirm` | – / policy / generation | `Firewall::validate`; the helper renders the nft script and arms the rollback timer with its own binary; generation digits and `-` |
 | `firewall.ban` / `firewall.unban` / `firewall.restore_bans` | ip, seconds / ip / list | IP parses; seconds 1–604800; at most 100 000 entries |
 | `firewall.follow` | source (`auth` or `roundcube`) | fixed `journalctl` arguments per source (the Roundcube uid is resolved by the helper); answers the read end of its stdout and a session |
+| `firewall.loopback` | enabled, list of (port, user) | ports inside the helper's own `METRIAL_APP_PORT_RANGE`, users `m<id>`, one user per port, at most 65 536 entries; the helper resolves the uids (a present account must be a panel-managed customer), nginx's worker and the panel's uid itself and renders only the `inet metrial_loopback` table |
 | `database.import` | engine, user, database, db user, password, host, port; fd: the SQL | customer account; names via the database name validators (`check_owned`); password 1–128 bytes, no NUL/CR/LF (environment, never argv); host charset, no leading `-`; answers the client's stderr and a session (exit code) |
 | `doctor.checks` | – | root-only checks (nginx -t, nft, state folders) |
 | `panel.state` / `panel.set_host` / `panel.renew` | – / host, tls, contact / contact, force | host `valid_panel_host` (fully qualified, lowercase, not `localhost`/an address); contact `valid_contact`; paths, port and the locations file are the helper's own; **the helper renders** the panel's server blocks from its state file, serves the new name next to the old one while the CA validates (HTTP-01, its own ACME directory and CA root), tests and reloads nginx and puts the previous vhost and state back on any failure |
@@ -209,7 +210,9 @@ it can do anything the panel can legitimately do, within the boundaries above:
   `postgres` account (and every database in that cluster, including the panel's) is within reach.
 - **Firewall.** Apply any valid policy (open or close custom ports, ban addresses, confirm the
   change). It cannot deny `22/tcp`, `80/tcp` or `443/tcp+udp`: the helper refuses such rules and
-  renders their accepts before every custom rule, so SSH and the panel stay reachable.
+  renders their accepts before every custom rule, so SSH and the panel stay reachable. Switch off
+  loopback isolation or rebuild its table: it only ever lists app pool ports, always lets root,
+  nginx's worker and the panel through, and never lists one port for two subscriptions.
 - **Names across customers.** The database-free helper ties a request's user to the site's main
   domain, but not every other name to that subscription: a vhost, TLS store entry, mail state or
   app journal can be named for any valid domain. That stays within "every customer" above.
@@ -233,7 +236,8 @@ What it **cannot** do:
   `/etc/metrial/mail`, the TLS store), customer files are only touched as the customer;
 - read TLS private keys, the ACME account key, `/etc/shadow`, root's files, other services'
   configuration or the system journal (logs come through narrow helper requests);
-- load kernel firewall rules other than the panel's rendered `inet metrial` table;
+- load kernel firewall rules other than the panel's rendered `inet metrial` and
+  `inet metrial_loopback` tables;
 - change `sshd`, PAM, sudoers, cron, systemd units outside `metrial-*`, or the panel binary.
 
 ## Files and permissions

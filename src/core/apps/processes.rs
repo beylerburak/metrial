@@ -457,6 +457,7 @@ pub async fn process_set(core: &Core, actor: &Actor, change: ProcessChange) -> C
     }
     let id = change.domain_id;
     let result = set_process(core, &mut log, change).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await?;
     get(core, id).await
 }
@@ -523,6 +524,7 @@ pub async fn process_remove(
     log.set_target("domain", domain_id);
     log.detail("process", name);
     let result = remove_process(core, &mut log, domain_id, name).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await?;
     get(core, domain_id).await
 }

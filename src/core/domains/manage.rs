@@ -322,6 +322,7 @@ pub async fn remove(core: &Core, actor: &Actor, input: RemoveDomain) -> CoreResu
     let mut log = Entry::new("domain.remove");
     log.set_target("domain", input.id);
     let result = delete(core, &mut log, input).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await
 }
 

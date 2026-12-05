@@ -271,6 +271,8 @@ async fn serve(core: Core) {
     // before a restart.
     core::databases::adminer::spawn_ticker(&core);
     core::security::restore_bans(&core).await;
+    // Tenants' app ports on loopback: only their own user, nginx, root and the panel connect.
+    core::security::spawn_loopback(&core);
     core::security::start_sources(&core);
 
     core::domains::start_renewal(&core);

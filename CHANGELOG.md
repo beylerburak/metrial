@@ -61,6 +61,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Tenants could connect to each other's apps directly: every Node app, extra process and stack route
+  listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
+  loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP
+  connection over loopback to an assigned port is accepted only from the port's subscription user,
+  root, nginx's worker (`www-data`) or the panel's user, every other one is reset. Nothing else on
+  loopback changes (databases, Redis, UDP). The panel keeps it in sync at start, after app, process,
+  stack, domain and subscription changes and every 5 minutes; a failure never stops an app and shows
+  in `metrial doctor` (`network.loopback_isolation`). `metrial settings set loopback_isolation off`
+  switches it off. New helper request `firewall.loopback`. See
+  [security.md](docs/security.md#tenants-cannot-reach-each-others-app-ports).
 - Customers could read each other's files: every subscription home is traversable by nginx's worker
   (`www-data`), and vhosts followed symlinks, so a link such as
   `ln -s /var/www/vhosts/b.com/httpdocs/wp-config.php x.txt` in one docroot served another
