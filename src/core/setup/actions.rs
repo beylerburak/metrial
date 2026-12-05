@@ -261,6 +261,81 @@ pub async fn set_panel_host(
     log.finish(core, actor, result).await
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DbUiHostChange {
+    /// The name phpMyAdmin and pgweb are served on; absent or empty puts them back on the
+    /// panel's own origin.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// Order a Let's Encrypt certificate for it (default). Without one it answers on http.
+    #[serde(default = "yes")]
+    pub tls: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DbUiHostResult {
+    /// `None`: phpMyAdmin and pgweb are on the panel's origin.
+    pub host: Option<String>,
+    pub https: bool,
+    /// The address their sign-in links start with (`None` on the panel's origin).
+    pub url: Option<String>,
+    pub state: PanelState,
+}
+
+/// Serves phpMyAdmin and pgweb on a host name of their own (so an XSS in either tool is not a
+/// same-origin compromise of the panel), or back on the panel's origin: the helper writes the
+/// server block, gets a certificate and reloads nginx, or puts everything back and explains why.
+pub async fn set_db_ui_host(
+    core: &Core,
+    actor: &Actor,
+    input: DbUiHostChange,
+) -> CoreResult<DbUiHostResult> {
+    access::require_admin(actor)?;
+    let host = input
+        .host
+        .as_deref()
+        .map(normalize_hostname)
+        .filter(|h| !h.is_empty());
+    let mut log = Entry::new("setup.db_ui_host");
+    log.set_target("settings", "db_ui_host");
+    log.label(host.clone().unwrap_or_else(|| "(panel origin)".into()));
+    log.detail("tls", input.tls);
+    let result = async {
+        if let Some(h) = &host {
+            if !valid_panel_host(h) {
+                return Err(CoreError::invalid(
+                    "host: must be a fully qualified name such as db.example.com",
+                ));
+            }
+            let taken: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM domains WHERE name = $1)")
+                    .bind(h)
+                    .fetch_one(&core.db)
+                    .await?;
+            if taken {
+                return Err(CoreError::conflict(format!(
+                    "{h} is a customer's domain; pick a name of its own for phpMyAdmin and pgweb"
+                )));
+            }
+        }
+        let contact = settings::effective_hosting(core).await.acme_contact;
+        let priv_host = core.host();
+        let (h, tls) = (host.clone(), input.tls);
+        let state =
+            helper(move || priv_host.panel_set_db_ui_host(h.as_deref(), tls, contact.as_deref()))
+                .await?;
+        Ok(DbUiHostResult {
+            host: state.db_ui_host.clone(),
+            https: state.db_ui_tls != "none",
+            url: super::db_ui::origin(&state),
+            state,
+        })
+    }
+    .await;
+    log.finish(core, actor, result).await
+}
+
 /// The server's mail name: the `mail_hostname` setting, Postfix `myhostname` and
 /// `/etc/mailname` (through the helper), and the mail certificates.
 pub async fn set_mail_host(core: &Core, actor: &Actor, name: &str) -> CoreResult<SetupStatus> {

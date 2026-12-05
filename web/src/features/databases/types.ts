@@ -107,7 +107,10 @@ export type AdminerStatus = {
 
 /** One-time link into a database web UI, logged in to exactly one database. */
 export type AdminerLink = {
+  /** Relative to `origin` when one is set, else to the panel's own origin. */
   path: string
+  /** The database UI host (`https://db.example.com`) when phpMyAdmin and pgweb are served apart from the panel. */
+  origin: string | null
   url: string
   expires_at: string
   database: string

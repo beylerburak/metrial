@@ -86,6 +86,7 @@ panel database is reachable.
 | `--hostname NAME` | Panel hostname for the first install (default: the host of an existing `METRIAL_PUBLIC_URL`, else `hostname -f`). Once the panel manages its host (`/etc/metrial/panel-host.env`, written by the installer and by the setup wizard / `metrial setup panel-host`), a re-run keeps that host and prints a note when `--hostname` differs. |
 | `--mail-hostname NAME` | The server's mail name (Postfix `myhostname`, `/etc/mailname`, MX target). A re-run keeps the panel's `mail_hostname` setting; without one: this flag, else Postfix's current `myhostname` when the mail stack was set up before, else the panel hostname. |
 | `--panel-alias NAME` | Another name the panel answers on over http (repeatable), e.g. a short internal name `server1` next to `server1.example.net`. Not added to the certificate: with `--letsencrypt` it only redirects to https. Kept in `/etc/metrial/panel-host.env`: a re-run without the flag keeps the aliases, and a host change from the panel keeps them too. |
+| `--db-ui-host NAME` | Serve phpMyAdmin and pgweb on this host name only, apart from the panel's origin ([Database web UI](#own-host-for-the-database-uis)). Optional; once the panel manages it (`DB_UI_HOST` in `/etc/metrial/panel-host.env`, `metrial setup db-ui-host`), a re-run keeps the saved name and prints a note when the flag differs. With `--letsencrypt` the installer also gets a certbot certificate for it. |
 | `--letsencrypt` + `--email` | Certificate for the panel hostname via certbot (webroot, renewals reload nginx). The panel then answers on https only, with HSTS, and `METRIAL_SECURE_COOKIE=1`. `--email` is also the ACME contact for customer certificates. The setup wizard can do the same without certbot (metrial's own ACME client); a certificate the panel got itself is kept on re-runs. |
 | `--nginx auto\|distro\|nginx.org` | `auto` (default) takes the distribution's nginx when it is >= 1.25.1 (needed for `http2 on`), otherwise nginx.org mainline (Debian 12, Ubuntu 24.04). nginx.org packages are switched to run as `www-data`. HTTP/3 is used when nginx has `http_v3_module`. |
 | `--php "8.3 8.4"` / `--php-repo` | PHP-FPM versions (default: the distribution's one). `--php-repo` adds packages.sury.org (Debian) or `ppa:ondrej/php` (Ubuntu), default versions `8.3 8.4`. |
@@ -115,7 +116,7 @@ panel database is reachable.
 | Services | Two units, one binary ([privilege-separation.md](privilege-separation.md)). `/etc/systemd/system/metrial.service` is the panel (UI/API, MCP, webhooks, schedulers): `User=metrial`, no capabilities (`CapabilityBoundingSet=` empty), `NoNewPrivileges`, `ProtectSystem=strict` with only the backup folder writable, `ProtectHome`, `ProtectProc=invisible`, `PrivateTmp`, `PrivateDevices`, kernel/clock/cgroup protection, `RestrictNamespaces`, `RestrictSUIDSGID`, `AF_UNIX AF_INET AF_INET6` only. `/etc/systemd/system/metrial-helper.service` (`metrial helper`) is the root half: it creates Linux users, writes nginx/PHP-FPM/systemd/mail config, switches to customer users for their files and loads nft rules, on request of the panel over `/run/metrial/helper.sock` (`RuntimeDirectory`, `0750 root:metrial`, socket `0660`). It keeps a capability bounding set (including `CAP_NET_ADMIN` for `nft`); `AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_NET_ADMIN` works around systemd 255 (Ubuntu 24.04) dropping `CAP_SETUID` when `NoNewPrivileges` meets `PrivateDevices`, which broke every switch to a customer's user. The helper is restarted before the panel on every run. |
 | Firewall at boot | `/etc/systemd/system/metrial-firewall.service` (oneshot, enabled, never started by the installer): loads the last confirmed firewall policy before the network is up (`metrial __firewall-restore system`). `nftables.service` stays disabled. See [security.md](security.md#after-a-reboot). |
 | Folders | `/var/www/vhosts` (sites), `/etc/nginx/metrial.d` (vhosts), `/var/lib/metrial/{tls,panel-acme,default}`, `/etc/metrial/app-env` (`700`), `/var/lib/metrial/backups` (`700`, owned by `metrial`: archives and staging are the panel's). The `metrial` system user (nologin) runs the panel. |
-| nginx | `conf.d/metrial.conf` includes `metrial.d/*.conf`; `conf.d/00-metrial-default.conf` is the catch-all (a "no site here" page on 80, TLS handshakes refused on 443, it owns `reuseport` for QUIC); `conf.d/metrial-panel.conf` holds the panel's server blocks (host, aliases, certificate, HTTP-01 challenges for certbot and metrial's ACME client), rendered by the binary from `/etc/metrial/panel-host.env` (`metrial __panel-vhost`, the same code the helper uses for the setup wizard), and includes `/etc/metrial/nginx-panel.conf`, the locations the installer writes: the proxy to `127.0.0.1:8080` (WebSocket headers, 1.1 GB bodies, no request buffering, 15 min timeouts) with the client address and the proxy secret (see [Client address](#client-address)), phpMyAdmin and pgweb. The distribution's default site is disabled (the `sites-enabled/default` link is removed, `conf.d/default.conf` renamed `*.metrial-disabled`; Debian's own nginx includes everything in `sites-enabled`). |
+| nginx | `conf.d/metrial.conf` includes `metrial.d/*.conf`; `conf.d/00-metrial-default.conf` is the catch-all (a "no site here" page on 80, TLS handshakes refused on 443, it owns `reuseport` for QUIC); `conf.d/metrial-panel.conf` holds the panel's server blocks (host, aliases, certificate, HTTP-01 challenges for certbot and metrial's ACME client), rendered by the binary from `/etc/metrial/panel-host.env` (`metrial __panel-vhost`, the same code the helper uses for the setup wizard), and includes `/etc/metrial/nginx-panel.conf`, the locations the installer writes: the proxy to `127.0.0.1:8080` (WebSocket headers, 1.1 GB bodies, no request buffering, 15 min timeouts) with the client address and the proxy secret (see [Client address](#client-address)). phpMyAdmin's and pgweb's locations are in `/etc/metrial/nginx-dbui.conf`: included in the panel's block by default, or, with a database UI host, only in that host's own server block in the same file (the panel's host then answers 404 for `/phpmyadmin/` and `/pgweb/`). The distribution's default site is disabled (the `sites-enabled/default` link is removed, `conf.d/default.conf` renamed `*.metrial-disabled`; Debian's own nginx includes everything in `sites-enabled`). |
 | Databases | PostgreSQL role and database `metrial` (password only reset when the env file has none). |
 
 | Proxy secret | `/etc/metrial/proxy.secret` and `/etc/metrial/nginx-proxy.conf`: nginx proves to the panel that a forwarded client address is its own, see [Client address](#client-address). |
@@ -154,6 +155,7 @@ metrial setup status [--json]                 # every step with its check, no ou
 metrial setup public-ip 198.51.100.10        # or --ipv4 / --ipv6 (an empty value clears)
 metrial setup detect-ip                       # IP echo service; saves nothing
 metrial setup panel-host panel.example.com    # vhost + certificate, rollback on failure (--no-tls)
+metrial setup db-ui-host db.example.com       # phpMyAdmin and pgweb on a host of their own (--no-tls; --unset goes back)
 metrial setup mail-host mail.example.com
 metrial setup acme-email you@example.com
 metrial setup smtp-check                      # outbound port 25
@@ -163,7 +165,9 @@ metrial setup dismiss|complete|reopen
 ```
 
 API: `GET /api/setup`, `POST /api/setup/{public-ip,detect-ip,panel-host,mail-host,acme-email,
-smtp-check,default-plan,skip,dismiss,complete,reopen,bootstrap}` (admin only).
+smtp-check,default-plan,skip,dismiss,complete,reopen,bootstrap,db-ui-host}` (admin only).
+
+Own host for the database UIs: see [Database web UI](#own-host-for-the-database-uis).
 
 ## Database web UI
 
@@ -175,6 +179,33 @@ Nothing is installed per customer. `scripts/install.sh` runs `scripts/phpmyadmin
 `scripts/phpmyadmin/` next to it) when MariaDB/MySQL is set up and `scripts/pgweb-setup.sh` when
 PostgreSQL is; `--no-db-ui` skips both. `metrial database ui-status` (and
 Tools & Settings → Database servers) shows whether both are ready and their versions.
+
+### Own host for the database UIs
+
+By default `/phpmyadmin/` and `/pgweb/` answer on the panel's own host name, so an XSS in either tool
+is a same-origin compromise of the panel ([security.md](security.md)). To isolate them, give them a host
+name of their own that points at this server:
+
+```sh
+metrial setup db-ui-host db.example.com        # server block + Let's Encrypt certificate, rollback on failure
+metrial setup db-ui-host db.example.com --no-tls   # http only (private networks)
+metrial setup db-ui-host --unset               # back to the panel's origin
+# or at install time: install.sh --db-ui-host db.example.com [--letsencrypt --email you@example.com]
+```
+
+The panel's helper adds a server block for the name (rendered from `DB_UI_HOST` / `DB_UI_TLS` in
+`/etc/metrial/panel-host.env`, the same code and the same HTTP-01 certificate path as the panel host:
+port 80 answers the challenge, the certificate is stored in the TLS store and renewed daily with the
+panel's), tests and reloads nginx, or puts the previous vhost and state back and says why. From then on
+phpMyAdmin and pgweb answer only on that host; the panel's host answers 404 for both paths; the one-time
+sign-in links (`metrial database open-ui`, the web "Open in ..." buttons) start at the new host. The panel's
+session cookie is host-only, so it is never sent there, and token redemption does not use it. The name
+must be fully qualified, differ from the panel host and its aliases, and not be a customer's domain; it is
+reserved like the panel's names (no customer can add it). `metrial doctor` reports its DNS and
+certificate (`panel.db_ui_dns`, `panel.db_ui_cert`). Servers installed before this option have the
+tools' locations in `nginx-panel.conf`: run `install.sh` once more (it writes `nginx-dbui.conf`) before
+setting a host. Without a host nothing changes: same origin, with the risk described in
+[security.md](security.md).
 
 ### Shared: temporary accounts and one-time tokens
 

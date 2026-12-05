@@ -9,6 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Optional separate host name for phpMyAdmin and pgweb (`metrial setup db-ui-host <name>`,
+  `POST /api/setup/db-ui-host`, MCP `setup_db_ui_host`, a section in the setup wizard's panel
+  address step, `install.sh --db-ui-host`): nginx serves both tools only on that host (own server
+  block and Let's Encrypt certificate), the panel's host answers 404 for `/phpmyadmin/` and
+  `/pgweb/`, and the one-time sign-in links start at the new host, so an XSS in either tool is no
+  longer a same-origin flaw for the panel. The name is reserved against customer domains and
+  checked by `metrial doctor`. Unset keeps today's same-origin behaviour. Servers installed before
+  need one more `install.sh` run (it writes `/etc/metrial/nginx-dbui.conf`) before setting a host.
+
 - `metrial doctor` warns about problems that went unnoticed for days: failed systemd units
   (`systemd.failed_units`) and half-configured Debian packages from `dpkg --audit`
   (`packages.broken`) on a server, no enabled notification channel (`notifications.channel`), and

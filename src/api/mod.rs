@@ -384,6 +384,7 @@ pub fn router() -> Router<AppState> {
         .route("/setup/public-ip", post(setup::public_ip))
         .route("/setup/detect-ip", post(setup::detect_ip))
         .route("/setup/panel-host", post(setup::panel_host))
+        .route("/setup/db-ui-host", post(setup::db_ui_host))
         .route("/setup/mail-host", post(setup::mail_host))
         .route("/setup/acme-email", post(setup::acme_email))
         .route("/setup/smtp-check", post(setup::smtp_check))

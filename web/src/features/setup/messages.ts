@@ -165,6 +165,29 @@ export const setupMessages = defineMessages({
       movedLead: (url: string) => `Panel moved to ${url}.`,
       movedText: "You'll sign in again there. Redirecting…",
       go: "Go to the new address",
+      dbUi: {
+        title: "phpMyAdmin and pgweb address",
+        intro:
+          "By default phpMyAdmin and pgweb answer on the panel's own address. Giving them a host name of their own keeps a flaw in either tool away from the panel's session.",
+        host: "Host name",
+        sameOrigin: "The panel's own address",
+        certificate: "Certificate",
+        dnsTitle: (name: string) => `DNS for ${name}`,
+        certOk: (date: string) => `Valid until ${date}`,
+        certMissing: "No certificate: sign-in links travel over plain http.",
+        newHost: "Host name for phpMyAdmin and pgweb",
+        newHostPlaceholder: "db.example.com",
+        newHostHint:
+          "A name of its own, pointing to this server. The panel's address then answers 404 for both tools.",
+        submit: "Move the tools and get certificate",
+        submitHttp: "Move the tools (http)",
+        remove: "Back to the panel's address",
+        working: "Asking Let's Encrypt… this can take a minute.",
+        failed: "The database tools were not moved.",
+        movedLead: (url: string) => `phpMyAdmin and pgweb now open on ${url}.`,
+        removedLead:
+          "phpMyAdmin and pgweb answer on the panel's address again.",
+      },
     },
     dns: {
       points_here: (ips: string) => `Points to this server (${ips}).`,
@@ -422,6 +445,31 @@ export const setupMessages = defineMessages({
       movedLead: (url: string) => `Panel ${url} adresine taşındı.`,
       movedText: "Orada yeniden giriş yapacaksın. Yönlendiriliyor…",
       go: "Yeni adrese git",
+      dbUi: {
+        title: "phpMyAdmin ve pgweb adresi",
+        intro:
+          "Varsayılan olarak phpMyAdmin ve pgweb panelin kendi adresinde yanıt verir. Onlara ayrı bir alan adı vermek, iki araçtan birindeki bir açığın panelin oturumuna ulaşmasını engeller.",
+        host: "Alan adı",
+        sameOrigin: "Panelin kendi adresi",
+        certificate: "Sertifika",
+        dnsTitle: (name: string) => `${name} için DNS`,
+        certOk: (date: string) => `${date} tarihine kadar geçerli`,
+        certMissing:
+          "Sertifika yok: giriş bağlantıları düz http üzerinden gider.",
+        newHost: "phpMyAdmin ve pgweb için alan adı",
+        newHostPlaceholder: "db.example.com",
+        newHostHint:
+          "Kendine ait, bu sunucuya yönlenen bir ad. Panelin adresi bu iki araç için 404 döner.",
+        submit: "Araçları taşı ve sertifika al",
+        submitHttp: "Araçları taşı (http)",
+        remove: "Panelin adresine geri dön",
+        working: "Let's Encrypt'e soruluyor… bir dakika sürebilir.",
+        failed: "Veritabanı araçları taşınmadı.",
+        movedLead: (url: string) =>
+          `phpMyAdmin ve pgweb artık ${url} adresinde açılıyor.`,
+        removedLead:
+          "phpMyAdmin ve pgweb yeniden panelin adresinde yanıt veriyor.",
+      },
     },
     dns: {
       points_here: (ips: string) => `Bu sunucuya yönleniyor (${ips}).`,

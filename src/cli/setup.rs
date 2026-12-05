@@ -5,7 +5,7 @@ use super::output::{Table, fields, opt};
 use super::run::show;
 use crate::core::{
     Actor, Core, CoreResult,
-    setup::{self, Bootstrap, PanelHostChange, PublicIp, SetupStatus},
+    setup::{self, Bootstrap, DbUiHostChange, PanelHostChange, PublicIp, SetupStatus},
 };
 
 #[derive(Debug, PartialEq)]
@@ -18,6 +18,11 @@ pub enum SetupOp {
     DetectIp,
     PanelHost {
         host: String,
+        tls: bool,
+    },
+    /// `host` unset: phpMyAdmin and pgweb go back to the panel's own origin.
+    DbUiHost {
+        host: Option<String>,
         tls: bool,
     },
     MailHost(String),
@@ -68,6 +73,16 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<SetupOp, Str
                 host: a.required("host")?,
                 tls: !a.switch("no-tls")?,
             },
+            "db-ui-host" => {
+                let tls = !a.switch("no-tls")?;
+                let unset = a.switch("unset")?;
+                let host = if unset {
+                    None
+                } else {
+                    Some(a.required("host")?)
+                };
+                SetupOp::DbUiHost { host, tls }
+            }
             "mail-host" => SetupOp::MailHost(a.required("name")?),
             "acme-email" => SetupOp::AcmeEmail(a.required("email")?),
             "smtp-check" => SetupOp::SmtpCheck,
@@ -179,6 +194,17 @@ pub async fn run(core: &Core, op: SetupOp, as_json: bool) -> CoreResult<()> {
                     ("url", r.url.clone()),
                     ("certificate", r.state.tls.clone()),
                     ("aliases", r.state.aliases.join(" ")),
+                ])
+            },
+        ),
+        SetupOp::DbUiHost { host, tls } => show(
+            as_json,
+            &setup::set_db_ui_host(core, actor, DbUiHostChange { host, tls }).await?,
+            |r| {
+                fields(&[
+                    ("host", opt(&r.host)),
+                    ("url", opt(&r.url)),
+                    ("certificate", r.state.db_ui_tls.clone()),
                 ])
             },
         ),
@@ -305,6 +331,28 @@ mod tests {
                 tls: true
             })
         );
+        assert_eq!(
+            op("setup db-ui-host db.example.com"),
+            Ok(SetupOp::DbUiHost {
+                host: Some("db.example.com".into()),
+                tls: true
+            })
+        );
+        assert_eq!(
+            op("setup db-ui-host db.example.com --no-tls"),
+            Ok(SetupOp::DbUiHost {
+                host: Some("db.example.com".into()),
+                tls: false
+            })
+        );
+        assert_eq!(
+            op("setup db-ui-host --unset"),
+            Ok(SetupOp::DbUiHost {
+                host: None,
+                tls: true
+            })
+        );
+        assert!(op("setup db-ui-host").is_err());
         assert_eq!(
             op("setup skip customer"),
             Ok(SetupOp::Skip {

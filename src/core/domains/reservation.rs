@@ -30,6 +30,7 @@ impl ReservedNames {
             .host
             .into_iter()
             .chain(panel.aliases)
+            .chain(panel.db_ui_host)
             .chain(public_host)
             .collect();
         names.extend(names.iter().map(|h| webmail_host(h)).collect::<Vec<_>>());

@@ -173,6 +173,24 @@ pub fn clear_cookie(headers: &HeaderMap, client: &ClientAddr) -> HeaderValue {
 mod tests {
     use super::*;
 
+    /// The session cookie is host-only (no `Domain`) and not scoped to a path: another host name
+    /// of the same server (the database UI host) never receives it.
+    #[test]
+    fn the_session_cookie_is_host_only() {
+        let client = ClientAddr {
+            ip: None,
+            via_proxy: false,
+        };
+        for value in [
+            set_cookie("token", &HeaderMap::new(), &client),
+            clear_cookie(&HeaderMap::new(), &client),
+        ] {
+            let text = value.to_str().unwrap().to_ascii_lowercase();
+            assert!(!text.contains("domain="), "{text}");
+            assert!(text.contains("httponly") && text.contains("samesite=strict"));
+        }
+    }
+
     fn row(role: &str, customer: Option<i64>, as_customer: Option<i64>) -> UserRow {
         UserRow {
             id: 1,

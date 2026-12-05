@@ -44,11 +44,13 @@ export function useOpenInAdminer(database: Database) {
   const mutation = useMutation<AdminerLink, Error, Window | null>({
     mutationFn: () => openInAdminer(database.id, locale),
     onSuccess: (link, tab) => {
+      // On a database UI host of its own the link starts there; else on the panel's origin.
+      const target = link.origin ? `${link.origin}${link.path}` : link.path
       if (tab) {
         tab.opener = null
-        tab.location.href = link.path
+        tab.location.href = target
       } else {
-        window.open(link.path, "_blank", "noopener")
+        window.open(target, "_blank", "noopener")
       }
     },
     onError: (error, tab) => {

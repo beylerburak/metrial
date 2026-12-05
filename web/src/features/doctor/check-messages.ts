@@ -392,6 +392,51 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () => "cannot read the backup runs",
       hint: () => "start the panel once to migrate the database",
     },
+    "panel.db_ui_dns.ok": { message: (p) => `${p.host} points at this server` },
+    "panel.db_ui_dns.missing": {
+      message: (p) =>
+        `${p.host} does not resolve: the sign-in links of phpMyAdmin and pgweb lead nowhere`,
+      hint: (p) =>
+        `add an A/AAAA record for ${p.host} that points at this server`,
+    },
+    "panel.db_ui_dns.elsewhere": {
+      message: (p) =>
+        `${p.host} resolves to another address than this server's`,
+      hint: (p) =>
+        `point ${p.host} at this server (behind a proxy such as Cloudflare this is expected)`,
+    },
+    "panel.db_ui_dns.unknown": {
+      message: (p) =>
+        `${p.host} resolves, but this server's public address is not known to compare`,
+      hint: () => "set the public IP (metrial setup public-ip <ip>)",
+    },
+    "panel.db_ui_cert.ok": {
+      message: (p) =>
+        `the certificate of ${p.host} is valid for ${p.days} more day(s)`,
+    },
+    "panel.db_ui_cert.none": {
+      message: (p) =>
+        `${p.host} is served over http: database sign-in tokens travel unencrypted`,
+      hint: (p) =>
+        `metrial setup db-ui-host ${p.host} (gets a Let's Encrypt certificate)`,
+    },
+    "panel.db_ui_cert.unreadable": {
+      message: (p) => `the certificate of ${p.host} cannot be read`,
+      hint: (p) => `metrial setup db-ui-host ${p.host}`,
+    },
+    "panel.db_ui_cert.expired": {
+      message: (p) => `the certificate of ${p.host} expired`,
+      hint: (p) => `metrial setup db-ui-host ${p.host} orders a new one`,
+    },
+    "panel.db_ui_cert.not_covered": {
+      message: (p) => `the certificate does not cover ${p.host} (${p.names})`,
+      hint: (p) => `metrial setup db-ui-host ${p.host} orders a new one`,
+    },
+    "panel.db_ui_cert.ending": {
+      message: (p) => `the certificate of ${p.host} ends in ${p.days} day(s)`,
+      hint: () =>
+        "the panel renews it daily; see the action log (setup.panel_renew) for a failure",
+    },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {
       message: () =>
@@ -923,6 +968,50 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "backups.recent_failures.unknown": {
       message: () => "yedek çalıştırmaları okunamıyor",
       hint: () => "veritabanını taşımak için paneli bir kez başlat",
+    },
+    "panel.db_ui_dns.ok": {
+      message: (p) => `${p.host} bu sunucuya yönleniyor`,
+    },
+    "panel.db_ui_dns.missing": {
+      message: (p) =>
+        `${p.host} çözümlenmiyor: phpMyAdmin ve pgweb giriş bağlantıları hiçbir yere gitmiyor`,
+      hint: (p) => `${p.host} için bu sunucuya yönlenen bir A/AAAA kaydı ekle`,
+    },
+    "panel.db_ui_dns.elsewhere": {
+      message: (p) => `${p.host} bu sunucudan başka bir adrese çözümleniyor`,
+      hint: (p) =>
+        `${p.host} adını bu sunucuya yönlendir (Cloudflare gibi bir proxy arkasında bu beklenir)`,
+    },
+    "panel.db_ui_dns.unknown": {
+      message: (p) =>
+        `${p.host} çözümleniyor, ama karşılaştırmak için bu sunucunun genel adresi bilinmiyor`,
+      hint: () => "genel IP'yi ayarla (metrial setup public-ip <ip>)",
+    },
+    "panel.db_ui_cert.ok": {
+      message: (p) => `${p.host} sertifikası ${p.days} gün daha geçerli`,
+    },
+    "panel.db_ui_cert.none": {
+      message: (p) =>
+        `${p.host} http üzerinden sunuluyor: veritabanı giriş belirteçleri şifresiz gider`,
+      hint: (p) =>
+        `metrial setup db-ui-host ${p.host} (Let's Encrypt sertifikası alır)`,
+    },
+    "panel.db_ui_cert.unreadable": {
+      message: (p) => `${p.host} sertifikası okunamıyor`,
+      hint: (p) => `metrial setup db-ui-host ${p.host}`,
+    },
+    "panel.db_ui_cert.expired": {
+      message: (p) => `${p.host} sertifikasının süresi doldu`,
+      hint: (p) => `metrial setup db-ui-host ${p.host} yenisini alır`,
+    },
+    "panel.db_ui_cert.not_covered": {
+      message: (p) => `sertifika ${p.host} adını kapsamıyor (${p.names})`,
+      hint: (p) => `metrial setup db-ui-host ${p.host} yenisini alır`,
+    },
+    "panel.db_ui_cert.ending": {
+      message: (p) => `${p.host} sertifikasının bitmesine ${p.days} gün kaldı`,
+      hint: () =>
+        "panel her gün yeniler; hata için işlem günlüğüne bak (setup.panel_renew)",
     },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {

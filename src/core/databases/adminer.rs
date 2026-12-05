@@ -8,7 +8,9 @@
 //! rights as the customer's own account, small connection limit, random password, expiring after
 //! [`Settings::session_seconds`]) and stores its credentials encrypted under a random single-use
 //! token valid for [`TOKEN_SECONDS`]. The browser goes to `/phpmyadmin/metrial.php?metrial=<token>`
-//! (MariaDB) or `/pgweb/connect/<token>` (PostgreSQL). The UI redeems the token ([`redeem_for`])
+//! (MariaDB) or `/pgweb/connect/<token>` (PostgreSQL), on the panel's origin or, when the admin
+//! set one (`metrial setup db-ui-host`), on the database UI host: redeeming never needs the
+//! panel's session cookie. The UI redeems the token ([`redeem_for`])
 //! through a panel endpoint that only answers loopback callers presenting that UI's secret
 //! (`api::adminer`), gets the credentials once and logs in (phpMyAdmin: its `signon` session;
 //! pgweb: its connect backend, which opens a locked session). Neither UI has a login of its own.
@@ -281,10 +283,15 @@ pub struct AdminerLink {
     pub database: String,
     /// `phpmyadmin` (MariaDB/MySQL) or `pgweb` (PostgreSQL).
     pub ui: Ui,
-    /// Relative to the panel's host: `/phpmyadmin/metrial.php?metrial=<token>` or
+    /// Relative to the tool's host: `/phpmyadmin/metrial.php?metrial=<token>` or
     /// `/pgweb/connect/<token>`.
     pub path: String,
-    /// With the panel's public URL when one is set, else the same as `path`.
+    /// The database UI host's address (`https://db.example.com`) when phpMyAdmin and pgweb are
+    /// served apart from the panel (`metrial setup db-ui-host`): `path` is relative to it, not
+    /// to the panel's origin. `None`: they answer on the panel's own origin.
+    pub origin: Option<String>,
+    /// With the database UI host, or else the panel's public URL when one is set; without
+    /// either the same as `path`.
     pub url: String,
     pub expires_at: DateTime<Utc>,
 }
@@ -382,7 +389,8 @@ async fn open_row(core: &Core, log: &mut Entry, id: i64, lang: Lang) -> CoreResu
         }
     };
     let path = ui.link(&token);
-    let url = match settings::public_url(core).await {
+    let origin = crate::core::setup::db_ui::link_origin(core).await;
+    let url = match origin.clone().or(settings::public_url(core).await) {
         Some(base) => format!("{base}{path}"),
         None => path.clone(),
     };
@@ -390,6 +398,7 @@ async fn open_row(core: &Core, log: &mut Entry, id: i64, lang: Lang) -> CoreResu
         database: row.name,
         ui,
         path,
+        origin,
         url,
         expires_at: DateTime::from_timestamp(expires_at, 0).unwrap_or_default(),
     })

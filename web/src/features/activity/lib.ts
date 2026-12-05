@@ -198,6 +198,7 @@ export const ACTION_GROUPS = [
       "public_ip",
       "detect_ip",
       "panel_host",
+      "db_ui_host",
       "mail_host",
       "acme_email",
       "smtp_check",
