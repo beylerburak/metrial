@@ -111,6 +111,7 @@ pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
         out.extend(broken_packages());
     }
     out.extend(firewall(cfg));
+    out.extend(loopback_isolation(cfg));
     out.push(tools(cfg));
     out.extend(acme(cfg));
     out
@@ -608,6 +609,64 @@ fn firewall(cfg: &HostingConfig) -> Option<Check> {
     })
 }
 
+/// Tenants' app ports on loopback (docs/security.md): the helper's last sync and the table.
+fn loopback_isolation(cfg: &HostingConfig) -> Option<Check> {
+    if !cfg.system {
+        return None;
+    }
+    let status = super::security::loopback::status(&super::security::security_dir(true));
+    Some(loopback_check(
+        status.as_ref(),
+        status.is_some() && super::security::loopback::loaded(),
+    ))
+}
+
+fn loopback_check(status: Option<&super::security::loopback::Status>, loaded: bool) -> Check {
+    const ID: &str = "network.loopback_isolation";
+    let Some(status) = status else {
+        return Check::warn(
+            ID,
+            "tenants' app ports on loopback are not isolated yet",
+            "the panel applies it at start: systemctl restart metrial",
+        )
+        .key("network.loopback_isolation.not_applied");
+    };
+    if !status.enabled {
+        return Check::warn(
+            ID,
+            "off: every tenant's code can connect to the other tenants' app ports on loopback",
+            "metrial settings set loopback_isolation on",
+        )
+        .key("network.loopback_isolation.disabled");
+    }
+    if let Some(error) = &status.error {
+        return Check::warn(
+            ID,
+            format!("tenants' app ports could not be isolated: {error}"),
+            "check the panel's log (journalctl -u metrial); apps keep running, unisolated",
+        )
+        .key("network.loopback_isolation.failed")
+        .param("error", error);
+    }
+    if !loaded {
+        return Check::warn(
+            ID,
+            "tenants' app port rules are not loaded",
+            "the panel reloads them within 5 minutes and at start: systemctl restart metrial",
+        )
+        .key("network.loopback_isolation.not_loaded");
+    }
+    Check::pass(
+        ID,
+        format!(
+            "{} app port(s) on loopback reachable only by their subscription, nginx and the panel",
+            status.ports
+        ),
+    )
+    .key("network.loopback_isolation.ok")
+    .param("ports", status.ports)
+}
+
 fn tools(cfg: &HostingConfig) -> Check {
     let mut wanted = vec!["git", "rsync", "ssh-keygen"];
     if cfg.system {
@@ -763,10 +822,53 @@ roundcube-core       webmail\n postfix   mail server\n";
         all.push(broken_packages_check(&[]));
         all.push(broken_packages_check(&["p".into()]));
         all.push(dir_check("x", &base, true, "t, ENV"));
+        all.extend(loopback_cases().into_iter().map(|(_, c)| c));
         all.push(dir_check("x", &base.join("nope"), true, "t, ENV"));
         let _ = fs::remove_dir_all(&base);
         for c in &all {
             assert!(c.key.is_some(), "check {} has no key", c.id);
+        }
+    }
+
+    fn loopback_cases() -> Vec<(&'static str, Check)> {
+        use crate::hosting::security::loopback::Status;
+        let ok = Status {
+            enabled: true,
+            ports: 3,
+            unowned: 0,
+            error: None,
+        };
+        let off = Status {
+            enabled: false,
+            ..Default::default()
+        };
+        let failed = Status {
+            error: Some("no www-data".into()),
+            ..ok.clone()
+        };
+        vec![
+            ("not_applied", loopback_check(None, false)),
+            ("disabled", loopback_check(Some(&off), false)),
+            ("failed", loopback_check(Some(&failed), true)),
+            ("not_loaded", loopback_check(Some(&ok), false)),
+            ("ok", loopback_check(Some(&ok), true)),
+        ]
+    }
+
+    #[test]
+    fn loopback_isolation_states() {
+        for (name, c) in loopback_cases() {
+            assert_eq!(c.id, "network.loopback_isolation");
+            assert_eq!(
+                c.key.as_deref(),
+                Some(format!("network.loopback_isolation.{name}").as_str())
+            );
+            let want = if name == "ok" {
+                Status::Pass
+            } else {
+                Status::Warn
+            };
+            assert_eq!(c.status, want, "{name}");
         }
     }
 

@@ -7,6 +7,8 @@
 //! log (including `firewall.rollback`, recorded once per generation) and the log parsers.
 
 use std::{
+    collections::BTreeMap,
+    io,
     os::{
         fd::{BorrowedFd, OwnedFd},
         unix::process::CommandExt,
@@ -19,9 +21,13 @@ use serde::{Deserialize, Serialize};
 use super::{Ctx, Done, Request, no_fds};
 use crate::{
     hosting::security::{
-        self as sec, Applied, Firewall, State, security_dir, valid_ban, valid_generation,
+        self as sec, Applied, Firewall, State,
+        loopback::{self, PortOwner},
+        security_dir, valid_ban, valid_generation,
     },
-    privsep::{Answer, Fault, Host, Kind, session::Held, session::Session},
+    privsep::{
+        Answer, Fault, Host, Kind, account, check::PANEL_USER, session::Held, session::Session,
+    },
 };
 
 /// Most bans one restore request carries. The web side sends them in chunks that fit the wire
@@ -58,6 +64,12 @@ pub enum Req {
     /// `journalctl` output and a session; closing the session stops the follower.
     Follow {
         source: String,
+    },
+    /// Replaces the loopback isolation table (`inet metrial_loopback`) with these app ports and
+    /// their subscription users, or removes it (`enabled: false`). See docs/security.md.
+    Loopback {
+        enabled: bool,
+        ports: Vec<PortOwner>,
     },
 }
 
@@ -102,7 +114,55 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             Done::unit()
         }
         Req::Follow { source } => follow(ctx, &source),
+        Req::Loopback { enabled, ports } => {
+            loopback::check(&ports, &crate::hosting::runtime::range_from_env())
+                .map_err(|e| Fault::refused("loopback ports", &e.to_string()))?;
+            Done::value(&sync_loopback(ctx, &dir, enabled, &ports)?)
+        }
     }
+}
+
+/// Loads the loopback table for checked `ports` (system mode; development loads nothing). The
+/// uids are resolved here: the owner of each port from its account (a port whose account is
+/// gone stays guarded without an owner), nginx's worker and the panel's user from this host.
+/// The outcome, failures included, is recorded for `doctor`.
+fn sync_loopback(
+    ctx: &Ctx,
+    dir: &std::path::Path,
+    enabled: bool,
+    ports: &[PortOwner],
+) -> Result<loopback::Status, Fault> {
+    let mut status = loopback::Status {
+        enabled,
+        ..Default::default()
+    };
+    if !ctx.hosting.system {
+        return Ok(status);
+    }
+    if !enabled {
+        loopback::load(dir, true, Ok(loopback::REMOVE.into()), status.clone())?;
+        return Ok(status);
+    }
+    let script = (|| -> io::Result<String> {
+        let mut guards = BTreeMap::new();
+        for p in ports {
+            let uid = match account::lookup(&p.user)? {
+                None => None,
+                // Must be a panel-managed customer account (never root or a system user).
+                Some(_) => account::customer(&ctx.hosting, &p.user)?.map(|a| a.uid),
+            };
+            guards.insert(p.port, uid);
+        }
+        status.ports = guards.len();
+        status.unowned = guards.values().filter(|u| u.is_none()).count();
+        let shared = loopback::Shared {
+            web: loopback::web_uids(),
+            panel: account::ids(PANEL_USER)?.0,
+        };
+        loopback::render(&guards, &shared)
+    })();
+    loopback::load(dir, true, script, status.clone())?;
+    Ok(status)
 }
 
 fn check_ban(ip: &str, seconds: u32) -> Result<(), Fault> {
@@ -173,6 +233,18 @@ impl Host {
             }))?;
         }
         Ok(())
+    }
+
+    /// Replaces the loopback isolation table (see [`Req::Loopback`]).
+    pub fn firewall_loopback(
+        &self,
+        enabled: bool,
+        ports: &[PortOwner],
+    ) -> Result<loopback::Status, Fault> {
+        self.call(Request::Firewall(Req::Loopback {
+            enabled,
+            ports: ports.to_vec(),
+        }))
     }
 
     /// The `journalctl` output of `source` and the session that keeps it running.
@@ -387,6 +459,58 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(err.kind, Kind::Refused);
+    }
+
+    fn port(port: u16, user: &str) -> PortOwner {
+        PortOwner {
+            port,
+            user: user.into(),
+        }
+    }
+
+    #[test]
+    fn loopback_requests_are_checked_and_development_loads_nothing() {
+        for ports in [
+            vec![port(22, "m1")],
+            vec![port(5432, "m1")],
+            vec![port(20001, "root")],
+            vec![port(20001, "www-data")],
+            vec![port(20001, "m1; flush ruleset")],
+            vec![port(20001, "m1"), port(20001, "m2")],
+        ] {
+            assert_refused(Req::Loopback {
+                enabled: true,
+                ports: ports.clone(),
+            });
+            // Checked even when switching it off.
+            assert_refused(Req::Loopback {
+                enabled: false,
+                ports,
+            });
+        }
+        // Development: accepted, nothing rendered into the kernel or the state folder.
+        let host = Host::Local(Arc::new(ctx()));
+        let status = host
+            .firewall_loopback(true, &[port(20001, "m1"), port(20002, "m2")])
+            .unwrap();
+        assert!(status.enabled && status.error.is_none());
+        assert_eq!(status.ports, 0);
+    }
+
+    #[test]
+    fn loopback_requests_take_no_free_form_fields() {
+        for body in [
+            r#"{"firewall":{"loopback":{"enabled":true,"ports":[{"port":20001,"user":"m1","uid":0}]}}}"#,
+            r#"{"firewall":{"loopback":{"enabled":true,"ports":[],"script":"flush ruleset"}}}"#,
+            r#"{"firewall":{"loopback":{"enabled":true,"ports":[{"port":70000,"user":"m1"}]}}}"#,
+            r#"{"firewall":{"loopback":{"ports":[]}}}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(body).is_err(), "{body}");
+        }
+        let ok =
+            r#"{"firewall":{"loopback":{"enabled":true,"ports":[{"port":20001,"user":"m1"}]}}}"#;
+        let req: Request = serde_json::from_str(ok).unwrap();
+        assert_eq!(req.name(), "firewall.loopback");
     }
 
     #[test]

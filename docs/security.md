@@ -186,6 +186,58 @@ own connections to Dovecot out of the counter. Like every source, it counts whil
 detection is on (the default).
 The existing per-account login limiter remains enabled independently.
 
+## Tenants cannot reach each other's app ports
+
+Every Node app, extra process and stack route listens on `127.0.0.1:<port>`, a port the panel
+assigned from its pool (`METRIAL_APP_PORT_RANGE`, default `20000-29999`). Without help any local
+process could connect to any of them, so one customer's code could call another customer's app
+directly, past nginx. The root helper therefore loads its own nft table, `inet metrial_loopback`
+(as `nft list table inet metrial_loopback` shows it):
+
+```
+table inet metrial_loopback {
+	set ports  { type inet_service; elements = { 20001, 20002, ... } }   # every assigned port
+	set owners { type uid . inet_service; elements = { 1001 . 20001, ... } }   # its subscription user
+	chain output {
+		type filter hook output priority filter; policy accept;
+		oifname "lo" tcp flags syn / syn,ack tcp dport @ports jump guard
+	}
+	chain guard {
+		meta skuid { 0, <www-data>, <metrial> } accept   # root, nginx's worker, the panel
+		meta skuid . tcp dport @owners accept            # the port's own subscription
+		reject with tcp reset
+	}
+}
+```
+
+- A new TCP connection (the `SYN`) through the loopback interface to an assigned port is let
+  through when the connecting process runs as the port's subscription user (`m<id>`), as root,
+  as nginx's worker user (`www-data`, plus the `user` of `/etc/nginx/nginx.conf` when it names
+  another account: nginx proxies every request to the apps, so this allowance is never left out;
+  without a resolvable nginx user the helper refuses to load the table) or as the panel's user
+  `metrial` (health and uptime checks). Any other user gets a TCP reset at once (connection
+  refused). This covers `127.0.0.1`, `::1` and the server's own addresses, which all travel over `lo`.
+- Only assigned ports are listed. Databases, Redis, Dovecot, the panel and everything else on
+  loopback are untouched, as are UDP and established connections.
+- Containers need no entry of their own: rootless Podman's port forwarder and its network helper
+  (pasta or slirp4netns) run as the subscription user, and processes inside a container live in
+  their own network namespace. A stack reaching its own published port from inside a container
+  goes out through that helper, as its subscription user.
+- The table is rebuilt in one atomic `nft -f` transaction (`add table`, `delete table`, the new
+  table): nothing else is flushed, the firewall's `inet metrial` table and every other table stay
+  as they are. The panel sends the list (port and subscription user name, never a uid or rule
+  text) to the helper, which checks every port against its own app port range and every user name
+  as `m<id>`, resolves the uids itself (a port whose account is gone stays guarded without an owner)
+  and renders the script.
+- The panel syncs it at start, right after an app, process, stack route, domain or subscription
+  is created, changed or removed, and every 5 minutes as a backstop (also after a reboot, which
+  clears kernel rules, the panel's start reloads it). A failed sync never fails the change: apps
+  keep running, the previous table stays in force, the panel logs the error and `metrial doctor`
+  shows it under `network.loopback_isolation` (PASS when loaded, WARN when off, failed, not loaded
+  or not applied yet). Development mode loads nothing.
+- `metrial settings set loopback_isolation off` (MCP `settings_set`) removes the table for setups
+  where it gets in the way; `on` (the default) brings it back.
+
 ## Domain protection
 
 `metrial protect show <domain> --json` and `metrial protect set <domain> --settings '<json>'`
@@ -472,4 +524,11 @@ proxies should trust exactly as many trailing entries as they have trusted hops,
 
 ## Known limitations
 
-- Tenant apps (Node and container runtimes) listen on `127.0.0.1` ports. There is no per-tenant network namespace yet, so other tenants' code on the same server can connect to those ports. Apps must not trust loopback callers: authenticate every request, whatever its source address.
+- Tenants share one network namespace. Their app ports are guarded (see
+  [Tenants cannot reach each other's app ports](#tenants-cannot-reach-each-others-app-ports)), but
+  other local services are not: any tenant can still connect to loopback services the panel did not
+  assign a port for (databases with their own passwords, Redis without one, a port an app opened on
+  its own outside its assigned one), and UDP is not filtered. Connections that were already open when
+  a port changed hands are not cut. Rootful stacks (trusted containers, `x-metrial: {rootful: true}`)
+  are published through NAT and may bypass the table. Apps still should not trust loopback callers:
+  nginx, root and the panel always get through, so authenticate every request.

@@ -1,6 +1,7 @@
 //! Panel-owned security policy. Renderers reject syntax rather than escaping user directives.
 pub mod block;
 mod firewall;
+pub mod loopback;
 mod manage;
 pub mod protect;
 pub mod rewrite;

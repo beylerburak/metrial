@@ -337,6 +337,7 @@ pub async fn set(core: &Core, actor: &Actor, change: RuntimeChange) -> CoreResul
     }
     let id = change.domain_id;
     let result = configure(core, &mut log, change).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await?;
     get(core, id).await
 }

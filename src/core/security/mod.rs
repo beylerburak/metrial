@@ -17,6 +17,8 @@ pub use rewrites::{
     protect_rewrite_add, protect_rewrite_import, protect_rewrite_list, protect_rewrite_remove,
 };
 mod firewall;
+mod loopback;
+pub use loopback::{SETTING as LOOPBACK_SETTING, loopback_changed, spawn_loopback};
 mod overview;
 mod protection;
 use super::{Core, CoreError, CoreResult};

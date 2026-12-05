@@ -181,6 +181,29 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         "rules are loaded but nothing restores them after a reboot",
       hint: () => "re-run install.sh (it enables metrial-firewall.service)",
     },
+    "network.loopback_isolation.not_applied": {
+      message: () => "tenants' app ports on loopback are not isolated yet",
+      hint: () => "the panel applies it at start: systemctl restart metrial",
+    },
+    "network.loopback_isolation.disabled": {
+      message: () =>
+        "off: every tenant's code can connect to the other tenants' app ports on loopback",
+      hint: () => "metrial settings set loopback_isolation on",
+    },
+    "network.loopback_isolation.failed": {
+      message: (p) => `tenants' app ports could not be isolated: ${p.error}`,
+      hint: () =>
+        "check the panel's log (journalctl -u metrial); apps keep running, unisolated",
+    },
+    "network.loopback_isolation.not_loaded": {
+      message: () => "tenants' app port rules are not loaded",
+      hint: () =>
+        "the panel reloads them within 5 minutes and at start: systemctl restart metrial",
+    },
+    "network.loopback_isolation.ok": {
+      message: (p) =>
+        `${p.ports} app port(s) on loopback reachable only by their subscription, nginx and the panel`,
+    },
     "tools.ok": { message: () => "git, rsync, ssh-keygen found" },
     "tools.missing": {
       message: (p) => `missing: ${p.tools}`,
@@ -716,6 +739,29 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         "kurallar yüklü ama yeniden başlatmadan sonra geri yükleyen bir şey yok",
       hint: () =>
         "install.sh'ı yeniden çalıştır (metrial-firewall.service'i etkinleştirir)",
+    },
+    "network.loopback_isolation.not_applied": {
+      message: () => "müşterilerin loopback uygulama portları henüz yalıtılmadı",
+      hint: () => "panel bunu açılışta uygular: systemctl restart metrial",
+    },
+    "network.loopback_isolation.disabled": {
+      message: () =>
+        "kapalı: her müşterinin kodu diğer müşterilerin loopback uygulama portlarına bağlanabilir",
+      hint: () => "metrial settings set loopback_isolation on",
+    },
+    "network.loopback_isolation.failed": {
+      message: (p) => `müşterilerin uygulama portları yalıtılamadı: ${p.error}`,
+      hint: () =>
+        "panelin günlüğüne bak (journalctl -u metrial); uygulamalar yalıtımsız çalışmaya devam eder",
+    },
+    "network.loopback_isolation.not_loaded": {
+      message: () => "müşterilerin uygulama portu kuralları yüklü değil",
+      hint: () =>
+        "panel bunları 5 dakika içinde ve açılışta yeniden yükler: systemctl restart metrial",
+    },
+    "network.loopback_isolation.ok": {
+      message: (p) =>
+        `loopback'teki ${p.ports} uygulama portuna yalnızca kendi aboneliği, nginx ve panel erişebilir`,
     },
     "tools.ok": { message: () => "git, rsync, ssh-keygen bulundu" },
     "tools.missing": {

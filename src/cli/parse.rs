@@ -315,6 +315,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial settings show                         public URL, ACME email, SMTP (secrets hidden)
        metrial settings set <key> <value>            public_url public_ipv4 public_ipv6 mail_hostname
                                                      mail_legacy_auth (on|off) acme_email
+                                                     loopback_isolation (on|off)
                                                      smtp_host smtp_port smtp_tls
                                                      smtp_user smtp_from google_client_id;
                                                      smtp_password and google_client_secret read stdin

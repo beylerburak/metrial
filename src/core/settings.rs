@@ -101,6 +101,15 @@ const DEFS: &[Def] = &[
         default: None,
     },
     Def {
+        // `off`: tenants' code may connect to each other's app ports on loopback again (for odd
+        // setups). docs/security.md › Tenants cannot reach each other's app ports.
+        key: "loopback_isolation",
+        group: "security",
+        kind: Kind::Select,
+        env: None,
+        default: Some("on"),
+    },
+    Def {
         key: "acme_email",
         group: "acme",
         kind: Kind::Email,
@@ -319,7 +328,7 @@ pub async fn view(core: &Core) -> CoreResult<SettingsView> {
                 default: d.default,
                 secret,
                 options: (d.kind == Kind::Select).then_some(match d.key {
-                    "mail_legacy_auth" => ON_OFF,
+                    "mail_legacy_auth" | "loopback_isolation" => ON_OFF,
                     _ => TLS_OPTIONS,
                 }),
             }
@@ -441,7 +450,7 @@ fn check(d: &Def, raw: &str) -> CoreResult<String> {
             })
             .map(|n| n.to_string())
             .ok_or_else(|| bad("must be a number of MiB from 256")),
-        "mail_legacy_auth" => match v {
+        "mail_legacy_auth" | "loopback_isolation" => match v {
             "on" | "off" => Ok(v.to_string()),
             _ => Err(bad("must be on or off")),
         },
@@ -484,7 +493,11 @@ pub async fn update(
     let mail_name = changes.contains_key("mail_hostname");
     let legacy_auth =
         changes.contains_key("mail_legacy_auth") || changes.contains_key("mail_admin_email");
+    let loopback = changes.contains_key(super::security::LOOPBACK_SETTING);
     let result = apply(core, changes).await;
+    if loopback {
+        super::security::loopback_changed();
+    }
     let result = match result {
         // Postfix and the mail certificate follow the server's mail name.
         Ok(()) if mail_name => super::setup::sync_mail_name(core).await,
@@ -700,6 +713,9 @@ mod tests {
         assert!(check(d("ip_echo_url"), "http://ifconfig.me/ip").is_err());
         assert!(check(d("ip_echo_url"), "https://u@x.com/").is_err());
         assert!(check(d("ip_echo_url"), "https:// x").is_err());
+        assert_eq!(check(d("loopback_isolation"), " off ").unwrap(), "off");
+        assert!(check(d("loopback_isolation"), "disabled").is_err());
+        assert_eq!(d("loopback_isolation").default, Some("on"));
     }
 
     #[test]

@@ -233,6 +233,7 @@ pub async fn remove(
     crate::core::access::require_admin(actor)?;
     let mut log = Entry::new("subscription.remove").subscription(input.id);
     let result = delete(core, &mut log, input).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await
 }
 

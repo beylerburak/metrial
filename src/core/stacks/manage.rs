@@ -478,6 +478,7 @@ pub async fn expose(core: &Core, actor: &Actor, input: StackExpose) -> CoreResul
     log.detail("path", &path);
     let id = input.stack_id;
     let result = expose_in(core, &mut log, input).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await?;
     get(core, id).await
 }
@@ -617,6 +618,7 @@ pub async fn unexpose(
         log.detail("path", p);
     }
     let result = unexpose_in(core, &mut log, stack_id, domain_id, path.as_deref()).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await?;
     get(core, stack_id).await
 }
@@ -679,6 +681,7 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64, confirm: &str) -> CoreR
     log.set_target("stack", id);
     log.set_subscription(sub);
     let result = remove_in(core, &mut log, id, confirm).await;
+    crate::core::security::loopback_changed();
     log.finish(core, actor, result).await
 }
 
