@@ -8,6 +8,11 @@ sites, PHP-FPM, databases, mail, certificates, git deploys, containers and backu
 is available in the web UI, as `metrial <noun> <verb>` on the command line and as an MCP tool,
 and every change is recorded in an action log.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-dark.png">
+  <img alt="metrial web panel" src="docs/assets/screenshot-light.png">
+</picture>
+
 ## Features
 
 - **Hosting model** — plans, customers and subscriptions with limits (disk, traffic, domains,
