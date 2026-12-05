@@ -5,7 +5,7 @@ use super::store::Store;
 use super::*;
 use crate::core::crypto;
 use crate::hosting::backup::{
-    S3, S3Config,
+    S3, S3Config, Trust,
     gdrive::{self, Drive},
 };
 
@@ -407,7 +407,10 @@ pub async fn create(core: &Core, actor: &Actor, input: NewDestination) -> CoreRe
                     .s3
                     .clone()
                     .ok_or_else(|| CoreError::invalid("S3 settings are required"))?
-                    .validate()
+                    .validate_for(Trust::of_owner(customer_id))
+                    .map_err(|e| CoreError::invalid(e.to_string()))?;
+                s3.check_endpoint(Trust::of_owner(customer_id))
+                    .await
                     .map_err(|e| CoreError::invalid(e.to_string()))?;
                 (
                     s3.prefix.clone(),
@@ -504,7 +507,13 @@ pub async fn update(
                 if s3.secret_key.is_empty() {
                     s3.secret_key = cfg.s3.as_ref().map(|s| s.secret_key.clone()).unwrap_or_default();
                 }
-                let s3 = s3.validate().map_err(|e| CoreError::invalid(e.to_string()))?;
+                let trust = Trust::of_owner(r.customer_id);
+                let s3 = s3
+                    .validate_for(trust)
+                    .map_err(|e| CoreError::invalid(e.to_string()))?;
+                s3.check_endpoint(trust)
+                    .await
+                    .map_err(|e| CoreError::invalid(e.to_string()))?;
                 r.folder = s3.prefix.clone();
                 cfg.s3 = Some(s3);
             }
@@ -714,9 +723,10 @@ pub async fn open_at(core: &Core, r: &Row, at: &Location) -> CoreResult<Store> {
             let s3 = if cfg.env {
                 S3::from_env()
             } else {
-                S3::new(
+                S3::with_trust(
                     cfg.s3
                         .ok_or_else(|| CoreError::invalid("S3 settings missing"))?,
+                    Trust::of_owner(r.customer_id),
                 )
             }
             .map_err(|e| CoreError::invalid(e.to_string()))?;

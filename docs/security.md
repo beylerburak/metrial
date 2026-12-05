@@ -339,6 +339,18 @@ configs, runs `nginx -t`, reloads, and restores previous files if validation or 
 Unused immutable password files are retained so the previous nginx generation can still
 serve requests after rollback; they contain hashes only and require privileged access.
 
+## Outbound requests to customer-supplied hosts
+
+Customers choose some hosts the panel connects to. Each such feature resolves the host, refuses
+the request when any resolved address is not public (`hosting::net::is_public`: loopback,
+RFC 1918, link-local, CGNAT, unique-local, multicast, unspecified, reserved, v4-mapped, Teredo and
+6to4 with a non-public IPv4) and pins the connection to the addresses it checked, so a name that
+changes its answer later (DNS rebinding) is refused too. Redirects are off. This covers uptime
+checks and customer-owned S3 backup destinations; the latter also require https and return one
+generic error instead of the upstream HTTP status, so they are not a port or HTTP-service scanner
+for the panel's network. Admin-owned S3 destinations may use private endpoints on purpose, see
+[backup-destinations.md](backup-destinations.md).
+
 ## HTTP and MCP
 
 | HTTP endpoint | MCP tools |

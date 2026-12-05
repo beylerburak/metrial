@@ -37,6 +37,35 @@ pub fn scope(ip: IpAddr) -> Scope {
     }
 }
 
+/// True only for an address that is routable on the public internet: the one test every
+/// outbound request to a user-supplied host (uptime probes, customer S3 endpoints) must pass
+/// for each resolved address. Everything `scope` does not call `Public` is refused (loopback,
+/// RFC 1918, link-local, CGNAT, ULA, multicast, unspecified, reserved, v4-mapped variants), plus
+/// Teredo (`2001::/32`) and 6to4 (`2002::/16`) addresses whose embedded IPv4 is not public.
+pub fn is_public(ip: IpAddr) -> bool {
+    if scope(ip) != Scope::Public {
+        return false;
+    }
+    match ip {
+        IpAddr::V4(_) => true,
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            if s[0] == 0x2001 && s[1] == 0 {
+                return false;
+            }
+            if s[0] == 0x2002 {
+                return is_public(IpAddr::V4(Ipv4Addr::new(
+                    (s[1] >> 8) as u8,
+                    s[1] as u8,
+                    (s[2] >> 8) as u8,
+                    s[2] as u8,
+                )));
+            }
+            true
+        }
+    }
+}
+
 fn scope_v4(ip: Ipv4Addr) -> Scope {
     let o = ip.octets();
     if ip.is_loopback() || ip.is_unspecified() {
@@ -151,6 +180,51 @@ mod tests {
         assert_eq!(s("2a01:4f8::1"), Scope::Public);
         assert_eq!(s("::1"), Scope::Loopback);
         assert_eq!(s("::ffff:10.0.0.1"), Scope::Private);
+    }
+
+    #[test]
+    fn only_public_addresses_pass() {
+        for ip in [
+            "127.0.0.1",
+            "0.0.0.0",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "100.127.255.254",
+            "224.0.0.1",
+            "255.255.255.255",
+            "240.0.0.1",
+            "198.18.0.1",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "fc00::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::7f00:1",
+            "2001::1",
+            "2002:7f00:1::1",
+            "2002:0a00:1::1",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip} must be refused");
+        }
+        for ip in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2a01:4f8::1",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+            "2002:0808:0808::1",
+        ] {
+            assert!(is_public(ip.parse().unwrap()), "{ip} must pass");
+        }
     }
 
     #[test]
