@@ -363,3 +363,7 @@ nginx and openssl (password hashing). The helper runs nft, systemd-run and journ
 renders nothing for them. Development never invokes host nftables.
 
 Nftables syntax follows the [upstream manual](https://netfilter.org/projects/nftables/manpage.html).
+
+## Known limitations
+
+- Tenant apps (Node and container runtimes) listen on `127.0.0.1` ports. There is no per-tenant network namespace yet, so other tenants' code on the same server can connect to those ports. Apps must not trust loopback callers: authenticate every request, whatever its source address.

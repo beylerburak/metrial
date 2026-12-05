@@ -3,9 +3,6 @@
 A lightweight, open-source web hosting control panel. One Rust binary with an embedded web UI,
 a full CLI and an MCP server, all driving the same core.
 
-<!-- Screenshot placeholder: replace with docs/assets/screenshot.png before release -->
-<p align="center"><em>Screenshot coming soon</em></p>
-
 metrial manages a Linux server for web hosting: subscriptions with their own Linux user, nginx
 sites, PHP-FPM, databases, mail, certificates, git deploys, containers and backups. Every action
 is available in the web UI, as `metrial <noun> <verb>` on the command line and as an MCP tool,
@@ -35,7 +32,7 @@ and every change is recorded in an action log.
 - **Accounts and security** — admin, staff and customer logins with 2FA, API tokens,
   deny-by-default access checks, brute-force protection, firewall and bans.
 - **Observability** — resource charts, logs and uptime checks.
-- **Import** — move subscriptions, sites, databases and mail from a Plesk server.
+- **Import** — move subscriptions, sites, databases and mail from a Plesk server (cPanel is not implemented yet).
 
 ## Requirements
 
