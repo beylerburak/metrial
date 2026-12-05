@@ -44,16 +44,22 @@ pub async fn restore(
 pub struct Confirm {
     confirm: bool,
 }
+#[derive(Deserialize, Default)]
+pub struct ForceQuery {
+    #[serde(default)]
+    force: bool,
+}
 pub async fn remove(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
+    Query(q): Query<ForceQuery>,
     Json(c): Json<Confirm>,
-) -> ApiResult<Json<Backup>> {
+) -> ApiResult<Json<backups::Removed>> {
     if !c.confirm {
         return Err(crate::core::CoreError::invalid("confirmation required").into());
     }
-    Ok(Json(backups::remove(&core, &actor, id).await?))
+    Ok(Json(backups::remove(&core, &actor, id, q.force).await?))
 }
 pub async fn download(
     State(core): State<Core>,

@@ -28,8 +28,8 @@ export const createBackup = (body: {
   mode?: BackupMode
   content?: BackupContent
 }) => apiRequest<Backup>("/backups", { method: "POST", body })
-export const removeBackup = (id: number) =>
-  apiRequest<Backup>(`/backups/${id}`, {
+export const removeBackup = (v: { id: number; force?: boolean }) =>
+  apiRequest<Backup>(`/backups/${v.id}${v.force ? "?force=true" : ""}`, {
     method: "DELETE",
     body: { confirm: true },
   })

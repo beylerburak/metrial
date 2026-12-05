@@ -273,7 +273,33 @@ async fn fetch(core: &Core, b: &Backup) -> CoreResult<tokio::fs::File> {
     tokio::fs::File::open(path).await.map_err(internal)
 }
 
-pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Backup> {
+/// A removed backup; `warning` is set when a forced removal could not reach the remote data.
+#[derive(Debug, Serialize)]
+pub struct Removed {
+    #[serde(flatten)]
+    pub backup: Backup,
+    pub warning: Option<String>,
+}
+
+/// Decides what a failed remote delete means: an error normally, a warning when forced.
+fn after_remote_delete(
+    force: bool,
+    remote: CoreResult<()>,
+    left: &str,
+) -> CoreResult<Option<String>> {
+    match remote {
+        Ok(()) => Ok(None),
+        Err(e) if force => Ok(Some(format!(
+            "the record was removed but remote data may remain ({left}): {e}"
+        ))),
+        Err(e) => Err(e),
+    }
+}
+
+/// Removes a backup. With `force`, a remote delete that fails (folder moved or gone, destination
+/// unreachable, permission denied) no longer blocks: the record and local copy still go and the
+/// warning names what may remain remotely.
+pub async fn remove(core: &Core, actor: &Actor, id: i64, force: bool) -> CoreResult<Removed> {
     let mut log = Entry::new("backup.remove");
     log.set_target("backup", id);
     let result = async {
@@ -296,25 +322,37 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Backup> {
         if unreachable {
             log.detail("remote_kept", true);
         }
+        let mut warning = None;
         if b.status == "succeeded" && !unreachable {
-            if b.mode == "incremental" {
-                if b.destination_id.is_some() {
-                    incremental::forget(core, &b).await?;
-                }
+            let (remote, left) = if b.mode == "incremental" {
+                let r = if b.destination_id.is_some() {
+                    incremental::forget(core, &b).await
+                } else {
+                    Ok(())
+                };
+                (r, "the snapshot in the backup repository")
             } else {
-                match archive_at(core, &b).await {
+                let r = match archive_at(core, &b).await {
                     Ok(ArchiveAt::Remote(store, name)) => store
                         .delete(&name)
                         .await
-                        .map_err(|e| CoreError::conflict(e.to_string()))?,
-                    Ok(ArchiveAt::LegacyS3) => crate::hosting::backup::S3::from_env()
-                        .map_err(internal)?
-                        .delete(id)
-                        .await
-                        .map_err(internal)?,
-                    _ => {}
-                }
+                        .map_err(|e| CoreError::conflict(e.to_string())),
+                    Ok(ArchiveAt::LegacyS3) => match crate::hosting::backup::S3::from_env() {
+                        Ok(s3) => s3.delete(id).await.map_err(internal),
+                        Err(e) => Err(internal(e)),
+                    },
+                    Ok(_) => Ok(()),
+                    Err(e) => Err(e),
+                };
+                (r, "the archive file at the destination")
+            };
+            if let Err(e) = &remote
+                && force
+            {
+                log.detail("forced", true);
+                log.detail("remote_error", e.to_string());
             }
+            warning = after_remote_delete(force, remote, left)?;
         }
         match tokio::fs::remove_file(archive_path(id)).await {
             Ok(()) => (),
@@ -325,7 +363,7 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Backup> {
             .bind(id)
             .execute(&core.db)
             .await?;
-        Ok(b)
+        Ok(Removed { backup: b, warning })
     }
     .await;
     log.finish(core, actor, result).await
@@ -672,4 +710,29 @@ pub(crate) fn low_priority<T: Send + 'static>(
         })?
         .join()
         .map_err(|_| std::io::Error::other("backup worker panicked"))?
+}
+
+#[cfg(test)]
+mod remove_tests {
+    use super::*;
+
+    #[test]
+    fn remote_failure_blocks_without_force() {
+        let r = after_remote_delete(false, Err(CoreError::conflict("gone")), "x");
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn remote_failure_warns_with_force() {
+        let w = after_remote_delete(true, Err(CoreError::conflict("gone")), "the archive")
+            .unwrap()
+            .unwrap();
+        assert!(w.contains("gone") && w.contains("the archive"));
+    }
+
+    #[test]
+    fn remote_success_has_no_warning() {
+        assert_eq!(after_remote_delete(true, Ok(()), "x").unwrap(), None);
+        assert_eq!(after_remote_delete(false, Ok(()), "x").unwrap(), None);
+    }
 }
