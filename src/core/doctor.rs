@@ -139,9 +139,87 @@ async fn report(
         };
         checks.push(super::domains::coverage::doctor_check(db, cfg.webmail, &host, &reach).await);
         checks.push(super::domains::expiry::doctor_check(db).await);
+        checks.push(channel_check(db).await);
+        checks.push(backup_runs_check(db).await);
     }
     checks.extend(local_checks(cfg, host).await);
     Report::new(checks)
+}
+
+/// Failures are only visible in the panel until a notification channel exists.
+async fn channel_check(db: &PgPool) -> Check {
+    let enabled: Option<i64> =
+        sqlx::query_scalar("SELECT count(*) FROM notification_channels WHERE enabled")
+            .fetch_one(db)
+            .await
+            .ok();
+    channel_check_for(enabled)
+}
+
+fn channel_check_for(enabled: Option<i64>) -> Check {
+    match enabled {
+        Some(0) => Check::warn(
+            "notifications.channel",
+            "no enabled notification channel: failures (backups, renewals, deploys) are only visible in the panel",
+            "add one with `metrial notify channel add ...`",
+        )
+        .key("notifications.channel.none"),
+        Some(n) => Check::pass("notifications.channel", format!("{n} enabled channel(s)"))
+            .key("notifications.channel.ok")
+            .param("count", n),
+        None => Check::warn(
+            "notifications.channel",
+            "cannot read the notification channels",
+            "start the panel once to migrate the database",
+        )
+        .key("notifications.channel.unknown"),
+    }
+}
+
+/// Enabled backup plans whose most recent finished run failed or was partial.
+async fn backup_runs_check(db: &PgPool) -> Check {
+    let rows: Result<Vec<(String, i64, String)>, _> = sqlx::query_as(
+        "SELECT p.name, r.id, r.status FROM backup_plans p
+         JOIN LATERAL (SELECT id, status FROM backup_plan_runs
+                        WHERE plan_id = p.id AND status IN ('succeeded', 'partial', 'failed')
+                        ORDER BY id DESC LIMIT 1) r ON true
+         WHERE p.enabled AND r.status IN ('partial', 'failed') ORDER BY p.name",
+    )
+    .fetch_all(db)
+    .await;
+    match rows {
+        Ok(rows) => backup_runs_check_for(&rows),
+        Err(_) => Check::warn(
+            "backups.recent_failures",
+            "cannot read the backup runs",
+            "start the panel once to migrate the database",
+        )
+        .key("backups.recent_failures.unknown"),
+    }
+}
+
+/// `(plan name, run id, status)` of each plan whose last run did not succeed.
+fn backup_runs_check_for(bad: &[(String, i64, String)]) -> Check {
+    if bad.is_empty() {
+        return Check::pass(
+            "backups.recent_failures",
+            "the last run of every plan succeeded",
+        )
+        .key("backups.recent_failures.ok");
+    }
+    let list: Vec<String> = bad
+        .iter()
+        .map(|(name, run, status)| format!("{name} (run #{run}, {status})"))
+        .collect();
+    let shown = doctor::capped_list(&list);
+    Check::warn(
+        "backups.recent_failures",
+        format!("last backup run failed: {shown}"),
+        "see the run's errors in Backups > plan > runs (metrial backup-plan runs <plan>), fix the cause and run the plan again",
+    )
+    .key("backups.recent_failures.some")
+    .param("count", bad.len())
+    .param("plans", shown)
 }
 
 /// The public addresses DNS records use (panel setting, public env value, public interface
@@ -535,6 +613,26 @@ mod tests {
         ]);
         assert_eq!((r.pass, r.warn, r.fail, r.ok), (2, 1, 1, false));
         assert!(Report::new(vec![Check::warn("b", "x", "y")]).ok);
+    }
+
+    #[test]
+    fn channel_and_backup_checks() {
+        assert_eq!(channel_check_for(Some(0)).status, Status::Warn);
+        assert_eq!(channel_check_for(Some(2)).status, Status::Pass);
+        assert_eq!(channel_check_for(None).status, Status::Warn);
+        assert_eq!(backup_runs_check_for(&[]).status, Status::Pass);
+        let c = backup_runs_check_for(&[("Nightly".into(), 42, "failed".into())]);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.message.contains("Nightly") && c.message.contains("#42"));
+        for c in [
+            channel_check_for(Some(0)),
+            channel_check_for(Some(1)),
+            channel_check_for(None),
+            backup_runs_check_for(&[]),
+            backup_runs_check_for(&[("n".into(), 1, "partial".into())]),
+        ] {
+            assert!(c.key.is_some());
+        }
     }
 
     #[tokio::test]

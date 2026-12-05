@@ -356,6 +356,42 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       hint: (p) =>
         `scripts/install.sh --with-pgvector, or apt install postgresql-${p.major}-pgvector`,
     },
+    "systemd.failed_units.ok": { message: () => "no failed units" },
+    "systemd.failed_units.some": {
+      message: (p) => `${p.count} failed unit(s): ${p.units}`,
+      hint: () =>
+        "systemctl status <unit> and journalctl -u <unit>, then fix it or `systemctl reset-failed`",
+    },
+    "packages.broken.ok": { message: () => "no half-configured packages" },
+    "packages.broken.some": {
+      message: (p) => `${p.count} broken package(s): ${p.packages}`,
+      hint: () =>
+        "dpkg --configure -a, then apt-get -f install (a half-configured package blocks upgrades)",
+    },
+    "notifications.channel.ok": {
+      message: (p) => `${p.count} enabled channel(s)`,
+    },
+    "notifications.channel.none": {
+      message: () =>
+        "no enabled notification channel: failures (backups, renewals, deploys) are only visible in the panel",
+      hint: () => "add one with `metrial notify channel add ...`",
+    },
+    "notifications.channel.unknown": {
+      message: () => "cannot read the notification channels",
+      hint: () => "start the panel once to migrate the database",
+    },
+    "backups.recent_failures.ok": {
+      message: () => "the last run of every plan succeeded",
+    },
+    "backups.recent_failures.some": {
+      message: (p) => `last backup run failed: ${p.plans}`,
+      hint: () =>
+        "see the run's errors in Backups > plan > runs (metrial backup-plan runs <plan>), fix the cause and run the plan again",
+    },
+    "backups.recent_failures.unknown": {
+      message: () => "cannot read the backup runs",
+      hint: () => "start the panel once to migrate the database",
+    },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {
       message: () =>
@@ -851,6 +887,42 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         "pgvector kurulu değil: müşteriler vector eklentisini etkinleştiremez",
       hint: (p) =>
         `scripts/install.sh --with-pgvector ya da apt install postgresql-${p.major}-pgvector`,
+    },
+    "systemd.failed_units.ok": { message: () => "başarısız birim yok" },
+    "systemd.failed_units.some": {
+      message: (p) => `${p.count} başarısız birim: ${p.units}`,
+      hint: () =>
+        "systemctl status <birim> ve journalctl -u <birim> ile bak, düzelt ya da `systemctl reset-failed` çalıştır",
+    },
+    "packages.broken.ok": { message: () => "yarım yapılandırılmış paket yok" },
+    "packages.broken.some": {
+      message: (p) => `${p.count} bozuk paket: ${p.packages}`,
+      hint: () =>
+        "dpkg --configure -a, sonra apt-get -f install (yarım yapılandırılmış paket güncellemeleri engeller)",
+    },
+    "notifications.channel.ok": {
+      message: (p) => `${p.count} etkin kanal`,
+    },
+    "notifications.channel.none": {
+      message: () =>
+        "etkin bildirim kanalı yok: hatalar (yedekler, yenilemeler, dağıtımlar) yalnızca panelde görünür",
+      hint: () => "`metrial notify channel add ...` ile bir kanal ekle",
+    },
+    "notifications.channel.unknown": {
+      message: () => "bildirim kanalları okunamıyor",
+      hint: () => "veritabanını taşımak için paneli bir kez başlat",
+    },
+    "backups.recent_failures.ok": {
+      message: () => "her planın son çalıştırması başarılı",
+    },
+    "backups.recent_failures.some": {
+      message: (p) => `son yedek çalıştırması başarısız: ${p.plans}`,
+      hint: () =>
+        "hataları Yedekler > plan > çalıştırmalar bölümünde gör (metrial backup-plan runs <plan>), nedeni düzelt ve planı yeniden çalıştır",
+    },
+    "backups.recent_failures.unknown": {
+      message: () => "yedek çalıştırmaları okunamıyor",
+      hint: () => "veritabanını taşımak için paneli bir kez başlat",
     },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {

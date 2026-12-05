@@ -106,6 +106,10 @@ pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
     out.extend(nginx(cfg));
     out.push(php_fpm(cfg));
     out.push(systemd());
+    if cfg.system {
+        out.extend(failed_units());
+        out.extend(broken_packages());
+    }
     out.extend(firewall(cfg));
     out.push(tools(cfg));
     out.extend(acme(cfg));
@@ -475,6 +479,93 @@ fn systemd() -> Check {
     }
 }
 
+/// Names listed in a warning before "+N more".
+const LIST_CAP: usize = 8;
+
+/// `a, b, c (+2 more)`.
+pub fn capped_list(names: &[String]) -> String {
+    let shown = names
+        .iter()
+        .take(LIST_CAP)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    match names.len().saturating_sub(LIST_CAP) {
+        0 => shown,
+        more => format!("{shown} (+{more} more)"),
+    }
+}
+
+/// Unit names of `systemctl --failed --plain --no-legend` (first column of each line).
+fn parse_failed_units(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            l.trim_start_matches(|c: char| c.is_whitespace() || c == '●' || c == '*')
+                .split_whitespace()
+                .next()
+        })
+        .map(String::from)
+        .collect()
+}
+
+fn failed_units_check(units: &[String]) -> Check {
+    if units.is_empty() {
+        return Check::pass("systemd.failed_units", "no failed units")
+            .key("systemd.failed_units.ok");
+    }
+    Check::warn(
+        "systemd.failed_units",
+        format!("{} failed unit(s): {}", units.len(), capped_list(units)),
+        "systemctl status <unit> and journalctl -u <unit>, then fix it or `systemctl reset-failed`",
+    )
+    .key("systemd.failed_units.some")
+    .param("count", units.len())
+    .param("units", capped_list(units))
+}
+
+fn failed_units() -> Option<Check> {
+    if !Path::new("/run/systemd/system").is_dir() {
+        return None;
+    }
+    let (ok, text) = output("systemctl", &["--failed", "--plain", "--no-legend"])?;
+    ok.then(|| failed_units_check(&parse_failed_units(&text)))
+}
+
+/// Package names of `dpkg --audit`: the report lists one package per indented line, after
+/// unindented explanation lines.
+fn parse_broken_packages(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|l| l.starts_with([' ', '\t']))
+        .filter_map(|l| l.split_whitespace().next())
+        .map(String::from)
+        .collect()
+}
+
+fn broken_packages_check(packages: &[String]) -> Check {
+    if packages.is_empty() {
+        return Check::pass("packages.broken", "no half-configured packages")
+            .key("packages.broken.ok");
+    }
+    Check::warn(
+        "packages.broken",
+        format!(
+            "{} broken package(s): {}",
+            packages.len(),
+            capped_list(packages)
+        ),
+        "dpkg --configure -a, then apt-get -f install (a half-configured package blocks upgrades)",
+    )
+    .key("packages.broken.some")
+    .param("count", packages.len())
+    .param("packages", capped_list(packages))
+}
+
+/// Debian and Ubuntu only: skipped where there is no `dpkg`.
+fn broken_packages() -> Option<Check> {
+    let (ok, text) = output("dpkg", &["--audit"])?;
+    ok.then(|| broken_packages_check(&parse_broken_packages(&text)))
+}
+
 /// A firewall the panel applied must be loaded now and must come back after a reboot.
 fn firewall(cfg: &HostingConfig) -> Option<Check> {
     if !cfg.system {
@@ -630,12 +721,47 @@ mod tests {
     }
 
     #[test]
+    fn failed_units_parse() {
+        let sample = "metrial-helper.service loaded failed failed Metrial helper\n\
+                      ● apt-daily.service    loaded failed failed Daily apt\n";
+        let units = parse_failed_units(sample);
+        assert_eq!(units, ["metrial-helper.service", "apt-daily.service"]);
+        assert!(parse_failed_units("").is_empty());
+        assert_eq!(failed_units_check(&[]).status, Status::Pass);
+        let c = failed_units_check(&units);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.message.contains("apt-daily.service"));
+        let many: Vec<String> = (0..12).map(|i| format!("u{i}.service")).collect();
+        let c = failed_units_check(&many);
+        assert!(c.message.contains("(+4 more)") && !c.message.contains("u11"));
+    }
+
+    #[test]
+    fn broken_packages_parse() {
+        let sample = "The following packages are only half configured, probably due to problems\n\
+configuring them the first time. The configuration should be retried using\n\
+dpkg --configure <package> or the configure menu option in dselect:\n \
+roundcube-core       webmail\n postfix   mail server\n";
+        let pk = parse_broken_packages(sample);
+        assert_eq!(pk, ["roundcube-core", "postfix"]);
+        assert!(parse_broken_packages("").is_empty());
+        assert_eq!(broken_packages_check(&[]).status, Status::Pass);
+        let c = broken_packages_check(&pk);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.message.contains("roundcube-core"));
+    }
+
+    #[test]
     fn every_check_has_a_key() {
         let mut all = checks(&HostingConfig::dev());
         all.extend(acme(&HostingConfig::dev()));
         let base = std::env::temp_dir().join(format!("metrial-doctor-key-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
+        all.push(failed_units_check(&[]));
+        all.push(failed_units_check(&["a.service".into()]));
+        all.push(broken_packages_check(&[]));
+        all.push(broken_packages_check(&["p".into()]));
         all.push(dir_check("x", &base, true, "t, ENV"));
         all.push(dir_check("x", &base.join("nope"), true, "t, ENV"));
         let _ = fs::remove_dir_all(&base);
