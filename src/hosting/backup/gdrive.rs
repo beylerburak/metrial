@@ -1,7 +1,8 @@
 //! Google Drive v3 for backups: OAuth 2.0 (authorization code + PKCE, scope `drive.file`, so
 //! metrial sees only what it created), folders by path, resumable uploads streamed from disk in
 //! 8 MiB chunks with retries, streaming downloads. A refused refresh token (`invalid_grant`) is
-//! [`super::Revoked`]; a full Drive is `ErrorKind::StorageFull`.
+//! [`super::Revoked`]; a full Drive is `ErrorKind::StorageFull`. Failed requests carry Drive's
+//! `reason` and message; rate limits, 429 and 5xx are retried with backoff and jitter.
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -134,6 +135,143 @@ fn form(pairs: &[(&str, &str)]) -> String {
         .ok()
         .and_then(|u| u.query().map(str::to_string))
         .unwrap_or_default()
+}
+
+/// What Drive said about a failed request (the body is read bounded; secrets never appear in it).
+#[derive(Debug, Default, Clone)]
+struct Fault {
+    status: u16,
+    reason: Option<String>,
+    message: Option<String>,
+    retry_after: Option<Duration>,
+}
+
+const ERROR_BODY_MAX: usize = 16 * 1024;
+const RETRY_AFTER_MAX: Duration = Duration::from_secs(60);
+
+impl Fault {
+    fn parse(status: u16, body: &[u8], retry_after: Option<Duration>) -> Self {
+        let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+        let reason = v["error"]["errors"][0]["reason"]
+            .as_str()
+            .or_else(|| v["error"]["details"][0]["reason"].as_str())
+            .map(clean_token);
+        let message = v["error"]["message"]
+            .as_str()
+            .or_else(|| v["error"]["errors"][0]["message"].as_str())
+            .map(clean_message)
+            .filter(|m| !m.is_empty());
+        Self {
+            status,
+            reason: reason.filter(|r| !r.is_empty()),
+            message,
+            retry_after,
+        }
+    }
+
+    async fn read(mut response: Response) -> Self {
+        let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(|s| Duration::from_secs(s).min(RETRY_AFTER_MAX));
+        let mut body = Vec::new();
+        while let Ok(Some(chunk)) = response.chunk().await {
+            let room = ERROR_BODY_MAX - body.len();
+            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            if body.len() >= ERROR_BODY_MAX {
+                break;
+            }
+        }
+        Self::parse(status, &body, retry_after)
+    }
+
+    fn reason(&self) -> &str {
+        self.reason.as_deref().unwrap_or_default()
+    }
+
+    /// 429, 5xx and the transient 403 reasons are worth another try.
+    fn retryable(&self) -> bool {
+        match self.status {
+            429 | 500..=599 => true,
+            403 => matches!(
+                self.reason(),
+                "userRateLimitExceeded" | "rateLimitExceeded" | "backendError"
+            ),
+            _ => false,
+        }
+    }
+
+    fn describe(&self, what: &str) -> String {
+        let detail = match (&self.reason, &self.message) {
+            (Some(r), Some(m)) => format!(" {r}: {m}"),
+            (Some(r), None) => format!(" {r}"),
+            (None, Some(m)) => format!(": {m}"),
+            (None, None) => String::new(),
+        };
+        let hint = match self.reason() {
+            "storageQuotaExceeded" => {
+                ". Google Drive is full: free up space or use another account"
+            }
+            "dailyLimitExceeded" | "uploadLimitExceeded" => {
+                ". Drive's daily upload limit for this account was reached (about 750 GB per day); it resets within 24 hours"
+            }
+            "insufficientPermissions" | "appNotAuthorizedToFile" => {
+                ". Reconnect the destination so metrial regains access"
+            }
+            _ => "",
+        };
+        format!("{what} (HTTP {}{detail}){hint}", self.status)
+    }
+
+    fn into_error(self, what: &str) -> io::Error {
+        let kind = if self.reason() == "storageQuotaExceeded" {
+            io::ErrorKind::StorageFull
+        } else {
+            io::ErrorKind::Other
+        };
+        io::Error::new(kind, self.describe(what))
+    }
+}
+
+/// A reason is a short identifier; anything else is dropped.
+fn clean_token(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '.')
+        .take(64)
+        .collect()
+}
+
+/// A short single-line message with URLs removed (they can carry tokens).
+fn clean_message(s: &str) -> String {
+    let words: Vec<&str> = s
+        .split_whitespace()
+        .map(|w| {
+            if w.contains("://") || w.contains("access_token") {
+                "<url>"
+            } else {
+                w
+            }
+        })
+        .collect();
+    words
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(160)
+        .collect()
+}
+
+/// Exponential backoff with jitter (50-100% of the step), at least Retry-After; the step is
+/// capped at 32x the base (32 s by default, so six attempts stay well under 3 minutes).
+fn backoff_delay(base: Duration, attempt: u32, retry_after: Option<Duration>) -> Duration {
+    let step = base * 2u32.pow(attempt.saturating_sub(1).min(5));
+    let mut r = [0u8; 2];
+    let _ = getrandom::fill(&mut r);
+    let jitter = 0.5 + 0.5 * (u16::from_le_bytes(r) as f64 / u16::MAX as f64);
+    step.mul_f64(jitter).max(retry_after.unwrap_or_default())
 }
 
 async fn read_json(response: Response, max: usize) -> io::Result<Value> {
@@ -365,6 +503,7 @@ impl Drive {
     ) -> io::Result<Response> {
         let mut renew = false;
         let mut attempt = 0;
+        let mut retry_after = None;
         loop {
             attempt += 1;
             let token = self.access_token(renew).await?;
@@ -377,35 +516,19 @@ impl Drive {
                     continue;
                 }
                 Ok(r) => {
-                    let status = r.status();
-                    let reason = read_json(r, 64 * 1024).await.ok().and_then(|v| {
-                        v["error"]["errors"][0]["reason"]
-                            .as_str()
-                            .map(str::to_string)
-                    });
-                    match (status.as_u16(), reason.as_deref()) {
-                        (403, Some("storageQuotaExceeded")) => {
-                            return Err(io::Error::new(
-                                io::ErrorKind::StorageFull,
-                                "Google Drive is full",
-                            ));
-                        }
-                        (404, _) => {
+                    let fault = Fault::read(r).await;
+                    match fault.status {
+                        404 => {
                             return Err(io::Error::new(
                                 io::ErrorKind::NotFound,
                                 "Drive file not found",
                             ));
                         }
-                        (403, Some("rateLimitExceeded" | "userRateLimitExceeded"))
-                        | (429, _)
-                        | (500..=599, _) => format!("Google Drive HTTP {}", status.as_u16()),
-                        _ => {
-                            return Err(err(format!(
-                                "Google Drive HTTP {}{}",
-                                status.as_u16(),
-                                reason.map(|r| format!(" ({r})")).unwrap_or_default()
-                            )));
+                        _ if fault.retryable() => {
+                            retry_after = fault.retry_after;
+                            fault.describe("Google Drive request failed")
                         }
+                        _ => return Err(fault.into_error("Google Drive refused the request")),
                     }
                 }
                 Err(_) => "Google Drive request failed".to_string(),
@@ -413,7 +536,8 @@ impl Drive {
             if attempt >= ATTEMPTS {
                 return Err(err(retry));
             }
-            tokio::time::sleep(self.ep.backoff * 2u32.pow(attempt - 1)).await;
+            tokio::time::sleep(backoff_delay(self.ep.backoff, attempt, retry_after)).await;
+            retry_after = None;
         }
     }
 
@@ -692,6 +816,17 @@ impl Drive {
         Ok(Err(v["id"].as_str().unwrap_or_default().to_string()))
     }
 
+    /// Waits, then asks the session where it stands: the upload continues from the server's
+    /// acknowledged offset (or is already complete).
+    async fn resume(&self, session: &str, total: u64, wait: Duration) -> io::Result<Resume> {
+        tokio::time::sleep(wait).await;
+        match self.received(session, total).await? {
+            Ok(o) => Ok(Resume::At(o)),
+            Err(id) if !id.is_empty() => Ok(Resume::Done(id)),
+            Err(_) => Err(err("Drive upload status")),
+        }
+    }
+
     async fn send_chunks(
         &self,
         session: &str,
@@ -733,54 +868,32 @@ impl Drive {
                 Ok(r) if r.status() == StatusCode::NOT_FOUND || r.status() == StatusCode::GONE => {
                     return Err(io::Error::new(io::ErrorKind::NotFound, "upload session"));
                 }
-                Ok(r) if r.status() == StatusCode::FORBIDDEN => {
-                    let v = read_json(r, 64 * 1024).await.unwrap_or(Value::Null);
-                    if v["error"]["errors"][0]["reason"] == "storageQuotaExceeded" {
-                        return Err(io::Error::new(
-                            io::ErrorKind::StorageFull,
-                            "Google Drive is full",
-                        ));
-                    }
-                    return Err(err("Google Drive refused the upload (HTTP 403)"));
-                }
-                Ok(r)
-                    if r.status().is_server_error()
-                        || r.status() == StatusCode::TOO_MANY_REQUESTS
-                        || r.status() == StatusCode::UNAUTHORIZED =>
-                {
-                    if r.status() == StatusCode::UNAUTHORIZED {
+                Ok(r) => {
+                    let fault = Fault::read(r).await;
+                    if fault.status == 401 {
                         self.access_token(true).await?;
+                    } else if !fault.retryable() {
+                        return Err(fault.into_error("Google Drive refused the upload"));
                     }
                     failures += 1;
                     if failures >= ATTEMPTS {
-                        return Err(err(format!(
-                            "Google Drive upload: HTTP {}",
-                            r.status().as_u16()
-                        )));
+                        return Err(fault.into_error("Google Drive upload failed"));
                     }
-                    tokio::time::sleep(self.ep.backoff * 2u32.pow(failures - 1)).await;
-                    match self.received(session, total).await? {
-                        Ok(o) => offset = o,
-                        Err(id) if !id.is_empty() => return Ok(id),
-                        Err(_) => return Err(err("Drive upload status")),
+                    let wait = backoff_delay(self.ep.backoff, failures, fault.retry_after);
+                    match self.resume(session, total, wait).await? {
+                        Resume::At(o) => offset = o,
+                        Resume::Done(id) => return Ok(id),
                     }
-                }
-                Ok(r) => {
-                    return Err(err(format!(
-                        "Google Drive upload: HTTP {}",
-                        r.status().as_u16()
-                    )));
                 }
                 Err(_) => {
                     failures += 1;
                     if failures >= ATTEMPTS {
-                        return Err(err("Google Drive upload failed"));
+                        return Err(err("Google Drive upload failed: network error"));
                     }
-                    tokio::time::sleep(self.ep.backoff * 2u32.pow(failures - 1)).await;
-                    match self.received(session, total).await? {
-                        Ok(o) => offset = o,
-                        Err(id) if !id.is_empty() => return Ok(id),
-                        Err(_) => return Err(err("Drive upload status")),
+                    let wait = backoff_delay(self.ep.backoff, failures, None);
+                    match self.resume(session, total, wait).await? {
+                        Resume::At(o) => offset = o,
+                        Resume::Done(id) => return Ok(id),
                     }
                 }
             }
@@ -850,6 +963,11 @@ impl Drive {
     }
 }
 
+enum Resume {
+    At(u64),
+    Done(String),
+}
+
 fn range_end(r: &Response) -> u64 {
     r.headers()
         .get("range")
@@ -906,5 +1024,95 @@ mod tests {
         assert!(split_path("a/../b").is_err());
         assert_eq!(split_path("/a//b/").unwrap(), vec!["a", "b"]);
         assert_eq!(quote("it's\\"), "'it\\'s\\\\'");
+    }
+    fn fault(status: u16, body: &str) -> Fault {
+        Fault::parse(status, body.as_bytes(), None)
+    }
+    fn body(reason: &str, message: &str) -> String {
+        format!(
+            r#"{{"error":{{"code":403,"errors":[{{"reason":"{reason}","message":"{message}"}}],"message":"{message}"}}}}"#
+        )
+    }
+    #[test]
+    fn error_bodies_name_the_reason() {
+        let f = fault(
+            403,
+            &body("userRateLimitExceeded", "User rate limit exceeded"),
+        );
+        assert_eq!(
+            f.describe("Google Drive refused the upload"),
+            "Google Drive refused the upload (HTTP 403 userRateLimitExceeded: User rate limit exceeded)"
+        );
+        for reason in [
+            "rateLimitExceeded",
+            "storageQuotaExceeded",
+            "dailyLimitExceeded",
+            "uploadLimitExceeded",
+            "insufficientPermissions",
+            "appNotAuthorizedToFile",
+        ] {
+            let f = fault(403, &body(reason, "m"));
+            assert_eq!(f.reason(), reason);
+            assert!(f.describe("x").contains(reason));
+        }
+        assert_eq!(fault(500, "<html>oops").describe("x"), "x (HTTP 500)");
+        assert_eq!(fault(500, "").reason(), "");
+    }
+    #[test]
+    fn limits_get_hints() {
+        let d = fault(403, &body("dailyLimitExceeded", "Daily Limit Exceeded")).describe("x");
+        assert!(
+            d.contains("daily upload limit") && d.contains("24 hours"),
+            "{d}"
+        );
+        let d = fault(403, &body("uploadLimitExceeded", "m")).describe("x");
+        assert!(d.contains("daily upload limit"), "{d}");
+        let f = fault(403, &body("storageQuotaExceeded", "m"));
+        assert!(f.describe("x").contains("Google Drive is full"));
+        assert_eq!(f.into_error("x").kind(), io::ErrorKind::StorageFull);
+    }
+    #[test]
+    fn messages_are_short_and_carry_no_urls() {
+        let long = "a ".repeat(300);
+        let f = fault(403, &body("rateLimitExceeded", &long));
+        assert!(f.message.unwrap().len() <= 160);
+        let f = fault(
+            403,
+            &body("x", "see https://host/?access_token=abc for more"),
+        );
+        let d = f.describe("x");
+        assert!(!d.contains("abc") && !d.contains("https"), "{d}");
+    }
+    #[test]
+    fn retry_classification() {
+        assert!(fault(429, "").retryable());
+        assert!(fault(500, "").retryable());
+        assert!(fault(503, "").retryable());
+        for r in ["userRateLimitExceeded", "rateLimitExceeded", "backendError"] {
+            assert!(fault(403, &body(r, "m")).retryable(), "{r}");
+        }
+        for r in [
+            "storageQuotaExceeded",
+            "dailyLimitExceeded",
+            "uploadLimitExceeded",
+            "insufficientPermissions",
+        ] {
+            assert!(!fault(403, &body(r, "m")).retryable(), "{r}");
+        }
+        assert!(!fault(403, "").retryable());
+        assert!(!fault(400, "").retryable());
+    }
+    #[test]
+    fn backoff_grows_with_jitter_and_honors_retry_after() {
+        let base = Duration::from_millis(1000);
+        for attempt in 1..=6 {
+            let d = backoff_delay(base, attempt, None);
+            let step = base * 2u32.pow((attempt - 1).min(5));
+            assert!(d >= step / 2 && d <= step, "{attempt}: {d:?}");
+        }
+        let total: Duration = (1..ATTEMPTS).map(|a| backoff_delay(base, a, None)).sum();
+        assert!(total < Duration::from_secs(120));
+        let d = backoff_delay(base, 1, Some(Duration::from_secs(20)));
+        assert_eq!(d, Duration::from_secs(20));
     }
 }

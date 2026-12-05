@@ -131,3 +131,20 @@ as `<domain>-<date>-<id>.tar.zst`, incremental snapshots in the encrypted reposi
 - "Drive is full": the run fails with that message; free space or buy storage, then run again.
 - The picked folder was deleted or the app's access to it removed: runs fail with "Drive file not
   found"; choose a folder again (earlier backups in it are gone with it).
+
+## Errors and limits
+
+A failed run names Drive's own reason, for example `Google Drive refused the upload (HTTP 403
+userRateLimitExceeded: User rate limit exceeded)`. Tokens and URLs are never part of the text.
+
+- **Retried automatically:** HTTP 429, 5xx and 403 with `userRateLimitExceeded`,
+  `rateLimitExceeded` or `backendError`. Up to six attempts with exponential backoff and jitter
+  (about 30 s of waiting in total at the default; `Retry-After` is honoured). Resumable uploads
+  ask the session how much it received and continue from that offset.
+- **`dailyLimitExceeded` / `uploadLimitExceeded`:** Drive caps uploads at about 750 GB per day
+  per user. The run fails at once; the limit resets within 24 hours, so run again later or
+  spread large plans over several days.
+- **`storageQuotaExceeded`:** the Drive is full (destination is marked). Free space or buy storage.
+- **`insufficientPermissions` / `appNotAuthorizedToFile`:** reconnect the destination.
+- A run that fails because Drive refused data shows the Drive error, not the follow-up
+  "Broken pipe" from reading the home or a mailbox.
