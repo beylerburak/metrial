@@ -173,7 +173,11 @@ and [architecture.md](architecture.md).
 - Secret values (build and app variables) are encrypted at rest under a master key; see
   [install.md](install.md#secret-key).
 - Search (⌘K and list pages) ignores case and accents, Turkish letters included.
-- `metrial doctor` checks the installation (also MCP `doctor`, `GET /api/doctor`).
+- `metrial doctor` checks the installation (also MCP `doctor`, `GET /api/doctor`). Besides setup
+  checks it warns (never fails) about failed systemd units (`systemd.failed_units`),
+  half-configured Debian packages (`packages.broken`, from `dpkg --audit`), no enabled notification
+  channel (`notifications.channel`) and backup plans whose last run failed or was partial
+  (`backups.recent_failures`). The first two run on a server (system mode) only.
 
 ## Email hosting
 

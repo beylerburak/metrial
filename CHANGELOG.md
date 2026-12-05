@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `metrial doctor` warns about problems that went unnoticed for days: failed systemd units
+  (`systemd.failed_units`) and half-configured Debian packages from `dpkg --audit`
+  (`packages.broken`) on a server, no enabled notification channel (`notifications.channel`), and
+  backup plans whose last run failed or was partial (`backups.recent_failures`). Warnings never
+  change the exit code.
 - Staff role: employees who work on every customer's subscriptions through the web panel and MCP
   without full admin power (deny by default, explicit allowlists). Admins create the team with
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
