@@ -1,7 +1,7 @@
 //! Rollback: makes the kept release of an earlier deployment live again. Recorded as a
 //! deployment of kind `rollback` (with the commit of the release) so the history shows it.
 
-/// `id, domain_id, kind, status, release_kept, commit_sha, commit_message` of a deployment.
+/// Identity, status, commit and shared paths of a candidate deployment.
 type TargetRow = (
     i64,
     i64,
@@ -10,6 +10,7 @@ type TargetRow = (
     bool,
     Option<String>,
     Option<String>,
+    Vec<String>,
 );
 
 use super::{
@@ -60,16 +61,17 @@ async fn start(
     if has_active_deployment(&mut tx, domain_id).await? {
         return Err(CoreError::conflict("a deployment is already running"));
     }
-    let target: Option<(i64, Option<String>, Option<String>)> = match to {
+    let target = match to {
         Some(to) => {
             let row: Option<TargetRow> = sqlx::query_as(
-                "SELECT id, domain_id, kind, status, release_kept, commit_sha, commit_message
+                "SELECT id, domain_id, kind, status, release_kept, commit_sha, commit_message,
+                        shared_paths
                      FROM deployments WHERE id = $1",
             )
             .bind(to)
             .fetch_optional(&mut *tx)
             .await?;
-            let (id, dom, kind, status, kept, sha, msg) =
+            let (id, dom, kind, status, kept, sha, msg, shared_paths) =
                 row.ok_or_else(|| CoreError::not_found("deployment"))?;
             if dom != domain_id {
                 return Err(CoreError::invalid("the deployment belongs to another site"));
@@ -82,11 +84,11 @@ async fn start(
             if g.live_deployment_id == Some(id) {
                 return Err(CoreError::conflict("that release is already live"));
             }
-            Some((id, sha, msg))
+            Some((id, sha, msg, shared_paths))
         }
         None => {
             sqlx::query_as(
-                "SELECT id, commit_sha, commit_message FROM deployments
+                "SELECT id, commit_sha, commit_message, shared_paths FROM deployments
                  WHERE domain_id = $1 AND kind = 'deploy' AND status = 'succeeded'
                    AND release_kept AND ($2::bigint IS NULL OR id < $2)
                  ORDER BY id DESC LIMIT 1",
@@ -97,7 +99,7 @@ async fn start(
             .await?
         }
     };
-    let (target, sha, message) =
+    let (target, sha, message, shared_paths) =
         target.ok_or_else(|| CoreError::conflict("there is no earlier release to go back to"))?;
     log.detail("release_of", target);
     let id: i64 = sqlx::query_scalar(
@@ -121,6 +123,7 @@ async fn start(
         site: site.name,
         docroot,
         release: target,
+        shared_paths,
     };
     core.spawn(execute(
         core.clone(),

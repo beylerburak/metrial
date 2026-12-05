@@ -44,9 +44,9 @@ following them) and sockets/FIFOs/devices; restore takes plain files and folders
 subscription with rootless containers is read inside its own user namespace (`podman unshare`
 in a transient unit with the container units' sandbox, `metrial __backup-home`), so volume
 files owned by the image's users (the subscription's subordinate uids) are included; never as
-host root. Git deploy working copies (`.deploy/<site>/repo`: clone, dependencies, build output)
-are always skipped: the next deployment clones them again. Releases (`.deploy/<site>/releases`)
-are backed up.
+host root. Git deploy working copies and temporary build workspaces (`.deploy/<site>/repo`
+and `.deploy/<site>/build`) are recreated by the next deployment. Home backups include releases
+(`.deploy/<site>/releases`) and persistent Git data (`shared/<site domain>/`) unless excluded.
 The file worker, compressor and dump clients use idle I/O priority and nice 19. Database
 dumps use configured admin clients; imports use database credentials and the subscription's
 Linux identity. No shell is used to construct these commands.
@@ -92,11 +92,14 @@ files absent from the backup. `database` restores one source name (use `engine:n
 disambiguate); `full` overlays files, restores all databases and applies subscription terms,
 PHP, missing domains, cron, runtime and git/build settings through existing core operations.
 Existing additional domain definitions are kept, not overwritten. Certificate keys and secret
-runtime/build variables need operator setup. No global customer/plan records are recreated;
+runtime/build variables need operator setup. Redeploy Git sites after restoring to recreate
+their shared links. No global customer/plan records are recreated;
 the source plan and customer must still exist. TLS certificates must be reissued for clones.
 
 To clone, supply `clone_domain`: a new subscription is provisioned on the source customer
 and plan, domain suffixes are remapped, database user prefixes follow the new subscription.
+Restored home files keep their original paths. Move each renamed site's
+`shared/<old site domain>/` directory to `shared/<new site domain>/` before redeploying.
 New database passwords are returned once; save them and update application configuration.
 Existing database passwords are never rotated; provide them in the restore `passwords`
 object, keyed by `engine:source_name` (or source name if unique). CLI reads this JSON from

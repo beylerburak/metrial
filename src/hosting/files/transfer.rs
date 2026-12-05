@@ -2,7 +2,7 @@ use super::*;
 use cap_std::fs::{OpenOptions, OpenOptionsExt, Permissions, PermissionsExt};
 use std::io::{Read, Seek, SeekFrom, Write};
 
-pub(super) fn temp_name() -> Result<String> {
+pub(in crate::hosting) fn temp_name() -> Result<String> {
     let mut bytes = [0u8; 24];
     getrandom::fill(&mut bytes).map_err(|e| FilesError::Io(e.to_string()))?;
     Ok(format!(

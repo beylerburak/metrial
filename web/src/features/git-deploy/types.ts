@@ -12,6 +12,8 @@ export type SiteGit = {
   subdir: string
   /** Extra repository paths that also trigger this site on a push (shared packages). */
   watch_paths: string[]
+  /** Paths kept across releases, relative to the deployed tree. */
+  shared_paths: string[]
   /** Deploy on a webhook push. */
   auto_deploy: boolean
   keep_releases: number
@@ -50,6 +52,7 @@ export type SiteGitInput = {
   branch?: string
   subdir?: string
   watch_paths?: string[]
+  shared_paths?: string[]
   auto_deploy?: boolean
   keep_releases?: number
 }

@@ -334,6 +334,7 @@ mod tests {
             release: 1,
             keep: 5,
             limits: None,
+            shared_paths: Vec::new(),
         }
     }
 
@@ -381,6 +382,7 @@ mod tests {
                     site: "a.test".into(),
                     docroot: "httpdocs".into(),
                     release: 1,
+                    shared_paths: Vec::new(),
                 },
             },
         ]
@@ -424,7 +426,7 @@ mod tests {
             };
             assert!(refused(&c, req, vec![]), "site {site:?}");
         }
-        for docroot in ["../x", ".deploy", "/etc", "logs"] {
+        for docroot in ["../x", ".deploy", "/etc", "logs", "shared", "shared/site"] {
             let req = Req::Activate {
                 spec: ActivateSpec {
                     domain: d.clone(),
@@ -432,6 +434,7 @@ mod tests {
                     site: "a.test".into(),
                     docroot: docroot.into(),
                     release: 1,
+                    shared_paths: Vec::new(),
                 },
             };
             assert!(refused(&c, req, vec![]), "docroot {docroot:?}");

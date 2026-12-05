@@ -12,6 +12,8 @@ mod types;
 pub mod userns;
 mod zipout;
 pub use import::ImportRules;
+pub(super) use ops::copy_tree;
+pub(super) use transfer::temp_name;
 pub use types::*;
 
 use super::{HostingConfig, SiteSpec, guard};

@@ -186,6 +186,7 @@ mod tests {
             ".",
             "dist",
             "public",
+            "shared",
             "build/web",
             ".output/public",
             "_site",

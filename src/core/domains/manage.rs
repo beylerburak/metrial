@@ -129,7 +129,7 @@ pub(crate) fn check(input: &NewDomain) -> CoreResult<Checked> {
             };
             if !valid_docroot(&docroot) {
                 return Err(CoreError::invalid(
-                    "document root must be a relative folder like site/public (letters, digits, . _ -; not logs or repo)",
+                    "document root must be a relative folder like site/public (letters, digits, . _ -). Top-level logs, repo and shared are reserved",
                 ));
             }
             (Some(docroot), None, None)
@@ -383,6 +383,8 @@ mod tests {
         assert!(check(&on).unwrap().www, "explicit www wins");
         let s = check(&input("blog.example.com", "subdomain")).unwrap();
         assert!(!s.www);
+        let s = check(&input("shared.example.com", "subdomain")).unwrap();
+        assert_eq!(s.docroot.as_deref(), Some("shared.example.com"));
         let a = check(&input("example.net", "alias")).unwrap();
         assert_eq!(a.docroot.as_deref(), Some("httpdocs"));
         let mut r = input("old.test", "redirect");
@@ -400,6 +402,9 @@ mod tests {
         assert!(check(&d).is_err());
         d.docroot = Some("logs".into());
         assert!(check(&d).is_err());
+        let mut s = input("shared.a.test", "subdomain");
+        s.docroot = Some("shared".into());
+        assert!(check(&s).is_err());
         d.docroot = Some("/site/public/".into());
         assert_eq!(check(&d).unwrap().docroot.as_deref(), Some("site/public"));
         let mut a = input("a.test", "alias");

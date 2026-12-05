@@ -117,6 +117,8 @@ async fn save(core: &Core, log: &mut Entry, input: SetBuild) -> CoreResult<Build
     let current = git_row(&mut *tx, id)
         .await?
         .ok_or_else(|| CoreError::not_found("git repository"))?;
+    git::validate_shared_roots(&current.shared_paths, &site.docroot()?, &publish_dir)
+        .map_err(|e| CoreError::invalid(e.to_string()))?;
     let env = resolve_env(input.env, &stored_env(current.build_env), &[])?;
     let names = |secret: bool| -> Vec<&str> {
         env.iter()
@@ -233,6 +235,7 @@ pub async fn detect(core: &Core, domain_id: i64) -> CoreResult<Detection> {
         branch: g.branch,
         subdir: g.subdir,
         build: BuildSpec::default(),
+        shared_paths: Vec::new(),
         release: 1,
         keep: 1,
         limits: None,

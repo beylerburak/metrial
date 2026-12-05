@@ -186,12 +186,13 @@ async fn start(
         .fetch_one(&mut *tx)
         .await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO deployments (subscription_id, domain_id, trigger)
-         VALUES ($1, $2, $3) RETURNING id",
+        "INSERT INTO deployments (subscription_id, domain_id, trigger, shared_paths)
+         VALUES ($1, $2, $3, $4) RETURNING id",
     )
     .bind(site.subscription_id)
     .bind(domain_id)
     .bind(trigger)
+    .bind(&g.shared_paths)
     .fetch_one(&mut *tx)
     .await?;
     let deployment = get_row(&mut tx, id).await?;
@@ -222,6 +223,7 @@ async fn start(
         url: g.url,
         branch: g.branch,
         subdir: g.subdir,
+        shared_paths: g.shared_paths,
         build: super::build::spec(g.build_command, g.publish_dir, shared, g.build_env),
         release: id,
         keep: g.keep_releases.clamp(1, git::MAX_KEEP as i32) as u32,

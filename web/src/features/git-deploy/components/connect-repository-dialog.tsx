@@ -64,7 +64,12 @@ function ConnectForm({
   const d = t.dialog
   const [autoDeploy, setAutoDeploy] = useState(repo?.auto_deploy ?? true)
   const [advanced, setAdvanced] = useState(
-    Boolean(repo && (repo.watch_paths.length > 0 || repo.keep_releases !== 5))
+    Boolean(
+      repo &&
+      (repo.watch_paths.length > 0 ||
+        repo.shared_paths?.length > 0 ||
+        repo.keep_releases !== 5)
+    )
   )
 
   function close() {
@@ -84,6 +89,10 @@ function ConnectForm({
         watch_paths: readString(form, "watch_paths")
           .split("\n")
           .map((line) => line.trim())
+          .filter(Boolean),
+        shared_paths: readString(form, "shared_paths")
+          .split(/[,\n]/)
+          .map((path) => path.trim())
           .filter(Boolean),
         auto_deploy: autoDeploy,
         keep_releases: Number(readString(form, "keep_releases")) || 5,
@@ -169,6 +178,19 @@ function ConnectForm({
                     spellCheck={false}
                   />
                   <FieldDescription>{d.watchPathsHint}</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="git-shared">{d.sharedPaths}</FieldLabel>
+                  <Textarea
+                    id="git-shared"
+                    name="shared_paths"
+                    defaultValue={repo?.shared_paths?.join("\n") ?? ""}
+                    placeholder={d.sharedPathsPlaceholder}
+                    className="font-mono"
+                    rows={3}
+                    spellCheck={false}
+                  />
+                  <FieldDescription>{d.sharedPathsHint}</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="git-keep">{d.keepReleases}</FieldLabel>

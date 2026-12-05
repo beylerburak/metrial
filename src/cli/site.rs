@@ -99,6 +99,7 @@ pub fn deploy(domain: String, user: String, repo: String, branch: String) -> boo
         branch,
         subdir: String::new(),
         build: git::BuildSpec::default(),
+        shared_paths: Vec::new(),
         release,
         keep: 5,
         limits: None,

@@ -81,6 +81,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial git show <domain>
        metrial git connect <domain> --url <url> [--branch main] [--subdir sites/shop]
                        [--watch packages/ui,lib] [--keep 5] [--auto-deploy on|off]
+                       [--shared <path>]...          --shared= clears the list
                                                      same URL in a subscription = same deploy
                                                      key and webhook
        metrial git disconnect <domain> --yes          live files stay
@@ -1068,6 +1069,7 @@ mod tests {
                 branch: "main".into(),
                 subdir: None,
                 watch: None,
+                shared: None,
                 keep: None,
                 auto_deploy: None,
             })

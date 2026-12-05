@@ -1,7 +1,7 @@
-# Git deploy: builds and monorepos
+# Git deploy: builds, shared paths and monorepos
 
-How metrial runs build commands of git-deployed sites (and container image builds) without
-letting them take the server down, and how a push to a monorepo picks the sites it concerns.
+How metrial runs builds, keeps application data across releases, and picks the sites to deploy
+when a push reaches a monorepo.
 The connection, deploy, rollback and webhook API are in the [README](../README.md) (section *Git deploy*).
 
 ## Builds
@@ -79,6 +79,60 @@ of a subscription, so all sites of one repository, share one pnpm store and down
 package once. A build variable of the same name overrides it. Removing the subscription
 removes its cache.
 
+## Shared paths
+
+Configure **Shared paths** in the site's Git deploy settings to persist uploads, JSON data or
+SQLite across deployments. Enter relative file or directory paths, one per line or separated by
+commas. In the CLI, repeat `--shared` to replace the list.
+
+```sh
+metrial git connect example.com --url git@github.com:acme/site.git \
+  --shared uploads --shared data/app.sqlite
+metrial git show example.com
+```
+
+The HTTP API takes `shared_paths` on `PUT /api/domains/{id}/git`, and MCP takes the same field
+on `git_connect`. Omit it to keep the current list. An empty array, an empty field in the web form,
+or `--shared=` in the CLI clears the list for future deployments. Updates appear in the
+`git.connect` action log.
+
+A site can configure up to 20 paths, each at most 200 bytes. Paths use letters, digits, dots,
+underscores, hyphens and slashes. Use plain relative paths and keep them disjoint. Dot segments,
+`.git` segments, duplicates and nested entries are rejected. For example, use either `data` or
+`data/app.sqlite` for a given file. Sharing the directory also preserves SQLite sidecar files and
+supports apps that replace files with an atomic rename. Limit the paths to data you intend to
+expose through the deployed tree, since static files may be served by the site's web server.
+
+The subscription user stores each item under `<subscription home>/shared/<site domain>/<path>`.
+For example, `example.com` and `shop.example.com` can each declare `data` and get separate
+directories. The top-level `shared` folder is reserved for this storage. A Git publish directory
+is relative to the build folder inside the checkout or build workspace, so it can be named
+`shared` there. If an existing site's document root is under the top-level `shared` folder,
+relocate it before enabling shared paths for the subscription. To bring existing production
+data into shared storage, copy it into the site's directory before the first deployment with
+shared paths.
+
+For a site without a build command, metrial copies the publish directory into the release and
+seeds missing shared items from that copy. For a site with a build command, metrial first copies
+the checkout into a temporary workspace. It looks for initial content in the publish directory
+if it already exists, then in the site's build folder. It creates the shared links in the build
+folder before running the command, so prerendering and other build steps can read the current
+data. After the build, the published release gets links at the same paths relative to its root.
+The normal rsync safety checks still apply to repository symlinks.
+
+An absent path with no seed starts as an empty directory. To share a standalone file, include
+a regular seed file in the repository or create it in shared storage before deploying.
+Seeding copies regular files and directories and preserves any existing shared item. Existing
+symlinks in a shared target or a path to it are refused. The application can change shared data
+during runtime and during builds, and those changes persist even if a build fails.
+
+Rollback uses the selected release's recorded paths to recreate links to the site's current
+shared data. Older releases that predate shared path configuration keep their original files.
+Pruning releases, clearing the settings, and disconnecting Git leave the shared data in place.
+Subscription backups include the contents of `shared/<site domain>` with the home files unless
+excluded. After restoring those files, redeploy to recreate the links. For a clone with
+renamed domains, move the restored directories to their new domain names before redeploying.
+
 ## Monorepos: which sites a push deploys
 
 Without more information a site deploys when a pushed file lies in its subdirectory or one of
@@ -126,21 +180,9 @@ the host and the port metrial assigns:
 
 (`HOSTNAME` is only read by Next's standalone `server.js`.)
 
-**Data the app writes lives outside the release.** Every deployment is a fresh copy of the
-repository in `.deploy/<site>/releases/<id>`, and `httpdocs` switches to it. Anything the app
-writes into its own tree (an admin panel's JSON content, uploads, form submissions) is gone
-after the next deploy. Keep it in a folder of the subscription home and link it in:
-
-- The release is copied with `rsync --safe-links`, so links that point outside the repository
-  are dropped. Create them when the app starts, not only in the build: make the site command a
-  small script in the subscription home that links the folders into the working directory and
-  then `exec`s the server.
-- If pages are prerendered from that data, link it in the build command too, so the build
-  reads the live data and not the copy in the repository.
-- Seed the folder from the repository once and never overwrite it (`cp -rn`); after go-live the
-  live data, not git, is the source.
-- Never place it under `httpdocs` or another path nginx can serve: form submissions often hold
-  personal data.
+**Data the app writes lives outside the release.** Configure [shared paths](#shared-paths)
+for app data that must survive the next deploy, such as uploads or content written by an admin
+panel.
 
 **Files added at runtime are not served from `public/`.** `next start` only serves files that
 were in `public/` when it started, so an image uploaded after that returns 404. Serve uploads

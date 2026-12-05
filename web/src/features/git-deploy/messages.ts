@@ -65,6 +65,10 @@ export const gitDeployMessages = defineMessages({
       watchPathsPlaceholder: "packages/ui\npackages/config",
       watchPathsHint:
         "One path per line. A push that changes them also deploys this site (shared packages).",
+      sharedPaths: "Shared paths",
+      sharedPathsPlaceholder: "uploads\ndata/app.sqlite",
+      sharedPathsHint:
+        "Enter up to 20 relative file or folder paths, separated by commas or new lines. Their contents persist across deployments.",
       keepReleases: "Releases kept",
       keepReleasesHint:
         "How many earlier releases stay on disk for a rollback (1 to 50).",
@@ -72,7 +76,7 @@ export const gitDeployMessages = defineMessages({
       autoDeployHint:
         "Deploy when the webhook reports a push that touches this site.",
       invalid:
-        "Enter an https:// or SSH repository address, a valid branch and relative folders.",
+        "Enter an https:// or SSH repository address, a valid branch and valid relative paths.",
       connectSubmit: "Connect",
       editSubmit: "Save",
       footnote:
@@ -294,13 +298,17 @@ export const gitDeployMessages = defineMessages({
       watchPathsPlaceholder: "packages/ui\npackages/config",
       watchPathsHint:
         "Satır başına bir yol. Bunları değiştiren bir push bu siteyi de dağıtır (ortak paketler).",
+      sharedPaths: "Paylaşılan yollar",
+      sharedPathsPlaceholder: "uploads\ndata/app.sqlite",
+      sharedPathsHint:
+        "En fazla 20 göreli dosya veya klasör yolunu virgülle ayırarak ya da ayrı satırlara yaz. İçerikleri dağıtımlar arasında korunur.",
       keepReleases: "Tutulan sürüm sayısı",
       keepReleasesHint:
         "Geri alma için diskte kaç eski sürüm kalsın (1 ile 50 arası).",
       autoDeploy: "Push'ta dağıt",
       autoDeployHint: "Webhook bu siteyi etkileyen bir push bildirince dağıt.",
       invalid:
-        "Geçerli bir https:// ya da SSH depo adresi, dal adı ve göreli klasörler gir.",
+        "Geçerli bir https:// ya da SSH depo adresi, dal adı ve göreli yollar gir.",
       connectSubmit: "Bağla",
       editSubmit: "Kaydet",
       footnote:

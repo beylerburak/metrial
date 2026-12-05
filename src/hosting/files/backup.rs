@@ -163,11 +163,10 @@ fn pack<W: Write>(
     Ok(())
 }
 
-/// `.deploy/<site>/repo`: git deploy's clone and build workspace (dependencies, build output),
-/// recreated from the remote by the next deployment (it clones when the folder is missing). The
-/// live code is in `.deploy/<site>/releases`, which is backed up.
+/// Git deploy's clone and temporary build workspace can be recreated from the remote.
+/// The live code is in `.deploy/<site>/releases`, which is backed up.
 fn deploy_working_copy(p: &Path) -> bool {
     let c: Vec<_> = p.components().collect();
     matches!(c.as_slice(), [Component::Normal(d), Component::Normal(_), Component::Normal(r)]
-        if *d == crate::hosting::git::STATE_DIR && *r == "repo")
+        if *d == crate::hosting::git::STATE_DIR && (*r == "repo" || *r == "build"))
 }

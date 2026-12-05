@@ -22,6 +22,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `backup remove --force` (API `?force=true`, MCP `force`, web "Remove record anyway"): forget a backup
   whose remote data is gone or unreachable instead of leaving a stale row; returns a warning about
   what may remain remotely. Retention skips rows it cannot delete instead of aborting the run.
+- Git deploy shared paths keep application files and directories across deployments and rollbacks,
+  with settings in the web UI, API, CLI and MCP. Builds can read the same data before publishing.
 - Staff role: employees who work on every customer's subscriptions through the web panel and MCP
   without full admin power (deny by default, explicit allowlists). Admins create the team with
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
