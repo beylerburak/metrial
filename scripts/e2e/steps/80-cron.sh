@@ -42,7 +42,7 @@ JS'
     "! docker exec $BOX systemctl is-active -q metrial-app-$node-sim.service && echo stopped"
 }
 
-# Extra processes of a node site: a worker without a port (Tursan's `sim`) and a second server
+# Extra processes of a node site: a worker without a port (e.g. a simulator) and a second server
 # behind a path route (Nook's `api` on /api/).
 node_processes() {
   local node=$1 sim=metrial-app-$1-sim.service api=metrial-app-$1-api.service

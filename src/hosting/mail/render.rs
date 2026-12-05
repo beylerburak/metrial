@@ -246,7 +246,7 @@ fn mailbox_targets(addr: &str, m: &MailboxState) -> String {
 /// after the static `auth_mechanisms = plain login` of `mail-setup.sh`. Plaintext logins stay
 /// TLS-only either way. DIGEST-MD5 is not offered even with legacy auth: Outlook picks it as the
 /// strongest mechanism and sends the domain as realm, which the stored `address::password` form
-/// cannot match, so its logins fail (seen on a server after the Plesk move); without it Outlook
+/// cannot match, so its logins fail (seen in production after a Plesk move); without it Outlook
 /// falls back to CRAM-MD5 or PLAIN. The hashes are still kept and rendered.
 pub fn auth_conf(legacy: bool) -> String {
     if legacy {

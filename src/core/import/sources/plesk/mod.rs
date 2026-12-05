@@ -144,9 +144,9 @@ mod tests {
     use crate::core::import::model::{DomainKind, SourceMailDomain};
 
     const DISCOVERY: &str = include_str!("../../../../../tests/fixtures/plesk/discovery.txt");
-    const KAYNAROGLU: &str =
+    const WORDPRESS: &str =
         include_str!("../../../../../tests/fixtures/plesk/inventory-wordpress.txt");
-    const AYBERK: &str = include_str!("../../../../../tests/fixtures/plesk/inventory-small.txt");
+    const SMALL: &str = include_str!("../../../../../tests/fixtures/plesk/inventory-small.txt");
     const MAIL_ONLY: &str =
         include_str!("../../../../../tests/fixtures/plesk/inventory-mail-only.txt");
     const RICH: &str = include_str!("../../../../../tests/fixtures/plesk/inventory-rich.txt");
@@ -176,19 +176,19 @@ mod tests {
 
     #[test]
     fn admin_client_is_marked() {
-        let admin = AYBERK.replacen(
+        let admin = SMALL.replacen(
             "customer4\tCustomer 4\tCompany 4\tcustomer4@example.net\t",
             "admin\tAdministrator\t\tadmin@example.net\t\tadmin",
             1,
         );
-        assert_ne!(admin, AYBERK);
+        assert_ne!(admin, SMALL);
         assert!(inv(&admin).customer.admin);
-        assert!(!inv(AYBERK).customer.admin);
+        assert!(!inv(SMALL).customer.admin);
     }
 
     #[test]
     fn wordpress_subscription() {
-        let i = inv(KAYNAROGLU);
+        let i = inv(WORDPRESS);
         assert_eq!(i.key, "wordpress.example");
         assert!(i.hosting);
         assert_eq!(i.docroot, "httpdocs");
@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn small_site_without_db_or_mail() {
-        let i = inv(AYBERK);
+        let i = inv(SMALL);
         assert!(i.hosting);
         assert!(i.databases.is_empty());
         assert_eq!(i.mailbox_count(), 0);

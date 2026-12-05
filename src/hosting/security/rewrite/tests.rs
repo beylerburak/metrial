@@ -582,7 +582,7 @@ fn renders_once_per_request_after_other_server_level_rules() {
 }
 
 /// The rules of the two real WP Hide `.htaccess` files, in order (what the importer gives).
-pub(crate) fn wp_hide_kordem() -> Vec<RewriteRule> {
+pub(crate) fn wp_hide_sample() -> Vec<RewriteRule> {
     let no_q = |r: RewriteRule| RewriteRule {
         keep_query: false,
         ..r
@@ -615,7 +615,7 @@ pub(crate) fn wp_hide_kordem() -> Vec<RewriteRule> {
 #[test]
 fn wp_hide_rules_send_requests_where_apache_did() {
     use matcher::apply;
-    let rules = wp_hide_kordem();
+    let rules = wp_hide_sample();
     validate_all(&rules).unwrap();
     type Case<'a> = (&'a str, &'a str, Option<(usize, &'a str)>);
     let cases: &[Case] = &[
