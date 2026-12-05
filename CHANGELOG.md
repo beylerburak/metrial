@@ -22,6 +22,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Spam learning for Plesk-layout mailboxes: moving mail into or out of `Spam` now trains rspamd like
   `Junk` does (Dovecot 2.3 and 2.4 IMAPSieve rules); re-running `mail-setup.sh` updates existing
   servers.
+- Roundcube package upgrades no longer fail on Debian 13. Its `roundcube-core` postinst ran
+  `update.sh` with an empty dbconfig database type and left `roundcube-core` and
+  `roundcube-plugins` half-configured after every upgrade. `webmail-setup.sh` gives the package a
+  throwaway SQLite database (metrial never uses it), runs `dpkg --configure -a` when packages are
+  broken, and repairs existing servers on a re-run.
 
 ### Security
 
