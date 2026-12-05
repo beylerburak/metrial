@@ -112,3 +112,45 @@ impl ImportReport {
         }
     }
 }
+
+/// Paths a backup could not read (permission denied) and left out of the archive. `paths` holds
+/// at most [`Skipped::MAX_LISTED`] home-relative paths; `count` is the real number. Anything
+/// else that fails (I/O errors, a full disk, a broken stream) still fails the backup.
+#[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Skipped {
+    pub count: u64,
+    pub paths: Vec<String>,
+}
+impl Skipped {
+    pub const MAX_LISTED: usize = 50;
+    /// Longest path (in characters) kept in the list.
+    const MAX_PATH: usize = 256;
+    pub fn add(&mut self, path: &std::path::Path) {
+        self.count += 1;
+        if self.paths.len() < Self::MAX_LISTED {
+            self.paths.push(
+                path.to_string_lossy()
+                    .chars()
+                    .take(Self::MAX_PATH)
+                    .collect(),
+            );
+        }
+    }
+    /// The warning stored with a backup that skipped paths: `None` when nothing was skipped.
+    pub fn warning(&self) -> Option<String> {
+        if self.count == 0 {
+            return None;
+        }
+        let more = self.count.saturating_sub(self.paths.len() as u64);
+        Some(format!(
+            "{} unreadable path(s) skipped: {}{}",
+            self.count,
+            self.paths.join(", "),
+            if more > 0 {
+                format!(" (and {more} more)")
+            } else {
+                String::new()
+            }
+        ))
+    }
+}

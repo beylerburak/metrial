@@ -33,7 +33,20 @@ import type { Backup } from "../types"
 
 function StatusBadge({ backup }: { backup: Backup }) {
   const t = useMessages(backupsMessages)
-  const { status, error } = backup
+  const { status, error, warning } = backup
+  if (status === "succeeded" && warning)
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <Badge variant="warning" size="sm">
+              {t.status.warning}
+            </Badge>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{warning}</TooltipContent>
+      </Tooltip>
+    )
   if (status === "succeeded")
     return (
       <Badge variant="success" size="sm">

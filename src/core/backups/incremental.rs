@@ -136,6 +136,8 @@ pub(super) struct Outcome {
     pub size: i64,
     pub snapshot: Option<String>,
     pub stats: Value,
+    /// Set when the run succeeded but left unreadable paths out (see `Skipped::warning`).
+    pub warning: Option<String>,
 }
 
 /// Mailboxes of a subscription as `(domain, local part)`.
@@ -231,7 +233,7 @@ pub(super) async fn run(
     let manifest = serde_json::to_vec(manifest).map_err(internal)?;
     let (core2, site2) = (core.clone(), site.clone());
     let rt = tokio::runtime::Handle::current();
-    let (snapshot, stats) = crate::core::blocking("incremental backup", move || {
+    let (snapshot, stats, warning) = crate::core::blocking("incremental backup", move || {
         low_priority(move || {
             // Dump clients are tokio processes: this dedicated thread needs the runtime's context.
             let _runtime = rt.enter();
@@ -241,11 +243,12 @@ pub(super) async fn run(
             let mut w = Writer::new(&repo, rt.clone(), tmp.path(), known)
                 .with_checkpoints(repo::CHECKPOINT_BYTES);
             let mut top = Vec::new();
+            let mut warning = None;
             if content.files {
                 let (r, wr) = crate::core::files::pipe::pipe()?;
                 let (c, s, ex) = (core.clone(), site.clone(), excludes.clone());
                 let producer = rt.spawn(async move {
-                    files::call_fds::<()>(
+                    files::call_fds::<crate::hosting::files::Skipped>(
                         &c,
                         &s,
                         Limits::default(),
@@ -253,7 +256,7 @@ pub(super) async fn run(
                         vec![wr],
                     )
                     .await
-                    .map(|_| ())
+                    .map(|(skipped, _)| skipped)
                 });
                 let tree = repo::tar_tree(
                     &mut w,
@@ -261,8 +264,9 @@ pub(super) async fn run(
                     |_| false,
                 );
                 let produced = rt.block_on(producer).map_err(std::io::Error::other)?;
-                produced
+                let skipped = produced
                     .map_err(|e| std::io::Error::other(format!("reading the home failed: {e}")))?;
+                warning = skipped.warning();
                 top.push(repo::tree::dir_node("files", tree?, 0o750, now));
             }
             if let Some(svc) = db_service {
@@ -339,7 +343,7 @@ pub(super) async fn run(
             };
             let id = rt.block_on(repo.save_snapshot(&snap))?;
             drop(tmp);
-            Ok((id, stats))
+            Ok((id, stats, warning))
         })
     })
     .await
@@ -351,6 +355,7 @@ pub(super) async fn run(
         size: stats.bytes_added as i64,
         snapshot: Some(snapshot),
         stats: json!(stats),
+        warning,
     })
 }
 

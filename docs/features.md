@@ -181,7 +181,8 @@ and [architecture.md](architecture.md).
   checks it warns (never fails) about failed systemd units (`systemd.failed_units`),
   half-configured Debian packages (`packages.broken`, from `dpkg --audit`), no enabled notification
   channel (`notifications.channel`) and backup plans whose last run failed or was partial
-  (`backups.recent_failures`). The first two run on a server (system mode) only.
+  (`backups.recent_failures`) or skipped unreadable paths (`backups.skipped_paths`). The first
+  two run on a server (system mode) only.
 
 ## Email hosting
 

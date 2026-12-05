@@ -51,6 +51,23 @@ The file worker, compressor and dump clients use idle I/O priority and nice 19. 
 dumps use configured admin clients; imports use database credentials and the subscription's
 Linux identity. No shell is used to construct these commands.
 
+### Unreadable paths
+
+A folder or file the subscription user may not read (permission denied: for example an empty
+`root:root 0700` folder or a foreign `0600` file left in the home) is left out of the backup, with
+its subtree, instead of failing it. Only permission errors are skipped; I/O errors, a full disk or
+a broken stream still fail the backup, and restore is unaffected. The backup is `succeeded` and
+carries a warning, `N unreadable path(s) skipped: a, b, ...` (the first 50 paths, then
+`(and M more)`), stored in `backups.warning` and, for plan runs, on the run item. It shows in
+`metrial backup list` (WARNING column), `metrial backup-plan run-show` (a succeeded item's
+`warning:` note), the `warning` field of the API and MCP (`backup_list`, `backup_plan_run_show`),
+and in the web Backups tables (a "Completed with warnings" badge with the paths in its tooltip,
+and the run items view). `metrial doctor` adds a `backups.skipped_paths` warning for plans whose
+last run skipped paths. Fix it by giving the subscription user access to the path (or removing
+it, or adding it to the excludes). Mailbox backups are strict: an unreadable mail file still fails
+the backup. For container subscriptions the walker inside the user namespace reports the skipped
+paths on its stderr (`metrial-skipped: {json}`, the last line) while stdout stays the tar stream.
+
 Default excludes are literal relative path prefixes: `logs`, `.cache`, `httpdocs/cache`,
 `repo/node_modules`. Override them in schedules or `backup create --excludes a,b`. An empty
 list includes everything. Home files may contain application secrets: protect the archives.

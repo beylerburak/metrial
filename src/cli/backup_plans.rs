@@ -350,8 +350,14 @@ fn run_table(d: &plans::RunDetail) -> String {
         d.run.size_bytes,
         d.run.uploaded_bytes
     );
-    let mut t =
-        super::output::Table::new(&["ITEM", "STATUS", "BACKUP", "BYTES", "UPLOADED", "ERROR"]);
+    let mut t = super::output::Table::new(&[
+        "ITEM",
+        "STATUS",
+        "BACKUP",
+        "BYTES",
+        "UPLOADED",
+        "ERROR/WARNING",
+    ]);
     for i in &d.items {
         t.row(vec![
             i.label.clone(),
@@ -361,7 +367,11 @@ fn run_table(d: &plans::RunDetail) -> String {
                 .unwrap_or_else(|| "-".into()),
             i.size_bytes.to_string(),
             i.uploaded_bytes.to_string(),
-            i.error.clone().unwrap_or_default(),
+            // A failed item has an error; a succeeded one may carry a warning (paths skipped).
+            i.error
+                .clone()
+                .or_else(|| i.warning.as_ref().map(|w| format!("warning: {w}")))
+                .unwrap_or_default(),
         ]);
     }
     out.push_str(&t.render());

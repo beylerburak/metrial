@@ -114,7 +114,14 @@ pub fn export_maildir<W: std::io::Write + Send>(
         .transpose()?
         .flatten();
     match maildir {
-        Some(dir) => Files::at_dir(dir, identity, Limits::default())?.backup_to(out, &[]),
+        Some(dir) => {
+            let skipped = Files::at_dir(dir, identity, Limits::default())?.backup_to(out, &[])?;
+            // A mailbox backup with missing mail is not a backup: unreadable files still fail it.
+            match skipped.warning() {
+                None => Ok(()),
+                Some(w) => Err(FilesError::PermissionDenied(w)),
+            }
+        }
         None => {
             tar::Builder::new(&mut out).finish()?;
             Ok(())

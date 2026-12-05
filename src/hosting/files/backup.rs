@@ -12,7 +12,9 @@ pub(super) fn low_priority() {
     }
 }
 impl Files {
-    pub fn backup_to<W: Write + Send>(&self, output: W, excludes: &[String]) -> Result<()> {
+    /// Writes the home as a tar. Entries the user may not read (permission denied) are left
+    /// out and returned, so one root-owned leftover cannot fail the whole backup.
+    pub fn backup_to<W: Write + Send>(&self, output: W, excludes: &[String]) -> Result<Skipped> {
         let excludes: Vec<PathBuf> = excludes
             .iter()
             .map(|s| path(s, false))
@@ -23,6 +25,7 @@ impl Files {
             // Sparse files go in whole: restore and the repository take plain files only.
             archive.sparse(false);
             let mut count = 0;
+            let mut skipped = Skipped::default();
             for e in d.entries()? {
                 pack(
                     d,
@@ -30,11 +33,12 @@ impl Files {
                     &excludes,
                     &mut archive,
                     &mut count,
+                    &mut skipped,
                     0,
                 )?;
             }
             archive.finish()?;
-            Ok(())
+            Ok(skipped)
         })
     }
     /// Overlays regular files; never follows links or applies archive ownership/special bits.
@@ -106,6 +110,7 @@ fn pack<W: Write>(
     excludes: &[PathBuf],
     archive: &mut tar::Builder<W>,
     count: &mut u64,
+    skipped: &mut Skipped,
     depth: usize,
 ) -> Result<()> {
     if excludes.iter().any(|e| p.starts_with(e)) || deploy_working_copy(p) {
@@ -122,13 +127,15 @@ fn pack<W: Write>(
         Ok(m) => m,
         // Gone between listing and here (a running app's temp file).
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return unreadable(e.into(), p, skipped),
     };
     if !m.is_dir() && !m.is_file() {
         return Ok(());
     }
     // Every parent was visited as a real folder; this re-checks against a concurrent swap.
-    checked(d, p)?;
+    if let Err(e) = checked(d, p) {
+        return unreadable(e, p, skipped);
+    }
     let mut h = tar::Header::new_gnu();
     h.set_mode(m.permissions().mode() & 0o777);
     h.set_mtime(
@@ -142,14 +149,25 @@ fn pack<W: Write>(
         h.set_entry_type(tar::EntryType::Directory);
         h.set_size(0);
         h.set_cksum();
+        // Opened before the header is written: a folder that cannot be read is left out whole.
+        let entries = match d.read_dir(p) {
+            Ok(entries) => entries,
+            Err(e) => return unreadable(e.into(), p, skipped),
+        };
         archive.append_data(&mut h, p, std::io::empty())?;
-        for e in d.read_dir(p)? {
+        for e in entries {
+            let e = match e {
+                Ok(e) => e,
+                // The rest of this folder cannot be listed; what was packed so far stays.
+                Err(e) => return unreadable(e.into(), p, skipped),
+            };
             pack(
                 d,
-                &p.join(e?.file_name()),
+                &p.join(e.file_name()),
                 excludes,
                 archive,
                 count,
+                skipped,
                 depth + 1,
             )?;
         }
@@ -157,10 +175,26 @@ fn pack<W: Write>(
         h.set_entry_type(tar::EntryType::Regular);
         h.set_size(m.len());
         h.set_cksum();
-        let mut file = super::transfer::regular(d, p, false)?;
+        // Opened before the header is written: a file that cannot be read is left out whole.
+        let mut file = match super::transfer::regular(d, p, false) {
+            Ok(file) => file,
+            Err(e) => return unreadable(e, p, skipped),
+        };
         archive.append_data(&mut h, p, &mut file)?;
     }
     Ok(())
+}
+
+/// A permission error on an entry (EACCES/EPERM) is recorded and the walk goes on; every other
+/// error fails the backup.
+fn unreadable(e: FilesError, p: &Path, skipped: &mut Skipped) -> Result<()> {
+    match e {
+        FilesError::PermissionDenied(_) => {
+            skipped.add(p);
+            Ok(())
+        }
+        other => Err(other),
+    }
 }
 
 /// Git deploy's clone and temporary build workspace can be recreated from the remote.

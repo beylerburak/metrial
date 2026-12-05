@@ -663,3 +663,74 @@ fn backup_restore_refuses_archive_links_and_destination_links() {
             .is_err()
     );
 }
+
+#[test]
+fn backup_skips_unreadable_entries_and_reports_them() {
+    // Root reads everything: there is nothing to skip.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, files) = fixture();
+    let home = tmp.path().join("a.test");
+    fs::create_dir_all(home.join("httpdocs/sealed/inner")).unwrap();
+    fs::create_dir_all(home.join("httpdocs/open")).unwrap();
+    fs::write(home.join("httpdocs/sealed/inner/x"), "x").unwrap();
+    fs::write(home.join("httpdocs/open/keep"), "keep").unwrap();
+    fs::write(home.join("httpdocs/secret"), "secret").unwrap();
+    fs::write(home.join("httpdocs/index.html"), "index").unwrap();
+    let seal = |p: &str, mode| {
+        fs::set_permissions(home.join(p), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    seal("httpdocs/secret", 0o000);
+    seal("httpdocs/sealed", 0o000);
+    let mut archive = Vec::new();
+    let result = files.backup_to(&mut archive, &[]);
+    // Let the temporary directory be cleaned up.
+    seal("httpdocs/sealed", 0o700);
+    seal("httpdocs/secret", 0o600);
+    let skipped = result.unwrap();
+    assert_eq!(skipped.count, 2);
+    let mut listed = skipped.paths.clone();
+    listed.sort();
+    assert_eq!(listed, ["httpdocs/sealed", "httpdocs/secret"]);
+    // The tar is complete and valid; the unreadable entries are the only ones missing.
+    let names: Vec<_> = tar::Archive::new(Cursor::new(&archive))
+        .entries()
+        .unwrap()
+        .map(|e| e.unwrap().path().unwrap().into_owned())
+        .collect();
+    let has = |p: &str| names.iter().any(|n| n == Path::new(p));
+    assert!(has("httpdocs/index.html"));
+    assert!(has("httpdocs/open/keep"));
+    assert!(!has("httpdocs/secret"));
+    assert!(!names.iter().any(|n| n.starts_with("httpdocs/sealed")));
+    let warning = skipped.warning().unwrap();
+    assert!(
+        warning.starts_with("2 unreadable path(s) skipped: "),
+        "{warning}"
+    );
+}
+
+#[test]
+fn skipped_list_is_capped_and_formatted() {
+    let mut s = Skipped::default();
+    assert_eq!(s.count, 0);
+    assert_eq!(s.warning(), None);
+    s.add(Path::new("a/b"));
+    assert_eq!(s.warning().unwrap(), "1 unreadable path(s) skipped: a/b");
+    s.add(Path::new("c"));
+    assert_eq!(s.warning().unwrap(), "2 unreadable path(s) skipped: a/b, c");
+    for i in 0..60 {
+        s.add(Path::new(&format!("p{i}")));
+    }
+    assert_eq!(s.count, 62);
+    assert_eq!(s.paths.len(), Skipped::MAX_LISTED);
+    let w = s.warning().unwrap();
+    assert!(w.starts_with("62 unreadable path(s) skipped: a/b, c, p0"));
+    assert!(w.ends_with("(and 12 more)"), "{w}");
+    // A long path is shortened.
+    let mut s = Skipped::default();
+    s.add(Path::new(&"x".repeat(1000)));
+    assert_eq!(s.paths[0].len(), 256);
+}
