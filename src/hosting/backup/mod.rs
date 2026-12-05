@@ -4,7 +4,7 @@
 pub mod gdrive;
 pub mod panel_state;
 mod s3;
-pub use s3::{S3, S3Config};
+pub use s3::{S3, S3Config, Trust};
 
 /// A destination whose credentials were revoked or expired (Google `invalid_grant`): the user
 /// must connect it again.

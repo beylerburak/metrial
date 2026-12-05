@@ -5,6 +5,7 @@ use reqwest::{Client, Method};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io;
+use std::net::{IpAddr, SocketAddr};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 fn err(message: impl std::fmt::Display) -> io::Error {
     io::Error::other(message.to_string())
@@ -72,9 +73,70 @@ fn xml_tag(xml: &str, tag: &str) -> io::Result<String> {
         .replace("&gt;", ">")
         .replace("&amp;", "&"))
 }
+/// Who vouches for an endpoint. `Trusted` (the admin, the service environment) may point at a
+/// LAN MinIO or any other private address. `Customer` endpoints are customer input and must be
+/// public HTTPS hosts: the panel's network position (loopback, cloud metadata, RFC 1918 services)
+/// is never reachable through them, and upstream errors are not echoed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    Trusted,
+    Customer,
+}
+impl Trust {
+    /// The rule for a destination: owned by a customer (`customer_id` set) means `Customer`.
+    pub fn of_owner(customer_id: Option<i64>) -> Self {
+        if customer_id.is_some() {
+            Self::Customer
+        } else {
+            Self::Trusted
+        }
+    }
+}
+/// The endpoint's host as an IP literal, if it is one (`[::1]` brackets removed).
+fn ip_literal(host: &str) -> Option<IpAddr> {
+    host.trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse()
+        .ok()
+}
+/// True when there is at least one address and every one is public.
+fn all_public(addresses: &[SocketAddr]) -> bool {
+    !addresses.is_empty()
+        && addresses
+            .iter()
+            .all(|a| crate::hosting::net::is_public(a.ip()))
+}
+/// Resolves the endpoint now and returns its addresses, refusing the endpoint when any of them
+/// is not public. Callers pin the connection to the returned addresses.
+async fn public_addresses(endpoint: &str) -> io::Result<Vec<SocketAddr>> {
+    let url = reqwest::Url::parse(endpoint).map_err(|_| err("invalid S3 endpoint"))?;
+    let host = url.host_str().ok_or_else(|| err("invalid S3 endpoint"))?;
+    let port = url.port_or_known_default().unwrap_or(443);
+    let addresses: Vec<SocketAddr> = match ip_literal(host) {
+        Some(ip) => vec![SocketAddr::new(ip, port)],
+        None => tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            tokio::net::lookup_host((host, port)),
+        )
+        .await
+        .map_err(|_| err("S3 endpoint host did not resolve"))?
+        .map_err(|_| err("S3 endpoint host did not resolve"))?
+        .collect(),
+    };
+    if addresses.is_empty() {
+        return Err(err("S3 endpoint host did not resolve"));
+    }
+    if !all_public(&addresses) {
+        return Err(err(
+            "S3 endpoint must resolve to public addresses (private, loopback and link-local hosts are not allowed)",
+        ));
+    }
+    Ok(addresses)
+}
 #[derive(Clone)]
 pub struct S3 {
     client: Client,
+    trust: Trust,
     endpoint: String,
     bucket: String,
     prefix: String,
@@ -111,8 +173,27 @@ impl S3Config {
             secret_key: get("SECRET_KEY")?,
         })
     }
-    /// Checks and normalizes the settings (origin-only endpoint, bucket and prefix characters).
-    pub fn validate(mut self) -> io::Result<Self> {
+    /// Checks and normalizes the settings (origin-only endpoint, bucket and prefix characters)
+    /// and applies the rule of `trust`: customer endpoints must use https. (The address
+    /// check needs DNS: `check_endpoint`.)
+    pub fn validate_for(self, trust: Trust) -> io::Result<Self> {
+        let cfg = self.validate_common()?;
+        if trust == Trust::Customer
+            && reqwest::Url::parse(&cfg.endpoint).is_ok_and(|u| u.scheme() != "https")
+        {
+            return Err(err("S3 endpoint must use https"));
+        }
+        Ok(cfg)
+    }
+    /// For a customer endpoint: resolves the host now and refuses non-public addresses. Does
+    /// nothing for `Trusted` endpoints. Every use checks again (see `S3::request`).
+    pub async fn check_endpoint(&self, trust: Trust) -> io::Result<()> {
+        if trust == Trust::Customer {
+            public_addresses(&self.endpoint).await?;
+        }
+        Ok(())
+    }
+    fn validate_common(mut self) -> io::Result<Self> {
         let u = reqwest::Url::parse(&self.endpoint).map_err(|_| err("invalid S3 endpoint"))?;
         if !["https", "http"].contains(&u.scheme())
             || !u.username().is_empty()
@@ -169,8 +250,12 @@ impl S3 {
         Self::new(S3Config::from_env()?)
     }
     pub fn new(cfg: S3Config) -> io::Result<Self> {
-        let cfg = cfg.validate()?;
+        Self::with_trust(cfg, Trust::Trusted)
+    }
+    pub fn with_trust(cfg: S3Config, trust: Trust) -> io::Result<Self> {
+        let cfg = cfg.validate_for(trust)?;
         Ok(Self {
+            trust,
             client: Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(3600))
@@ -266,8 +351,27 @@ impl S3 {
             names,
             sig
         );
-        let mut request = self
-            .client
+        let client = match self.trust {
+            Trust::Trusted => self.client.clone(),
+            // Resolved and checked on every request, then pinned: a name that answers with a
+            // public address at creation and a private one later (DNS rebinding) is refused.
+            Trust::Customer => {
+                let addresses = public_addresses(&self.endpoint).await?;
+                let mut builder = Client::builder()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .connect_timeout(std::time::Duration::from_secs(15))
+                    .timeout(std::time::Duration::from_secs(3600));
+                if ip_literal(parsed.host_str().unwrap_or_default()).is_none() {
+                    builder = builder.resolve_to_addrs(
+                        parsed.host_str().ok_or_else(|| err("missing S3 host"))?,
+                        &addresses,
+                    );
+                }
+                builder.build().map_err(|_| err("S3 HTTP client"))?
+            }
+        };
+        let mut request = client
             .request(method, &url)
             .header("authorization", auth)
             .body(body);
@@ -276,7 +380,14 @@ impl S3 {
         }
         let response = request.send().await.map_err(|_| err("S3 request failed"))?;
         if !response.status().is_success() {
-            return Err(err(format!("S3 HTTP {}", response.status().as_u16())));
+            // A customer must not learn what another service answered: a status code is a
+            // port and HTTP-service oracle when the endpoint is theirs to choose.
+            return Err(match self.trust {
+                Trust::Trusted => err(format!("S3 HTTP {}", response.status().as_u16())),
+                Trust::Customer => {
+                    err("the S3 endpoint rejected the request: check the endpoint, bucket and keys")
+                }
+            });
         }
         Ok(response)
     }
@@ -499,5 +610,77 @@ mod tests {
             "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
         );
         assert_eq!(encode("a b/+é"), "a%20b%2F%2B%C3%A9");
+    }
+    fn cfg(endpoint: &str) -> S3Config {
+        S3Config {
+            endpoint: endpoint.into(),
+            bucket: "backups".into(),
+            access_key: "key".into(),
+            secret_key: "secret".into(),
+            ..S3Config::default()
+        }
+    }
+    #[test]
+    fn owner_decides_the_trust() {
+        assert_eq!(Trust::of_owner(None), Trust::Trusted);
+        assert_eq!(Trust::of_owner(Some(7)), Trust::Customer);
+    }
+    #[test]
+    fn customers_need_https_admins_do_not() {
+        for e in ["http://minio.lan:9000", "http://127.0.0.1:9000"] {
+            assert!(cfg(e).validate_for(Trust::Trusted).is_ok(), "{e}");
+            assert!(cfg(e).validate_for(Trust::Customer).is_err(), "{e}");
+            assert!(S3::with_trust(cfg(e), Trust::Customer).is_err(), "{e}");
+            assert!(S3::new(cfg(e)).is_ok(), "{e}");
+        }
+        assert!(
+            cfg("https://s3.example.com")
+                .validate_for(Trust::Customer)
+                .is_ok()
+        );
+    }
+    #[test]
+    fn address_lists_need_every_address_public() {
+        let a = |s: &str| s.parse::<SocketAddr>().unwrap();
+        assert!(all_public(&[a("1.1.1.1:443"), a("[2606:4700::1111]:443")]));
+        assert!(!all_public(&[]));
+        // One private answer among public ones refuses the whole name.
+        assert!(!all_public(&[a("1.1.1.1:443"), a("10.0.0.5:443")]));
+        assert!(!all_public(&[a("127.0.0.1:9000")]));
+        assert!(!all_public(&[a("169.254.169.254:80")]));
+        assert!(!all_public(&[a("[::ffff:127.0.0.1]:443")]));
+        assert!(!all_public(&[a("100.64.0.1:443")]));
+        assert!(!all_public(&[a("[fd00::1]:443")]));
+    }
+    #[test]
+    fn ip_literals() {
+        assert_eq!(ip_literal("[::1]"), Some("::1".parse().unwrap()));
+        assert_eq!(ip_literal("10.0.0.1"), Some("10.0.0.1".parse().unwrap()));
+        assert_eq!(ip_literal("s3.example.com"), None);
+    }
+    #[tokio::test]
+    async fn customer_endpoints_on_private_addresses_are_refused() {
+        for e in [
+            "https://127.0.0.1",
+            "https://127.0.0.1:8080",
+            "https://169.254.169.254",
+            "https://10.0.0.5:9000",
+            "https://192.168.1.10",
+            "https://100.64.0.1",
+            "https://[::1]",
+            "https://[fd00::1]",
+            "https://[::ffff:127.0.0.1]",
+            "https://2130706433",
+            "https://0x7f.1",
+        ] {
+            let c = cfg(e).validate_for(Trust::Customer).unwrap();
+            assert!(c.check_endpoint(Trust::Customer).await.is_err(), "{e}");
+            // The same endpoint is fine for the admin (LAN MinIO).
+            assert!(c.check_endpoint(Trust::Trusted).await.is_ok(), "{e}");
+        }
+        let c = cfg("https://8.8.8.8")
+            .validate_for(Trust::Customer)
+            .unwrap();
+        assert!(c.check_endpoint(Trust::Customer).await.is_ok());
     }
 }

@@ -74,6 +74,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   also on failure; leftovers expire and are swept. A PostgreSQL table with forced row-level
   security makes the export fail instead of dumping partial data. See
   [security.md](docs/security.md#database-dumps).
+- Fixed server-side request forgery through customer backup destinations. A customer could point
+  an S3 destination at `http://127.0.0.1:<port>`, `169.254.169.254` or an RFC 1918 host, and
+  `POST /api/backup-destinations/{id}/test` answered with the upstream HTTP status (a port and
+  HTTP-service scanner for the panel's network); real backups sent signed bodies there. Customer
+  S3 endpoints now must be https, are resolved on creation, update and every request, are refused
+  when any address is non-public, and the connection is pinned to the checked addresses (DNS
+  rebinding). Customers get a generic error instead of the upstream status. Admin destinations
+  still allow private endpoints (LAN MinIO). The public-address check is shared with the uptime
+  probe (`hosting::net::is_public`).
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
   opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
   inside the customer's home (`logs/`), creating and appending and following symlinks, on every

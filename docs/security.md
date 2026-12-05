@@ -399,6 +399,18 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   the account expires on its own (12 hours at most) and the sweep that already drops expired web
   UI accounts (at start and every 30 seconds) removes it.
 
+## Outbound requests to customer-supplied hosts
+
+Customers choose some hosts the panel connects to. Each such feature resolves the host, refuses
+the request when any resolved address is not public (`hosting::net::is_public`: loopback,
+RFC 1918, link-local, CGNAT, unique-local, multicast, unspecified, reserved, v4-mapped, Teredo and
+6to4 with a non-public IPv4) and pins the connection to the addresses it checked, so a name that
+changes its answer later (DNS rebinding) is refused too. Redirects are off. This covers uptime
+checks and customer-owned S3 backup destinations; the latter also require https and return one
+generic error instead of the upstream HTTP status, so they are not a port or HTTP-service scanner
+for the panel's network. Admin-owned S3 destinations may use private endpoints on purpose, see
+[backup-destinations.md](backup-destinations.md).
+
 ## HTTP and MCP
 
 | HTTP endpoint | MCP tools |

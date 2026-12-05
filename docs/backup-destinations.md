@@ -25,6 +25,18 @@ Extends [backups.md](backups.md); Google Drive operator setup is in
 - `METRIAL_BACKUP_S3_*` is supported: at start the panel creates an admin destination
   **S3 (environment)** (`config = {"env": true}`, read from the environment on every use) once,
   and points schedules and archives that used `target = 's3'` at it.
+- **S3 endpoints of customers** are untrusted input. A customer-owned `s3` destination must use an
+  `https` endpoint, and the host is resolved on creation, on every settings change and again
+  for every request (backup, restore, list, test): if any resolved address is not public
+  (loopback, RFC 1918, link-local such as the `169.254.169.254` metadata address, CGNAT
+  `100.64.0.0/10`, unique-local, multicast, unspecified, reserved, v4-mapped variants), the
+  destination is refused. The connection is pinned to the checked addresses (no second lookup,
+  no proxy, no redirects), so DNS rebinding does not help. Upstream failures are reported with
+  one generic message, never the HTTP status or body of whatever answered. Admin destinations
+  (including **S3 (environment)**) keep allowing http and private addresses, for example a MinIO
+  on the LAN; customers who pick an admin destination with `customer_access` use it as the admin
+  configured it. Customer destinations that were saved with `http` or a private endpoint before
+  this rule fail their next test or run until the endpoint is changed.
 - **Server backup plans** (admin): one schedule for many subscriptions and the panel itself, see
   [backup-plans.md](backup-plans.md).
 - **Schedule** (`backup_schedules`, scope 0 = the defaults of a new subscription schedule, never

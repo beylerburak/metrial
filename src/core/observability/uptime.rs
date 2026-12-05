@@ -59,33 +59,6 @@ pub async fn configure(
 fn transition(previous: Option<bool>, up: bool) -> bool {
     previous.is_some_and(|v| v != up) || previous.is_none() && !up
 }
-fn public(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v) => {
-            !v.is_private()
-                && !v.is_loopback()
-                && !v.is_link_local()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && !v.is_broadcast()
-                && !v.is_documentation()
-                && v.octets()[0] != 0
-                && v.octets()[0] < 224
-                && !(v.octets()[0] == 100 && (64..=127).contains(&v.octets()[1]))
-                && !(v.octets()[0] == 198 && (18..=19).contains(&v.octets()[1]))
-                && !(v.octets()[0] == 192 && v.octets()[1] == 0)
-        }
-        std::net::IpAddr::V6(v) => {
-            let s = v.segments();
-            v.to_ipv4_mapped().is_none_or(|v| public(v.into()))
-                && !v.is_loopback()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && (s[0] & 0xfe00) != 0xfc00
-                && (s[0] & 0xffc0) != 0xfe80
-        }
-    }
-}
 pub(super) async fn check(core: &Core, id: i64) -> CoreResult<()> {
     let mut tx = core.db.begin().await?;
     let row:Option<(bool,bool,i32,i32,Option<bool>)>=sqlx::query_as("SELECT enabled,https,expected_status,timeout_ms,up FROM uptime_checks WHERE domain_id=$1 AND (checked_at IS NULL OR checked_at<now()-interval '55 seconds') FOR UPDATE SKIP LOCKED").bind(id).fetch_optional(&mut *tx).await?;
@@ -103,7 +76,11 @@ pub(super) async fn check(core: &Core, id: i64) -> CoreResult<()> {
             .await
             .ok()?
             .collect();
-        if addresses.is_empty() || addresses.iter().any(|s| !public(s.ip())) {
+        if addresses.is_empty()
+            || addresses
+                .iter()
+                .any(|s| !crate::hosting::net::is_public(s.ip()))
+        {
             return None;
         }
         let client = reqwest::Client::builder()
@@ -157,6 +134,7 @@ mod tests {
     }
     #[test]
     fn blocks_private_targets() {
+        use crate::hosting::net::is_public;
         for ip in [
             "127.0.0.1",
             "169.254.169.254",
@@ -165,8 +143,8 @@ mod tests {
             "::ffff:127.0.0.1",
             "fd00::1",
         ] {
-            assert!(!public(ip.parse().unwrap()), "{ip}");
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
         }
-        assert!(public("1.1.1.1".parse().unwrap()));
+        assert!(is_public("1.1.1.1".parse().unwrap()));
     }
 }
