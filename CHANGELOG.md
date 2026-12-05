@@ -23,6 +23,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without full admin power (deny by default, explicit allowlists). Admins create the team with
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
   tokens (`/api/account/tokens`, `metrial token create --user`) that act with their role.
+- Mailbox forwarding: a mailbox can forward copies of incoming mail to other addresses (local or
+  external) and optionally keep a copy, on the UI, CLI (`mailbox update --forward --keep-copy`),
+  MCP and API; the Plesk import carries mailbox redirects over.
 
 ### Fixed
 
@@ -50,7 +53,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   target has the same owner as the link, so a site's own links keep working. Existing servers
   have all vhosts re-rendered in one batch at start (one `nginx -t` and reload). See
   [security.md](docs/security.md#customers-cannot-read-each-others-files-through-symlinks).
-
 - The panel's own responses (UI and API) now carry a Content-Security-Policy (`default-src 'self'`,
   `script-src 'self'`, `frame-ancestors 'none'`, ...), `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a minimal
@@ -75,12 +77,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stay as plain customer files and are never opened by root again. See
   [privilege-separation.md](docs/privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)
   for the audit of every other place root touches a home.
-
-### Added
-
-- Mailbox forwarding: a mailbox can forward copies of incoming mail to other addresses (local or
-  external) and optionally keep a copy, on the UI, CLI (`mailbox update --forward --keep-copy`),
-  MCP and API; the Plesk import carries mailbox redirects over.
 
 ## [0.1.0] - Unreleased
 
