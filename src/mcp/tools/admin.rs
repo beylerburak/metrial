@@ -20,6 +20,9 @@ pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
         Tool::new("settings_show", Read, "Panel settings: public URL, default ACME email and outbound SMTP (host, port, TLS mode, user, from address; the password is never shown, only whether it is set), each with its source (db, env, default)."),
+        Tool::new("settings_get", Read, "Read one panel setting and its source. Secret values are always null.")
+            .param("key", string("Setting key (see settings_show)."))
+            .optional("stored", boolean("Only return a value saved in the panel database.")),
         Tool::new("settings_network", Read, "This server on the network: the public IPv4/IPv6 that DNS records use (and where each comes from: setting, env, interface), the interface addresses with their scope (public, private, tailscale), whether only private addresses are known, and the mail host name (fully qualified or not, what it resolves to, whether it points here)."),
         Tool::new("settings_set", Write, "Set a panel setting: public_url, public_ipv4, public_ipv6, mail_hostname (fully qualified), acme_email, smtp_host, smtp_port, smtp_tls (starttls|tls|none), smtp_user or smtp_from. The SMTP password can only be set on the shell.")
             .param("key", string("Setting key."))
@@ -72,6 +75,14 @@ struct KeyValue {
 #[serde(deny_unknown_fields)]
 struct KeyOnly {
     key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GetSetting {
+    key: String,
+    #[serde(default)]
+    stored: bool,
 }
 
 #[derive(Deserialize)]
@@ -152,6 +163,10 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         "settings_show" => {
             parse::<NoArgs>(args)?;
             out(settings::view(core).await?)
+        }
+        "settings_get" => {
+            let a: GetSetting = parse(args)?;
+            out(settings::get_value(core, &a.key, a.stored).await?)
         }
         "settings_network" => {
             parse::<NoArgs>(args)?;

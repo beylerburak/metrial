@@ -3,6 +3,7 @@
 //! Variables come from files (`KEY=VALUE` lines, `-` for stdin), never from the command line,
 //! so secret values stay out of shell history and `ps`.
 
+use super::apps::parse_dotenv;
 use super::args::Args;
 use super::output::fields;
 use super::run::show;
@@ -66,37 +67,14 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BuildOp, String> {
     })
 }
 
-/// `KEY=VALUE` lines; blank lines and `#` comments are skipped, `export ` is allowed, one pair
-/// of surrounding quotes is removed.
-pub fn parse_env(text: &str) -> Result<Vec<(String, String)>, String> {
-    let mut out = Vec::new();
-    for (n, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let line = line.strip_prefix("export ").unwrap_or(line);
-        let (key, value) = line
-            .split_once('=')
-            .ok_or(format!("line {}: expected KEY=VALUE", n + 1))?;
-        let value = value.trim();
-        let unquoted = ['"', '\'']
-            .iter()
-            .find_map(|q| value.strip_prefix(*q).and_then(|v| v.strip_suffix(*q)))
-            .unwrap_or(value);
-        out.push((key.trim().to_string(), unquoted.to_string()));
-    }
-    Ok(out)
-}
-
-fn read_env(path: &str) -> CoreResult<Vec<(String, String)>> {
+fn read_env(path: &str, secret: bool) -> CoreResult<Vec<(String, Option<String>)>> {
     let text = if path == "-" {
         std::io::read_to_string(std::io::stdin())
     } else {
         std::fs::read_to_string(path)
     }
     .map_err(|e| CoreError::invalid(format!("cannot read {path}: {e}")))?;
-    parse_env(&text).map_err(|e| CoreError::invalid(format!("{path}: {e}")))
+    parse_dotenv(&text, secret).map_err(|e| CoreError::invalid(format!("{path}: {e}")))
 }
 
 /// Variables of one kind: from the file when given, else the stored ones (values kept).
@@ -106,13 +84,9 @@ pub fn env_inputs(
     file: Option<&str>,
 ) -> CoreResult<Vec<EnvVarInput>> {
     Ok(match file {
-        Some(path) => read_env(path)?
+        Some(path) => read_env(path, secret)?
             .into_iter()
-            .map(|(key, value)| EnvVarInput {
-                key,
-                value: Some(value),
-                secret,
-            })
+            .map(|(key, value)| EnvVarInput { key, value, secret })
             .collect(),
         None => current
             .iter()
@@ -197,16 +171,15 @@ mod tests {
 
     #[test]
     fn env_files() {
-        let text = "# comment\n\nA=1\nexport B = \"two words\"\nC='x=y'\nD=\n";
-        assert_eq!(
-            parse_env(text).unwrap(),
-            vec![
-                ("A".into(), "1".into()),
-                ("B".into(), "two words".into()),
-                ("C".into(), "x=y".into()),
-                ("D".into(), String::new()),
-            ]
-        );
-        assert!(parse_env("JUSTAKEY").is_err());
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "# comment\nTOKEN\nOTHER='x=y'\nEMPTY=\n").unwrap();
+        let path = file.path().to_str();
+        let env = env_inputs(&[], true, path).unwrap();
+        assert_eq!(env[0].key, "TOKEN");
+        assert_eq!(env[0].value, None);
+        assert_eq!(env[1].value.as_deref(), Some("x=y"));
+        assert_eq!(env[2].value.as_deref(), Some(""));
+        assert!(env.iter().all(|v| v.secret));
+        assert!(env_inputs(&[], false, path).is_err());
     }
 }

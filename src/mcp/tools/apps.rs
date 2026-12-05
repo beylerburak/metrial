@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::{Key, Kind, Tool, boolean, confirm, integer, key, out, parse, string, sub};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
-    apps::{self, EnvVar, ProcessChange, Route, RuntimeChange},
+    apps::{self, EnvTarget, EnvValue, EnvVar, ProcessChange, Route, RuntimeChange},
     domains,
 };
 use crate::hosting::domains::options::Header;
@@ -38,6 +38,16 @@ fn domain() -> Value {
     key("Domain id or name.")
 }
 
+fn env_tool(name: &'static str, kind: Kind, description: &'static str) -> Tool {
+    Tool::new(name, kind, description)
+        .param("domain", domain())
+        .optional("process", process())
+        .optional(
+            "build",
+            boolean("Select the site's Git build variables. Excludes process."),
+        )
+}
+
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
@@ -45,6 +55,24 @@ pub fn all() -> Vec<Tool> {
             .param("subscription", super::subscription()),
         Tool::new("app_show", Read, "Show a domain's runtime: command, working directory, environment (secret values hidden), port, status (state, pid, memory, uptime, restarts).")
             .param("domain", domain()),
+        env_tool("app_env_list", Read, "List the app's own variables, or select a process or Git build. Secret values are null."),
+        env_tool("app_env_set", Write, "Upsert individual variables of the app, process or Git build. Other keys stay. Running apps or processes restart; Git builds pick up the change on the next deployment.")
+            .param("env", json!({
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "key": { "type": "string" },
+                        "value": { "type": "string" },
+                        "secret": { "type": "boolean", "description": "Omit to keep the existing classification. New variables default to plain." }
+                    },
+                    "required": ["key", "value"],
+                    "additionalProperties": false
+                }
+            })),
+        env_tool("app_env_unset", Write, "Remove individual variables of the app, process or Git build. Already absent keys are ignored.")
+            .param("keys", json!({ "type": "array", "minItems": 1, "items": { "type": "string" } })),
         Tool::new("app_set", Write, "Set a domain's runtime and app settings. static serves files, php adds the subscription's PHP pool, node runs the command as a systemd service of the subscription user on an assigned port ($PORT, HOST=127.0.0.1) that nginx reverse-proxies to (WebSockets included). container runs a rootless Podman container as the subscription user (built from a Dockerfile in the site's files, or pulled from a registry), proxied the same way; saving builds/pulls and restarts it, a failed build answers an error with the build log. Only given fields change.")
             .param("domain", domain())
             .optional("runtime", json!({ "type": "string", "enum": ["static", "php", "node", "container"], "description": "Runtime (container needs Podman on the server)." }))
@@ -195,6 +223,35 @@ struct DomainArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct EnvListArgs {
+    domain: Key,
+    process: Option<String>,
+    #[serde(default)]
+    build: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnvSetArgs {
+    domain: Key,
+    process: Option<String>,
+    #[serde(default)]
+    build: bool,
+    env: Vec<EnvValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnvUnsetArgs {
+    domain: Key,
+    process: Option<String>,
+    #[serde(default)]
+    build: bool,
+    keys: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SetArgs {
     domain: Key,
     runtime: Option<String>,
@@ -231,6 +288,21 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         "app_show" => {
             let a: DomainArgs = parse(args)?;
             out(apps::get(core, dom(core, &a.domain).await?).await?)
+        }
+        "app_env_list" => {
+            let a: EnvListArgs = parse(args)?;
+            let target = EnvTarget::select(a.process.as_deref(), a.build)?;
+            out(apps::env_list(core, actor, dom(core, &a.domain).await?, target).await?)
+        }
+        "app_env_set" => {
+            let a: EnvSetArgs = parse(args)?;
+            let target = EnvTarget::select(a.process.as_deref(), a.build)?;
+            out(apps::env_set(core, actor, dom(core, &a.domain).await?, target, a.env).await?)
+        }
+        "app_env_unset" => {
+            let a: EnvUnsetArgs = parse(args)?;
+            let target = EnvTarget::select(a.process.as_deref(), a.build)?;
+            out(apps::env_unset(core, actor, dom(core, &a.domain).await?, target, a.keys).await?)
         }
         "app_set" => {
             let a: SetArgs = parse(args)?;

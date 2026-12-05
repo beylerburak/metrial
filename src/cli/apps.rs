@@ -8,7 +8,8 @@ use super::run::show;
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
     apps::{
-        self, AppView, ContainerChange, EnvVar, ProcessChange, Route, RuntimeChange, VolumeInput,
+        self, AppView, ContainerChange, EnvTarget, EnvValue, EnvVar, ProcessChange, Route,
+        RuntimeChange, VolumeInput,
     },
     domains, subscriptions,
 };
@@ -21,7 +22,7 @@ pub enum AppOp {
     Set {
         domain: String,
         change: Box<RuntimeChange>,
-        /// `KEY=VALUE` lines (`-` = stdin); replaces all variables.
+        /// `KEY=VALUE` or retained secret `KEY` lines (`-` = stdin); replaces all variables.
         env_file: Option<String>,
         /// Keys from the env file whose values are secret.
         secret: Vec<String>,
@@ -38,6 +39,20 @@ pub enum AppOp {
         name: String,
         op: ProcessOp,
     },
+    Env {
+        domain: String,
+        process: Option<String>,
+        build: bool,
+        op: EnvOp,
+    },
+}
+
+#[derive(Debug, PartialEq)]
+pub enum EnvOp {
+    List,
+    Set(Vec<EnvValue>),
+    SetStdin { key: String, secret: Option<bool> },
+    Unset(Vec<String>),
 }
 
 #[derive(Debug, PartialEq)]
@@ -114,7 +129,65 @@ fn parse_process(a: &mut Args) -> Result<AppOp, String> {
 }
 
 fn read_env(path: &str, secret: &[String]) -> CoreResult<Vec<EnvVar>> {
-    parse_env(&read_input(path)?, secret).map_err(CoreError::invalid)
+    parse_env_file(&read_input(path)?, secret, true).map_err(CoreError::invalid)
+}
+
+fn parse_env_op(a: &mut Args) -> Result<AppOp, String> {
+    let verb = a.required("env command (list, set, unset)")?;
+    let domain = a.required("domain")?;
+    let process = a.value("process")?;
+    let build = a.switch("build")?;
+    EnvTarget::select(process.as_deref(), build).map_err(|e| e.to_string())?;
+    let op = match verb.as_str() {
+        "list" => EnvOp::List,
+        "set" => {
+            let secret = a.switch("secret")?.then_some(true);
+            let value_stdin = a.switch("value-stdin")?;
+            let pairs: Vec<_> = std::iter::from_fn(|| a.next()).collect();
+            if value_stdin {
+                let [key] = pairs.as_slice() else {
+                    return Err("--value-stdin needs exactly one KEY".into());
+                };
+                if key.contains('=') {
+                    return Err("--value-stdin needs KEY without =VALUE".into());
+                }
+                EnvOp::SetStdin {
+                    key: key.clone(),
+                    secret,
+                }
+            } else {
+                if pairs.is_empty() {
+                    return Err("give at least one KEY=VALUE".into());
+                }
+                let vars = pairs
+                    .iter()
+                    .map(|pair| {
+                        let (key, value) = pair.split_once('=').ok_or("expected KEY=VALUE")?;
+                        Ok(EnvValue {
+                            key: key.into(),
+                            value: value.into(),
+                            secret,
+                        })
+                    })
+                    .collect::<Result<_, &str>>()?;
+                EnvOp::Set(vars)
+            }
+        }
+        "unset" => {
+            let keys: Vec<_> = std::iter::from_fn(|| a.next()).collect();
+            if keys.is_empty() {
+                return Err("give at least one KEY".into());
+            }
+            EnvOp::Unset(keys)
+        }
+        _ => return Err(format!("unknown command 'app env {verb}'")),
+    };
+    Ok(AppOp::Env {
+        domain,
+        process,
+        build,
+        op,
+    })
 }
 
 fn on_off(a: &mut Args, name: &str) -> Result<Option<bool>, String> {
@@ -219,6 +292,7 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<AppOp, String> {
         "restart" => AppOp::Restart(a.required("domain")?),
         "logs" => AppOp::Logs(a.required("domain")?, a.number("lines")?),
         "process" => parse_process(a)?,
+        "env" => parse_env_op(a)?,
         _ => return Err(format!("unknown command 'app {verb}'")),
     })
 }
@@ -250,9 +324,31 @@ fn read_input(path: &str) -> CoreResult<String> {
     }
 }
 
-/// `KEY=VALUE` lines; blank lines and `#` comments are skipped, `export ` and surrounding
-/// quotes are dropped.
 pub fn parse_env(text: &str, secret: &[String]) -> Result<Vec<EnvVar>, String> {
+    parse_env_file(text, secret, false)
+}
+
+fn parse_env_file(text: &str, secret: &[String], keep_keys: bool) -> Result<Vec<EnvVar>, String> {
+    let out: Vec<_> = parse_dotenv(text, keep_keys)?
+        .into_iter()
+        .map(|(key, value)| EnvVar {
+            secret: value.is_none() || secret.contains(&key),
+            key,
+            value,
+        })
+        .collect();
+    if let Some(k) = secret.iter().find(|k| !out.iter().any(|v| &v.key == *k)) {
+        return Err(format!("--secret {k} is not in the env file"));
+    }
+    Ok(out)
+}
+
+/// Parses `KEY=VALUE` lines (blank lines, comments, `export` and surrounding quotes allowed).
+/// With `keep_keys`, a bare key has no value, distinct from an explicit empty value.
+pub(super) fn parse_dotenv(
+    text: &str,
+    keep_keys: bool,
+) -> Result<Vec<(String, Option<String>)>, String> {
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -260,24 +356,26 @@ pub fn parse_env(text: &str, secret: &[String]) -> Result<Vec<EnvVar>, String> {
             continue;
         }
         let line = line.strip_prefix("export ").unwrap_or(line);
-        let (k, v) = line
-            .split_once('=')
-            .ok_or(format!("line {}: expected KEY=VALUE", n + 1))?;
+        let Some((k, v)) = line.split_once('=') else {
+            let key = line.trim();
+            if keep_keys && crate::hosting::runtime::valid_env_key(key) {
+                out.push((key.to_string(), None));
+                continue;
+            }
+            let expected = if keep_keys {
+                "KEY=VALUE or a bare KEY"
+            } else {
+                "KEY=VALUE"
+            };
+            return Err(format!("line {}: expected {expected}", n + 1));
+        };
         let v = v.trim();
         let v = v
             .strip_prefix('"')
             .and_then(|v| v.strip_suffix('"'))
             .or_else(|| v.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
             .unwrap_or(v);
-        let key = k.trim().to_string();
-        out.push(EnvVar {
-            secret: secret.contains(&key),
-            key,
-            value: Some(v.to_string()),
-        });
-    }
-    if let Some(k) = secret.iter().find(|k| !out.iter().any(|v| &v.key == *k)) {
-        return Err(format!("--secret {k} is not in the env file"));
+        out.push((k.trim().to_string(), Some(v.to_string())));
     }
     Ok(out)
 }
@@ -331,6 +429,32 @@ pub async fn run(core: &Core, op: AppOp, as_json: bool) -> CoreResult<()> {
             let id = domains::resolve(core, &key).await?;
             show(as_json, &apps::logs(core, id, lines).await?, log_lines);
         }
+        AppOp::Env {
+            domain,
+            process,
+            build,
+            op,
+        } => {
+            let target = EnvTarget::select(process.as_deref(), build)?;
+            let id = domains::resolve(core, &domain).await?;
+            let env = match op {
+                EnvOp::List => apps::env_list(core, actor, id, target).await?,
+                EnvOp::Set(env) => apps::env_set(core, actor, id, target, env).await?,
+                EnvOp::SetStdin { key, secret } => {
+                    let value = read_input("-")?;
+                    apps::env_set(
+                        core,
+                        actor,
+                        id,
+                        target,
+                        vec![EnvValue { key, value, secret }],
+                    )
+                    .await?
+                }
+                EnvOp::Unset(keys) => apps::env_unset(core, actor, id, target, keys).await?,
+            };
+            show(as_json, &env, |vars| env_lines(vars));
+        }
         AppOp::Process { domain, name, op } => {
             let id = domains::resolve(core, &domain).await?;
             match op {
@@ -378,6 +502,21 @@ pub async fn run(core: &Core, op: AppOp, as_json: bool) -> CoreResult<()> {
         }
     }
     Ok(())
+}
+
+fn env_lines(vars: &[EnvVar]) -> String {
+    if vars.is_empty() {
+        return "no environment variables\n".into();
+    }
+    vars.iter()
+        .map(|v| {
+            let value = match (&v.value, v.secret) {
+                (Some(value), false) => value.escape_debug().to_string(),
+                _ => "(secret)".into(),
+            };
+            format!("{}={value}\n", v.key)
+        })
+        .collect()
 }
 
 fn log_lines(l: &apps::AppLogs) -> String {
@@ -737,5 +876,92 @@ mod tests {
         assert_eq!(env[2].value.as_deref(), Some("x=y"));
         assert!(parse_env("nonsense", &[]).is_err());
         assert!(parse_env("A=1", &["B".into()]).is_err());
+
+        let app =
+            parse_env_file("export TOKEN\nEMPTY=\nPLAIN=one\n", &["EMPTY".into()], true).unwrap();
+        assert!(app[0].secret && app[0].value.is_none());
+        assert!(app[1].secret && app[1].value.as_deref() == Some(""));
+        assert!(!app[2].secret && app[2].value.as_deref() == Some("one"));
+    }
+
+    #[test]
+    fn per_key_env_cli() {
+        use crate::cli::parse::{Command, Op, parse};
+
+        let command = |raw: &[&str]| parse(&raw.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let Ok(Command::Run {
+            op:
+                Op::App(AppOp::Env {
+                    process,
+                    op: EnvOp::Set(vars),
+                    ..
+                }),
+            json: true,
+        }) = command(&[
+            "--json",
+            "app",
+            "env",
+            "set",
+            "a.test",
+            "--process",
+            "worker",
+            "--secret",
+            "A=with=equals",
+            "B=",
+        ])
+        else {
+            panic!("expected process env set");
+        };
+        assert_eq!(process.as_deref(), Some("worker"));
+        assert_eq!(vars[0].value, "with=equals");
+        assert_eq!(vars[1].value, "");
+        assert!(vars.iter().all(|v| v.secret == Some(true)));
+        assert!(matches!(
+            command(&[
+                "app",
+                "env",
+                "set",
+                "a.test",
+                "--build",
+                "TOKEN",
+                "--value-stdin"
+            ]),
+            Ok(Command::Run {
+                op: Op::App(AppOp::Env {
+                    build: true,
+                    op: EnvOp::SetStdin { secret: None, .. },
+                    ..
+                }),
+                ..
+            })
+        ));
+        for args in [
+            &["set", "a.test", "--value-stdin", "A=value"][..],
+            &["set", "a.test", "--value-stdin", "A", "B"],
+            &["set", "a.test", "TOKEN"],
+            &["unset", "a.test"],
+            &["list", "a.test", "--build", "--process", "worker"],
+        ] {
+            let mut raw = vec!["app", "env"];
+            raw.extend(args);
+            assert!(command(&raw).is_err(), "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn env_rendering_masks_secrets_and_keeps_one_line_per_key() {
+        let env = vec![
+            EnvVar {
+                key: "SECRET".into(),
+                value: Some("hidden".into()),
+                secret: true,
+            },
+            EnvVar {
+                key: "PLAIN".into(),
+                value: Some("line\nnext".into()),
+                secret: false,
+            },
+        ];
+        assert_eq!(env_lines(&env), "SECRET=(secret)\nPLAIN=line\\nnext\n");
     }
 }

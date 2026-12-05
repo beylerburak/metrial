@@ -243,6 +243,28 @@ pub struct SettingsView {
     pub settings: Vec<Setting>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct SettingValue {
+    pub key: &'static str,
+    pub value: Option<String>,
+    pub source: &'static str,
+}
+
+/// One setting from the redacted view, optionally limited to a database override.
+pub async fn get_value(core: &Core, key: &str, stored: bool) -> CoreResult<SettingValue> {
+    let setting = view(core)
+        .await?
+        .settings
+        .into_iter()
+        .find(|s| s.key == key)
+        .ok_or_else(|| CoreError::invalid(format!("unknown setting {key}")))?;
+    Ok(SettingValue {
+        key: setting.key,
+        value: setting.value.filter(|_| !stored || setting.source == "db"),
+        source: setting.source,
+    })
+}
+
 async fn stored(core: &Core) -> CoreResult<BTreeMap<String, String>> {
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM panel_settings")
         .fetch_all(&core.db)

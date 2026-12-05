@@ -5,11 +5,14 @@
 //! Without a stored row a domain runs `php` when the subscription has PHP, else `static`.
 
 mod container;
+mod env;
 mod manage;
 mod processes;
 
 pub(crate) use container::TRUSTED_OFF;
 pub use container::{ContainerChange, ContainerSettings, VolumeInput};
+pub(crate) use env::EnvEdit;
+pub use env::{EnvTarget, EnvValue, env_list, env_set, env_unset};
 pub(crate) use manage::assign_port;
 pub use manage::{RuntimeChange, restart, set, start, stop};
 pub(crate) use processes::route_path;
@@ -65,6 +68,12 @@ pub struct EnvVar {
 fn open_env(mut stored: Value) -> Vec<EnvVar> {
     crate::core::crypto::open_env(&mut stored);
     serde_json::from_value(stored).unwrap_or_default()
+}
+
+fn seal_env(env: &[EnvVar]) -> CoreResult<Value> {
+    let mut stored = serde_json::to_value(env).map_err(|e| CoreError::Internal(e.to_string()))?;
+    crate::core::crypto::seal_env(&mut stored, false)?;
+    Ok(stored)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

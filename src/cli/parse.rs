@@ -90,7 +90,8 @@ pub const USAGE: &str = "usage: metrial [serve]
                          [--env-file <file|->] [--secret-env-file <file|->]
                                                      --command \"\" removes the build step;
                                                      env files (KEY=VALUE lines) replace the
-                                                     plain / secret variables
+                                                     plain / secret variables; a bare KEY in
+                                                     the secret file keeps its stored value
        metrial git detect <domain>                   suggest a build from the site's folder
        metrial git env <subscription> [--env-file <file|->] [--secret-env-file <file|->]
                                                      shared variables of all sites (site wins)
@@ -278,6 +279,11 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial app process start|stop|restart <domain> <name>
        metrial app process logs <domain> <name> [--lines 200]
        metrial app process remove <domain> <name> --yes
+       metrial app env list <domain> [--process <name> | --build]
+       metrial app env set <domain> [--process <name> | --build] KEY=VALUE... [--secret]
+       metrial app env set <domain> [--process <name> | --build] KEY --value-stdin [--secret]
+       metrial app env unset <domain> [--process <name> | --build] KEY...
+                       app/process set --env-file: a bare KEY keeps its stored value as secret
        metrial stack list <subscription>
        metrial stack show <stack>                    <stack> = id or <subscription>/<name>
        metrial stack check <subscription> (--file <compose.yaml|-> | --site <domain> [--path compose.yaml])

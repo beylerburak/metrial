@@ -319,6 +319,12 @@ pub fn router() -> Router<AppState> {
         .route("/cron/{id}/runs", get(cron::runs))
         .route("/subscriptions/{id}/apps", get(apps::list))
         .route("/domains/{id}/app", get(apps::get).put(apps::set))
+        .route(
+            "/domains/{id}/app/env",
+            get(apps::env_list)
+                .put(apps::env_set)
+                .delete(apps::env_unset),
+        )
         .route("/domains/{id}/app/start", post(apps::start))
         .route("/domains/{id}/app/stop", post(apps::stop))
         .route("/domains/{id}/app/restart", post(apps::restart))
