@@ -33,6 +33,7 @@ const SWITCHES: &[&str] = &[
     "drop-query",
     "build",
     "value-stdin",
+    "rollback",
 ];
 
 #[derive(Debug, Default)]

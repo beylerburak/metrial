@@ -86,7 +86,11 @@ function HealthBody({ status: s }: { status: ServerStatus }) {
           />
         ))}
         <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 pt-1 text-xs text-secondary">
-          <span>{h.panel(s.panel.version, bytes(s.panel.rss_bytes))}</span>
+          <span>
+            {h.panel(s.panel.version, bytes(s.panel.rss_bytes))}
+            <br />
+            {h.build(s.panel.commit, s.panel.build_date)}
+          </span>
           <span>{h.uptime(formatUptime(s.uptime_seconds, h.duration))}</span>
         </p>
       </div>

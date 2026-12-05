@@ -13,6 +13,7 @@ pub(super) fn tools() -> Vec<Tool> {
     use Kind::*;
     vec![
         Tool::new("server_status", Read, "Server health: hostname, OS, uptime, load, CPUs, memory, disks per mount, state and version of nginx/PHP-FPM/MariaDB/PostgreSQL (unknown outside system mode), panel version and memory."),
+        Tool::new("system_version", Read, "Metrial version, build commit and UTC build date."),
         Tool::new("server_overview", Read, "Dashboard overview: subscription/customer/plan/domain/database/certificate counts and what needs attention (expiring or expired terms, certificates expiring within 14 days or failing renewal, failed deployments, failed provisioning)."),
         Tool::new("search", Read, "Search subscriptions (domain, system user), customers (name, email, company) and additional domains by a case-insensitive substring.")
             .param("q", string("Search term."))
@@ -35,6 +36,7 @@ pub(super) async fn dispatch(
     args: Value,
 ) -> Option<CoreResult<Value>> {
     let result = match name {
+        "system_version" => parse::<super::NoArgs>(args).and_then(|_| out(server::version())),
         "server_status" => {
             async {
                 parse::<super::NoArgs>(args)?;
@@ -63,4 +65,24 @@ pub(super) async fn dispatch(
         _ => return None,
     };
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn returns_the_build_metadata_without_querying_the_database() {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+            .unwrap();
+        let core = Core::new(
+            db,
+            std::sync::Arc::new(crate::hosting::HostingConfig::dev()),
+        );
+        let result =
+            crate::mcp::tools::call(&core, &Actor::Cli, "system_version", serde_json::json!({}))
+                .await;
+        assert_eq!(result, Some(out(server::version())));
+    }
 }

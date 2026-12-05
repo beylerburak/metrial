@@ -30,6 +30,46 @@ the [first-run setup](#first-run-setup) wizard: public address, panel and mail n
 plan defaults. Everything the installer flags set is only the starting point; after that the panel
 holds the values and a re-run keeps them.
 
+## Upgrading
+
+Run `metrial --version` to see the installed version, commit and UTC build date.
+The Dashboard's server card shows the same information for the running panel.
+Tagged GitHub releases include an x86_64 Linux archive and its SHA-256 checksum.
+Download both files into the same directory and verify the archive before extracting it.
+
+```sh
+archive=metrial-1.2.3-x86_64-linux.tar.gz  # Use the downloaded archive's name.
+sha256sum -c SHA256SUMS &&
+  tar -xzf "$archive" &&
+  sudo metrial upgrade --file ./metrial
+```
+
+For an installation that predates the upgrade command, re-run `scripts/install.sh --binary
+./metrial` with the verified executable and your existing install options to enable it.
+
+Use the extracted Linux executable with `--file`. If you have a checksum for the executable
+itself, pass it with `--sha256 <hex>`. A direct HTTPS URL to an executable requires that
+checksum. The checksum of the release archive applies to the archive.
+
+```sh
+sudo metrial upgrade --url 'https://downloads.example.com/metrial' --sha256 '<binary-sha256>'
+```
+
+On an existing system installation, the command prints the old and new versions, saves the
+old executable as `/usr/local/lib/metrial/metrial.prev`, and restarts the helper and panel in
+that order. If either service fails to start or the local panel health check fails, it
+restores the old executable and restarts both services again.
+
+```sh
+sudo metrial upgrade --rollback
+```
+
+An explicit rollback swaps the two executables and restarts both services. If the health check
+fails during this recovery step, the selected executable stays installed and the command
+reports the failure. Rollback restores the executable only. Back up the panel before installing
+a release with database migrations. The action log records upgrades and rollbacks when the
+panel database is reachable.
+
 ## Options
 
 | Option | Effect |
@@ -289,7 +329,7 @@ as its last confirmed policy, see [security.md](security.md#after-a-reboot). Wit
 ## Checking an installation: `metrial doctor`
 
 ```sh
-metrial doctor          # PASS/WARN/FAIL lines with a hint for each problem; exit 1 on a failure
+metrial doctor          # Version line, then PASS/WARN/FAIL checks; exit 1 on a failure
 metrial doctor --json   # {checks: [{id, status, message, hint}], pass, warn, fail, ok}
 ```
 

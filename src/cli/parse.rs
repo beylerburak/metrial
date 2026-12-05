@@ -20,6 +20,10 @@ use crate::core::{
 };
 
 pub const USAGE: &str = "usage: metrial [serve]
+       metrial --version|-V | metrial version [--json]
+       metrial upgrade --file <path> [--sha256 <hex>]   (root, system mode)
+       metrial upgrade --url <https URL> --sha256 <hex>
+       metrial upgrade --rollback
        metrial mcp                                   MCP server on stdin/stdout
        metrial logs tail|follow <domain> [--kind access|error|php-error|php-slow|node] [--lines N] [--filter text] [--status 404]
        metrial stats show <subscription> [--domain domain] [--days 1|7|30]
@@ -375,6 +379,13 @@ pub enum Command {
     Help,
     /// MCP over stdio.
     Mcp,
+    Version {
+        json: bool,
+    },
+    Upgrade {
+        request: crate::core::server::upgrade::Request,
+        json: bool,
+    },
     /// Production readiness checks; connects to the database itself.
     Doctor {
         json: bool,
@@ -504,6 +515,11 @@ pub fn parse(raw: &[String]) -> Result<Command, String> {
     match words.as_slice() {
         [] | ["serve"] => return Ok(Command::Serve),
         ["mcp"] => return Ok(Command::Mcp),
+        ["--version" | "-V" | "version"] => return Ok(Command::Version { json: false }),
+        ["version", "--json"] | ["--json", "version"] => {
+            return Ok(Command::Version { json: true });
+        }
+        ["upgrade", ..] => return super::upgrade::parse(&raw[1..]).map_err(with_usage),
         ["doctor"] => return Ok(Command::Doctor { json: false }),
         ["doctor", "--json"] | ["--json", "doctor"] => return Ok(Command::Doctor { json: true }),
         ["site", ..] => return site::parse(&words[1..]).ok_or_else(|| USAGE.to_string()),
@@ -825,6 +841,18 @@ mod tests {
         );
         assert!(parse_line("doctor now").is_err());
         assert!(parse_line("mcp --json").is_err());
+    }
+
+    #[test]
+    fn version_is_a_standalone_command() {
+        for command in ["--version", "-V", "version"] {
+            assert_eq!(parse_line(command), Ok(Command::Version { json: false }));
+        }
+        assert_eq!(
+            parse_line("version --json"),
+            Ok(Command::Version { json: true })
+        );
+        assert!(parse_line("version now").is_err());
     }
 
     #[test]

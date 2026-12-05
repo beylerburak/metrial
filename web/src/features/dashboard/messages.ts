@@ -79,6 +79,8 @@ export const dashboardMessages = defineMessages({
       } as Record<string, string>,
       panel: (version: string, rss: string) =>
         `metrial ${version} · ${rss} memory`,
+      build: (commit: string, date: string) =>
+        `Commit ${commit} · Built ${date} UTC`,
       duration: { d: "d", h: "h", m: "m" },
     },
     home: {
@@ -214,6 +216,8 @@ export const dashboardMessages = defineMessages({
       } as Record<string, string>,
       panel: (version: string, rss: string) =>
         `metrial ${version} · ${rss} bellek`,
+      build: (commit: string, date: string) =>
+        `Commit ${commit} · Derleme ${date} UTC`,
       duration: { d: "g", h: "sa", m: "dk" },
     },
     home: {

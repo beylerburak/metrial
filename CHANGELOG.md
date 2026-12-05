@@ -24,6 +24,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   what may remain remotely. Retention skips rows it cannot delete instead of aborting the run.
 - Git deploy shared paths keep application files and directories across deployments and rollbacks,
   with settings in the web UI, API, CLI and MCP. Builds can read the same data before publishing.
+- Build version, commit and UTC date in the CLI, server status API and dashboard, plus the
+  `system_version` MCP tool. `metrial doctor` starts with the version line.
+- Tagged releases publish a Debian 12-compatible Linux x86_64 archive and SHA-256 checksums.
+- Root-only `metrial upgrade` verifies and atomically installs a local or HTTPS binary, restarts
+  the helper and panel, and restores the previous executable if startup fails. Use
+  `metrial upgrade --rollback` to switch back manually.
 - Staff role: employees who work on every customer's subscriptions through the web panel and MCP
   without full admin power (deny by default, explicit allowlists). Admins create the team with
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
