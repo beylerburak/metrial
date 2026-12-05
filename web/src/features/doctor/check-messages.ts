@@ -786,7 +786,8 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         "install.sh'ı yeniden çalıştır (metrial-firewall.service'i etkinleştirir)",
     },
     "network.loopback_isolation.not_applied": {
-      message: () => "müşterilerin loopback uygulama portları henüz yalıtılmadı",
+      message: () =>
+        "müşterilerin loopback uygulama portları henüz yalıtılmadı",
       hint: () => "panel bunu açılışta uygular: systemctl restart metrial",
     },
     "network.loopback_isolation.disabled": {
