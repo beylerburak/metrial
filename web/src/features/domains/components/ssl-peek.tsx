@@ -36,7 +36,7 @@ import { useFormatters } from "@/lib/use-formatters"
 import { useDomainError } from "../hooks/use-domain-error"
 import { useSslMutations, useUpdateDomain } from "../hooks/use-domain-mutations"
 import { domainsMessages } from "../messages"
-import type { AccessLogQuery, Domain, SslOptions } from "../types"
+import type { AccessLogQuery, AcmeChallenge, Domain, IssueOptions, SslOptions } from "../types"
 import { SslBadge } from "./badges"
 import { DomainPeek } from "./domain-peek"
 import { ProbeResultCallout } from "./probe-result"
@@ -62,6 +62,13 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
   // The domain's own provider (by name) until the admin picks another one.
   const own = providers.data?.find((p) => p.name === domain.dns_provider)
   const selected = provider ?? (own ? String(own.id) : "0")
+  const [method, setMethod] = useState<AcmeChallenge | null>(null)
+  const [dnsProvider, setDnsProvider] = useState<string | null>(null)
+  const chosenMethod = method ?? domain.acme_challenge
+  const chosenProvider = dnsProvider ?? (own ? String(own.id) : "")
+  const automaticProviders = (providers.data ?? []).filter(
+    (p) => p.kind !== "manual"
+  )
   const cert = domain.certificate
   const challenge =
     ssl.wildcard.data?.status === "pending"
@@ -79,6 +86,20 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
     update,
   ]
   const failed = mutations.find((m) => m.isError)
+
+  function handleIssue() {
+    // Only admins/staff choose the method; others use what the domain has stored.
+    let options: IssueOptions | undefined
+    if (isAdmin) {
+      options =
+        chosenMethod === "dns-01"
+          ? { challenge: "dns-01", provider: Number(chosenProvider) }
+          : method === "http-01"
+            ? { challenge: "http-01" }
+            : undefined
+    }
+    ssl.issue.mutate(options)
+  }
 
   function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -198,10 +219,59 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
       </InfoSection>
 
       <FormSection title={s.letsEncrypt} description={s.letsEncryptHint}>
+        {isAdmin ? (
+          <>
+            <Field>
+              <FieldLabel htmlFor="ssl-challenge">{s.challenge}</FieldLabel>
+              <Select
+                value={chosenMethod}
+                onValueChange={(v) => setMethod(v as AcmeChallenge)}
+              >
+                <SelectTrigger id="ssl-challenge" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="http-01">{s.challengeHttp}</SelectItem>
+                  <SelectItem value="dns-01">{s.challengeDns}</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldDescription>{s.challengeHint}</FieldDescription>
+            </Field>
+            {chosenMethod === "dns-01" ? (
+              <Field>
+                <FieldLabel htmlFor="ssl-challenge-provider">
+                  {s.challengeProvider}
+                </FieldLabel>
+                <Select
+                  value={chosenProvider}
+                  onValueChange={setDnsProvider}
+                >
+                  <SelectTrigger id="ssl-challenge-provider" className="w-full">
+                    <SelectValue placeholder={s.challengeNoProvider} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {automaticProviders.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+          </>
+        ) : domain.acme_challenge === "dns-01" ? (
+          <p className="text-sm text-secondary">
+            {s.challengeIs(domain.dns_provider)}
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={ssl.issue.isPending}
-            onClick={() => ssl.issue.mutate()}
+            disabled={
+              ssl.issue.isPending ||
+              (isAdmin && chosenMethod === "dns-01" && !chosenProvider)
+            }
+            onClick={handleIssue}
           >
             {ssl.issue.isPending ? <Spinner /> : <ShieldCheckIcon />}
             {cert?.source === "letsencrypt" ? s.reissue : s.issue}

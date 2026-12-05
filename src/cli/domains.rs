@@ -31,7 +31,13 @@ pub enum DomainOp {
     },
     Remove(String),
     SslList,
-    SslIssue(String),
+    SslIssue {
+        domain: String,
+        /// `http-01` or `dns-01` (remembered for renewals).
+        challenge: Option<String>,
+        /// DNS provider id or name for `dns-01`.
+        provider: Option<String>,
+    },
     SslWildcard {
         domain: String,
         /// `manual`/`none` (0), an id or a name.
@@ -149,12 +155,20 @@ fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
                 let domain = a.required("domain")?;
                 let wildcard = a.switch("wildcard")?;
                 let provider = a.value("provider")?;
+                let challenge = a.value("challenge")?;
                 if wildcard {
+                    if challenge.is_some() {
+                        return Err("--challenge does not combine with --wildcard".into());
+                    }
                     DomainOp::SslWildcard { domain, provider }
-                } else if provider.is_some() {
-                    return Err("--provider needs --wildcard".into());
+                } else if provider.is_some() && challenge.is_none() {
+                    return Err("--provider needs --wildcard or --challenge dns-01".into());
                 } else {
-                    DomainOp::SslIssue(domain)
+                    DomainOp::SslIssue {
+                        domain,
+                        challenge,
+                        provider,
+                    }
                 }
             }
             ("ssl", "verify") => DomainOp::SslVerify(a.required("domain")?),
@@ -340,11 +354,24 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             show(as_json, &r, probe_text);
             return Ok(r.reachable);
         }
-        DomainOp::SslIssue(key) => {
-            let id = domains::resolve(core, &key).await?;
+        DomainOp::SslIssue {
+            domain,
+            challenge,
+            provider,
+        } => {
+            let id = domains::resolve(core, &domain).await?;
+            let provider = match provider.as_deref() {
+                None => None,
+                Some(p) => Some(crate::core::dns_providers::find(core, p).await?.id),
+            };
+            let input = domains::SslIssue {
+                id,
+                challenge,
+                provider,
+            };
             show(
                 as_json,
-                &domains::issue(core, actor, id).await?,
+                &domains::issue_with(core, actor, input).await?,
                 domain_fields,
             );
         }
@@ -723,7 +750,25 @@ mod tests {
         ));
         assert!(matches!(
             parse_line("ssl issue a.test"),
-            Some(Ok(DomainOp::SslIssue(_)))
+            Some(Ok(DomainOp::SslIssue {
+                challenge: None,
+                provider: None,
+                ..
+            }))
+        ));
+        assert_eq!(
+            parse_line("ssl issue a.test --challenge dns-01 --provider cf")
+                .unwrap()
+                .unwrap(),
+            DomainOp::SslIssue {
+                domain: "a.test".into(),
+                challenge: Some("dns-01".into()),
+                provider: Some("cf".into())
+            }
+        );
+        assert!(matches!(
+            parse_line("ssl issue a.test --wildcard --challenge dns-01"),
+            Some(Err(_))
         ));
         assert_eq!(
             parse_line("ssl issue a.test --wildcard --provider cf")

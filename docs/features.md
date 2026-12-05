@@ -98,6 +98,9 @@ and [architecture.md](architecture.md).
 
 - Let's Encrypt via ACME HTTP-01 (in-process ACME client, no certbot), auto-renew job,
   wildcard via DNS-01 (DNS providers: Cloudflare, manual; `*.example.com` + `example.com`). Upload custom certificate. Force HTTPS, HSTS toggles.
+- Per-domain challenge: `http-01` (default) or `dns-01` through a DNS provider for regular
+  certificates too (`ssl issue <domain> --challenge dns-01 --provider <id|name>`, admin/staff;
+  remembered for renewals) for sites Let's Encrypt cannot reach, see [cli.md](cli.md).
 - Certificates nothing renews (uploaded/imported `custom` ones, e.g. a Let's Encrypt certificate
   brought over from Plesk, and mail host aliases with an uploaded or imported certificate):
   `metrial doctor` warns 30 days before they expire and fails once expired (`tls.expiry`). To move a

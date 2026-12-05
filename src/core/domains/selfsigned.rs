@@ -130,8 +130,8 @@ pub struct ReplaceReport {
 /// entry; a failed Let's Encrypt attempt keeps the self-signed certificate and its error.
 pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport> {
     crate::core::access::require_admin(actor)?;
-    let rows: Vec<(i64, String, chrono::DateTime<Utc>)> = sqlx::query_as(
-        "SELECT c.domain_id, d.name, c.expires_at FROM certificates c
+    let rows: Vec<(i64, String, chrono::DateTime<Utc>, String)> = sqlx::query_as(
+        "SELECT c.domain_id, d.name, c.expires_at, d.acme_challenge FROM certificates c
          JOIN domains d ON d.id = c.domain_id
          WHERE c.source = 'selfsigned' ORDER BY d.name",
     )
@@ -141,9 +141,11 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
         checked: rows.len(),
         ..Default::default()
     };
-    for (id, name, expires_at) in rows {
+    for (id, name, expires_at, challenge) in rows {
         let dns = check_dns(core, id).await.ok();
-        let mut points_here = dns.as_ref().is_some_and(|c| c.status == "ok");
+        // A dns-01 domain needs no DNS pointing here: its order never reaches the server.
+        let mut points_here =
+            challenge == "dns-01" || dns.as_ref().is_some_and(|c| c.status == "ok");
         // Behind Cloudflare the records show Cloudflare: the probe tells whether Let's Encrypt
         // reaches this server through it. A failure is kept on the certificate, unlogged (hourly).
         if !points_here && dns.as_ref().is_some_and(|c| c.behind_cloudflare) {

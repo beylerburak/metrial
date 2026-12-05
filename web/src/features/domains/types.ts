@@ -65,8 +65,19 @@ export type Domain = {
   dns_provider: string | null
   /** TXT records of a started manual wildcard order. */
   dns_challenge: TxtRecord[]
+  /** How the Let's Encrypt certificate proves control; renewals follow it. */
+  acme_challenge: AcmeChallenge
   /** Public DNS resolves only to Cloudflare addresses (proxied, orange cloud). */
   behind_cloudflare: boolean
+}
+
+export type AcmeChallenge = "http-01" | "dns-01"
+
+/** Optional explicit challenge for a certificate order; `dns-01` is admin/staff only. */
+export type IssueOptions = {
+  challenge?: AcmeChallenge
+  /** DNS provider id (with `dns-01`). */
+  provider?: number
 }
 
 export type NewDomain = {

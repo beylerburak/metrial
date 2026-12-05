@@ -55,6 +55,10 @@ domain list, the SSL badge and the certificate jobs.
 
 ## Let's Encrypt behind Cloudflare
 
+If HTTP-01 cannot work for a proxied or private site, switch the domain to DNS-01 with a Cloudflare
+DNS provider: `metrial ssl issue <domain> --challenge dns-01 --provider <id|name>` (admin/staff). It
+is remembered for renewals and skips the reachability probe below.
+
 HTTP-01 through Cloudflare works as long as the request for
 `http://<name>/.well-known/acme-challenge/<token>` comes back with the file. The challenge location
 is in the HTTP and the HTTPS server block of every vhost (also with force-HTTPS on, for webmail and

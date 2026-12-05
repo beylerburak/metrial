@@ -16,6 +16,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   idempotently, by the panel at startup); `off` writes no access log, so the site's traffic
   statistics stay empty. `full` (default) is unchanged. `docs/security.md` explains how apps take
   the client address from `X-Forwarded-For`.
+- DNS-01 for regular (non-wildcard) site certificates, chosen per domain: `metrial ssl issue <domain>
+  --challenge dns-01 --provider <id|name>` (API `POST /api/domains/:id/ssl/letsencrypt`
+  `{challenge, provider}`, MCP `ssl_issue`, web SSL panel). For sites Let's Encrypt cannot reach
+  over HTTP (private network, allowlist, proxy). Admin and staff only; issuance and automatic
+  renewal of all the domain's names use the stored challenge. Migration 0058.
 - `metrial doctor` warns about problems that went unnoticed for days: failed systemd units
   (`systemd.failed_units`) and half-configured Debian packages from `dpkg --audit`
   (`packages.broken`) on a server, no enabled notification channel (`notifications.channel`), and

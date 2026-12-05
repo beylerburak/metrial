@@ -21,7 +21,13 @@ import {
   verifyWildcard,
 } from "../api"
 import { domainsMessages } from "../messages"
-import type { Domain, DomainUpdate, NewDomain, SslOptions } from "../types"
+import type {
+  Domain,
+  DomainUpdate,
+  IssueOptions,
+  NewDomain,
+  SslOptions,
+} from "../types"
 
 /** Refreshes the domain list, the certificate overview and the activity log. */
 function useRefresh(subscriptionId: number) {
@@ -87,7 +93,8 @@ export function useSslMutations(domain: Domain) {
 
   return {
     issue: useMutation({
-      mutationFn: () => issueCertificate(domain.id),
+      mutationFn: (options?: IssueOptions) =>
+        issueCertificate(domain.id, options),
       onSuccess: done(t.ssl.issued),
     }),
     /** No toast: the result is shown in the SSL peek. */
