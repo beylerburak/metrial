@@ -133,15 +133,23 @@ pub async fn issue_wildcard(
     }
     let mut log = Entry::new("ssl.issue_wildcard");
     log.set_target("domain", input.id);
-    let result = start(core, &mut log, input).await;
+    let result = start(core, actor, &mut log, input).await;
     log.finish(core, actor, result).await
 }
 
-async fn start(core: &Core, log: &mut Entry, input: IssueWildcard) -> CoreResult<WildcardResult> {
+async fn start(
+    core: &Core,
+    actor: &Actor,
+    log: &mut Entry,
+    input: IssueWildcard,
+) -> CoreResult<WildcardResult> {
     let _guard = TLS.lock().await;
     let d = get(core, input.id).await?.domain;
     log.label(&d.name);
     log.set_subscription(d.subscription_id);
+    let req = request(core, &d.name);
+    // The address preflight uses the base name. ACME still proves control with DNS-01.
+    super::ownership::check_order(core, &req, super::reservation::user_request(actor)).await?;
     let mut provider_id = d.dns_provider_id;
     if let Some(wanted) = input.provider {
         provider_id = (wanted != 0).then_some(wanted);
@@ -163,7 +171,6 @@ async fn start(core: &Core, log: &mut Entry, input: IssueWildcard) -> CoreResult
             "manual"
         },
     );
-    let req = request(core, &d.name);
     match loaded.automatic() {
         Some(provider) => {
             let stored = issue_with_provider(core, &req, provider)
@@ -222,15 +229,22 @@ pub async fn verify_wildcard(core: &Core, actor: &Actor, id: i64) -> CoreResult<
     access::domain(core, actor, id).await?;
     let mut log = Entry::new("ssl.verify_wildcard");
     log.set_target("domain", id);
-    let result = verify(core, &mut log, id).await;
+    let result = verify(core, actor, &mut log, id).await;
     log.finish(core, actor, result).await
 }
 
-async fn verify(core: &Core, log: &mut Entry, id: i64) -> CoreResult<WildcardResult> {
+async fn verify(
+    core: &Core,
+    actor: &Actor,
+    log: &mut Entry,
+    id: i64,
+) -> CoreResult<WildcardResult> {
     let _guard = TLS.lock().await;
     let d = get(core, id).await?.domain;
     log.label(&d.name);
     log.set_subscription(d.subscription_id);
+    let req = request(core, &d.name);
+    super::ownership::check_order(core, &req, super::reservation::user_request(actor)).await?;
     let (order_url, records): (String, serde_json::Value) =
         sqlx::query_as("SELECT order_url, records FROM dns_challenges WHERE domain_id = $1")
             .bind(id)
@@ -244,7 +258,6 @@ async fn verify(core: &Core, log: &mut Entry, id: i64) -> CoreResult<WildcardRes
         .await
         .map_err(tls_error)?;
     let (host, contact) = (core.host(), acme_contact(core).await);
-    let req = request(core, &d.name);
     let stored =
         tls_blocking(move || host.tls_dns01_complete(&req, &order_url, contact.as_deref())).await?;
     finish(core, log, id, stored, false).await?;
@@ -259,10 +272,12 @@ async fn verify(core: &Core, log: &mut Entry, id: i64) -> CoreResult<WildcardRes
 pub(super) async fn renew(
     core: &Core,
     log: &mut Entry,
-    id: i64,
+    d: &super::Domain,
     renewal: bool,
+    requested_by: Option<&Actor>,
 ) -> CoreResult<DomainView> {
-    let d = get(core, id).await?.domain;
+    let req = request(core, &d.name);
+    super::ownership::check_order(core, &req, requested_by).await?;
     let loaded = provider_of(core, d.dns_provider_id).await?;
     let Some(provider) = loaded.automatic() else {
         return Err(CoreError::invalid(
@@ -270,9 +285,9 @@ pub(super) async fn renew(
              start it again with the wildcard issue command and verify the TXT records",
         ));
     };
-    let stored = issue_with_provider(core, &request(core, &d.name), provider)
+    let stored = issue_with_provider(core, &req, provider)
         .await
         .map_err(tls_error)?;
-    finish(core, log, id, stored, renewal).await?;
-    get(core, id).await
+    finish(core, log, d.id, stored, renewal).await?;
+    get(core, d.id).await
 }

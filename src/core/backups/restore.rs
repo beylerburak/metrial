@@ -223,7 +223,7 @@ pub(super) async fn panel(
         let id = if let Some(current) = current {
             current.domain.id
         } else {
-            domains::add(
+            domains::add_existing(
                 core,
                 actor,
                 domains::NewDomain {
@@ -261,7 +261,7 @@ pub(super) async fn panel(
                 www: None,
                 hosts: Some(decode(Value::Array(hosts.clone()))?),
             };
-            match domains::update(core, actor, update).await {
+            match domains::restore_hosts(core, actor, update).await {
                 Err(e @ (CoreError::Conflict(_) | CoreError::Invalid(_))) => {
                     eprintln!("restore: extra host names of domain {id} not restored: {e}");
                 }

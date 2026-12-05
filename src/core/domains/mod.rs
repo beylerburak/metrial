@@ -6,8 +6,10 @@ pub mod coverage;
 mod dns;
 pub mod expiry;
 mod manage;
+mod ownership;
 mod probe;
 mod renew;
+pub(crate) mod reservation;
 mod selfsigned;
 pub(crate) mod ssl;
 mod update;
@@ -15,14 +17,17 @@ pub mod webmail_cert;
 pub(crate) mod wildcard;
 
 pub use dns::{DnsCheck, DnsRecord, check_dns, required_records};
+pub(crate) use manage::add_existing;
 pub use manage::{NewDomain, RemoveDomain, add, remove};
 pub use probe::{ProbeResult, probe};
 pub use renew::{renew_due, start_renewal};
+pub(crate) use selfsigned::self_signed_for_import;
 pub use selfsigned::{replace_due, self_signed, start_replacement};
 pub use ssl::{
     CertificateOverview, SslOptions, UploadCertificate, configure, issue, list_certificates,
     remove_certificate, upload,
 };
+pub(crate) use update::restore_hosts;
 pub use update::{DomainUpdate, update};
 pub use wildcard::{IssueWildcard, WildcardResult, issue_wildcard, verify_wildcard};
 
@@ -358,6 +363,7 @@ pub(crate) async fn insert_main(
     conn: &mut PgConnection,
     subscription_id: i64,
     domain: &str,
+    www: bool,
 ) -> CoreResult<()> {
     sqlx::query(
         "INSERT INTO domains (subscription_id, name, kind, docroot, www)
@@ -365,8 +371,7 @@ pub(crate) async fn insert_main(
     )
     .bind(subscription_id)
     .bind(domain)
-    // `www.` only for a registrable domain; `app.example.com` has no `www.app.example.com`.
-    .bind(crate::hosting::apex::default_www(domain))
+    .bind(www)
     .execute(conn)
     .await
     .map_err(|e| match CoreError::from(e) {

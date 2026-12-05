@@ -27,6 +27,20 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_phone: "Enter a valid phone number.",
     too_long: (n) => `This is too long (at most ${n} characters).`,
     invalid_domain: "Enter a valid domain name, like example.com.",
+    server_name_reserved: withParams(
+      ["name", "reserved"],
+      (p) => `${p.name} is reserved for a server service (${p.reserved}).`
+    ),
+    mail_dns_required: withParams(
+      ["domain"],
+      (p) =>
+        `To enable mail for ${p.domain}, point its MX record to a mail host on this server, or point its A/AAAA record to this server's public IP.`
+    ),
+    certificate_dns_required: withParams(
+      ["name", "host"],
+      (p) =>
+        `To request a certificate for ${p.name}, point the A/AAAA record for ${p.host} to this server's public IP or proxy the name through Cloudflare.`
+    ),
     end_in_past: "The end date is in the past.",
     end_before_start: "The end date must not be before the start date.",
     invalid_php_version: "This PHP version is not valid.",
@@ -255,6 +269,20 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     internal: "Something went wrong on the server.",
   },
   tr: {
+    server_name_reserved: withParams(
+      ["name", "reserved"],
+      (p) => `${p.name}, bir sunucu hizmetine ayrılmış (${p.reserved}).`
+    ),
+    mail_dns_required: withParams(
+      ["domain"],
+      (p) =>
+        `${p.domain} için postayı etkinleştirmek üzere MX kaydını bu sunucudaki bir posta ana makinesine veya A/AAAA kaydını bu sunucunun genel IP adresine yönlendir.`
+    ),
+    certificate_dns_required: withParams(
+      ["name", "host"],
+      (p) =>
+        `${p.name} için sertifika istemek üzere ${p.host} A/AAAA kaydını bu sunucunun genel IP adresine yönlendir veya Cloudflare proxy’sini etkinleştir.`
+    ),
     invalid_email: "Geçerli bir e-posta adresi gir.",
     name_required: "Bir ad gir.",
     invalid_phone: "Geçerli bir telefon numarası gir.",

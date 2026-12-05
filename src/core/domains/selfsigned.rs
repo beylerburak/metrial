@@ -49,13 +49,20 @@ pub(crate) fn generate(names: &[String]) -> Result<(String, String), String> {
 
 /// Generates and serves a self-signed certificate for the domain (and `www.` when served).
 /// Called with [`TLS`] held.
-async fn install_generated(core: &Core, id: i64) -> CoreResult<DomainView> {
+async fn install_generated(
+    core: &Core,
+    id: i64,
+    requested_by: Option<&Actor>,
+) -> CoreResult<DomainView> {
     let d = get(core, id).await?.domain;
     let mut names = vec![d.name.clone()];
     if d.www {
         names.push(format!("www.{}", d.name));
     }
     names.extend(d.hosts.iter().cloned());
+    if let Some(actor) = requested_by {
+        super::ownership::check_certificate(core, &names, actor).await?;
+    }
     let (key, chain) = generate(&names).map_err(CoreError::Internal)?;
     let host = core.host();
     let (name, www) = (d.name.clone(), d.www);
@@ -68,6 +75,24 @@ async fn install_generated(core: &Core, id: i64) -> CoreResult<DomainView> {
 /// already has a Let's Encrypt or uploaded certificate (a real one is never downgraded); a
 /// self-signed one is generated anew.
 pub async fn self_signed(core: &Core, actor: &Actor, id: i64) -> CoreResult<DomainView> {
+    self_signed_with_request(core, actor, id, super::reservation::user_request(actor)).await
+}
+
+/// Provides temporary HTTPS for an imported site, including before DNS cutover.
+pub(crate) async fn self_signed_for_import(
+    core: &Core,
+    actor: &Actor,
+    id: i64,
+) -> CoreResult<DomainView> {
+    self_signed_with_request(core, actor, id, None).await
+}
+
+async fn self_signed_with_request(
+    core: &Core,
+    actor: &Actor,
+    id: i64,
+    requested_by: Option<&Actor>,
+) -> CoreResult<DomainView> {
     crate::core::access::domain(core, actor, id).await?;
     let mut log = Entry::new("ssl.self_signed");
     log.set_target("domain", id);
@@ -86,7 +111,7 @@ pub async fn self_signed(core: &Core, actor: &Actor, id: i64) -> CoreResult<Doma
                 "the domain already has a certificate; remove it first",
             ));
         }
-        install_generated(core, id).await
+        install_generated(core, id, requested_by).await
     }
     .await;
     log.finish(core, actor, result).await
@@ -141,7 +166,9 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
             let mut log = Entry::new("ssl.issue");
             log.set_target("domain", id);
             log.detail("replaces", "selfsigned");
-            let attempt = obtain(core, &mut log, id, false).await;
+            // The DNS readiness check above is part of maintenance. The user-request
+            // preflight is skipped for both automatic replacement and regeneration.
+            let attempt = obtain(core, &mut log, id, false, None).await;
             match log.finish(core, actor, attempt).await {
                 Ok(_) => report.replaced.push(name),
                 Err(e) => {
@@ -161,7 +188,7 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
             log.label(&name);
             let result = async {
                 let _guard = TLS.lock().await;
-                install_generated(core, id).await
+                install_generated(core, id, None).await
             }
             .await;
             if log.finish(core, actor, result).await.is_ok() {

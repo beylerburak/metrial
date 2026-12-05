@@ -204,17 +204,6 @@ async fn check_existing(
             ));
         }
     }
-    // A mail host alias keeps its certificate in the TLS store under the same name.
-    let alias: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM mail_host_aliases WHERE name = $1)")
-            .bind(&new.name)
-            .fetch_one(&mut *conn)
-            .await?;
-    if alias {
-        return Err(CoreError::conflict(
-            "this name is a mail host alias (Tools & Settings › Mail); remove the alias first",
-        ));
-    }
     if new.kind == "subdomain"
         && !all.iter().any(|(sub, name, kind, _)| {
             *sub == owner.id
@@ -240,12 +229,36 @@ async fn check_existing(
 /// Adds a domain: validates, checks the plan limit and uniqueness, creates its folders (as the
 /// subscription user) and vhost. The row is only committed once nginx accepted the config.
 pub async fn add(core: &Core, actor: &Actor, input: NewDomain) -> CoreResult<DomainView> {
+    add_with_reservation(
+        core,
+        actor,
+        input,
+        super::reservation::user_request(actor).is_some(),
+    )
+    .await
+}
+
+/// Recreates a domain from backup or import data, retaining the initiating actor in the log.
+pub(crate) async fn add_existing(
+    core: &Core,
+    actor: &Actor,
+    input: NewDomain,
+) -> CoreResult<DomainView> {
+    add_with_reservation(core, actor, input, false).await
+}
+
+async fn add_with_reservation(
+    core: &Core,
+    actor: &Actor,
+    input: NewDomain,
+    check_reservation: bool,
+) -> CoreResult<DomainView> {
     crate::core::access::subscription(core, actor, input.subscription_id).await?;
     let mut log = Entry::new("domain.add");
     log.set_subscription(input.subscription_id);
     log.label(normalize(&input.name));
     log.detail("kind", input.kind.as_deref().unwrap_or("domain"));
-    let result = create(core, input).await;
+    let result = create(core, input, check_reservation).await;
     if let Ok(d) = &result {
         log.set_target("domain", d.domain.id);
         log.detail("docroot", &d.domain.docroot);
@@ -256,8 +269,11 @@ pub async fn add(core: &Core, actor: &Actor, input: NewDomain) -> CoreResult<Dom
     log.finish(core, actor, result).await
 }
 
-async fn create(core: &Core, input: NewDomain) -> CoreResult<DomainView> {
+async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreResult<DomainView> {
     let new = check(&input)?;
+    if check_reservation {
+        super::reservation::check_domain(core, &new.name, new.www).await?;
+    }
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(super::NAMES_LOCK)

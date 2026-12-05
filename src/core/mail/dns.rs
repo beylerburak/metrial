@@ -3,6 +3,7 @@
 
 use std::{io, net::IpAddr};
 
+use futures_util::{StreamExt, stream};
 use serde::Serialize;
 
 use super::{
@@ -190,43 +191,67 @@ fn overall(checks: &[MailRecordCheck]) -> &'static str {
 
 /// Resolves `name` (A and AAAA) into addresses; a failed lookup counts as none.
 async fn addresses_of(name: String) -> (String, Vec<IpAddr>) {
-    let (a, aaaa) = tokio::join!(
-        resolver::query(&name, Kind::A),
-        resolver::query(&name, Kind::Aaaa)
-    );
-    let ips = a
-        .into_iter()
-        .chain(aaaa)
-        .flatten()
-        .filter_map(|x| match x {
-            Answer::Ip(ip) => Some(ip),
-            _ => None,
-        })
-        .collect();
+    let ips = resolver::addresses(name.clone()).await;
     (name, ips)
 }
 
 /// What identifies this server: mail host name, `mail-host` aliases, public addresses.
 async fn server_identity(core: &Core) -> Server {
-    let public = network::public_addresses(core).await;
-    let aliases = super::migration::list_hosts(core)
-        .await
+    let (ips, host, aliases) = tokio::join!(
+        network::ownership_addresses(core),
+        network::mail_hostname(core),
+        super::migration::list_hosts(core),
+    );
+    let aliases = aliases
         .unwrap_or_default()
         .into_iter()
         .map(|h| dns_judge::norm(&h.name))
         .collect();
-    Server {
-        aliases,
-        host: network::mail_hostname(core)
-            .await
-            .map(|h| dns_judge::norm(&h)),
-        ips: public
-            .ipv4
-            .map(IpAddr::V4)
-            .into_iter()
-            .chain(public.ipv6.map(IpAddr::V6))
-            .collect(),
+    Server { aliases, host, ips }
+}
+
+/// Customer mail can go live only after public DNS connects the domain to this server.
+pub(super) async fn require_mail_dns(core: &Core, domain: &str) -> CoreResult<()> {
+    let server = server_identity(core).await;
+    let look_up_mx =
+        |name: String| async move { resolver::query(&name, Kind::Mx).await.unwrap_or_default() };
+    if mail_dns_matches(domain, &server, resolver::addresses, look_up_mx).await {
+        return Ok(());
     }
+    Err(CoreError::invalid(format!(
+        "To enable mail for {domain}, point its MX record to a mail host on this server, or point its A/AAAA record to this server's public IP."
+    )))
+}
+
+async fn mail_dns_matches<Addresses, Mx>(
+    domain: &str,
+    server: &Server,
+    addresses: impl Fn(String) -> Addresses,
+    mx: impl FnOnce(String) -> Mx,
+) -> bool
+where
+    Addresses: Future<Output = Vec<IpAddr>>,
+    Mx: Future<Output = Vec<Answer>>,
+{
+    let (direct, mx) = tokio::join!(addresses(domain.into()), mx(domain.into()));
+    let points_here = |addrs: Vec<IpAddr>| addrs.iter().any(|ip| server.ips.contains(ip));
+    if points_here(direct) {
+        return true;
+    }
+    let targets: Vec<_> = dns_judge::mx_targets(&mx)
+        .filter(|h| crate::hosting::valid_domain(h))
+        .collect();
+    if targets
+        .iter()
+        .any(|h| server.host.as_ref() == Some(h) || server.aliases.contains(h))
+    {
+        return true;
+    }
+    stream::iter(targets)
+        .map(addresses)
+        .buffer_unordered(dns_judge::MAX_MX_TARGETS)
+        .any(|addrs| std::future::ready(points_here(addrs)))
+        .await
 }
 
 /// Runs the futures at once as tasks; results in order (a panicked task is dropped).
@@ -263,7 +288,9 @@ async fn extra_lookups(
             .cloned()
             .collect::<Vec<Answer>>()
     };
-    let mx_targets = dns_judge::mx_targets(&of("mx"));
+    let mx_targets: Vec<_> = dns_judge::mx_targets(&of("mx"))
+        .take(dns_judge::MAX_MX_TARGETS)
+        .collect();
     let mut names = vec![dns_judge::norm(domain)];
     names.extend(mx_targets.iter().cloned());
     let spf_names: Vec<String> = of("spf")
@@ -384,6 +411,49 @@ pub(crate) async fn check_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn mail_enable_needs_a_local_address_or_local_mx() {
+        let local = "2001:db8::7".parse::<IpAddr>().unwrap();
+        let remote = "192.0.2.7".parse::<IpAddr>().unwrap();
+        let cf = "104.21.5.6".parse::<IpAddr>().unwrap();
+        let server = Server {
+            ips: vec![local],
+            host: Some("mail.server.test".into()),
+            aliases: vec!["mail.alias.test".into()],
+        };
+        for (apex, mx_target, allowed) in [
+            (vec![local], None, true),
+            (vec![remote], Some("resolved.server.test"), true),
+            (vec![], Some("MAIL.SERVER.TEST."), true),
+            (vec![], Some("mail.alias.test"), true),
+            (vec![remote], Some("remote.server.test"), false),
+            (vec![cf], None, false),
+            (vec![], Some(""), false),
+            (vec![], None, false),
+        ] {
+            let addresses = |name: String| {
+                std::future::ready(match name.as_str() {
+                    "customer.test" => apex.clone(),
+                    "resolved.server.test" => vec![local],
+                    "remote.server.test" => vec![remote],
+                    _ => Vec::new(),
+                })
+            };
+            let mx = |name| async move {
+                assert_eq!(name, "customer.test");
+                mx_target
+                    .map(|h| Answer::Mx(10, h.into()))
+                    .into_iter()
+                    .collect()
+            };
+            assert_eq!(
+                mail_dns_matches("customer.test", &server, addresses, mx).await,
+                allowed,
+                "{apex:?} {mx_target:?}"
+            );
+        }
+    }
 
     fn ips() -> Vec<(&'static str, String)> {
         vec![("A", "203.0.113.7".into()), ("AAAA", "2001:db8::7".into())]

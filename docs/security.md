@@ -51,6 +51,30 @@ Server-wide operations require an administrator on every surface. Domain protect
 `core::access::domain`, including customer MCP tokens. All mutations record an action.
 Migration **0019** owns these tables.
 
+## Reserved domains and DNS checks
+
+The panel host and its aliases, the configured public URL host, their `webmail.` names, the
+server's mail host and mail host aliases, and the system hostname are reserved for server
+services. Every role is subject to the reservation when adding hosted names, including a
+subscription's main domain, `www.` names and vhost aliases. Explicit certificate requests check
+each requested name. Wildcard coverage is checked against server names, with mail host aliases
+reserved for exact requests only. Explicit mail enablement checks the domain name and any webmail
+name it adds.
+
+Before enabling mail, customer sessions and customer API tokens need an MX record that names this
+server's mail host or an alias, or points to a host with an A/AAAA record on this server. An A/AAAA
+record for the domain itself pointing here also qualifies. Postfix reads the local mail domain list
+from `hash:$MAIL_DIR/domains`, which metrial renders from enabled local mail domains. Adding a
+domain to that map changes local routing even while public MX records point elsewhere.
+
+Before requesting a certificate, customers need every requested name to resolve to an address of
+this server or to Cloudflare proxy addresses. For a wildcard, the address check uses its base name
+and ACME still requires the DNS-01 TXT challenge. HTTP-01 and DNS-01 still complete their normal
+ACME validation. Admin and staff requests bypass the DNS preflight so they can stage services
+before a DNS cutover. Renewal, background certificate maintenance, re-rendering, backup restore
+and Plesk import use the stored or recovered configuration without the name and DNS preflights.
+Existing names are also kept when changing unrelated settings.
+
 ## Firewall and bans
 
 `metrial firewall show --json` shows the desired policy, effective status and pending generation.

@@ -155,35 +155,29 @@ pub(super) async fn install(
 pub async fn issue(core: &Core, actor: &Actor, id: i64) -> CoreResult<DomainView> {
     crate::core::access::domain(core, actor, id).await?;
     let mut log = entry("ssl.issue", id);
-    let result = obtain(core, &mut log, id, false).await;
+    let requested_by = super::reservation::user_request(actor);
+    let result = obtain(core, &mut log, id, false, requested_by).await;
     log.finish(core, actor, result).await
 }
 
-/// Shared by [`issue`] and the renewal job.
+/// Shared by [`issue`] and the maintenance jobs. Only explicit issuance has a requester
+/// for the preflight, including when the user reissues an existing wildcard.
 pub(super) async fn obtain(
     core: &Core,
     log: &mut Entry,
     id: i64,
     renewal: bool,
+    requested_by: Option<&Actor>,
 ) -> CoreResult<DomainView> {
     let _guard = TLS.lock().await;
-    let d = get(core, id).await?.domain;
+    let view = get(core, id).await?;
+    let d = view.domain;
     log.label(&d.name);
     log.set_subscription(d.subscription_id);
     log.detail("directory", &core.hosting.acme_directory_url);
     // A wildcard certificate renews through DNS-01 with the domain's provider.
-    if get(core, id).await?.certificate.is_some_and(|c| c.wildcard) {
-        return super::wildcard::renew(core, log, id, renewal).await;
-    }
-    // Behind Cloudflare the HTTP-01 request goes through Cloudflare's settings; check that the
-    // file comes back before asking Let's Encrypt (failed orders count against rate limits).
-    if behind_cloudflare(core, id).await {
-        let probe = super::probe::reachable(core, id).await?;
-        log.detail("behind_cloudflare", true);
-        log.detail("probe", probe.hint.unwrap_or("ok"));
-        if !probe.reachable {
-            return Err(super::probe::unreachable_error(&probe));
-        }
+    if view.certificate.is_some_and(|c| c.wildcard) {
+        return super::wildcard::renew(core, log, &d, renewal, requested_by).await;
     }
     let request = IssueRequest {
         domain: d.name.clone(),
@@ -194,6 +188,17 @@ pub(super) async fn obtain(
         include_webmail: crate::core::mail::certificate_wants_webmail(core, id).await,
         extra_hosts: hosts_in_order(&d, log).await,
     };
+    super::ownership::check_order(core, &request, requested_by).await?;
+    // Behind Cloudflare the HTTP-01 request goes through Cloudflare's settings; check that the
+    // file comes back before asking Let's Encrypt (failed orders count against rate limits).
+    if behind_cloudflare(core, id).await {
+        let probe = super::probe::reachable(core, id).await?;
+        log.detail("behind_cloudflare", true);
+        log.detail("probe", probe.hint.unwrap_or("ok"));
+        if !probe.reachable {
+            return Err(super::probe::unreachable_error(&probe));
+        }
+    }
     let contact = acme_contact(core).await;
     let host = core.host();
     let stored = tls_blocking(move || host.tls_issue(&request, contact.as_deref())).await?;
