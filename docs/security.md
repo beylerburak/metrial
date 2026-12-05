@@ -24,6 +24,27 @@ suspended and redirect vhosts (no docroot) do not carry it. The panel's own vhos
 webmail, phpMyAdmin) are not customer-writable and are left as they are. Servers upgraded from an
 older version have their vhosts re-rendered once at start.
 
+## Browser headers
+
+Every response the panel itself serves (UI and API) carries a Content-Security-Policy
+(`default-src 'self'`, `script-src 'self'`, inline styles allowed because React sets `style=`
+attributes, `connect-src 'self'` for the web terminal's same-origin WebSocket,
+`frame-ancestors 'none'`, `object-src 'none'`), `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a minimal
+`Permissions-Policy` (`ui::security_headers`). The build has no inline scripts or `eval`.
+
+phpMyAdmin (`/phpmyadmin/`) and pgweb (`/pgweb/`) are served by nginx on the **same origin** as
+the panel, with their own headers (framing only from the same origin, `nosniff`) and not the
+panel's CSP. A flaw in one of them is therefore a same-origin flaw for the panel. Moving the
+database UIs to a separate host name is future work.
+
+## Password re-checks
+
+The endpoints that ask for the current password (change password, turn 2FA off) share the login
+throttle's per-account bucket (`auth::limiter`): wrong passwords count as failed logins, and while
+the account is locked (5 failures, then 30 s doubling to 15 min) they are refused without
+checking. A successful check clears the bucket.
+
 ## Access
 
 Server-wide operations require an administrator on every surface. Domain protection uses

@@ -306,7 +306,9 @@ async fn serve(core: Core) {
         .with_state(state)
         // The real client behind nginx (trusted proxies only): login throttling and bans,
         // sessions and the action log use it.
-        .layer(axum::middleware::from_fn(auth::client_ip::middleware));
+        .layer(axum::middleware::from_fn(auth::client_ip::middleware))
+        // Outermost: every response of the panel itself carries the security headers.
+        .layer(axum::middleware::from_fn(ui::security_headers));
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await

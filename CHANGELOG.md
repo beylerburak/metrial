@@ -44,6 +44,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   have all vhosts re-rendered in one batch at start (one `nginx -t` and reload). See
   [security.md](docs/security.md#customers-cannot-read-each-others-files-through-symlinks).
 
+- The panel's own responses (UI and API) now carry a Content-Security-Policy (`default-src 'self'`,
+  `script-src 'self'`, `frame-ancestors 'none'`, ...), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a minimal
+  `Permissions-Policy`. phpMyAdmin's nginx locations now send `X-Frame-Options SAMEORIGIN`,
+  `X-Content-Type-Options nosniff` and HSTS like pgweb (re-run the installer or `metrial doctor
+  --fix` to rewrite the nginx config).
+- Changing the password and turning 2FA off verify the current password behind the login limiter:
+  failed checks count against the account's login bucket and are refused while it is locked, so a
+  stolen session cannot brute-force the password.
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
   opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
   inside the customer's home (`logs/`), creating and appending and following symlinks, on every

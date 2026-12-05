@@ -3,7 +3,6 @@
 use serde::Serialize;
 
 use super::{find, otp, self_id};
-use crate::auth;
 use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry, crypto, secret};
 
 const RECOVERY_CODES: usize = 10;
@@ -142,9 +141,7 @@ pub async fn totp_disable(core: &Core, actor: &Actor, password: &str) -> CoreRes
     let result = async {
         let st = state(core, id).await?;
         log.label(&st.email);
-        if !auth::verify_password(password, &st.password_hash) {
-            return Err(CoreError::invalid("the current password is wrong"));
-        }
+        super::verify_current_password(&st.email, password, &st.password_hash)?;
         clear(core, id).await
     }
     .await;
