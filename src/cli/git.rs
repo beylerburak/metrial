@@ -27,6 +27,7 @@ pub enum GitOp {
         branch: String,
         subdir: Option<String>,
         watch: Option<Vec<String>>,
+        shared: Option<Vec<String>>,
         keep: Option<i32>,
         auto_deploy: Option<bool>,
     },
@@ -59,6 +60,17 @@ fn on_off(v: Option<String>, what: &str) -> Result<Option<bool>, String> {
     .transpose()
 }
 
+fn shared_args(paths: Vec<String>) -> Result<Option<Vec<String>>, String> {
+    match paths.as_slice() {
+        [] => Ok(None),
+        [path] if path.is_empty() => Ok(Some(Vec::new())),
+        _ if paths.iter().any(String::is_empty) => {
+            Err("--shared='' must be used alone to clear shared paths".into())
+        }
+        _ => Ok(Some(paths)),
+    }
+}
+
 pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
     Ok(match (noun, verb) {
         ("git", "show") => GitOp::Show(a.required("domain")?),
@@ -71,6 +83,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
             watch: a
                 .value("watch")?
                 .map(|w| w.split(',').map(|p| p.trim().to_string()).collect()),
+            shared: shared_args(a.values("shared")?)?,
             keep: a.number("keep")?,
             auto_deploy: on_off(a.value("auto-deploy")?, "auto-deploy")?,
         },
@@ -147,6 +160,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
             branch,
             subdir,
             watch,
+            shared,
             keep,
             auto_deploy,
         } => {
@@ -156,6 +170,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
                 branch,
                 subdir,
                 watch_paths: watch,
+                shared_paths: shared,
                 auto_deploy,
                 keep_releases: keep,
             };
@@ -297,6 +312,14 @@ fn site_fields(r: &SiteGitView) -> String {
                 "-".into()
             } else {
                 r.watch_paths.join(" ")
+            },
+        ),
+        (
+            "shared paths",
+            if r.shared_paths.is_empty() {
+                "-".into()
+            } else {
+                r.shared_paths.join(" ")
             },
         ),
         (
@@ -448,7 +471,7 @@ mod tests {
         assert_eq!(
             parse_words(
                 "git connect shop.a.test --url https://x.test/r.git --subdir sites/shop \
-                 --watch packages/ui,lib --keep 3 --auto-deploy off"
+                 --watch packages/ui,lib --shared uploads --shared=data/app.sqlite --keep 3 --auto-deploy off"
             )
             .unwrap(),
             GitOp::Connect {
@@ -457,10 +480,16 @@ mod tests {
                 branch: "main".into(),
                 subdir: Some("sites/shop".into()),
                 watch: Some(vec!["packages/ui".into(), "lib".into()]),
+                shared: Some(vec!["uploads".into(), "data/app.sqlite".into()]),
                 keep: Some(3),
                 auto_deploy: Some(false),
             }
         );
+        assert!(matches!(
+            parse_words("git connect a.test --url u --shared=").unwrap(),
+            GitOp::Connect { shared: Some(paths), .. } if paths.is_empty()
+        ));
+        assert!(parse_words("git connect a.test --url u --shared= --shared uploads").is_err());
         assert!(parse_words("git connect a.test --url u --auto-deploy maybe").is_err());
         assert_eq!(
             parse_words("git rollback a.test --to 12").unwrap(),

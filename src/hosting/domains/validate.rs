@@ -1,9 +1,11 @@
 //! Allowlists for domain values that end up in paths and nginx config.
 
+use crate::hosting::git::SHARED_DIR;
+
 /// Document root relative to the subscription home: 1-5 segments of `[A-Za-z0-9._-]`, no
-/// hidden or dot segments, not inside the panel-managed `logs`, `repo` or `.ssh`.
+/// hidden or dot segments, with `logs`, `repo` and `shared` reserved at the home root.
 pub fn valid_docroot(rel: &str) -> bool {
-    const RESERVED: [&str; 2] = ["logs", "repo"];
+    const RESERVED: [&str; 3] = ["logs", "repo", SHARED_DIR];
     let segments: Vec<&str> = rel.split('/').collect();
     rel.len() <= 200
         && (1..=5).contains(&segments.len())
@@ -54,6 +56,7 @@ mod tests {
             "httpdocs",
             "shop.example.com",
             "httpdocs/shop",
+            "sites/shared",
             "a/b/c/d/e",
             "public_html",
         ] {
@@ -70,6 +73,8 @@ mod tests {
             "logs",
             "logs/x",
             "repo",
+            "shared",
+            "shared/site",
             "a b",
             "a\nb",
             "a/b/c/d/e/f",

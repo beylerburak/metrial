@@ -90,6 +90,7 @@ struct GitRow {
     branch: String,
     subdir: String,
     watch_paths: Vec<String>,
+    shared_paths: Vec<String>,
     build_command: Option<String>,
     publish_dir: String,
     build_env: serde_json::Value,
@@ -104,7 +105,7 @@ struct GitRow {
 }
 
 const GIT_SELECT: &str = "SELECT g.source_id, s.url, s.webhook_token, s.key_name, g.branch,
-        g.subdir, g.watch_paths, g.build_command, g.publish_dir, g.build_env, g.keep_releases,
+        g.subdir, g.watch_paths, g.shared_paths, g.build_command, g.publish_dir, g.build_env, g.keep_releases,
         g.auto_deploy, g.live_deployment_id, g.created_at, g.workspace_deps, g.last_push_at,
         g.last_push_deployed, g.last_push_reason
      FROM site_git g JOIN git_sources s ON s.id = g.source_id WHERE g.domain_id = $1";

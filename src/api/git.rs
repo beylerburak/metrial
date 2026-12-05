@@ -47,6 +47,8 @@ pub struct Connect {
     #[serde(default)]
     watch_paths: Option<Vec<String>>,
     #[serde(default)]
+    shared_paths: Option<Vec<String>>,
+    #[serde(default)]
     auto_deploy: Option<bool>,
     #[serde(default)]
     keep_releases: Option<i32>,
@@ -69,6 +71,7 @@ pub async fn connect(
         branch: body.branch,
         subdir: body.subdir,
         watch_paths: body.watch_paths,
+        shared_paths: body.shared_paths,
         auto_deploy: body.auto_deploy,
         keep_releases: body.keep_releases,
     };

@@ -1,6 +1,51 @@
 //! Strict checks for what a user may enter as repository URL and branch. Both end up as
 //! arguments of git commands, so anything unusual is refused rather than escaped.
 
+use std::{io, path::Path};
+
+use super::SHARED_DIR;
+
+/// Most persistent paths per site. The publish path validator also caps each at 200 bytes.
+const MAX_SHARED_PATHS: usize = 20;
+
+pub fn validate_shared_paths(paths: &[String]) -> io::Result<()> {
+    if paths.len() > MAX_SHARED_PATHS {
+        return Err(io::Error::other(format!(
+            "at most {MAX_SHARED_PATHS} shared paths are allowed"
+        )));
+    }
+    for (i, path) in paths.iter().enumerate() {
+        if path == "." || !super::build::valid_publish_dir(path) {
+            return Err(io::Error::other(format!(
+                "shared path {} must be a relative path of at most 200 bytes without dot or .git segments",
+                i + 1
+            )));
+        }
+        for other in &paths[..i] {
+            if Path::new(path).starts_with(other) || Path::new(other).starts_with(path) {
+                return Err(io::Error::other(format!(
+                    "shared paths `{path}` and `{other}` overlap"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_shared_roots(paths: &[String], docroot: &str, publish: &str) -> io::Result<()> {
+    if !paths.is_empty() && Path::new(docroot).starts_with(SHARED_DIR) {
+        return Err(io::Error::other(
+            "the document root overlaps the shared directory",
+        ));
+    }
+    if paths.iter().any(|p| Path::new(publish).starts_with(p)) {
+        return Err(io::Error::other(
+            "the publish directory overlaps a shared path",
+        ));
+    }
+    Ok(())
+}
+
 fn url_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "._~:/@%+=,-".contains(c)
 }
@@ -103,6 +148,48 @@ pub fn normalize_subdir(dir: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_paths_are_bounded_relative_and_disjoint() {
+        let paths = |values: &[&str]| values.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        assert!(
+            validate_shared_paths(&paths(&["uploads", "data/app.db", ".env", "data-old"])).is_ok()
+        );
+        assert!(validate_shared_paths(&[]).is_ok());
+        for bad in [
+            "",
+            ".",
+            "..",
+            "/abs",
+            "../escape",
+            "a/../b",
+            "a/./b",
+            ".git",
+            "a/.git/x",
+            "x//y",
+            "x/",
+            "a b",
+            "a\\b",
+            &"a".repeat(201),
+        ] {
+            assert!(validate_shared_paths(&paths(&[bad])).is_err(), "{bad:?}");
+        }
+        for bad in [
+            &["data", "data"][..],
+            &["data", "data/file"],
+            &["data/file", "data"],
+        ] {
+            assert!(validate_shared_paths(&paths(bad)).is_err(), "{bad:?}");
+        }
+        assert!(
+            validate_shared_paths(&(0..21).map(|i| format!("path-{i}")).collect::<Vec<_>>())
+                .is_err()
+        );
+        let paths = paths(&["data"]);
+        assert!(validate_shared_roots(&paths, "sites/shop", "dist").is_ok());
+        assert!(validate_shared_roots(&paths, "shared/site", ".").is_err());
+        assert!(validate_shared_roots(&paths, "httpdocs", "data/dist").is_err());
+    }
 
     #[test]
     fn accepts_the_supported_url_forms() {

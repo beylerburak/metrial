@@ -14,6 +14,9 @@ pub const LEGACY_KEY: &str = "id_ed25519";
 /// (`<base>/.deploy/<site>/{repo,releases}`). Hidden, so it can never be a docroot.
 pub const STATE_DIR: &str = ".deploy";
 
+/// Folder below the subscription home that holds persistent data for each site.
+pub(in crate::hosting) const SHARED_DIR: &str = "shared";
+
 /// Where a subscription keeps its deploy keys. Everything is below the guarded site base dir.
 pub struct Paths {
     pub base: PathBuf,
@@ -54,6 +57,7 @@ impl Paths {
         SitePaths {
             repo: state.join("repo"),
             releases: state.join("releases"),
+            shared: Path::new(SHARED_DIR).join(site),
             state,
         }
     }
@@ -64,6 +68,8 @@ pub struct SitePaths {
     pub state: PathBuf,
     pub repo: PathBuf,
     pub releases: PathBuf,
+    /// Persistent data root relative to the subscription home.
+    pub shared: PathBuf,
 }
 
 impl SitePaths {
@@ -191,6 +197,7 @@ mod tests {
         assert_eq!(paths.pub_key(), Path::new("/v/a.test/.ssh/id_ed25519.pub"));
         let site = paths.site("shop.a.test");
         assert_eq!(site.repo, Path::new("/v/a.test/.deploy/shop.a.test/repo"));
+        assert_eq!(site.shared, Path::new("shared/shop.a.test"));
         assert_eq!(
             site.release(7),
             Path::new("/v/a.test/.deploy/shop.a.test/releases/7")

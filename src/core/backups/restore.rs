@@ -397,6 +397,7 @@ pub(super) async fn panel(
                 branch: text(g, "branch")?,
                 subdir: g["subdir"].as_str().map(str::to_string),
                 watch_paths: decode(g["watch_paths"].clone()).ok(),
+                shared_paths: decode(g["shared_paths"].clone()).ok(),
                 auto_deploy: g["auto_deploy"].as_bool(),
                 keep_releases: decode(g["keep_releases"].clone()).ok(),
             },

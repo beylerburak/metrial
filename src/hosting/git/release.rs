@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     paths::{LEGACY_KEY, Paths, SitePaths, remove_tree, sandbox},
     process::{Sandbox, run},
-    swap, validate_site, validate_target,
+    shared, swap, validate_shared_paths, validate_shared_roots, validate_site, validate_target,
 };
 use crate::hosting::HostingConfig;
 
@@ -30,6 +30,8 @@ pub struct ActivateSpec {
     pub site: String,
     pub docroot: String,
     pub release: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared_paths: Vec<String>,
 }
 
 impl ActivateSpec {
@@ -39,7 +41,8 @@ impl ActivateSpec {
         if self.release <= 0 {
             return Err(super::invalid("release", &self.release.to_string()));
         }
-        Ok(())
+        validate_shared_paths(&self.shared_paths)?;
+        validate_shared_roots(&self.shared_paths, &self.docroot, ".")
     }
 }
 
@@ -50,7 +53,16 @@ pub fn activate(cfg: &HostingConfig, spec: &ActivateSpec) -> io::Result<()> {
     let sb = sandbox(cfg, &spec.sys_user, &paths);
     let site = paths.site(&spec.site);
     let docroot = paths.base.join(&spec.docroot);
-    go_live(cfg, &sb, &site, &docroot, spec.release).map_err(io::Error::other)
+    go_live(
+        cfg,
+        &sb,
+        &paths,
+        &site,
+        &docroot,
+        spec.release,
+        &spec.shared_paths,
+    )
+    .map_err(io::Error::other)
 }
 
 fn s(p: &Path) -> String {
@@ -87,9 +99,11 @@ fn staging(docroot: &Path) -> Result<PathBuf, String> {
 pub(super) fn go_live(
     cfg: &HostingConfig,
     sb: &Sandbox,
+    paths: &Paths,
     site: &SitePaths,
     docroot: &Path,
     id: i64,
+    shared_paths: &[String],
 ) -> Result<(), String> {
     let release = site.release(id);
     if !is_dir(sb, &release) {
@@ -109,6 +123,16 @@ pub(super) fn go_live(
         &["-a", "-l", "--", &s(&release), &s(&next)],
         "cannot copy the release",
     )?;
+    if !shared_paths.is_empty() {
+        let tree = next.strip_prefix(&paths.base).map_err(|e| e.to_string())?;
+        let linked = shared::open(cfg, &paths.base, sb.as_user.unwrap_or_default())
+            .map_err(|e| e.to_string())
+            .and_then(|files| shared::install(&files, tree, &site.shared, shared_paths, &[]));
+        if let Err(e) = linked {
+            let _ = remove_tree(sb, &next);
+            return Err(e);
+        }
+    }
     // Like `httpdocs` before: nginx reads through the "other" bits; the home stays 750.
     step(
         sb,
@@ -228,6 +252,7 @@ mod tests {
             site: "a.test".into(),
             docroot: "httpdocs".into(),
             release,
+            shared_paths: Vec::new(),
         };
         activate(&cfg, &spec(2)).unwrap();
         let live = || std::fs::read_to_string(base.join("httpdocs/index.html")).unwrap();

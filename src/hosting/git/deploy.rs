@@ -2,7 +2,10 @@
 //! site's subdirectory, copy the publish directory into a new release folder and switch the
 //! docroot to it atomically. A failed fetch, build or copy never touches the live site.
 
-use std::time::{Duration, Instant};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +14,7 @@ use super::{
     logbuf::{LOG_CAP, LogBuf},
     paths::{Paths, SitePaths, remove_tree, sandbox},
     process::{Output, Sandbox, run, run_streaming},
-    release,
+    release, shared,
     unit::{self, BuildStats},
     workspace::{self, Workspace},
 };
@@ -291,14 +294,22 @@ fn steps(
             w.deps.join(", ")
         ));
     }
-    run_build(&mut runner, cfg, sd, spec, &workdir, stats).map_err(fail)?;
-    make_release(&mut runner, spec, &site, &workdir).map_err(fail)?;
+    prepare_release(&mut runner, cfg, sd, spec, &paths, &site, stats).map_err(fail)?;
     runner.log.line(&format!(
         "\n== Switch {} to release {}",
         spec.docroot, spec.release
     ));
     runner.log.flush();
-    release::go_live(cfg, &runner.sandbox, &site, &docroot, spec.release).map_err(|e| {
+    release::go_live(
+        cfg,
+        &runner.sandbox,
+        &paths,
+        &site,
+        &docroot,
+        spec.release,
+        &spec.shared_paths,
+    )
+    .map_err(|e| {
         let _ = remove_tree(&runner.sandbox, &site.release(spec.release));
         fail(format!("{e}; the live site was not changed"))
     })?;
@@ -312,6 +323,67 @@ fn steps(
             .join(", ")
     ));
     Ok((commit, kept))
+}
+
+fn prepare_release(
+    r: &mut Runner,
+    cfg: &HostingConfig,
+    sd: Option<&SystemdConfig>,
+    spec: &GitSpec,
+    paths: &Paths,
+    site: &SitePaths,
+    stats: &mut Option<BuildStats>,
+) -> Result<(), String> {
+    let workdir = site.workdir(&spec.subdir);
+    if spec.shared_paths.is_empty() {
+        run_build(r, cfg, sd, spec, &workdir, stats)?;
+        return make_release(r, spec, site, &workdir);
+    }
+
+    let files = shared::open(cfg, &paths.base, &spec.sys_user).map_err(|e| e.to_string())?;
+    let relative = |p: &Path| p.strip_prefix(&paths.base).unwrap().to_path_buf();
+    let target = site.release(spec.release);
+    let release_dir = relative(&target);
+    let result = if spec.build.command.is_some() {
+        // Copy the whole workspace so monorepo builds keep their repository-relative paths.
+        // The checkout stays available to git reset/clean and never contains shared links.
+        let stage = site.state.join("build");
+        remove_tree(&r.sandbox, &stage).map_err(|e| e.to_string())?;
+        let result = (|| {
+            r.log.line("\n== Prepare build workspace and shared paths");
+            let from = format!("{}/", site.repo.display());
+            let to = format!("{}/", stage.display());
+            r.step("rsync", &["-rlt", "--safe-links", "--", &from, &to])?;
+            let workdir = stage.join(&spec.subdir);
+            let build_dir = relative(&workdir);
+            let publish_dir = build_dir.join(&spec.build.publish_dir);
+            let seeds = if spec.build.publish_dir == "." {
+                vec![build_dir.as_path()]
+            } else {
+                vec![publish_dir.as_path(), build_dir.as_path()]
+            };
+            shared::install(&files, &build_dir, &site.shared, &spec.shared_paths, &seeds)?;
+            run_build(r, cfg, sd, spec, &workdir, stats)?;
+            make_release(r, spec, site, &workdir)?;
+            shared::install(&files, &release_dir, &site.shared, &spec.shared_paths, &[])
+        })();
+        let cleanup = remove_tree(&r.sandbox, &stage).map_err(|e| e.to_string());
+        result.and(cleanup)
+    } else {
+        make_release(r, spec, site, &workdir).and_then(|()| {
+            shared::install(
+                &files,
+                &release_dir,
+                &site.shared,
+                &spec.shared_paths,
+                &[&release_dir],
+            )
+        })
+    };
+    if result.is_err() {
+        let _ = remove_tree(&r.sandbox, &target);
+    }
+    result
 }
 
 /// Clone on first use, otherwise point `origin` at the current URL, fetch and hard-reset.
@@ -514,6 +586,15 @@ fn make_release(
     if let Some(link) = &link {
         args.push(link);
     }
+    // Build-enabled deploys already seeded these paths before the build. Even if the
+    // build materialized them as regular output, the release gets links instead of copies.
+    let shared_filters: Vec<_> = spec
+        .shared_paths
+        .iter()
+        .filter(|_| spec.build.command.is_some())
+        .map(|path| format!("--exclude=/{path}"))
+        .collect();
+    args.extend(shared_filters.iter().map(String::as_str));
     args.extend([from.as_str(), to.as_str()]);
     let copied = r.step("rsync", &args);
     if copied.is_err() {
@@ -611,7 +692,157 @@ mod tests {
             release: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             keep: 2,
             limits: None,
+            shared_paths: Vec::new(),
         }
+    }
+
+    #[test]
+    fn shared_paths_survive_publishing_builds_and_rollback() {
+        if tools_missing() {
+            eprintln!("skipped: git, rsync and ssh-keygen are required");
+            return;
+        }
+        let (tmp, root, work) = fixture("deploy-shared");
+        let from = work.join("apps/shop");
+        fs::create_dir_all(from.join("dist/data")).unwrap();
+        fs::write(from.join("dist/data/app.json"), "seed").unwrap();
+        fs::write(from.join("dist/index.html"), "first").unwrap();
+        sh(&work, &["git", "add", "."]);
+        sh(&work, &["git", "commit", "-m", "first"]);
+        sh(&work, &["git", "push", "origin", "HEAD:main"]);
+
+        let cfg = HostingConfig {
+            vhosts_root: root.clone(),
+            ..HostingConfig::dev()
+        };
+        let base = root.join("a.test");
+        let live = base.join("sites/shop");
+        let paths = vec!["data/app.json".into(), "uploads".into()];
+        let spec = |command| GitSpec {
+            site: "shop.a.test".into(),
+            subdir: "apps/shop".into(),
+            docroot: "sites/shop".into(),
+            shared_paths: paths.clone(),
+            ..spec_for(
+                &tmp,
+                "main",
+                BuildSpec {
+                    command,
+                    publish_dir: "dist".into(),
+                    ..BuildSpec::default()
+                },
+            )
+        };
+        let first = spec(None);
+        let report = deploy(&cfg, &first);
+        assert!(report.success, "{}", report.log);
+        let first_release = base.join(format!(".deploy/shop.a.test/releases/{}", first.release));
+        assert_eq!(
+            fs::read_to_string(first_release.join("data/app.json")).unwrap(),
+            "seed"
+        );
+        assert_eq!(
+            fs::read_to_string(live.join("data/app.json")).unwrap(),
+            "seed"
+        );
+        fs::write(live.join("data/app.json"), "live edit").unwrap();
+        fs::write(live.join("uploads/photo"), "runtime upload").unwrap();
+
+        fs::write(from.join("dist/data/app.json"), "changed repository seed").unwrap();
+        sh(&work, &["git", "commit", "-am", "second"]);
+        sh(&work, &["git", "push", "origin", "HEAD:main"]);
+        let second = spec(Some(
+            "test -L data/app.json && test -L uploads && cat data/app.json uploads/photo > dist/index.html"
+                .into(),
+        ));
+        let report = deploy(&cfg, &second);
+        assert!(report.success, "{}", report.log);
+        assert_eq!(
+            fs::read_to_string(live.join("index.html")).unwrap(),
+            "live editruntime upload"
+        );
+        assert_eq!(
+            fs::read_to_string(live.join("data/app.json")).unwrap(),
+            "live edit"
+        );
+        assert_eq!(
+            fs::read_to_string(base.join("shared/shop.a.test/uploads/photo")).unwrap(),
+            "runtime upload"
+        );
+        assert!(!base.join(".deploy/shop.a.test/build").exists());
+
+        let cleared = GitSpec {
+            shared_paths: Vec::new(),
+            ..spec(None)
+        };
+        let report = deploy(&cfg, &cleared);
+        assert!(report.success, "{}", report.log);
+        assert!(!live.join("uploads").exists());
+        super::super::activate(
+            &cfg,
+            &crate::hosting::git::ActivateSpec {
+                domain: second.domain,
+                sys_user: second.sys_user,
+                site: second.site,
+                docroot: second.docroot,
+                release: second.release,
+                shared_paths: second.shared_paths,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(live.join("uploads/photo")).unwrap(),
+            "runtime upload"
+        );
+        assert_eq!(
+            fs::read_to_string(live.join("data/app.json")).unwrap(),
+            "live edit"
+        );
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn shared_paths_are_isolated_per_site_within_a_subscription() {
+        if tools_missing() {
+            eprintln!("skipped: git, rsync and ssh-keygen are required");
+            return;
+        }
+        let (tmp, root, work) = fixture("deploy-shared-isolation");
+        fs::create_dir(work.join("data")).unwrap();
+        fs::write(work.join("data/value"), "seed").unwrap();
+        sh(&work, &["git", "add", "."]);
+        sh(&work, &["git", "commit", "-m", "Seed"]);
+        sh(&work, &["git", "push", "origin", "HEAD:main"]);
+
+        let base = root.join("a.test");
+        let cfg = HostingConfig {
+            vhosts_root: root,
+            ..HostingConfig::dev()
+        };
+        for (site, docroot) in [("a.test", "httpdocs"), ("shop.a.test", "shop")] {
+            let spec = GitSpec {
+                site: site.into(),
+                docroot: docroot.into(),
+                shared_paths: vec!["data".into()],
+                ..spec_for(&tmp, "main", BuildSpec::default())
+            };
+            let report = deploy(&cfg, &spec);
+            assert!(report.success, "{}", report.log);
+            let live = base.join(docroot).join("data");
+            assert_eq!(
+                fs::read_link(&live).unwrap(),
+                Path::new(&format!("../shared/{site}/data"))
+            );
+            assert_eq!(fs::read_to_string(live.join("value")).unwrap(), "seed");
+            fs::write(live.join("value"), site).unwrap();
+        }
+        for site in ["a.test", "shop.a.test"] {
+            assert_eq!(
+                fs::read_to_string(base.join("shared").join(site).join("data/value")).unwrap(),
+                site
+            );
+        }
+        fs::remove_dir_all(tmp).unwrap();
     }
 
     /// Deploys a local repository in dev mode: first publish, update with a deleted file,
@@ -821,6 +1052,7 @@ mod tests {
                 site: "a.test".into(),
                 docroot: "httpdocs".into(),
                 release: previous,
+                shared_paths: Vec::new(),
             },
         )
         .unwrap();

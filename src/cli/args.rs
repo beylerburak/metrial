@@ -56,7 +56,7 @@ impl Args {
                     (name.to_string(), Some(value.clone()))
                 }
             };
-            if args.flags.iter().any(|(n, _)| *n == name) {
+            if name != "shared" && args.flags.iter().any(|(n, _)| *n == name) {
                 return Err(format!("--{name} given twice"));
             }
             args.flags.push((name, value));
@@ -81,6 +81,15 @@ impl Args {
             Some(None) => Err(format!("--{name} needs a value")),
             None => Ok(None),
         }
+    }
+
+    /// All values of a repeatable flag, in argument order.
+    pub fn values(&mut self, name: &str) -> Result<Vec<String>, String> {
+        let mut values = Vec::new();
+        while let Some(value) = self.value(name)? {
+            values.push(value);
+        }
+        Ok(values)
     }
 
     pub fn required_value(&mut self, name: &str) -> Result<String, String> {

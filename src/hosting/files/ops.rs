@@ -206,7 +206,14 @@ fn usage_tree(d: &Dir, p: &Path, l: &Limits, u: &mut Usage, depth: usize) -> Res
     }
     Ok(())
 }
-fn copy_tree(d: &Dir, a: &Path, b: &Path, l: &Limits, u: &mut Usage, depth: usize) -> Result<()> {
+pub(in crate::hosting) fn copy_tree(
+    d: &Dir,
+    a: &Path,
+    b: &Path,
+    l: &Limits,
+    u: &mut Usage,
+    depth: usize,
+) -> Result<()> {
     checked(d, a)?;
     checked(d, b)?;
     let m = d.symlink_metadata(a)?;

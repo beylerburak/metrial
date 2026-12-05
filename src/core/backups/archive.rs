@@ -29,7 +29,7 @@ async fn manifest(core: &Core, id: i64) -> CoreResult<Value> {
         ),
         (
             "git",
-            "SELECT jsonb_build_object('domain_id',d.id,'domain',d.name,'url',s.url,'branch',g.branch,'subdir',g.subdir,'watch_paths',g.watch_paths,'keep_releases',g.keep_releases,'auto_deploy',g.auto_deploy,'build_command',g.build_command,'publish_dir',g.publish_dir,'build_env', (SELECT coalesce(jsonb_agg(e), '[]') FROM jsonb_array_elements(g.build_env) e WHERE NOT coalesce((e->>'secret')::boolean,false))) FROM site_git g JOIN git_sources s ON s.id=g.source_id JOIN domains d ON d.id=g.domain_id WHERE d.subscription_id=$1 ORDER BY d.id",
+            "SELECT jsonb_build_object('domain_id',d.id,'domain',d.name,'url',s.url,'branch',g.branch,'subdir',g.subdir,'watch_paths',g.watch_paths,'shared_paths',g.shared_paths,'keep_releases',g.keep_releases,'auto_deploy',g.auto_deploy,'build_command',g.build_command,'publish_dir',g.publish_dir,'build_env', (SELECT coalesce(jsonb_agg(e), '[]') FROM jsonb_array_elements(g.build_env) e WHERE NOT coalesce((e->>'secret')::boolean,false))) FROM site_git g JOIN git_sources s ON s.id=g.source_id JOIN domains d ON d.id=g.domain_id WHERE d.subscription_id=$1 ORDER BY d.id",
         ),
         (
             "shared_env",

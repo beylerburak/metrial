@@ -12,6 +12,7 @@ mod logbuf;
 mod paths;
 mod process;
 mod release;
+mod shared;
 pub mod swap;
 pub mod unit;
 mod validate;
@@ -25,10 +26,14 @@ pub use build::BuildSpec;
 pub use deploy::{Report, deploy, deploy_with_progress};
 pub use detect::{Source, Suggestion, detect};
 pub use keys::{ensure_key, public_key, remove_key, remove_site};
+pub(super) use paths::SHARED_DIR;
 pub use paths::{LEGACY_KEY, STATE_DIR, valid_key_name};
 pub use release::{ActivateSpec, activate};
 pub use unit::{BuildLimits, BuildStats};
-pub use validate::{normalize_subdir, valid_branch, valid_repo_url, valid_subdir};
+pub use validate::{
+    normalize_subdir, valid_branch, valid_repo_url, valid_subdir, validate_shared_paths,
+    validate_shared_roots,
+};
 
 use super::{
     HostingConfig,
@@ -42,7 +47,7 @@ pub struct GitSpec {
     /// The subscription's main domain (names the home).
     pub domain: String,
     pub sys_user: String,
-    /// The domain being deployed (names its state folder).
+    /// The domain being deployed (names its state and shared data folders).
     pub site: String,
     /// The site's document root relative to the home: where releases go live.
     pub docroot: String,
@@ -52,6 +57,9 @@ pub struct GitSpec {
     pub branch: String,
     /// Folder of the repository the site is built from; `""` = the root.
     pub subdir: String,
+    /// Paths kept outside releases, relative to the deployed tree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared_paths: Vec<String>,
     /// Build command, publish directory and build environment.
     pub build: BuildSpec,
     /// Name of the new release folder (the deployment id).
@@ -85,7 +93,9 @@ impl GitSpec {
         if let Some(l) = &self.limits {
             l.validate()?;
         }
-        self.build.validate()
+        self.build.validate()?;
+        validate_shared_paths(&self.shared_paths)?;
+        validate_shared_roots(&self.shared_paths, &self.docroot, &self.build.publish_dir)
     }
 }
 

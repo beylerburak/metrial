@@ -37,7 +37,7 @@ pub fn all() -> Vec<Tool> {
     vec![
         Tool::new("git_list", Read, "List the sites (domains) of a subscription that deploy from git, with repository, branch, subdirectory, last deployment and live release.")
             .param("subscription", super::subscription()),
-        Tool::new("git_show", Read, "Show a site's git deploy: repository URL, branch, subdirectory, watch paths, releases kept, deploy key, webhook, build settings, live deployment; null when not connected.")
+        Tool::new("git_show", Read, "Show a site's git deploy: repository URL, branch, subdirectory, watch paths, persistent shared paths, releases kept, deploy key, webhook, build settings, live deployment; null when not connected.")
             .param("domain", domain()),
         Tool::new("git_connect", Write, "Connect a site (domain) to a git repository or change its settings. Sites of one subscription that use the same URL share one deploy key and one webhook; a monorepo site sets `subdir`. Only given optional fields change. Returns the public deploy key to add (read-only) at the git host.")
             .param("domain", domain())
@@ -45,16 +45,17 @@ pub fn all() -> Vec<Tool> {
             .optional("branch", string("Branch to deploy (default main)."))
             .optional("subdir", string("Folder of the repository the site is built from, e.g. sites/shop (empty: the root)."))
             .optional("watch_paths", json!({ "type": "array", "items": { "type": "string" }, "description": "More repository folders whose changes redeploy the site on push (shared packages)." }))
+            .optional("shared_paths", json!({ "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 }, "description": "Replace the persistent file and directory paths relative to the site's deployed tree. Omit to keep, or pass [] to clear." }))
             .optional("auto_deploy", boolean("Deploy on webhook pushes (default true)."))
             .optional("keep_releases", integer("Releases to keep for rollback, 1-50 (default 5).")),
         Tool::new("git_disconnect", Destructive, "Disconnect a site from git: removes its working copy and releases (and the deploy key when no other site uses the repository); the live files stay.")
             .param("domain", domain()),
-        Tool::new("git_deploy", Write, "Deploy a site: fetch its branch, build in its subdirectory, copy the publish directory into a new release and switch it live atomically; old releases beyond the kept number are removed. Returns the queued deployment; poll deployment_show for the result.")
+        Tool::new("git_deploy", Write, "Deploy a site: fetch its branch, prepare shared paths, build in its subdirectory, copy the publish directory into a new release and switch it live atomically; old releases beyond the kept number are removed. Returns the queued deployment; poll deployment_show for the result.")
             .param("domain", domain()),
         Tool::new("git_rollback", Write, "Make an earlier release of a site live again (atomic switch, node apps restart). Without `to`: the newest kept release before the live one. Returns the queued rollback; poll deployment_show.")
             .param("domain", domain())
             .optional("to", integer("Deployment id whose release to make live.")),
-        Tool::new("git_build", Write, "Set the build step of a site: a shell command run as the site user in the site's folder of the working copy (e.g. `npm ci && npm run build`), the folder that becomes the release (e.g. dist, public or .; for node apps the folder the app runs in) and build variables (the subscription's shared variables apply under them). A failed build leaves the live site untouched. Omitted fields stay; secret values are never returned.")
+        Tool::new("git_build", Write, "Set the build step of a site: a shell command run as the site user in the site's build folder (e.g. `npm ci && npm run build`), the folder that becomes the release (e.g. dist, public or .; for node apps the folder the app runs in) and build variables (the subscription's shared variables apply under them). A failed build leaves the live site untouched. Omitted fields stay; secret values are never returned.")
             .param("domain", domain())
             .optional("command", json!({ "type": ["string", "null"], "description": "Build command; empty or null removes the build step." }))
             .optional("publish_dir", string("Folder of the site's subdirectory to release, relative (dist, public, .)."))
@@ -111,6 +112,7 @@ struct ConnectArgs {
     branch: Option<String>,
     subdir: Option<String>,
     watch_paths: Option<Vec<String>>,
+    shared_paths: Option<Vec<String>>,
     auto_deploy: Option<bool>,
     keep_releases: Option<i32>,
 }
@@ -239,6 +241,7 @@ async fn connect(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
         branch: a.branch.unwrap_or_else(|| "main".into()),
         subdir: a.subdir,
         watch_paths: a.watch_paths,
+        shared_paths: a.shared_paths,
         auto_deploy: a.auto_deploy,
         keep_releases: a.keep_releases,
     };

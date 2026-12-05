@@ -30,6 +30,8 @@ pub struct SiteGitView {
     pub subdir: String,
     /// More repository folders whose changes redeploy the site.
     pub watch_paths: Vec<String>,
+    /// Files and directories persisted across releases, relative to the deployed tree.
+    pub shared_paths: Vec<String>,
     /// Deploy on webhook pushes.
     pub auto_deploy: bool,
     pub keep_releases: i32,
@@ -134,6 +136,7 @@ async fn view(
         branch: g.branch,
         subdir: g.subdir,
         watch_paths: g.watch_paths,
+        shared_paths: g.shared_paths,
         auto_deploy: g.auto_deploy,
         keep_releases: g.keep_releases,
         public_key: key,
@@ -194,6 +197,9 @@ pub struct ConnectSite {
     pub subdir: Option<String>,
     #[serde(default)]
     pub watch_paths: Option<Vec<String>>,
+    /// Omission keeps the current paths; an empty list clears them.
+    #[serde(default)]
+    pub shared_paths: Option<Vec<String>>,
     #[serde(default)]
     pub auto_deploy: Option<bool>,
     #[serde(default)]
@@ -283,6 +289,11 @@ async fn save(core: &Core, log: &mut Entry, input: ConnectSite) -> CoreResult<Si
     }
     let subdir = input.subdir.as_deref().map(clean_subdir).transpose()?;
     let watch = input.watch_paths.map(normalize_watch_paths).transpose()?;
+    let shared = input.shared_paths;
+    if let Some(paths) = &shared {
+        git::validate_shared_paths(paths).map_err(|e| CoreError::invalid(e.to_string()))?;
+        log.detail("shared_paths", paths);
+    }
     if let Some(keep) = input.keep_releases
         && !(1..=git::MAX_KEEP as i32).contains(&keep)
     {
@@ -297,8 +308,21 @@ async fn save(core: &Core, log: &mut Entry, input: ConnectSite) -> CoreResult<Si
     let site = lock_site(&mut tx, id).await?;
     log.label(&site.name);
     log.set_subscription(site.subscription_id);
-    site.docroot()?;
+    let docroot = site.docroot()?;
     let current = git_row(&mut *tx, id).await?;
+
+    let shared = shared.unwrap_or_else(|| {
+        current
+            .as_ref()
+            .map(|c| c.shared_paths.clone())
+            .unwrap_or_default()
+    });
+    git::validate_shared_roots(
+        &shared,
+        &docroot,
+        current.as_ref().map_or(".", |c| c.publish_dir.as_str()),
+    )
+    .map_err(|e| CoreError::invalid(e.to_string()))?;
 
     let existing: Option<(i64, String)> = sqlx::query_as(
         "SELECT id, key_name FROM git_sources WHERE subscription_id = $1 AND url = $2",
@@ -350,12 +374,12 @@ async fn save(core: &Core, log: &mut Entry, input: ConnectSite) -> CoreResult<Si
     };
     sqlx::query(
         "INSERT INTO site_git (domain_id, source_id, branch, subdir, watch_paths, auto_deploy,
-                               keep_releases)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+                               keep_releases, shared_paths)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (domain_id) DO UPDATE SET source_id = EXCLUDED.source_id,
              branch = EXCLUDED.branch, subdir = EXCLUDED.subdir,
              watch_paths = EXCLUDED.watch_paths, auto_deploy = EXCLUDED.auto_deploy,
-             keep_releases = EXCLUDED.keep_releases",
+             keep_releases = EXCLUDED.keep_releases, shared_paths = EXCLUDED.shared_paths",
     )
     .bind(id)
     .bind(source_id)
@@ -364,6 +388,7 @@ async fn save(core: &Core, log: &mut Entry, input: ConnectSite) -> CoreResult<Si
     .bind(&watch)
     .bind(auto)
     .bind(keep)
+    .bind(&shared)
     .execute(&mut *tx)
     .await?;
     // A URL change can leave the previous source without sites.
