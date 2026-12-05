@@ -18,6 +18,7 @@ pub mod webmail_sso;
 
 pub use aliases::{NewAlias, create_alias, remove_alias, update_alias};
 pub use dns::{MailDnsCheck, MailRecord, MailRecordCheck, SET_MAIL_HOSTNAME, check_dns, records};
+pub(crate) use domains::enable_for_import;
 pub use domains::{RemoveMailDomain, disable, enable, remove_domain, rotate_dkim, set_catch_all};
 pub use mailboxes::{
     AutoReplyInput, ForwardInput, MailboxChanges, MailboxCredentials, NewMailbox, RemoveMailbox,

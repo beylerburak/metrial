@@ -507,7 +507,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
         )));
     };
     let customer_id = ctx.customer_id;
-    let created = subscriptions::create(
+    let created = subscriptions::create_for_recovery(
         ctx.core,
         ctx.actor,
         subscriptions::NewSubscription {
@@ -584,7 +584,7 @@ async fn step_domains(ctx: &mut Ctx<'_>) -> StepResult {
             redirect_code: None,
             redirect_keep_path: None,
         };
-        match domains::add(ctx.core, ctx.actor, input).await {
+        match domains::add_existing(ctx.core, ctx.actor, input).await {
             Ok(_) => ctx.log(format!("added {kind} {}", d.name)).await,
             Err(e) => {
                 ctx.problem(format!("domain {} not added: {e}", d.name))
@@ -1193,7 +1193,7 @@ async fn step_mail(ctx: &mut Ctx<'_>) -> StepResult {
         .await
         .map_err(CoreError::from)?;
         if !enabled {
-            mail::enable(ctx.core, ctx.actor, domain_id).await?;
+            mail::enable_for_import(ctx.core, ctx.actor, domain_id).await?;
             ctx.log(format!("mail switched on for {}", m.domain)).await;
         }
         let existing: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
@@ -1536,7 +1536,7 @@ async fn step_ssl(ctx: &mut Ctx<'_>) -> StepResult {
         if kind == "redirect" || has_cert || (main_ok && name == ctx.plan.key) {
             continue;
         }
-        match domains::self_signed(ctx.core, ctx.actor, id).await {
+        match domains::self_signed_for_import(ctx.core, ctx.actor, id).await {
             Ok(_) => {
                 ctx.log(format!(
                     "{name}: temporary self-signed certificate (HTTPS for testing; replaced by Let's Encrypt once the DNS points here)"

@@ -179,6 +179,19 @@ pub async fn public_addresses(core: &Core) -> PublicAddresses {
     public_with(core, &interfaces(core).await).await
 }
 
+/// Addresses that prove a DNS name points here, including any additional public interfaces.
+pub(crate) async fn ownership_addresses(core: &Core) -> Vec<IpAddr> {
+    let ifaces = interfaces(core).await;
+    let public = public_with(core, &ifaces).await;
+    ifaces
+        .into_iter()
+        .filter(|a| a.scope == Scope::Public)
+        .map(|a| a.address)
+        .chain(public.ipv4.map(IpAddr::V4))
+        .chain(public.ipv6.map(IpAddr::V6))
+        .collect()
+}
+
 /// Where the admin can reach the server before the DNS moves: the public address when known,
 /// else every Tailscale and private address (Tailscale first: reachable from the admin's own
 /// machines wherever they are).
@@ -251,7 +264,7 @@ fn choose_mail(
     (None, Source::Unset, rejected)
 }
 
-fn system_hostname() -> Option<String> {
+pub(crate) fn system_hostname() -> Option<String> {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
         .map(|h| h.trim().to_string())

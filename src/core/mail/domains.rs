@@ -4,7 +4,12 @@
 use serde::Deserialize;
 
 use super::{MAIL_KINDS, MailDomain, Target, apply, get_domain, lock_target, remove_data};
-use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry, blocking};
+use crate::core::{
+    Actor, Core, CoreError, CoreResult, access,
+    actions::Entry,
+    blocking,
+    domains::reservation::{ReservedNames, user_request},
+};
 use crate::hosting::mail::{self as host, validate::MAX_TARGETS};
 
 /// Normalised, checked target addresses (deduplicated, order kept).
@@ -58,13 +63,73 @@ fn label(log: &mut Entry, t: &Target) {
 
 /// Switches mail on for a domain; the first time also creates its DKIM key.
 pub async fn enable(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<MailDomain> {
+    enable_with_request(core, actor, domain_id, user_request(actor)).await
+}
+
+/// Replays mail enablement from Plesk before DNS moves, keeping the importer in the log.
+pub(crate) async fn enable_for_import(
+    core: &Core,
+    actor: &Actor,
+    domain_id: i64,
+) -> CoreResult<MailDomain> {
+    enable_with_request(core, actor, domain_id, None).await
+}
+
+async fn enable_with_request(
+    core: &Core,
+    actor: &Actor,
+    domain_id: i64,
+    requested_by: Option<&Actor>,
+) -> CoreResult<MailDomain> {
     access::domain(core, actor, domain_id).await?;
     let mut log = start("mail.enable", domain_id);
-    let result = switch(core, &mut log, domain_id, true).await;
+    let result = async {
+        if let Some(requester) = requested_by {
+            // DNS can be slow. Check before taking the server-wide mail render lock.
+            check_enable(core, &mut log, domain_id, requester).await?;
+        }
+        switch(core, &mut log, domain_id, true).await
+    }
+    .await;
     log.finish(core, actor, result).await?;
     // webmail.<domain> gets a certificate of its own when the domain's does not cover it.
     crate::core::domains::webmail_cert::ensure_later(core, domain_id);
     get_domain(core, domain_id).await
+}
+
+async fn check_enable(
+    core: &Core,
+    log: &mut Entry,
+    domain_id: i64,
+    actor: &Actor,
+) -> CoreResult<()> {
+    let (name, kind, subscription_id): (String, String, i64) =
+        sqlx::query_as("SELECT name, kind, subscription_id FROM domains WHERE id = $1")
+            .bind(domain_id)
+            .fetch_optional(&core.db)
+            .await?
+            .ok_or_else(|| CoreError::not_found("domain"))?;
+    log.label(&name);
+    log.set_subscription(subscription_id);
+    check_mail_kind(&kind)?;
+    let mut names = vec![name.clone()];
+    if core.hosting.webmail {
+        names.push(crate::hosting::webmail_host(&name));
+    }
+    ReservedNames::load(core).await?.check(&names)?;
+    if actor.customer_scope().is_some() {
+        super::dns::require_mail_dns(core, &name).await?;
+    }
+    Ok(())
+}
+
+fn check_mail_kind(kind: &str) -> CoreResult<()> {
+    if !MAIL_KINDS.contains(&kind) {
+        return Err(CoreError::invalid(
+            "mail is available on main domains, additional domains and subdomains",
+        ));
+    }
+    Ok(())
 }
 
 /// Stops accepting mail for a domain; mailboxes, aliases and stored mail stay.
@@ -80,12 +145,9 @@ async fn switch(core: &Core, log: &mut Entry, domain_id: i64, on: bool) -> CoreR
     let mut tx = core.db.begin().await?;
     let t = lock_target(&mut tx, domain_id).await?;
     label(log, &t);
-    if on && !MAIL_KINDS.contains(&t.kind.as_str()) {
-        return Err(CoreError::invalid(
-            "mail is available on main domains, additional domains and subdomains",
-        ));
-    }
-    if !on {
+    if on {
+        check_mail_kind(&t.kind)?;
+    } else {
         t.require_mail()?;
     }
     if on && !t.has_mail {

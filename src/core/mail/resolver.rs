@@ -67,6 +67,19 @@ pub async fn ptr(ip: IpAddr) -> io::Result<Vec<String>> {
         .collect())
 }
 
+/// DNS A and AAAA records, with no addresses for a lookup that failed.
+pub(crate) async fn addresses(name: String) -> Vec<IpAddr> {
+    let (a, aaaa) = tokio::join!(query(&name, Kind::A), query(&name, Kind::Aaaa));
+    a.into_iter()
+        .chain(aaaa)
+        .flatten()
+        .filter_map(|x| match x {
+            Answer::Ip(ip) => Some(ip),
+            _ => None,
+        })
+        .collect()
+}
+
 const WAIT: Duration = Duration::from_secs(4);
 
 fn server() -> SocketAddr {

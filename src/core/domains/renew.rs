@@ -66,7 +66,9 @@ pub async fn renew_due(core: &Core, actor: &Actor) -> CoreResult<RenewReport> {
         log.set_target("domain", id);
         log.label(&name);
         log.detail("expires_at", expires_at);
-        let attempt = obtain(core, &mut log, id, true).await;
+        // The operator who runs `ssl renew` is recorded for audit. Renewal uses the
+        // existing configuration with the same preflight policy as the scheduled job.
+        let attempt = obtain(core, &mut log, id, true, None).await;
         match log.finish(core, actor, attempt).await {
             Ok(_) => report.renewed.push(name),
             Err(e) => {

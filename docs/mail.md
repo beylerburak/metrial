@@ -87,7 +87,10 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
 ## Behaviour
 
 - **Enable** a domain (main, additional domain or subdomain; not aliases/redirects): creates its
-  DKIM key under selector `m<YYYYMMDDHHMM>`. **Disable** stops accepting mail for it and its
+  DKIM key under selector `m<YYYYMMDDHHMM>`. Customers first point its MX record to this server's
+  mail host, one of its aliases, or another name with an A/AAAA on this server. The domain's own
+  A/AAAA pointing here also qualifies. Admins and staff can enable mail before DNS moves, including
+  for a Plesk migration. **Disable** stops accepting mail for it and its
   logins; mailboxes and mail stay. **Remove** (`confirm` = domain) deletes every mailbox with its
   mail, aliases and the DKIM key. Removing the domain or the subscription does the same.
 - **Mailboxes**: within the plan's `max_mailboxes` (0 = unlimited, like every plan limit; to keep a

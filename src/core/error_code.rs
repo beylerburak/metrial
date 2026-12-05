@@ -42,6 +42,20 @@ use Match::*;
 
 /// `(message match, code, field)` for `Invalid` errors.
 const INVALID: &[(Match, &str, Option<&str>)] = &[
+    (
+        Template(
+            "To enable mail for {domain}, point its MX record to a mail host on this server, or point its A/AAAA record to this server's public IP.",
+        ),
+        "mail_dns_required",
+        None,
+    ),
+    (
+        Template(
+            "To request a certificate for {name}, point the A/AAAA record for {host} to this server's public IP or proxy the name through Cloudflare.",
+        ),
+        "certificate_dns_required",
+        None,
+    ),
     // Setup wizard and panel settings (templates first: their values become `params`).
     (
         Template("the certificate for {host} failed: {reason}; the panel stays on {before}"),
@@ -560,6 +574,11 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
 
 /// The same for `Conflict` errors.
 const CONFLICT: &[(Match, &str, Option<&str>)] = &[
+    (
+        Template("{name} is reserved for a server service ({reserved})"),
+        "server_name_reserved",
+        None,
+    ),
     (
         Template("{host} is a customer's domain; pick a name of its own for the panel"),
         "panel_host_taken",

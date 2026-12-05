@@ -488,7 +488,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 return Err(CoreError::invalid("confirmation must match clone domain"));
             }
             let source = &b.manifest["subscription"];
-            subscriptions::create(
+            subscriptions::create_for_recovery(
                 core,
                 actor,
                 subscriptions::NewSubscription {

@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Reserve panel, mail, webmail and server hostnames across hosted domains and TLS orders. Check
+  live DNS before customers enable mail or request certificates. Admins and staff can still stage
+  mail before a DNS cutover.
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
   opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
   inside the customer's home (`logs/`), creating and appending and following symlinks, on every

@@ -2,7 +2,10 @@
 //! verdict may need is resolved by the caller first ([`Lookups`]) and passed in, so the rules
 //! are unit-testable without a resolver.
 
-use std::{collections::HashMap, net::IpAddr};
+use std::{
+    collections::{HashMap, HashSet},
+    net::IpAddr,
+};
 
 use super::{dns::MailRecord, resolver::Answer};
 
@@ -79,18 +82,16 @@ impl Server {
     }
 }
 
-/// The MX targets of an answer list, lowercase, at most [`MAX_MX_TARGETS`].
-pub fn mx_targets(answers: &[Answer]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for a in answers {
-        if let Answer::Mx(_, h) = a {
-            let h = norm(h);
-            if !out.contains(&h) && out.len() < MAX_MX_TARGETS {
-                out.push(h);
-            }
+/// Distinct MX targets in answer order, lowercase and without a trailing dot.
+pub fn mx_targets(answers: &[Answer]) -> impl Iterator<Item = String> + '_ {
+    let mut seen = HashSet::new();
+    answers.iter().filter_map(move |a| match a {
+        Answer::Mx(_, target) => {
+            let target = norm(target);
+            seen.insert(target.clone()).then_some(target)
         }
-    }
-    out
+        _ => None,
+    })
 }
 
 /// The `include:` names of an SPF record (at most [`MAX_INCLUDES`]).

@@ -156,7 +156,14 @@ pub async fn issue(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<Web
     log.set_target("domain", domain_id);
     let result = async {
         let _guard = TLS.lock().await;
-        obtain(core, &mut log, domain_id, true).await
+        obtain(
+            core,
+            &mut log,
+            domain_id,
+            true,
+            super::reservation::user_request(actor),
+        )
+        .await
     }
     .await;
     log.finish(core, actor, result).await
@@ -251,7 +258,8 @@ pub(crate) async fn ensure(
                 log.set_target("domain", id);
                 let result = async {
                     let _guard = TLS.lock().await;
-                    obtain(core, &mut log, id, false).await
+                    // Scheduled and post-render orders follow the existing mail setup.
+                    obtain(core, &mut log, id, false, None).await
                 }
                 .await;
                 let result = log.finish(core, &Actor::System, result).await.map(|_| ());
@@ -269,6 +277,7 @@ async fn obtain(
     log: &mut Entry,
     id: i64,
     force: bool,
+    requested_by: Option<&Actor>,
 ) -> CoreResult<WebmailCertificate> {
     let d = {
         let mut conn = core.db.acquire().await?;
@@ -307,7 +316,13 @@ async fn obtain(
         }
         _ => {}
     }
-    let result = order(core, log, &d, &host).await;
+    let result = async {
+        if let Some(actor) = requested_by {
+            super::ownership::check_certificate(core, std::slice::from_ref(&host), actor).await?;
+        }
+        order(core, log, &d, &host).await
+    }
+    .await;
     let stored = match result {
         Ok(s) => s,
         Err(e) => {

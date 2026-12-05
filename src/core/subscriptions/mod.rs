@@ -184,6 +184,25 @@ pub async fn create(
     actor: &Actor,
     input: NewSubscription,
 ) -> CoreResult<Subscription> {
+    let check_reservation = super::domains::reservation::user_request(actor).is_some();
+    create_with_reservation(core, actor, input, check_reservation).await
+}
+
+/// Provisions the destination subscription for an import or backup restore.
+pub(crate) async fn create_for_recovery(
+    core: &Core,
+    actor: &Actor,
+    input: NewSubscription,
+) -> CoreResult<Subscription> {
+    create_with_reservation(core, actor, input, false).await
+}
+
+async fn create_with_reservation(
+    core: &Core,
+    actor: &Actor,
+    input: NewSubscription,
+    check_reservation: bool,
+) -> CoreResult<Subscription> {
     crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
     let domain = input.domain.trim().trim_end_matches('.').to_lowercase();
@@ -197,7 +216,7 @@ pub async fn create(
     if let Some(end) = input.ends_at {
         log.detail("ends_at", end);
     }
-    let result = open(core, input, domain.clone()).await;
+    let result = open(core, input, domain.clone(), check_reservation).await;
     match &result {
         Ok(s) => {
             log.set_target("subscription", s.id);
@@ -220,9 +239,18 @@ pub async fn create(
     log.finish(core, actor, result).await
 }
 
-async fn open(core: &Core, s: NewSubscription, domain: String) -> CoreResult<Subscription> {
+async fn open(
+    core: &Core,
+    s: NewSubscription,
+    domain: String,
+    check_reservation: bool,
+) -> CoreResult<Subscription> {
     if !valid_domain(&domain) {
         return Err(CoreError::invalid("invalid domain"));
+    }
+    let www = crate::hosting::apex::default_www(&domain);
+    if check_reservation {
+        super::domains::reservation::check_domain(core, &domain, www).await?;
     }
     let php_enabled = s.php_enabled.unwrap_or(true);
     let starts_at = s.starts_at.unwrap_or_else(today);
@@ -253,7 +281,7 @@ async fn open(core: &Core, s: NewSubscription, domain: String) -> CoreResult<Sub
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
-    super::domains::insert_main(&mut tx, id, &domain).await?;
+    super::domains::insert_main(&mut tx, id, &domain, www).await?;
     let php_version: String = sqlx::query_scalar("SELECT php_version FROM plans WHERE id = $1")
         .bind(s.plan_id)
         .fetch_one(&mut *tx)
