@@ -122,7 +122,7 @@ pub fn valid_workdir(p: &Path) -> bool {
     })
 }
 
-fn valid_env_key(k: &str) -> bool {
+pub(crate) fn valid_env_key(k: &str) -> bool {
     let mut chars = k.chars();
     chars
         .next()

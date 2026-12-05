@@ -31,6 +31,8 @@ const SWITCHES: &[&str] = &[
     "issue",
     "apply",
     "drop-query",
+    "build",
+    "value-stdin",
 ];
 
 #[derive(Debug, Default)]
@@ -41,6 +43,13 @@ pub struct Args {
 
 impl Args {
     pub fn parse(raw: &[String]) -> Result<Self, String> {
+        // Whole-env app/process/stack commands still use `--secret KEY,KEY`.
+        let app_env_set = raw
+            .iter()
+            .map(String::as_str)
+            .filter(|arg| *arg != "--json")
+            .take(3)
+            .eq(["app", "env", "set"]);
         let mut args = Args::default();
         let mut it = raw.iter();
         while let Some(arg) = it.next() {
@@ -50,7 +59,9 @@ impl Args {
             };
             let (name, value) = match name.split_once('=') {
                 Some((n, v)) => (n.to_string(), Some(v.to_string())),
-                None if SWITCHES.contains(&name) => (name.to_string(), None),
+                None if SWITCHES.contains(&name) || (app_env_set && name == "secret") => {
+                    (name.to_string(), None)
+                }
                 None => {
                     let value = it.next().ok_or(format!("--{name} needs a value"))?;
                     (name.to_string(), Some(value.clone()))

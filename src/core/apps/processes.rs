@@ -11,7 +11,8 @@ use serde_json::Value;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{
-    AppLogs, AppStatus, AppView, EnvVar, Settings, get, host, install, manage, mask, open_env, site,
+    AppLogs, AppStatus, AppView, EnvVar, Settings, get, host, install, manage, mask, open_env,
+    seal_env, site,
 };
 use crate::core::{
     Actor, Core, CoreError, CoreResult, actions::Entry, blocking, domains, slice::Owner,
@@ -374,8 +375,7 @@ fn apply(
 }
 
 async fn save(tx: &mut Transaction<'_, Postgres>, domain_id: i64, p: &Proc) -> CoreResult<i64> {
-    let mut env = serde_json::to_value(&p.env).map_err(|e| CoreError::Internal(e.to_string()))?;
-    crate::core::crypto::seal_env(&mut env, false)?;
+    let env = seal_env(&p.env)?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO site_processes (domain_id, name, command, workdir, env, port, running)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -437,7 +437,7 @@ async fn lock_site(
     Ok((owner, d, s, procs))
 }
 
-fn find<'a>(procs: &'a [Proc], name: &str) -> CoreResult<&'a Proc> {
+pub(super) fn find<'a>(procs: &'a [Proc], name: &str) -> CoreResult<&'a Proc> {
     procs
         .iter()
         .find(|p| p.name == name)

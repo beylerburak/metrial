@@ -42,6 +42,7 @@ metrial server status                      # host, load, memory, disks, services
 metrial server overview                    # counts and what needs attention (the dashboard)
 metrial search <term> [--limit 5]          # subscriptions, customers and domains
 metrial doctor [--json]                    # production readiness checks (no database needed to run)
+metrial settings get <key> [--stored] [--json]
 metrial setup status|public-ip|detect-ip|panel-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
                                            # first-run server setup ([install.md#first-run-setup](install.md#first-run-setup))
 ```
@@ -53,6 +54,10 @@ metrial setup status|public-ip|detect-ip|panel-host|mail-host|acme-email|smtp-ch
 | `GET /api/search?q=&limit=5` | Up to `limit` (max 20) hits per kind: subscriptions (domain, system user), customers (name, email, company), additional domains; `{kind, id, label, detail, subscription_id}`. |
 
 Search ignores case and accents (`cafe` finds `Café`, `istanbul` finds `İstanbul`); list pages filter the same way in the browser. All three are reads (no action log). MCP: `server_status`, `server_overview`, `search`. The web UI shows them on **Overview** and in the ⌘K menu; list pages open their create panel for `?new=1` (quick actions).
+
+`settings get` prints one effective panel setting. With `--stored`, it prints only a database
+override. JSON output and the admin-only MCP tool `settings_get` return `{key, value, source}`.
+Secret settings always have `value: null`.
 
 ## Action log
 
@@ -284,6 +289,10 @@ are proxied, SMTP AUTH is checked there, inbound mail is relayed there and their
 through it, until the cutover copies the mailboxes and serves the domain here (rollback: back to
 the old server). See [mail.md › Moving mail from another server](mail.md#moving-mail-from-another-server).
 
+CLI counterparts for the migration tools are `mail-host remove <name> --yes` (`mail_host_remove`),
+`mail-source remove <source> --yes` (`mail_source_remove`), and
+`mail-remote show <domain>` (`mail_remote_show`).
+
 Spam filtering with rspamd (installed by `mail-setup.sh`, `--no-spam` leaves it out; `METRIAL_SPAM=1`):
 thresholds per server with per-domain and per-mailbox overrides (mark, file into Junk, reject at SMTP),
 sender allow/deny lists, learning from moves into and out of Junk, counters (scanned, junked,
@@ -394,10 +403,40 @@ metrial app set <domain> [--runtime static|php|node|container] [--command "npm s
                 [--url-mode files|clean_urls|spa] [--asset-cache off|sensible]
                 [--headers-file <file|->] [--no-headers]      # "Name: value" lines, replace all headers
 metrial app process set <domain> <name> [--command ..] [--workdir ..] [--port on|off] [--routes /api/,/ws,=/health]
-                [--strip-prefix on|off] [--env-file <file|->] [--secret KEY,KEY] | start|stop|restart|logs <domain> <name>
+                [--strip-prefix on|off] [--env-file <file|->] [--secret KEY,KEY]
                 # routes: /api/ prefix; /api = /api and /api/... (not /apiary); =/health exact path only
+metrial app process start|stop|restart <domain> <name>
+metrial app process logs <domain> <name> [--lines 200]
 metrial app process remove <domain> <name> --yes
+metrial app env list <domain> [--process <name> | --build]
+metrial app env set <domain> [--process <name> | --build] KEY=VALUE... [--secret]
+metrial app env set <domain> [--process <name> | --build] KEY --value-stdin [--secret]
+metrial app env unset <domain> [--process <name> | --build] KEY...
 ```
+
+`app env` edits only the named keys. It targets the main Node or container app by default.
+Use `--process` for an existing Node process or `--build` for the Git build of a connected
+repository. Listings show the selected scope's own variables, with secrets displayed as
+`(secret)` in text and `value: null` in JSON. Removing a local override can reveal an inherited
+variable with the same name. Unsetting an absent key succeeds.
+
+```sh
+metrial app env set app.example.com --process worker CONCURRENCY=4 QUEUE=default
+printf '%s' "$QUEUE_TOKEN" | metrial app env set app.example.com --process worker QUEUE_TOKEN --secret --value-stdin
+metrial app env unset app.example.com --process worker OLD_QUEUE
+metrial app env list app.example.com --build --json
+```
+
+For new variables, `--secret` marks all supplied values as secret. Without it, existing keys keep
+their secret flag and new keys are plain. Use `--value-stdin` with a single bare key to keep a
+value out of shell arguments. It consumes the entire input, including any trailing newline.
+A runtime env change refreshes the affected units and restarts running services. Containers use
+their existing image. Git build env changes apply on the next deployment.
+
+`app set` and `app process set` still replace the whole local env when supplied with
+`--env-file`. A bare `KEY` line carries over its existing value as a secret, `KEY=` sets an empty
+value, and keys omitted from the file are removed. The existing `--secret KEY,KEY` flag marks
+the values supplied in the file.
 
 Everything the panel runs as a subscription's user lives in its systemd slice `metrial-<user>.slice`, capped by the plan's `cpu_percent` (of one core), `memory_mb` and `tasks_max` (0 = unlimited; defaults 100 / 1024 / 512). Units are sandboxed (read-only system, writable home only, private `/tmp`, other homes hidden). Suspend stops every app and disables every timer; resume (also by extending an expired term) brings back what was enabled/running; removing the subscription removes all units and the slice before the user is deleted.
 
@@ -425,6 +464,7 @@ Everything the panel runs as a subscription's user lives in its systemd slice `m
 | `GET /api/cron/preview?schedule=` | `{schedule, description, on_calendar}` or `400` |
 | `GET /api/subscriptions/:id/apps` | Runtime of every domain with live status (`state`, `pid`, `memory_bytes`, `uptime_secs`, `restarts`) |
 | `GET /api/domains/:id/app`, `PUT` | One runtime (with `containers_available` and `container`) / `{runtime?, command?, workdir?, env?: [{key, value, secret}], static_fallback?, restart_on_deploy?, memory_mb?, url_mode?, headers?: [{name, value}], asset_cache?, container?: {source?, image?, context?, dockerfile?, container_port?, volumes?: [{name, path?, target}], memory_mb?}}` (a secret with `value: null` keeps its stored value; `headers` replaces all; `memory_mb: null` clears, for node or container) |
+| `GET /api/domains/:id/app/env`, `PUT`, `DELETE` | List owned variables / upsert `{env: [{key, value, secret?}]}` / remove `{keys: ["KEY"]}`. Select a scope with `?process=worker` or `?build=true`. Each returns `[{key, value, secret}]` with secret values masked. |
 | `POST /api/domains/:id/app/start`, `/stop`, `/restart` | Control the app; stop persists across resume and reboots |
 | `GET /api/domains/:id/app/logs?lines=` | Journal tail (max 1000); a container's includes its builds |
 | `PUT /api/domains/:id/app/processes/:name` | Create or change a process: `{command?, workdir?, env?, port?: bool, routes?: [{path, strip_prefix?}]}` (a new one needs `command`); `app.processes` in every app view lists them with live status |
@@ -450,6 +490,9 @@ Everything the panel runs as a subscription's user lives in its systemd slice `m
 | `METRIAL_PODMAN` | `/usr/bin/podman` | |
 
 MCP: `cron_list`, `cron_show`, `cron_add`, `cron_update`, `cron_enable`, `cron_disable`, `cron_run`, `cron_runs`, `cron_remove` (confirm), `cron_preview`, `app_list`, `app_show`, `app_set`, `app_start`, `app_stop`, `app_restart`, `app_logs`, `app_process_set`, `app_process_start`, `app_process_stop`, `app_process_restart`, `app_process_logs`, `app_process_remove` (confirm), `stack_list`, `stack_show`, `stack_check`, `stack_logs`, `stack_create`, `stack_update`, `stack_up`, `stack_down`, `stack_restart`, `stack_pull`, `stack_rebuild`, `stack_expose`, `stack_unexpose`, `stack_remove` (confirm), `subscription_container_tier`. Actions: `cron.create|update|enable|disable|run|remove`, `app.set|start|stop|restart`, `app.process_set|process_remove|process_start|process_stop|process_restart`, `stack.create|update|up|down|restart|pull|rebuild|expose|unexpose|remove`, `subscription.container_tier`. Integration tests against a real systemd: `docker build -t mt-cronrt-systemd tests/docker/systemd && METRIAL_TEST_SYSTEMD_IMAGE=mt-cronrt-systemd cargo test docker_tests`.
+
+The per-key MCP tools are `app_env_list`, `app_env_set` and `app_env_unset`. Edits log variable
+names under `app.env_set` / `app.env_unset` or `git.build_env_set` / `git.build_env_unset`.
 
 ## Hosting
 
@@ -560,6 +603,9 @@ Per site (domain): every site deploys its own branch and **subdirectory** of a r
 - **Webhook** `POST /hooks/git/:token` (no session; the 64-hex token of the source is the credential, compared in constant time): accepts GitHub (JSON or form-encoded), GitLab and Gitea push payloads. It deploys the source's sites with `auto_deploy` whose branch was pushed and whose subdirectory or watch paths contain a changed file (from `commits[].added/modified/removed`); for a package of a pnpm/npm/yarn workspace whose dependency graph is known, its workspace dependencies and the root files replace watch paths that point at package folders ([git-deploy.md › Monorepos](git-deploy.md#monorepos); why a site was deployed or skipped is on `git show` and the deployment); when the payload cannot tell (force push, no commit list, GitLab's cut-off list) every site of the branch deploys. Answers `202 {"status": "queued"|"unchanged"|"ignored", "deployments": [{id, domain}], "skipped": [{domain, reason}]}`. The URL shown in the UI is built from `METRIAL_PUBLIC_URL` (e.g. `https://panel.example.com`), falling back to the browser origin.
 - **Builds** ([git-deploy.md](git-deploy.md)): on a server each build command runs in its own transient unit `metrial-deploy-<site>-<id>.service` under the subscription's slice with its own memory cap (`metrial build memory <domain> <MB|default>`, MCP `build_memory`, action `build.memory`), low CPU/IO weight and a shared per-subscription package store (`/var/lib/metrial/cache/<user>`); an out-of-memory build fails alone with `build ran out of memory: peak …, limit …` and the live release stays. A server-wide queue (`build_jobs`) admits builds by slots (`build_concurrency`, `build_concurrency_subscription`) and free memory against each site's learned peak (`build_memory_reserve_mb`, `build_memory_default_mb`); waiting deployments carry `queue_position`/`queue_reason`. `metrial build show|queue`, MCP `build_show`/`build_queue`, `GET/PUT /api/domains/:id/build`, `GET /api/builds`, *Settings › Builds*.
 - **Shared environment** (`GET/PUT /api/subscriptions/:id/env` `{env: [{key, value?, secret}]}`, CLI `git env`, MCP `git_env`/`git_env_set`, action `subscription.env`): variables of the subscription merged under every site's build variables and node app environment (the site's own variable wins); secrets encrypted like build secrets. Saving restarts the subscription's running node apps.
+
+For `git build` and `git env`, a bare `KEY` line in `--secret-env-file` keeps that key's saved
+value. Use `app env set|unset|list <domain> --build` to manage individual site build variables.
 - **Groups** (`PUT /api/subscriptions/:id/tags` `{tags}`, admin only, CLI `subscription tag`, MCP `subscription_tag`, action `subscription.tags`): free-form lower-case tags; the subscriptions list filters and groups by them.
 
 | Env | Meaning |

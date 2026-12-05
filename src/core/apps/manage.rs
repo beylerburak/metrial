@@ -8,7 +8,7 @@ use sqlx::{Postgres, Transaction};
 use super::{
     AppView, DEFAULT_COMMAND, EnvVar, RUNTIMES, Row, Settings, Site,
     container::{self, ContainerChange},
-    get, host, install, processes, settings, site, spec,
+    get, host, install, processes, seal_env, settings, site, spec,
 };
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
@@ -81,11 +81,19 @@ pub(super) fn merge_env(given: Vec<EnvVar>, stored: &[EnvVar]) -> CoreResult<Vec
             }
             let value = match v.value {
                 Some(value) => value,
-                None => stored
-                    .iter()
-                    .find(|s| s.key == key)
-                    .and_then(|s| s.value.clone())
-                    .ok_or_else(|| CoreError::invalid(format!("variable {key} needs a value")))?,
+                None => {
+                    let previous = stored.iter().find(|s| s.key == key).ok_or_else(|| {
+                        CoreError::invalid(format!("variable {key} needs a value"))
+                    })?;
+                    if previous.secret && !v.secret {
+                        return Err(CoreError::invalid(format!(
+                            "enter the value of {key} again to make it visible"
+                        )));
+                    }
+                    previous.value.clone().ok_or_else(|| {
+                        CoreError::invalid(format!("variable {key} needs a value"))
+                    })?
+                }
             };
             Ok(EnvVar {
                 key,
@@ -256,8 +264,7 @@ pub(super) async fn lock(
 }
 
 async fn save(tx: &mut Transaction<'_, Postgres>, domain_id: i64, s: &Settings) -> CoreResult<()> {
-    let mut env = serde_json::to_value(&s.env).map_err(|e| CoreError::Internal(e.to_string()))?;
-    crate::core::crypto::seal_env(&mut env, false)?;
+    let env = seal_env(&s.env)?;
     let headers =
         serde_json::to_value(&s.options.headers).map_err(|e| CoreError::Internal(e.to_string()))?;
     sqlx::query(
@@ -751,6 +758,12 @@ mod tests {
         .unwrap();
         assert_eq!(merged[0].value.as_deref(), Some("old"));
         assert_eq!(merged[1].key, "PORT_X");
+        let expose_without_value = vec![EnvVar {
+            key: "TOKEN".into(),
+            value: None,
+            secret: false,
+        }];
+        assert!(merge_env(expose_without_value, &stored).is_err());
         let missing = vec![EnvVar {
             key: "NEW".into(),
             value: None,

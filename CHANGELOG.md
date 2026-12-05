@@ -9,10 +9,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Per-key environment listing, setting and removal for apps, extra processes and Git builds
+  through `app env`, the HTTP API and MCP. Secret values are masked in responses and omitted
+  from the action log.
+- Admin-only `settings_get` MCP tool for reading one setting with the same options as
+  `metrial settings get`.
 - Staff role: employees who work on every customer's subscriptions through the web panel and MCP
   without full admin power (deny by default, explicit allowlists). Admins create the team with
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
   tokens (`/api/account/tokens`, `metrial token create --user`) that act with their role.
+
+### Fixed
+
+- Whole-env CLI edits can retain a saved secret with a bare variable name in an app or process
+  env file, or in a Git build or shared secret env file.
 
 ### Security
 

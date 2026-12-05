@@ -7,7 +7,11 @@ use serde_json::Value;
 pub use super::env::{EnvVarInput, EnvVarView};
 use super::env::{StoredVar, merge_vars, resolve_env, sealed, stored_env, views};
 use super::{git_row, lock_site};
-use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
+use crate::core::{
+    Actor, Core, CoreError, CoreResult,
+    actions::Entry,
+    apps::{EnvEdit, EnvVar},
+};
 use crate::hosting::git::{
     self, BuildSpec, GitSpec,
     build::{normalize_publish_dir, valid_command, valid_publish_dir},
@@ -134,6 +138,69 @@ async fn save(core: &Core, log: &mut Entry, input: SetBuild) -> CoreResult<Build
     .await?;
     tx.commit().await?;
     Ok(view(command, publish_dir, &env))
+}
+
+async fn build_variables(conn: &mut sqlx::PgConnection, domain_id: i64) -> CoreResult<Value> {
+    sqlx::query_scalar("SELECT build_env FROM site_git WHERE domain_id = $1")
+        .bind(domain_id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| CoreError::not_found("git repository"))
+}
+
+fn masked_env(env: &[StoredVar]) -> Vec<EnvVar> {
+    views(env)
+        .into_iter()
+        .map(|var| EnvVar {
+            key: var.key,
+            value: var.value,
+            secret: var.secret,
+        })
+        .collect()
+}
+
+pub(crate) async fn build_env(
+    conn: &mut sqlx::PgConnection,
+    domain_id: i64,
+) -> CoreResult<Vec<EnvVar>> {
+    Ok(masked_env(&stored_env(
+        build_variables(conn, domain_id).await?,
+    )))
+}
+
+/// Called with the subscription locked, as in `set_build` and deploy.
+pub(crate) async fn edit_build_env(
+    conn: &mut sqlx::PgConnection,
+    domain_id: i64,
+    edit: &EnvEdit,
+) -> CoreResult<Vec<EnvVar>> {
+    let current = stored_env(build_variables(conn, domain_id).await?);
+    let input: Vec<_> = current
+        .iter()
+        .map(|var| EnvVar {
+            key: var.key.clone(),
+            value: Some(var.value.clone()),
+            secret: var.secret,
+        })
+        .collect();
+    let env = edit
+        .apply(&input)
+        .into_iter()
+        .map(|var| EnvVarInput {
+            key: var.key,
+            value: var.value,
+            secret: var.secret,
+        })
+        .collect();
+    let env = resolve_env(env, &current, &[])?;
+    if env != current {
+        sqlx::query("UPDATE site_git SET build_env = $2 WHERE domain_id = $1")
+            .bind(domain_id)
+            .bind(sealed(&env)?)
+            .execute(conn)
+            .await?;
+    }
+    Ok(masked_env(&env))
 }
 
 /// Suggested build settings for the connected branch.

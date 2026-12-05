@@ -295,21 +295,10 @@ pub async fn run(core: &Core, op: AdminOp, as_json: bool) -> CoreResult<()> {
             t.render()
         }),
         AdminOp::SettingsGet { key, stored } => {
-            let view = settings::view(core).await?;
-            let s = view
-                .settings
-                .into_iter()
-                .find(|s| s.key == key)
-                .ok_or_else(|| CoreError::invalid(format!("unknown setting {key}")))?;
-            let value = if stored && s.source != "db" {
-                None
-            } else {
-                s.value.clone()
-            };
             show(
                 as_json,
-                &serde_json::json!({ "key": key, "value": value, "source": s.source }),
-                |_| value.clone().map(|v| v + "\n").unwrap_or_default(),
+                &settings::get_value(core, &key, stored).await?,
+                |s| s.value.clone().map(|v| v + "\n").unwrap_or_default(),
             );
         }
         AdminOp::SettingsSet { key, value } => {

@@ -33,6 +33,29 @@ METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls subscription=acme.test path=/
 ```
 
+## App and build environment
+
+`app_env_list`, `app_env_set` and `app_env_unset` take `domain` (ID or name). They target the
+main app by default. Pass `process: "worker"` for an existing Node process or `build: true`
+for a connected repository's build variables. Customer tokens can use them on their own domains.
+
+- `app_env_list` returns the selected scope's own variables. Secrets have `secret: true` and
+  `value: null`.
+- `app_env_set` takes `env: [{key, value, secret?}]` and upserts those keys. Omit `secret` to keep
+  the existing classification. New variables default to plain.
+- `app_env_unset` takes `keys: ["KEY", ...]`. Absent keys are ignored.
+
+Writes return the same masked list. The action log records names only. To keep a stored secret
+in a whole-env replacement through `app_set` or `app_process_set`, include
+`{"key":"TOKEN","value":null,"secret":true}`.
+
+## Settings
+
+The admin-only `settings_get` tool takes `key` and optional `stored: true`, mirroring
+`metrial settings get <key> [--stored]`. It returns `{key, value, source}`. With `stored: true`
+only a database override has a value. Secret values are always null. Use `settings_show` for
+the full settings view.
+
 ## Example: Claude Code
 
 Any MCP client can use either transport. For Claude Code:

@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::core::{
     Actor, Core,
-    apps::{self, AppLogs, AppView, ProcessChange, RuntimeChange},
+    apps::{self, AppLogs, AppView, EnvTarget, EnvValue, EnvVar, ProcessChange, RuntimeChange},
 };
 use crate::error::ApiResult;
 
@@ -65,6 +65,62 @@ pub async fn logs(
     Query(q): Query<LogsQuery>,
 ) -> ApiResult<Json<AppLogs>> {
     Ok(Json(apps::logs(&core, id, q.lines).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvQuery {
+    process: Option<String>,
+    #[serde(default)]
+    build: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetEnv {
+    env: Vec<EnvValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsetEnv {
+    keys: Vec<String>,
+}
+
+pub async fn env_list(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Query(q): Query<EnvQuery>,
+) -> ApiResult<Json<Vec<EnvVar>>> {
+    let target = EnvTarget::select(q.process.as_deref(), q.build)?;
+    Ok(Json(apps::env_list(&core, &actor, id, target).await?))
+}
+
+pub async fn env_set(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Query(q): Query<EnvQuery>,
+    Json(input): Json<SetEnv>,
+) -> ApiResult<Json<Vec<EnvVar>>> {
+    let target = EnvTarget::select(q.process.as_deref(), q.build)?;
+    Ok(Json(
+        apps::env_set(&core, &actor, id, target, input.env).await?,
+    ))
+}
+
+pub async fn env_unset(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Query(q): Query<EnvQuery>,
+    Json(input): Json<UnsetEnv>,
+) -> ApiResult<Json<Vec<EnvVar>>> {
+    let target = EnvTarget::select(q.process.as_deref(), q.build)?;
+    Ok(Json(
+        apps::env_unset(&core, &actor, id, target, input.keys).await?,
+    ))
 }
 
 // --- Extra processes of a node site ---
