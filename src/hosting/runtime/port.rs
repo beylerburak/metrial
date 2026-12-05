@@ -82,11 +82,19 @@ mod tests {
 
     #[test]
     fn picks_a_really_free_port_in_range() {
+        // Other tests (or processes) may grab the picked port before it is bound here, so a
+        // lost race picks again instead of failing.
         let used = HashSet::new();
-        let p = pick_free_port(41000..=41100, &used).unwrap();
-        assert!((41000..=41100).contains(&p));
-        let held = TcpListener::bind(("127.0.0.1", p)).unwrap();
-        assert!(!free_locally(p));
-        drop(held);
+        for _ in 0..20 {
+            let p = pick_free_port(41000..=41100, &used).unwrap();
+            assert!((41000..=41100).contains(&p));
+            let Ok(held) = TcpListener::bind(("127.0.0.1", p)) else {
+                continue;
+            };
+            assert!(!free_locally(p));
+            drop(held);
+            return;
+        }
+        panic!("no port of 41000-41100 could be bound in 20 tries");
     }
 }
