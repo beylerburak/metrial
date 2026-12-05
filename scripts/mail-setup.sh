@@ -430,6 +430,13 @@ CONF
       done
       [ "$fetched" = 1 ] || echo "warning: freshclam could not fetch the signatures yet; the freshclam service keeps trying and clamd starts once it has them" >&2
     fi
+    # Debian 13 also ships a once-a-day freshclam timer; it fails every night on the log lock the
+    # freshclam daemon holds, so it is switched off (the unit does not exist on Debian 12/Ubuntu).
+    if systemctl list-unit-files clamav-freshclam-once.timer 2>/dev/null | grep -q '^clamav-freshclam-once.timer'; then
+      systemctl disable --now clamav-freshclam-once.timer >/dev/null 2>&1 || true
+      systemctl mask clamav-freshclam-once.timer >/dev/null 2>&1 || true
+      systemctl reset-failed clamav-freshclam-once.service >/dev/null 2>&1 || true
+    fi
     systemctl enable clamav-freshclam clamav-daemon >/dev/null 2>&1 || true
     systemctl restart clamav-freshclam || true
     systemctl restart clamav-daemon || true
@@ -787,7 +794,7 @@ fi
 
 # ------------------------------------------------------------ Dovecot
 # With spam filtering: moving a message into Junk trains rspamd's Bayes as spam, moving it out of
-# Junk (not to Trash) as ham (IMAPSieve -> $SPAM_LIB/bin/metrial-learn -> rspamc), and the per-mailbox
+# Junk or Spam (Plesk layout; not to Trash) as ham (IMAPSieve -> $SPAM_LIB/bin/metrial-learn -> rspamc), and the per-mailbox
 # before-scripts may add the X-Spam header (editheader).
 IMAP_SIEVE_23=""; SPAM_23=""; IMAP_SIEVE_24=""; JUNK_24=""; SPAM_24=""
 if [ "$SPAM" = 1 ]; then
@@ -802,7 +809,14 @@ if [ "$SPAM" = 1 ]; then
   imapsieve_mailbox2_name = *
   imapsieve_mailbox2_from = Junk
   imapsieve_mailbox2_causes = COPY
-  imapsieve_mailbox2_before = file:$SPAM_LIB/sieve/learn-ham.sieve;bindir=$SPAM_SIEVE_BIN"
+  imapsieve_mailbox2_before = file:$SPAM_LIB/sieve/learn-ham.sieve;bindir=$SPAM_SIEVE_BIN
+  imapsieve_mailbox3_name = Spam
+  imapsieve_mailbox3_causes = COPY
+  imapsieve_mailbox3_before = file:$SPAM_LIB/sieve/learn-spam.sieve;bindir=$SPAM_SIEVE_BIN
+  imapsieve_mailbox4_name = *
+  imapsieve_mailbox4_from = Spam
+  imapsieve_mailbox4_causes = COPY
+  imapsieve_mailbox4_before = file:$SPAM_LIB/sieve/learn-ham.sieve;bindir=$SPAM_SIEVE_BIN"
   IMAP_SIEVE_24="    imap_sieve = yes"
   JUNK_24="    sieve_script learn_spam {
       type = before
@@ -823,6 +837,14 @@ sieve_global_extensions {
 }
 sieve_pipe_bin_dir = $SPAM_LIB/bin
 imapsieve_from Junk {
+  sieve_script learn_ham {
+    type = before
+    cause = copy
+    path = $SPAM_LIB/sieve/learn-ham.sieve
+    bin_path = $SPAM_SIEVE_BIN
+  }
+}
+imapsieve_from Spam {
   sieve_script learn_ham {
     type = before
     cause = copy
@@ -1015,6 +1037,7 @@ $JUNK_24
   mailbox Spam {
     special_use = \Junk
     auto = no
+$JUNK_24
   }
   mailbox Trash {
     special_use = \Trash

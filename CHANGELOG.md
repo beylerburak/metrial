@@ -14,6 +14,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GET/POST /api/team` or `metrial user add --role staff`; admin and staff logins can own API
   tokens (`/api/account/tokens`, `metrial token create --user`) that act with their role.
 
+### Fixed
+
+- Mail setup on Debian 13: the redundant `clamav-freshclam-once.timer` (it failed every night on the
+  freshclam daemon's log lock and left a permanently failed unit) is disabled and masked when the
+  antivirus is on.
+- Spam learning for Plesk-layout mailboxes: moving mail into or out of `Spam` now trains rspamd like
+  `Junk` does (Dovecot 2.3 and 2.4 IMAPSieve rules); re-running `mail-setup.sh` updates existing
+  servers.
+
 ### Security
 
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
