@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/api-client"
 
 import type {
+  DbUiHostResult,
   EchoResult,
   PanelHostResult,
   PublicIpChange,
@@ -26,6 +27,10 @@ export const detectIp = () => post<EchoResult>("/detect-ip")
 
 export const setPanelHost = (body: { host: string; tls: boolean }) =>
   post<PanelHostResult>("/panel-host", body)
+
+/** `host: null` puts phpMyAdmin and pgweb back on the panel's own origin. */
+export const setDbUiHost = (body: { host: string | null; tls: boolean }) =>
+  post<DbUiHostResult>("/db-ui-host", body)
 
 export const setMailHost = (name: string) =>
   post<SetupStatus>("/mail-host", { name })

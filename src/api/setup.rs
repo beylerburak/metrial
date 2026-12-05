@@ -7,7 +7,8 @@ use crate::core::{
     Actor, Core,
     plans::Plan,
     setup::{
-        self, Bootstrap, BootstrapReport, PanelHostChange, PanelHostResult, PublicIp, SetupStatus,
+        self, Bootstrap, BootstrapReport, DbUiHostChange, DbUiHostResult, PanelHostChange,
+        PanelHostResult, PublicIp, SetupStatus,
         probe::{Echo, SmtpProbe},
     },
 };
@@ -40,6 +41,16 @@ pub async fn panel_host(
     Json(body): Json<PanelHostChange>,
 ) -> ApiResult<Json<PanelHostResult>> {
     Ok(Json(setup::set_panel_host(&core, &actor, body).await?))
+}
+
+/// `{"host": "db.example.com", "tls": true}`; no host (or null) puts phpMyAdmin and pgweb back on
+/// the panel's origin.
+pub async fn db_ui_host(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Json(body): Json<DbUiHostChange>,
+) -> ApiResult<Json<DbUiHostResult>> {
+    Ok(Json(setup::set_db_ui_host(&core, &actor, body).await?))
 }
 
 #[derive(Deserialize)]

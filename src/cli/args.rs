@@ -12,6 +12,7 @@ const SWITCHES: &[&str] = &[
     "bot-token-stdin",
     "clear-secret",
     "wildcard",
+    "unset",
     "no-files",
     "no-databases",
     "no-mail",

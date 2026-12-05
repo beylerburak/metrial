@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{Kind, NoArgs, Tool, boolean, out, parse, string};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
-    setup::{self, PanelHostChange, PublicIp},
+    setup::{self, DbUiHostChange, PanelHostChange, PublicIp},
 };
 
 pub fn all() -> Vec<Tool> {
@@ -20,6 +20,9 @@ pub fn all() -> Vec<Tool> {
         Tool::new("setup_detect_ip", Write, "Ask the configured IP echo service (setting ip_echo_url) for the server's public addresses over IPv4 and IPv6. An outbound HTTP call; saves nothing (confirm with setup_public_ip)."),
         Tool::new("setup_panel_host", Write, "Serve the panel on a new host name: the helper rewrites the panel's nginx vhost (keeping http aliases), gets a Let's Encrypt certificate (HTTP-01; the name must point at this server) and reloads nginx, or rolls everything back and explains why. Updates the public URL. The browser session must sign in again at the new address.")
             .param("host", string("Fully qualified host name, e.g. panel.example.com."))
+            .optional("tls", boolean("Get a certificate (default true); false serves http only.")),
+        Tool::new("setup_db_ui_host", Write, "Serve phpMyAdmin and pgweb on a host name of their own, apart from the panel's origin (an XSS in either tool then cannot reach the panel's session): the helper adds a server block for the name, gets a Let's Encrypt certificate (HTTP-01; the name must point at this server), makes the panel's host answer 404 for /phpmyadmin/ and /pgweb/ and reloads nginx, or rolls everything back and explains why. The one-time sign-in links then point at that host. Without host, the tools go back to the panel's own origin.")
+            .optional("host", string("Fully qualified host name, e.g. db.example.com; omit to put them back on the panel's origin."))
             .optional("tls", boolean("Get a certificate (default true); false serves http only.")),
         Tool::new("setup_mail_host", Write, "Set the server's mail name (MX target, SMTP banner): the mail_hostname setting, Postfix myhostname and /etc/mailname, and the certificate SMTP/IMAP serve for it (the panel's when it covers the name, else a self-signed one).")
             .param("name", string("Fully qualified host name, e.g. mail.example.com.")),
@@ -78,6 +81,9 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "setup_panel_host" => {
             out(setup::set_panel_host(core, actor, parse::<PanelHostChange>(args)?).await?)
+        }
+        "setup_db_ui_host" => {
+            out(setup::set_db_ui_host(core, actor, parse::<DbUiHostChange>(args)?).await?)
         }
         "setup_mail_host" => {
             let a: Name = parse(args)?;

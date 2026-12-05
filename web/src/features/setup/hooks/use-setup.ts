@@ -15,6 +15,7 @@ import {
   fetchSetup,
   reopenSetup,
   setAcmeEmail,
+  setDbUiHost,
   setMailHost,
   setPanelHost,
   setPublicIp,
@@ -82,6 +83,17 @@ export function useSetPanelHost() {
     mutationFn: setPanelHost,
     onError: () => void client.invalidateQueries({ queryKey: setupQueryKey }),
     onSettled: () => refreshLog(client),
+  })
+}
+/** The status is read again on success and on failure (the vhost is rolled back then). */
+export function useSetDbUiHost() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: setDbUiHost,
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: setupQueryKey })
+      refreshLog(client)
+    },
   })
 }
 export const useCreateDefaultPlan = () =>

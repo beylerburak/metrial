@@ -16,6 +16,7 @@ BINARY=""
 BINARY_URL=""
 PANEL_HOST=""
 PANEL_ALIASES=""       # --panel-alias: extra http names of the panel vhost
+DB_UI_HOST=""          # --db-ui-host: phpMyAdmin and pgweb on a host name of their own (origin isolation)
 MAIL_HOSTNAME=""       # --mail-hostname: the server's mail name (default: the panel's setting, else the panel host)
 LETSENCRYPT=0
 ACME_EMAIL=""
@@ -49,6 +50,7 @@ HELPER_SOCKET=/run/metrial/helper.sock
 # (setup wizard, `metrial setup panel-host`), read here so a re-run keeps what the panel set.
 PANEL_STATE=/etc/metrial/panel-host.env
 PANEL_LOCATIONS=/etc/metrial/nginx-panel.conf
+DBUI_LOCATIONS=/etc/metrial/nginx-dbui.conf      # phpMyAdmin's and pgweb's locations
 
 usage() {
   cat <<'EOF'
@@ -61,7 +63,11 @@ Usage: install.sh [options]
                           keeps that one
   --panel-alias NAME      another name the panel answers on over http (repeatable), e.g. a
                           short Tailscale name next to its full one; not part of the certificate
-  --letsencrypt           get a Let's Encrypt certificate for the panel hostname (certbot)
+  --db-ui-host NAME       serve phpMyAdmin and pgweb on this host name only (not on the panel's
+                          origin: an XSS in either tool then cannot reach the panel's session);
+                          once set, change it with `metrial setup db-ui-host`
+  --letsencrypt           get a Let's Encrypt certificate for the panel hostname (and the
+                          database UI host) (certbot)
   --email ADDRESS         ACME contact (panel certificate and customer certificates)
   --nginx auto|distro|nginx.org
                           nginx source; auto uses nginx.org mainline when the
@@ -106,6 +112,7 @@ while [ $# -gt 0 ]; do
     --binary-url) BINARY_URL="$2"; shift 2 ;;
     --hostname) PANEL_HOST="$2"; shift 2 ;;
     --panel-alias) PANEL_ALIASES="${PANEL_ALIASES:+$PANEL_ALIASES }$2"; shift 2 ;;
+    --db-ui-host) DB_UI_HOST="$2"; shift 2 ;;
     --mail-hostname) MAIL_HOSTNAME="$2"; shift 2 ;;
     --letsencrypt) LETSENCRYPT=1; shift ;;
     --email) ACME_EMAIL="$2"; shift 2 ;;
@@ -237,6 +244,14 @@ if [ -n "$SAVED_HOST" ]; then
   fi
   PANEL_HOST=$SAVED_HOST
   [ -n "$PANEL_ALIASES" ] || PANEL_ALIASES=$(state_get PANEL_ALIASES)
+  # Likewise the database UI host: the panel's choice wins; --db-ui-host only sets it while none is saved.
+  SAVED_DB_UI_HOST=$(state_get DB_UI_HOST)
+  if [ -n "$SAVED_DB_UI_HOST" ]; then
+    if [ -n "$DB_UI_HOST" ] && [ "$DB_UI_HOST" != "$SAVED_DB_UI_HOST" ]; then
+      HOST_NOTE="${HOST_NOTE:+$HOST_NOTE; }kept the database UI host $SAVED_DB_UI_HOST set in the panel (--db-ui-host $DB_UI_HOST ignored); change it with: metrial setup db-ui-host $DB_UI_HOST"
+    fi
+    DB_UI_HOST=$SAVED_DB_UI_HOST
+  fi
 fi
 if [ -z "$PANEL_HOST" ]; then
   old_url=$(env_get METRIAL_PUBLIC_URL); old_host=${old_url#*://}; old_host=${old_host%%[:/]*}
@@ -244,6 +259,7 @@ if [ -z "$PANEL_HOST" ]; then
 fi
 PANEL_HOST=$(printf '%s' "$PANEL_HOST" | tr 'A-Z' 'a-z')
 PANEL_ALIASES=$(printf '%s' "$PANEL_ALIASES" | tr 'A-Z' 'a-z')
+DB_UI_HOST=$(printf '%s' "$DB_UI_HOST" | tr 'A-Z' 'a-z')
 case "$MAIL_HOSTNAME" in
   *[!A-Za-z0-9.-]*) die "invalid --mail-hostname $MAIL_HOSTNAME" ;;
 esac
@@ -253,6 +269,18 @@ esac
 for alias in $PANEL_ALIASES; do
   case "$alias" in *[!A-Za-z0-9.-]*) die "invalid --panel-alias $alias" ;; esac
 done
+case "$DB_UI_HOST" in
+  *[!A-Za-z0-9.-]*) die "invalid --db-ui-host $DB_UI_HOST" ;;
+  *.*) ;;
+  '') ;;
+  *) die "--db-ui-host must be a fully qualified name such as db.example.com" ;;
+esac
+if [ -n "$DB_UI_HOST" ]; then
+  [ "$DB_UI_HOST" != "$PANEL_HOST" ] || die "--db-ui-host must differ from the panel host"
+  for alias in $PANEL_ALIASES; do
+    [ "$alias" != "$DB_UI_HOST" ] || die "--db-ui-host must differ from the panel aliases"
+  done
+fi
 [ -n "$ADMIN_NAME" ] || ADMIN_NAME=Admin
 INTERACTIVE=0
 if [ "$ASSUME_YES" = 0 ] && [ -t 0 ] && [ -t 1 ]; then INTERACTIVE=1; fi
@@ -1018,12 +1046,11 @@ EOF
 EOF
 } | write_file /etc/nginx/conf.d/00-metrial-default.conf 644 || true
 
-panel_proxy() {
-  cat <<EOF
-    client_max_body_size 1100m;
-    # The panel's internal endpoints (the database web UIs' token redemption) are for local processes only.
-    location ^~ /internal/ { return 404; }
-EOF
+# phpMyAdmin's and pgweb's locations. With a database UI host the binary includes this file in
+# that host's server block only (and answers 404 for them on the panel's host); without one it
+# includes it in the panel's own block, as before.
+dbui_locations() {
+  echo "    # phpMyAdmin and pgweb (written by install.sh; empty when neither is installed)."
   if [ "$PMA_ON" = 1 ]; then
     # phpMyAdmin: its own PHP-FPM pool; only its entry scripts run, static files come from its folder,
     # everything else (libraries, templates, vendor, config) answers 404.
@@ -1108,7 +1135,13 @@ EOF
     }
 EOF
   fi
+}
+
+panel_proxy() {
   cat <<EOF
+    client_max_body_size 1100m;
+    # The panel's internal endpoints (the database web UIs' token redemption) are for local processes only.
+    location ^~ /internal/ { return 404; }
     location / {
         proxy_pass http://127.0.0.1:$PANEL_PORT;
         proxy_http_version 1.1;
@@ -1129,8 +1162,10 @@ EOF
 EOF
 }
 
-# The locations behind the panel (proxy, phpMyAdmin, pgweb): they do not depend on the host name
-# or TLS, so the panel's helper can change those without touching this file.
+# The locations behind the panel (proxy; phpMyAdmin and pgweb in their own file): they do not
+# depend on the host names or TLS, so the panel's helper can change those without touching them.
+# The database UI file goes first: the vhost the binary renders includes it once it exists.
+dbui_locations | write_file "$DBUI_LOCATIONS" 644 || true
 panel_proxy | write_file "$PANEL_LOCATIONS" 644 || true
 
 # The panel's server blocks (/etc/nginx/conf.d/metrial-panel.conf) and their state
@@ -1144,14 +1179,20 @@ render_panel_vhost() {
     if [ ! -x "$bin" ]; then note "would render /etc/nginx/conf.d/metrial-panel.conf for $PANEL_HOST"; return 0; fi
   fi
   out=$("$bin" __panel-vhost write --host "$PANEL_HOST" --aliases "$PANEL_ALIASES" --port "$PANEL_PORT" \
-    --http3 "$HTTP3" --ipv6 "$HAVE_IPV6" --tls-dir "$TLS_DIR" $dry) || die "rendering the panel vhost failed"
+    --http3 "$HTTP3" --ipv6 "$HAVE_IPV6" --db-ui-host "$DB_UI_HOST" --tls-dir "$TLS_DIR" $dry) \
+    || die "rendering the panel vhost failed"
   case "$(printf '%s\n' "$out" | sed -n 's/^PANEL_TLS=//p')" in
     none) PANEL_TLS=0 ;;
     *) PANEL_TLS=1 ;;
   esac
+  case "$(printf '%s\n' "$out" | sed -n 's/^DB_UI_TLS=//p')" in
+    none|'') DB_UI_TLS=0 ;;
+    *) DB_UI_TLS=1 ;;
+  esac
   [ "$DRY_RUN" = 1 ] && printf '%s\n' "$out" | sed 's/^/    /'
   return 0
 }
+DB_UI_TLS=0
 render_panel_vhost
 # The public URL and the secure cookie follow the certificate the panel actually serves.
 write_env | write_file "$ENV_FILE" 600 || true
@@ -1174,6 +1215,19 @@ if [ "$LETSENCRYPT" = 1 ] && [ "$PANEL_TLS" = 0 ]; then
     render_panel_vhost
     [ "$DRY_RUN" = 1 ] && PANEL_TLS=1
     write_env | write_file "$ENV_FILE" 600 || true
+    apply_nginx
+  fi
+fi
+
+if [ "$LETSENCRYPT" = 1 ] && [ -n "$DB_UI_HOST" ] && [ "$DB_UI_TLS" = 0 ]; then
+  say "Let's Encrypt certificate for $DB_UI_HOST"
+  apt_install certbot
+  run certbot certonly --webroot -w "$STATE_DIR/panel-acme" -d "$DB_UI_HOST" \
+    --email "$ACME_EMAIL" --agree-tos --non-interactive \
+    --deploy-hook "systemctl reload nginx"
+  if [ "$DRY_RUN" = 1 ] || [ -f "/etc/letsencrypt/live/$DB_UI_HOST/fullchain.pem" ]; then
+    render_panel_vhost
+    [ "$DRY_RUN" = 1 ] && DB_UI_TLS=1
     apply_nginx
   fi
 fi
@@ -1249,8 +1303,14 @@ note "setup:    sign in to finish the server setup wizard (public address, panel
 [ -n "$HOST_NOTE" ] && note "$HOST_NOTE"
 [ -n "$MAIL_NOTE" ] && note "$MAIL_NOTE"
 note "settings: $ENV_FILE   services: systemctl status metrial metrial-helper   logs: journalctl -u metrial -u metrial-helper"
-[ "$PMA_ON" = 1 ] && note "phpmyadmin: $scheme://$PANEL_HOST/phpmyadmin/ (MariaDB; opened from a database's menu in the panel)"
-[ "$PGWEB_ON" = 1 ] && note "pgweb:    $scheme://$PANEL_HOST/pgweb/ (PostgreSQL; started on demand; docs/install.md#database-web-ui)"
+ui_origin="$scheme://$PANEL_HOST"
+if [ -n "$DB_UI_HOST" ]; then
+  ui_scheme=http; [ "$DB_UI_TLS" = 1 ] && ui_scheme=https
+  ui_origin="$ui_scheme://$DB_UI_HOST"
+  note "db ui:    $ui_origin  (phpMyAdmin and pgweb only here, not on the panel's host; point its DNS A/AAAA record at this server)"
+fi
+[ "$PMA_ON" = 1 ] && note "phpmyadmin: $ui_origin/phpmyadmin/ (MariaDB; opened from a database's menu in the panel)"
+[ "$PGWEB_ON" = 1 ] && note "pgweb:    $ui_origin/pgweb/ (PostgreSQL; started on demand; docs/install.md#database-web-ui)"
 note "firewall: allow 22/tcp, 80/tcp, 443/tcp and 443/udp (HTTP/3); keep $PANEL_PORT closed"
 if [ "$MAIL" = 1 ]; then
   note "mail:     also allow 25, 465, 587, 993 and 995/tcp; see docs/mail.md for DNS records"

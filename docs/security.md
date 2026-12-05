@@ -33,10 +33,18 @@ attributes, `connect-src 'self'` for the web terminal's same-origin WebSocket,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a minimal
 `Permissions-Policy` (`ui::security_headers`). The build has no inline scripts or `eval`.
 
-phpMyAdmin (`/phpmyadmin/`) and pgweb (`/pgweb/`) are served by nginx on the **same origin** as
-the panel, with their own headers (framing only from the same origin, `nosniff`) and not the
-panel's CSP. A flaw in one of them is therefore a same-origin flaw for the panel. Moving the
-database UIs to a separate host name is future work.
+phpMyAdmin (`/phpmyadmin/`) and pgweb (`/pgweb/`) are served by nginx with their own headers
+(framing only from the same origin, `nosniff`) and not the panel's CSP. **By default they share the
+panel's origin**, so a flaw in one of them (an XSS) is a same-origin flaw for the panel: it could
+read the panel's session cookie's reach (the API) and act as the signed-in admin. The remedy is a
+host name of their own: `metrial setup db-ui-host db.example.com` (or `install.sh --db-ui-host`,
+or the panel address step of the setup wizard). nginx then serves `/phpmyadmin/` and `/pgweb/` only
+on that host (its own server block and Let's Encrypt certificate), the panel's host answers 404 for
+both paths, and the one-time sign-in links start at the new host. The session cookie is host-only
+(`HttpOnly; SameSite=Strict; Path=/`, no `Domain` attribute, covered by a unit test), so the browser
+never sends it to the database UI host, and redeeming a sign-in token needs no panel cookie (the tools
+redeem it on loopback with their own secret). Servers that leave it unset keep the same-origin
+behaviour and this risk; `metrial doctor` checks DNS and certificate of the host once it is set.
 
 ## Password re-checks
 

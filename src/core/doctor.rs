@@ -125,6 +125,7 @@ async fn report(
     checks.extend(secret_key_checks(db, cfg.system).await);
     let (public, mine) = addresses(db, &host).await;
     checks.push(public_ip_check(&public));
+    checks.extend(super::setup::db_ui::doctor(&host, &public, &mine).await);
     if let (Some(db), true) = (db, cfg.system) {
         checks.push(super::cloudflare::doctor_state(db, cfg).await);
     }

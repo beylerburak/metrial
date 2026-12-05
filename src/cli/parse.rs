@@ -327,6 +327,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial setup public-ip <ipv4> [<ipv6>]       the public address(es) (--ipv4 ''/--ipv6 '' clears)
        metrial setup detect-ip                       ask the IP echo service (setting ip_echo_url); saves nothing
        metrial setup panel-host <name> [--no-tls]    serve the panel on <name>: vhost + Let's Encrypt, rollback on failure
+       metrial setup db-ui-host <name> [--no-tls]    serve phpMyAdmin and pgweb on <name> only (not on the panel's origin); --unset puts them back
        metrial setup mail-host <name>                mail server name: setting, Postfix myhostname, /etc/mailname, certificate
        metrial setup acme-email <email>              Let's Encrypt contact
        metrial setup smtp-check                      outbound port 25 to a well-known MX

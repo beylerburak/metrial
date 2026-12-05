@@ -68,6 +68,15 @@ export type PanelStep = {
   public_url: string | null
   dns: NameCheck
   suggested: string | null
+  db_ui: DbUiStep
+}
+
+/** phpMyAdmin and pgweb: on the panel's origin (`host` null) or on a host of their own. */
+export type DbUiStep = {
+  host: string | null
+  https: boolean
+  certificate: CertSummary | null
+  dns: NameCheck
 }
 
 export type PtrCheck = {
@@ -151,6 +160,13 @@ export type PanelHostResult = {
   https: boolean
   /** Where the panel answers now. */
   url: string
+}
+
+export type DbUiHostResult = {
+  host: string | null
+  https: boolean
+  /** Where the sign-in links start; null on the panel's origin. */
+  url: string | null
 }
 
 export type SmtpProbe = {

@@ -12,6 +12,7 @@
 
 mod actions;
 pub mod checks;
+pub mod db_ui;
 pub mod probe;
 
 use std::{collections::BTreeSet, net::IpAddr, time::Duration};
@@ -23,10 +24,10 @@ use crate::hosting::net::InterfaceAddress;
 use crate::privsep::{Fault, Kind, ops::panel::PanelState};
 
 pub use actions::{
-    Bootstrap, BootstrapReport, PanelHostChange, PanelHostResult, PublicIp, bootstrap, complete,
-    create_default_plan, detect_public_ip, dismiss, renew_panel_certificate, reopen,
-    set_acme_email, set_mail_host, set_panel_host, set_public_ip, skip, smtp_check, sync_mail_name,
-    unskip,
+    Bootstrap, BootstrapReport, DbUiHostChange, DbUiHostResult, PanelHostChange, PanelHostResult,
+    PublicIp, bootstrap, complete, create_default_plan, detect_public_ip, dismiss,
+    renew_panel_certificate, reopen, set_acme_email, set_db_ui_host, set_mail_host, set_panel_host,
+    set_public_ip, skip, smtp_check, sync_mail_name, unskip,
 };
 use checks::{AddressState, DnsState, PtrState};
 
@@ -99,6 +100,17 @@ pub struct PanelStep {
     pub dns: NameCheck,
     /// The system's fully qualified host name, as a suggestion.
     pub suggested: Option<String>,
+    /// phpMyAdmin and pgweb: on the panel's origin, or on a host of their own.
+    pub db_ui: DbUiStep,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DbUiStep {
+    /// Their own host name; `None` while they are on the panel's origin.
+    pub host: Option<String>,
+    pub https: bool,
+    pub certificate: Option<CertSummary>,
+    pub dns: NameCheck,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -246,13 +258,9 @@ pub async fn status(core: &Core) -> CoreResult<SetupStatus> {
     let saved_ip = setting("public_ipv4").is_some_and(|s| s.source == "db")
         || setting("public_ipv6").is_some_and(|s| s.source == "db");
 
-    let panel = panel_state(core).await.unwrap_or(PanelState {
-        managed: false,
-        host: None,
-        aliases: Vec::new(),
-        tls: "none".into(),
-        certificate: None,
-    });
+    let panel = panel_state(core)
+        .await
+        .unwrap_or_else(|_| PanelState::unmanaged());
     let public_url = settings::public_url(core).await;
     let panel_host = panel.host.clone().or_else(|| {
         public_url
@@ -289,8 +297,9 @@ pub async fn status(core: &Core) -> CoreResult<SetupStatus> {
             Vec::new()
         }
     };
-    let (panel_dns, mail_dns, ptr_names, records) = tokio::join!(
+    let (panel_dns, db_ui_dns, mail_dns, ptr_names, records) = tokio::join!(
         name_check(panel_host.as_deref(), &net.public, &mine),
+        name_check(panel.db_ui_host.as_deref(), &net.public, &mine),
         name_check(mail_name.as_deref(), &net.public, &mine),
         ptr_lookup,
         host_records,
@@ -375,6 +384,16 @@ pub async fn status(core: &Core) -> CoreResult<SetupStatus> {
             public_url,
             dns: panel_dns,
             suggested: panel_host.clone().or_else(system_fqdn),
+            db_ui: DbUiStep {
+                host: panel.db_ui_host.clone(),
+                https: panel.db_ui_tls != "none",
+                certificate: panel.db_ui_certificate.as_ref().map(|c| CertSummary {
+                    names: c.names.clone(),
+                    expires_at: c.expires_at,
+                    issuer: c.issuer.clone(),
+                }),
+                dns: db_ui_dns,
+            },
         },
         mail: MailStep {
             installed: mail_installed,
