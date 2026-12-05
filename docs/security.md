@@ -12,6 +12,18 @@ layer therefore does not hand over root: see [privilege-separation.md](privilege
 for the process model, the full request surface and the residual risk. `metrial doctor` checks the
 split (`privsep.panel`, `privsep.helper`, `privsep.socket`).
 
+## Customers cannot read each other's files through symlinks
+
+Subscription homes are `m<id>:www-data` 0750 and nginx's workers run as `www-data`, so a worker
+can read every customer's group-readable files. Every vhost that serves a document root therefore
+sets `disable_symlinks if_not_owner from=$document_root;`: a symlink below the docroot is followed
+only when the link and its target have the same owner. A customer's own links (shared folders,
+the WP Hide workaround links) work; a link to another customer's file or to a system file answers
+404. Components of the docroot's own path are not checked, and the setting is per server block, so
+suspended and redirect vhosts (no docroot) do not carry it. The panel's own vhosts (panel,
+webmail, phpMyAdmin) are not customer-writable and are left as they are. Servers upgraded from an
+older version have their vhosts re-rendered once at start.
+
 ## Access
 
 Server-wide operations require an administrator on every surface. Domain protection uses

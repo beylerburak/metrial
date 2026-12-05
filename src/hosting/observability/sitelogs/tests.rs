@@ -234,6 +234,17 @@ fn a_stale_vhost_is_one_that_names_other_log_files() {
     assert!(!vhost_stale(&cfg, "a.test", "a.test").unwrap());
     // Another domain's folder is not this domain's.
     assert!(vhost_stale(&cfg, "other.test", "a.test").unwrap());
+    // A docroot served without the symlink protection (an older template) is rendered again;
+    // a vhost without a docroot, or with the setting, is not.
+    let logs = format!("    access_log \"{}\";\n", new.display());
+    fs::write(&conf, format!("server {{\n    root \"/d\";\n{logs}}}\n")).unwrap();
+    assert!(vhost_stale(&cfg, "a.test", "a.test").unwrap());
+    fs::write(
+        &conf,
+        format!("server {{\n    root \"/d\";\n    disable_symlinks if_not_owner from=$document_root;\n{logs}}}\n"),
+    )
+    .unwrap();
+    assert!(!vhost_stale(&cfg, "a.test", "a.test").unwrap());
 }
 
 #[test]
