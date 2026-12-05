@@ -14,7 +14,7 @@ use crate::core::{
     Actor, Core, CoreError,
     databases::{
         self, Database, DatabaseCredentials, DatabaseExtension, EngineStatus, ImportDatabase,
-        MAX_IMPORT_BYTES, NewDatabase, RemoveDatabase,
+        MAX_IMPORT_BYTES, NewDatabase, RemoveDatabase, UpdateDatabase,
         adminer::{self, AdminerLink},
     },
 };
@@ -67,6 +67,27 @@ pub async fn change_password(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<DatabaseCredentials>> {
     Ok(Json(databases::change_password(&core, &actor, id).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateRequest {
+    /// Simultaneous connections of the database account (1-500). Admins and staff only.
+    connection_limit: Option<i64>,
+}
+
+/// `PATCH /databases/:id`: changes the connection limit (admin and staff).
+pub async fn update(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(body): Json<UpdateRequest>,
+) -> ApiResult<Json<Database>> {
+    let input = UpdateDatabase {
+        id,
+        connection_limit: body.connection_limit,
+    };
+    Ok(Json(databases::update(&core, &actor, input).await?))
 }
 
 #[derive(Deserialize)]

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::server_change::{self, Endpoint, LeftBehind, ServerDatabase};
 use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry, crypto};
 use crate::hosting::database::{
-    DatabaseConfig, DatabaseService, DbError, Engine, ServerAddress, ServerConfig, address_of,
-    default_port, valid_host,
+    DEFAULT_CONNECTION_LIMIT, DatabaseConfig, DatabaseService, DbError, Engine, ServerAddress,
+    ServerConfig, address_of, default_port, valid_host,
 };
 
 fn key(engine: Engine) -> &'static str {
@@ -124,32 +124,58 @@ pub async fn service(core: &Core) -> CoreResult<DatabaseService> {
     Ok(DatabaseService::new(&config(core).await?))
 }
 
-/// Brings every panel-managed MariaDB/MySQL account (from the `databases` table, nothing else)
-/// to the per-account connection limit. Idempotent; a no-op without a MariaDB server.
+/// Brings every panel-managed database account (from the `databases` table, nothing else) to
+/// the connection limit stored for its database. Idempotent; engines without a server are
+/// skipped. Returns how many accounts were updated; an engine that fails does not stop the
+/// other (the first failure is returned).
 pub async fn enforce_connection_limits(core: &Core) -> CoreResult<usize> {
     let svc = service(core).await?;
-    if !svc.enabled().contains(&Engine::Mysql) {
+    let mut total = 0;
+    let mut failed = None;
+    for engine in svc.enabled() {
+        match enforce_engine(core, &svc, engine).await {
+            Ok(n) => total += n,
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(total),
+    }
+}
+
+async fn enforce_engine(core: &Core, svc: &DatabaseService, engine: Engine) -> CoreResult<usize> {
+    let rows: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT db_user, connection_limit FROM databases WHERE engine = $1 ORDER BY id",
+    )
+    .bind(engine.as_str())
+    .fetch_all(&core.db)
+    .await?;
+    if rows.is_empty() {
         return Ok(0);
     }
-    let users: Vec<String> =
-        sqlx::query_scalar("SELECT db_user FROM databases WHERE engine = $1 ORDER BY id")
-            .bind(Engine::Mysql.as_str())
-            .fetch_all(&core.db)
-            .await?;
-    if users.is_empty() {
-        return Ok(0);
-    }
-    svc.enforce_mysql_limits(&users)
+    let accounts: Vec<(String, u32)> = rows
+        .into_iter()
+        .map(|(user, limit)| {
+            let limit = u32::try_from(limit).unwrap_or(DEFAULT_CONNECTION_LIMIT);
+            (user, limit)
+        })
+        .collect();
+    svc.enforce_limits(engine, &accounts)
         .await
         .map_err(|e| CoreError::Internal(e.to_string()))
 }
 
-/// Same, for after a server was set or tested; failures are logged, never raised.
+/// Same, for one engine after its server was set or tested; failures are logged, never raised.
 async fn enforce_quietly(core: &Core, engine: Engine) {
-    if engine != Engine::Mysql {
-        return;
-    }
-    if let Err(e) = enforce_connection_limits(core).await {
+    let result = match service(core).await {
+        Ok(svc) if svc.enabled().contains(&engine) => enforce_engine(core, &svc, engine).await,
+        Ok(_) => return,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = result {
         eprintln!("cannot apply the database connection limit: {e}");
     }
 }

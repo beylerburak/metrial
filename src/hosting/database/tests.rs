@@ -53,11 +53,18 @@ async fn mysql_isolation_and_lifecycle() {
     });
     assert_eq!(svc.enabled(), vec![Engine::Mysql]);
     let (oa, ob) = (unique("ta"), unique("tb"));
-    let a = svc.create(Engine::Mysql, &oa, "shop").await.unwrap();
-    let b = svc.create(Engine::Mysql, &ob, "shop").await.unwrap();
+    let a = svc
+        .create(Engine::Mysql, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Mysql, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     assert_eq!(a.name, format!("{oa}_shop"));
     assert!(matches!(
-        svc.create(Engine::Mysql, &oa, "shop").await,
+        svc.create(Engine::Mysql, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+            .await,
         Err(DbError::AlreadyExists(_))
     ));
     // A decoy that only matches the unescaped `_` wildcard of A's grant.
@@ -135,7 +142,7 @@ async fn mysql_isolation_and_lifecycle() {
         .unwrap();
 
     // Export, import into B (as B's user), verify.
-    let sql = read_all(svc.export(Engine::Mysql, &oa, &a.name).unwrap()).await;
+    let sql = read_all(svc.export(Engine::Mysql, &oa, &a.name).await.unwrap()).await;
     assert!(sql.contains("CREATE TABLE") && sql.contains("hello"));
     svc.import(
         Engine::Mysql,
@@ -201,10 +208,17 @@ async fn postgres_isolation_and_lifecycle() {
     });
     assert_eq!(svc.enabled(), vec![Engine::Postgres]);
     let (oa, ob) = (unique("pa"), unique("pb"));
-    let a = svc.create(Engine::Postgres, &oa, "shop").await.unwrap();
-    let b = svc.create(Engine::Postgres, &ob, "shop").await.unwrap();
+    let a = svc
+        .create(Engine::Postgres, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Postgres, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     assert!(matches!(
-        svc.create(Engine::Postgres, &oa, "shop").await,
+        svc.create(Engine::Postgres, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+            .await,
         Err(DbError::AlreadyExists(_))
     ));
 
@@ -259,7 +273,7 @@ async fn postgres_isolation_and_lifecycle() {
         .await
         .unwrap();
 
-    let sql = read_all(svc.export(Engine::Postgres, &oa, &a.name).unwrap()).await;
+    let sql = read_all(svc.export(Engine::Postgres, &oa, &a.name).await.unwrap()).await;
     assert!(sql.contains("CREATE TABLE") && sql.contains("hello"));
     svc.import(
         Engine::Postgres,
@@ -303,7 +317,8 @@ async fn disabled_engine_is_reported() {
     let svc = DatabaseService::new(&DatabaseConfig::default());
     assert!(svc.enabled().is_empty());
     assert!(matches!(
-        svc.create(Engine::Mysql, "m1", "x").await,
+        svc.create(Engine::Mysql, "m1", "x", DEFAULT_CONNECTION_LIMIT)
+            .await,
         Err(DbError::Disabled(Engine::Mysql))
     ));
 }
@@ -331,12 +346,21 @@ async fn mysql_connection_limit_per_account() {
         mysql_user_host: "%".into(),
         ..Default::default()
     });
-    let limit = MAX_CONNECTIONS_PER_USER as usize;
+    let limit = DEFAULT_CONNECTION_LIMIT as usize;
     let (oa, ob, oc) = (unique("la"), unique("lb"), unique("lc"));
-    let a = svc.create(Engine::Mysql, &oa, "x").await.unwrap();
-    let b = svc.create(Engine::Mysql, &ob, "x").await.unwrap();
+    let a = svc
+        .create(Engine::Mysql, &oa, "x", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Mysql, &ob, "x", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     // An account created before the limit existed, and one the panel does not manage.
-    let old = svc.create(Engine::Mysql, &oc, "x").await.unwrap();
+    let old = svc
+        .create(Engine::Mysql, &oc, "x", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     let mut root = MySqlConnection::connect(&admin).await.unwrap();
     for sql in [
         format!("ALTER USER `{}`@'%' WITH MAX_USER_CONNECTIONS 0", old.user),
@@ -374,9 +398,12 @@ async fn mysql_connection_limit_per_account() {
     let (held, refused) = open_connections(&url_old, limit + 1).await;
     assert_eq!((held.len(), refused.is_some()), (limit + 1, false));
     drop(held);
-    let users = vec![old.user.clone(), "no_such_account".to_string()];
-    assert_eq!(svc.enforce_mysql_limits(&users).await.unwrap(), 1);
-    assert_eq!(svc.enforce_mysql_limits(&users).await.unwrap(), 1); // idempotent
+    let users = vec![
+        (old.user.clone(), DEFAULT_CONNECTION_LIMIT),
+        ("no_such_account".to_string(), DEFAULT_CONNECTION_LIMIT),
+    ];
+    assert_eq!(svc.enforce_limits(Engine::Mysql, &users).await.unwrap(), 1);
+    assert_eq!(svc.enforce_limits(Engine::Mysql, &users).await.unwrap(), 1); // idempotent
     let (held, refused) = open_connections(&url_old, limit + 1).await;
     assert_eq!((held.len(), refused.is_some()), (limit, true));
     drop(held);
@@ -413,8 +440,14 @@ async fn mysql_temporary_accounts() {
         ..Default::default()
     });
     let (oa, ob) = (unique("xa"), unique("xb"));
-    let a = svc.create(Engine::Mysql, &oa, "shop").await.unwrap();
-    let b = svc.create(Engine::Mysql, &ob, "shop").await.unwrap();
+    let a = svc
+        .create(Engine::Mysql, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Mysql, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     let mut ca = MySqlConnection::connect(&url_with(&admin, &a.user, &a.password, &a.name))
         .await
         .unwrap();
@@ -530,8 +563,14 @@ async fn postgres_temporary_accounts() {
         ..Default::default()
     });
     let (oa, ob) = (unique("ya"), unique("yb"));
-    let a = svc.create(Engine::Postgres, &oa, "shop").await.unwrap();
-    let b = svc.create(Engine::Postgres, &ob, "shop").await.unwrap();
+    let a = svc
+        .create(Engine::Postgres, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Postgres, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
     let mut ca = PgConnection::connect(&url_with(&admin, &a.user, &a.password, &a.name))
         .await
         .unwrap();
@@ -635,4 +674,401 @@ async fn postgres_temporary_accounts() {
 
     svc.delete(Engine::Postgres, &oa, &a.name).await.unwrap();
     svc.delete(Engine::Postgres, &ob, &b.name).await.unwrap();
+}
+
+/// Dumps log in as a short-lived account of the database, never as the admin, and leave nothing
+/// behind: not after a finished dump, not after one that was abandoned or that failed.
+#[tokio::test]
+async fn postgres_dump_runs_as_a_temporary_account() {
+    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
+        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+        return;
+    };
+    let svc = DatabaseService::new(&DatabaseConfig {
+        pg_admin_url: Some(admin.clone()),
+        pg_dump: env("METRIAL_TEST_PG_DUMP").unwrap_or_else(|| "pg_dump".into()),
+        psql: env("METRIAL_TEST_PSQL").unwrap_or_else(|| "psql".into()),
+        ..Default::default()
+    });
+    let (oa, ob) = (unique("da"), unique("db"));
+    let a = svc
+        .create(Engine::Postgres, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Postgres, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let mut ca = PgConnection::connect(&url_with(&admin, &a.user, &a.password, &a.name))
+        .await
+        .unwrap();
+    for sql in [
+        "CREATE TABLE t (id INT PRIMARY KEY, v TEXT)",
+        "INSERT INTO t VALUES (1, 'hello')",
+        "CREATE VIEW tv AS SELECT v FROM t",
+        "CREATE FUNCTION f() RETURNS INT LANGUAGE sql AS 'SELECT 1'",
+    ] {
+        sqlx::query(sql).execute(&mut ca).await.unwrap();
+    }
+    let temps = || svc.temp_accounts_of(Engine::Postgres, &oa, &a.name);
+    assert!(temps().await.unwrap().is_empty());
+
+    // The dump has its own account while it runs; the admin is not the dump's identity.
+    let mut dump = svc.export(Engine::Postgres, &oa, &a.name).await.unwrap();
+    let during = temps().await.unwrap();
+    assert_eq!(during.len(), 1, "{during:?}");
+    let mut root = PgConnection::connect(&admin).await.unwrap();
+    let (superuser, createrole, bypassrls, limit): (bool, bool, bool, i32) = sqlx::query_as(
+        "SELECT rolsuper, rolcreaterole, rolbypassrls, rolconnlimit FROM pg_roles WHERE rolname = $1",
+    )
+    .bind(&during[0])
+    .fetch_one(&mut root)
+    .await
+    .unwrap();
+    assert!(!superuser && !createrole && !bypassrls, "least privilege");
+    assert!(limit > 0, "connection limit set");
+    let mut sql = String::new();
+    tokio::io::AsyncReadExt::read_to_string(&mut dump.stdout, &mut sql)
+        .await
+        .unwrap();
+    dump.finish().await.unwrap();
+    assert!(temps().await.unwrap().is_empty(), "dropped after the dump");
+    assert!(sql.contains("CREATE TABLE") && sql.contains("hello") && sql.contains("CREATE VIEW"));
+    assert!(
+        !sql.contains("OWNER TO") && !sql.contains("GRANT "),
+        "{sql}"
+    );
+
+    // The dump restores as the other customer, as before.
+    svc.import(
+        Engine::Postgres,
+        &ob,
+        &b.name,
+        &b.password,
+        None,
+        sql.as_bytes(),
+    )
+    .await
+    .unwrap();
+
+    // A backup dump (--clean) works the same way and leaves nothing behind.
+    let backup = read_all(
+        svc.export_backup(Engine::Postgres, &oa, &a.name)
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(backup.contains("DROP TABLE IF EXISTS"));
+    assert!(temps().await.unwrap().is_empty());
+
+    // An abandoned dump's account is dropped too.
+    let abandoned = svc.export(Engine::Postgres, &oa, &a.name).await.unwrap();
+    assert_eq!(temps().await.unwrap().len(), 1);
+    drop(abandoned);
+    for _ in 0..50 {
+        if temps().await.unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(temps().await.unwrap().is_empty(), "dropped with the dump");
+
+    // A dump that fails (forced row-level security hides rows from the owner) is an error,
+    // not a partial dump, and also leaves nothing behind.
+    for sql in [
+        "ALTER TABLE t ENABLE ROW LEVEL SECURITY",
+        "ALTER TABLE t FORCE ROW LEVEL SECURITY",
+        "CREATE POLICY none ON t USING (false)",
+    ] {
+        sqlx::query(sql).execute(&mut ca).await.unwrap();
+    }
+    let mut failing = svc.export(Engine::Postgres, &oa, &a.name).await.unwrap();
+    let mut out = String::new();
+    tokio::io::AsyncReadExt::read_to_string(&mut failing.stdout, &mut out)
+        .await
+        .unwrap();
+    assert!(failing.finish().await.is_err(), "{out}");
+    assert!(temps().await.unwrap().is_empty());
+    drop(ca);
+
+    svc.delete(Engine::Postgres, &oa, &a.name).await.unwrap();
+    svc.delete(Engine::Postgres, &ob, &b.name).await.unwrap();
+}
+
+#[tokio::test]
+async fn mysql_dump_runs_as_a_read_only_temporary_account() {
+    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
+        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+        return;
+    };
+    let svc = DatabaseService::new(&DatabaseConfig {
+        mysql_admin_url: Some(admin.clone()),
+        mysql_user_host: "%".into(),
+        mysqldump: env("METRIAL_TEST_MYSQLDUMP").unwrap_or_else(|| "mysqldump".into()),
+        mysql_cli: env("METRIAL_TEST_MYSQL_CLI").unwrap_or_else(|| "mysql".into()),
+        ..Default::default()
+    });
+    let (oa, ob) = (unique("ea"), unique("eb"));
+    let a = svc
+        .create(Engine::Mysql, &oa, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let b = svc
+        .create(Engine::Mysql, &ob, "shop", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let mut ca = MySqlConnection::connect(&url_with(&admin, &a.user, &a.password, &a.name))
+        .await
+        .unwrap();
+    for sql in [
+        "CREATE TABLE t (id INT PRIMARY KEY, v TEXT)",
+        "CREATE TABLE log (v TEXT)",
+        "INSERT INTO t VALUES (1, 'hello')",
+        "CREATE VIEW tv AS SELECT v FROM t",
+        "CREATE TRIGGER tg AFTER INSERT ON t FOR EACH ROW INSERT INTO log VALUES (NEW.v)",
+        "CREATE FUNCTION f() RETURNS INT DETERMINISTIC RETURN 1",
+        "CREATE PROCEDURE p() SELECT 1",
+        "CREATE EVENT ev ON SCHEDULE EVERY 1 DAY DO SELECT 1",
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+            .execute(&mut ca)
+            .await
+            .unwrap();
+    }
+    let temps = || svc.temp_accounts_of(Engine::Mysql, &oa, &a.name);
+    let mut dump = svc.export(Engine::Mysql, &oa, &a.name).await.unwrap();
+    let during = temps().await.unwrap();
+    assert_eq!(during.len(), 1, "{during:?}");
+    let mut root = MySqlConnection::connect(&admin).await.unwrap();
+    let privileges: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(PRIVILEGE_TYPE AS CHAR) FROM information_schema.SCHEMA_PRIVILEGES \
+         WHERE GRANTEE LIKE ?",
+    )
+    .bind(format!("'{}'@%", during[0]))
+    .fetch_all(&mut root)
+    .await
+    .unwrap();
+    for needed in ["SELECT", "SHOW VIEW", "TRIGGER", "LOCK TABLES", "EVENT"] {
+        assert!(
+            privileges.iter().any(|p| p == needed),
+            "{needed}: {privileges:?}"
+        );
+    }
+    for forbidden in [
+        "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "GRANT",
+    ] {
+        assert!(!privileges.iter().any(|p| p == forbidden), "{forbidden}");
+    }
+    let mut sql = String::new();
+    tokio::io::AsyncReadExt::read_to_string(&mut dump.stdout, &mut sql)
+        .await
+        .unwrap();
+    dump.finish().await.unwrap();
+    assert!(temps().await.unwrap().is_empty(), "dropped after the dump");
+    for part in ["CREATE TABLE", "hello", "tv", "tg", "PROCEDURE", "FUNCTION"] {
+        assert!(sql.contains(part), "dump lacks {part}");
+    }
+
+    // It restores into the same database (the dump names its objects' DEFINER) after the
+    // objects are gone, as before.
+    for sql in [
+        "DROP EVENT ev",
+        "DROP PROCEDURE p",
+        "DROP FUNCTION f",
+        "DROP VIEW tv",
+        "DROP TABLE t",
+        "DROP TABLE log",
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+            .execute(&mut ca)
+            .await
+            .unwrap();
+    }
+    svc.import(
+        Engine::Mysql,
+        &oa,
+        &a.name,
+        &a.password,
+        None,
+        sql.as_bytes(),
+    )
+    .await
+    .unwrap();
+    let v: String = sqlx::query_scalar("SELECT v FROM t WHERE id = 1")
+        .fetch_one(&mut ca)
+        .await
+        .unwrap();
+    assert_eq!(v, "hello");
+
+    // Backup dumps work and leave nothing behind; so does an abandoned dump.
+    read_all(
+        svc.export_backup(Engine::Mysql, &oa, &a.name)
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(temps().await.unwrap().is_empty());
+    let abandoned = svc.export(Engine::Mysql, &oa, &a.name).await.unwrap();
+    assert_eq!(temps().await.unwrap().len(), 1);
+    drop(abandoned);
+    for _ in 0..50 {
+        if temps().await.unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(temps().await.unwrap().is_empty(), "dropped with the dump");
+
+    drop(ca);
+    svc.delete(Engine::Mysql, &oa, &a.name).await.unwrap();
+    svc.delete(Engine::Mysql, &ob, &b.name).await.unwrap();
+}
+
+/// The connection limit is per database: set on creation, changed by `set_connection_limit`,
+/// and what the startup enforcement applies; out-of-range values are refused.
+#[tokio::test]
+async fn postgres_connection_limit_is_per_database() {
+    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
+        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+        return;
+    };
+    let svc = DatabaseService::new(&DatabaseConfig {
+        pg_admin_url: Some(admin.clone()),
+        ..Default::default()
+    });
+    let (oa, ob) = (unique("ca"), unique("cb"));
+    let a = svc.create(Engine::Postgres, &oa, "x", 7).await.unwrap();
+    let b = svc
+        .create(Engine::Postgres, &ob, "x", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let mut root = PgConnection::connect(&admin).await.unwrap();
+    let limit_of = |user: String| async move {
+        let mut c = PgConnection::connect(&admin_url()).await.unwrap();
+        let n: i32 = sqlx::query_scalar("SELECT rolconnlimit FROM pg_roles WHERE rolname = $1")
+            .bind(user)
+            .fetch_one(&mut c)
+            .await
+            .unwrap();
+        n
+    };
+    assert_eq!(limit_of(a.user.clone()).await, 7);
+    assert_eq!(limit_of(b.user.clone()).await, 20);
+
+    svc.set_connection_limit(Engine::Postgres, &oa, &a.name, 40)
+        .await
+        .unwrap();
+    assert_eq!(limit_of(a.user.clone()).await, 40);
+    assert!(
+        svc.set_connection_limit(Engine::Postgres, &ob, &a.name, 40)
+            .await
+            .is_err(),
+        "another owner's database"
+    );
+    for bad in [0, 501] {
+        assert!(
+            svc.set_connection_limit(Engine::Postgres, &oa, &a.name, bad)
+                .await
+                .is_err()
+        );
+    }
+
+    // Startup enforcement applies each stored value, resetting manual changes only.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER ROLE \"{}\" CONNECTION LIMIT -1",
+        a.user
+    )))
+    .execute(&mut root)
+    .await
+    .unwrap();
+    let accounts = vec![
+        (a.user.clone(), 40),
+        (b.user.clone(), 20),
+        ("no_such_role".to_string(), 20),
+    ];
+    assert_eq!(
+        svc.enforce_limits(Engine::Postgres, &accounts)
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(limit_of(a.user.clone()).await, 40);
+    assert_eq!(limit_of(b.user.clone()).await, 20);
+
+    svc.delete(Engine::Postgres, &oa, &a.name).await.unwrap();
+    svc.delete(Engine::Postgres, &ob, &b.name).await.unwrap();
+
+    fn admin_url() -> String {
+        env("METRIAL_TEST_PG_URL").unwrap()
+    }
+}
+
+#[test]
+fn connection_limits_are_checked() {
+    for ok in [1, 20, 500] {
+        assert_eq!(i64::from(check_connection_limit(ok).unwrap()), ok);
+    }
+    for bad in [
+        i64::MIN,
+        -1,
+        0,
+        501,
+        100_000,
+        i64::from(u32::MAX) + 1,
+        i64::MAX,
+    ] {
+        assert!(check_connection_limit(bad).is_err(), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn mysql_connection_limit_is_per_database() {
+    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
+        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+        return;
+    };
+    let svc = DatabaseService::new(&DatabaseConfig {
+        mysql_admin_url: Some(admin.clone()),
+        mysql_user_host: "%".into(),
+        ..Default::default()
+    });
+    let oa = unique("ma");
+    let a = svc.create(Engine::Mysql, &oa, "x", 3).await.unwrap();
+    let url = url_with(&admin, &a.user, &a.password, &a.name);
+    let (held, refused) = open_connections(&url, 5).await;
+    assert_eq!((held.len(), refused.is_some()), (3, true));
+    drop(held);
+
+    svc.set_connection_limit(Engine::Mysql, &oa, &a.name, 6)
+        .await
+        .unwrap();
+    let (held, refused) = open_connections(&url, 8).await;
+    assert_eq!((held.len(), refused.is_some()), (6, true));
+    drop(held);
+    assert!(
+        svc.set_connection_limit(Engine::Mysql, &oa, &a.name, 0)
+            .await
+            .is_err()
+    );
+
+    // The password change keeps it, and the enforcement applies the stored value.
+    let pw = svc
+        .change_password(Engine::Mysql, &oa, &a.name)
+        .await
+        .unwrap();
+    let url = url_with(&admin, &a.user, &pw, &a.name);
+    let (held, refused) = open_connections(&url, 8).await;
+    assert_eq!((held.len(), refused.is_some()), (6, true));
+    drop(held);
+    assert_eq!(
+        svc.enforce_limits(Engine::Mysql, &[(a.user.clone(), 4)])
+            .await
+            .unwrap(),
+        1
+    );
+    let (held, refused) = open_connections(&url, 8).await;
+    assert_eq!((held.len(), refused.is_some()), (4, true));
+    drop(held);
+
+    svc.delete(Engine::Mysql, &oa, &a.name).await.unwrap();
 }

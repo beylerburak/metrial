@@ -220,6 +220,7 @@ const STAFF_TOOLS: &[&str] = &[
     "subscription_resume",
     "subscription_tag",
     "subscription_container_tier",
+    "database_update",
     "mail_disable",
     "ssl_renew",
     "build_queue",

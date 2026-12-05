@@ -608,8 +608,8 @@ fn tolerant_schema(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Creates the customer database accounts the panel knows on this server's engines, with their
 /// old passwords when the snapshot has the hash.
 async fn database_accounts(core: &Core, hashes: &[AccountHash]) -> Vec<RestoredDatabaseAccount> {
-    let rows: Vec<(String, String, String)> = match sqlx::query_as(
-        "SELECT d.engine, d.name, s.sys_user FROM databases d JOIN subscriptions s ON s.id = d.subscription_id ORDER BY d.id",
+    let rows: Vec<(String, String, String, i32)> = match sqlx::query_as(
+        "SELECT d.engine, d.name, s.sys_user, d.connection_limit FROM databases d JOIN subscriptions s ON s.id = d.subscription_id ORDER BY d.id",
     )
     .fetch_all(&core.db)
     .await
@@ -628,7 +628,7 @@ async fn database_accounts(core: &Core, hashes: &[AccountHash]) -> Vec<RestoredD
         Err(e) => {
             return rows
                 .into_iter()
-                .map(|(engine, name, _)| RestoredDatabaseAccount {
+                .map(|(engine, name, ..)| RestoredDatabaseAccount {
                     engine,
                     name,
                     error: Some(e.to_string()),
@@ -637,7 +637,7 @@ async fn database_accounts(core: &Core, hashes: &[AccountHash]) -> Vec<RestoredD
                 .collect();
         }
     };
-    for (engine_name, name, owner) in rows {
+    for (engine_name, name, owner, connection_limit) in rows {
         let mut r = RestoredDatabaseAccount {
             engine: engine_name.clone(),
             name: name.clone(),
@@ -650,7 +650,16 @@ async fn database_accounts(core: &Core, hashes: &[AccountHash]) -> Vec<RestoredD
             let suffix = name
                 .strip_prefix(&format!("{owner}_"))
                 .ok_or("database name does not start with its owner")?;
-            let created = match svc.create(engine, &owner, suffix).await {
+            let created = match svc
+                .create(
+                    engine,
+                    &owner,
+                    suffix,
+                    u32::try_from(connection_limit)
+                        .unwrap_or(crate::hosting::database::DEFAULT_CONNECTION_LIMIT),
+                )
+                .await
+            {
                 Ok(c) => Some(c.password),
                 Err(crate::hosting::database::DbError::AlreadyExists(_)) => None,
                 Err(e) => return Err(e.to_string()),

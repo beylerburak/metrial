@@ -218,7 +218,7 @@ metrial subscription tag <sub> --tags client-a,client-b   # groups for the subsc
 
 ```sh
 metrial database engines | server list | server set <engine> --host <h> [--port <n>] --user <u> [--password-stdin] [--force] | server check <engine> --host <h> [--port <n>] | server test <engine> | server clear <engine> --yes [--force] | list [--subscription <sub>] | create <sub> <name> --engine mysql|postgres
-metrial database password <db> | open-ui <db> [--lang en|tr] (alias adminer) | ui-status | remove <db> --yes | export <db> [--output <file>] | import <db> --file <file.sql> [--password-stdin]
+metrial database password <db> | update <db> --connection-limit <1-500> (admin, staff; default 20) | open-ui <db> [--lang en|tr] (alias adminer) | ui-status | remove <db> --yes | export <db> [--output <file>] | import <db> --file <file.sql> [--password-stdin]
 metrial database extensions <db> | extension enable <db> <name> | extension disable <db> <name> --yes   # PostgreSQL extensions (allowlisted)
 ```
 
@@ -247,16 +247,17 @@ A server is its host and port (case-insensitive; `localhost`, `127.0.0.1` and `:
 | `GET /api/subscriptions/:id/databases` | Databases of one subscription |
 | `POST /api/subscriptions/:id/databases` | `{engine, name}` -> `201` with `password` (once) |
 | `POST /api/databases/:id/password` | New generated password (once) |
+| `PATCH /api/databases/:id` | Admin and staff. `{connection_limit}` (1-500, default 20): the simultaneous connections of the database account, applied on the server and stored. Returns the database (`connection_limit` is in every database item). Customers get `403` |
 | `DELETE /api/databases/:id` | `{"confirm": "<name>"}`; drops database and user, `204` |
 | `GET /api/adminer` | Whether the shared database web UIs are set up and running (`configured`, `running` for phpMyAdmin's pool; `phpmyadmin_configured`, `phpmyadmin_installed`, `phpmyadmin_version`; `pgweb_configured`, `pgweb_installed`, `pgweb_version`; `session_seconds`) |
 | `POST /api/databases/:id/adminer` | One-time login link into the database's web UI (phpMyAdmin for MariaDB, pgweb for PostgreSQL), optional body `{"lang": "en"\|"tr"}`: `{ui, path, url, expires_at}` (temporary account limited to the database; see [features.md](features.md)) |
 | `GET /api/databases/:id/extensions` | PostgreSQL only. The allowlisted extensions: `[{name, description, available, installed, version}]` (`available`: the server has it; `version`: installed, else what enabling installs) |
 | `POST /api/databases/:id/extensions` | `{name}` (`vector`, `pg_trgm`, `citext`, `uuid-ossp`, `pgcrypto`, `unaccent`); `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA public` as the panel's admin, connected to that database. Another name is `400` (nothing runs), a MariaDB database `400`, an extension the server lacks `409` (pgvector: `install.sh --with-pgvector`) |
 | `DELETE /api/databases/:id/extensions/:name` | `{"confirm": true}`; `DROP EXTENSION` without `CASCADE`: `409` while columns, indexes or functions use it |
-| `GET /api/databases/:id/export` | Streamed SQL dump (admin credentials, passed via env) |
+| `GET /api/databases/:id/export` | Streamed SQL dump, made by a short-lived least-privilege account of the database (never the admin; see [security.md](security.md#database-dumps)) |
 | `POST /api/databases/:id/import` | Raw SQL body (max 1 GB), password of the database user in `X-Database-Password`. The client logs in as the database user and, in system mode, runs as the subscription's Linux user (`runuser`), so `\!` escapes in the file cannot act as the panel. An aborted upload kills the client; statements already run stay. |
 
-MCP: `database_engines`, `database_server_list`, `database_server_test`, `database_server_check` (set/clear are CLI and UI only, like API tokens), `database_list`, `database_create`, `database_password`, `database_remove` (confirm), `database_export` / `database_import` (inline SQL up to 5 MB), `database_extensions`, `database_extension_enable`, `database_extension_disable` (confirm). Actions: `database.create|password|remove|export|import|extension_enable|extension_disable` (extension in the detail), `database_server.set|clear` (never the password).
+MCP: `database_engines`, `database_server_list`, `database_server_test`, `database_server_check` (set/clear are CLI and UI only, like API tokens), `database_list`, `database_create`, `database_password`, `database_update` (connection limit; admin and staff), `database_remove` (confirm), `database_export` / `database_import` (inline SQL up to 5 MB), `database_extensions`, `database_extension_enable`, `database_extension_disable` (confirm). Actions: `database.create|password|update|remove|export|import|extension_enable|extension_disable` (extension in the detail), `database_server.set|clear` (never the password).
 
 ## Mail
 

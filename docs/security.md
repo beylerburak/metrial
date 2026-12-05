@@ -372,6 +372,33 @@ configs, runs `nginx -t`, reloads, and restores previous files if validation or 
 Unused immutable password files are retained so the previous nginx generation can still
 serve requests after rollback; they contain hashes only and require privileged access.
 
+## Database dumps
+
+Customer database exports and backups never run as the database admin. A superuser dumping a
+database whose tenant can modify it is an escalation path (a customer's function, operator or
+`search_path` trick runs with the dumper's rights, up to `COPY ... TO PROGRAM`; the class of
+CVE-2024-7348). Each dump instead creates a temporary account (`mt_tmp_<expiry>_<random>`, the
+machinery of the database web UI logins), dumps as it and drops it when the dump ends:
+
+- **PostgreSQL:** a login role `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION` (and so
+  `NOBYPASSRLS`) that is a member of the database's own role and `INHERIT`s it, so it has the
+  customer's rights on that one database and on nothing else, a small connection limit, and a
+  `VALID UNTIL`. The password goes to `pg_dump` in `PGPASSWORD` (never in the arguments). Dumps use
+  `--no-owner --no-privileges`, so they restore as any role as before.
+- **Row-level security:** the account acts as the database owner, who is exempt from the policies
+  of its tables unless one is `FORCE ROW LEVEL SECURITY`. `--enable-row-security` is not used: a
+  dump is complete or it fails with `pg_dump`'s error, never silently partial. A customer who
+  forces RLS on their own tables has to lift it (or dump as their own role) to export.
+- **MariaDB/MySQL:** a user with `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT` plus the right
+  to see stored routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL) on that database
+  only, no write, DDL or grant right. Its login is a `--defaults-extra-file` (`[client]` user and
+  password) in a new `0600` file removed after the dump, so the password is in neither the
+  arguments nor the environment. `--single-transaction` is kept.
+- **Cleanup:** the account is dropped when the dump finishes (success or error), when its
+  command cannot start, and when an abandoned dump is dropped. If the panel dies in between,
+  the account expires on its own (12 hours at most) and the sweep that already drops expired web
+  UI accounts (at start and every 30 seconds) removes it.
+
 ## HTTP and MCP
 
 | HTTP endpoint | MCP tools |

@@ -9,6 +9,8 @@ export type Database = {
   user: string
   /** `null` when the database server could not be asked. */
   size_bytes: number | null
+  /** Simultaneous connections of the database account (1-500, default 20). */
+  connection_limit: number
   created_at: string
 }
 

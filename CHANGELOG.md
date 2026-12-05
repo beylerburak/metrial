@@ -26,6 +26,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mailbox forwarding: a mailbox can forward copies of incoming mail to other addresses (local or
   external) and optionally keep a copy, on the UI, CLI (`mailbox update --forward --keep-copy`),
   MCP and API; the Plesk import carries mailbox redirects over.
+- Per-database connection limit (`connection_limit`, 1-500, default 20; migration `0054`). Admins
+  and staff set it with `metrial database update <db> --connection-limit <n>`,
+  `PATCH /api/databases/:id` or the MCP tool `database_update` (action `database.update`); it is
+  applied on create and restore and by the startup enforcement on both engines, which no longer
+  resets it to a fixed 20. Customers cannot change it.
 
 ### Fixed
 
@@ -62,6 +67,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Changing the password and turning 2FA off verify the current password behind the login limiter:
   failed checks count against the account's login bucket and are refused while it is locked, so a
   stolen session cannot brute-force the password.
+- Database exports and backups no longer run `pg_dump`/`mysqldump` as the database admin (a
+  superuser dumping a database its tenant can modify is an escalation path). Each dump uses a
+  temporary least-privilege account of that database (PostgreSQL: non-superuser member of the
+  database's role; MariaDB: read-only rights, login in a `0600` option file), dropped afterwards,
+  also on failure; leftovers expire and are swept. A PostgreSQL table with forced row-level
+  security makes the export fail instead of dumping partial data. See
+  [security.md](docs/security.md#database-dumps).
 - Fixed a local privilege escalation through customer-controlled log paths. nginx's master (root)
   opened each vhost's `access_log`/`error_log`, and PHP-FPM's master the pool's `slowlog`, by path
   inside the customer's home (`logs/`), creating and appending and following symlinks, on every

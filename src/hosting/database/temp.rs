@@ -17,6 +17,16 @@ pub const PREFIX: &str = "mt_tmp_";
 /// Simultaneous connections of a temporary account (the web UI opens one per request).
 pub const MAX_TEMP_CONNECTIONS: u32 = 5;
 
+/// How long the account a database dump logs in as is valid at most. The dump drops it when it
+/// ends; this is the margin for a long backup and the bound for one a crash left behind (the
+/// sweep drops it after that).
+pub const DUMP_ACCOUNT_SECONDS: i64 = 12 * 3600;
+
+/// When a temporary account made now for a dump expires (Unix seconds).
+pub fn dump_expiry() -> i64 {
+    chrono::Utc::now().timestamp() + DUMP_ACCOUNT_SECONDS
+}
+
 /// A created temporary account. The password is only ever handed to the web UI login token.
 #[derive(Clone, Serialize)]
 pub struct TempAccount {

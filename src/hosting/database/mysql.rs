@@ -3,12 +3,15 @@
 use sqlx::{Connection, MySqlConnection, Row};
 
 use super::{
-    ClientCommand, CreatedDatabase, DatabaseConfig, DatabaseEngine, DatabaseInfo, DbError, Engine,
+    ClientCommand, CreatedDatabase, DatabaseConfig, DatabaseEngine, DatabaseInfo, DbError,
+    DumpSession, Engine,
+    dump::DumpGuard,
     name::{self, check_owned, escape_like, quote_mysql},
     temp::{self, TempAccount},
     url::AdminUrl,
 };
 
+#[derive(Clone)]
 pub struct MysqlEngine {
     admin_url: String,
     admin: AdminUrl,
@@ -16,6 +19,15 @@ pub struct MysqlEngine {
     mysqldump: String,
     #[cfg_attr(not(test), allow(dead_code))]
     mysql_cli: String,
+}
+
+/// What a temporary account may do on its database.
+#[derive(Clone, Copy)]
+enum TempRights {
+    /// The customer's own rights (database web UI logins).
+    Full,
+    /// Read-only dump rights.
+    Dump,
 }
 
 /// Account host: `localhost`, an IP, or a `%` pattern. It is inlined into SQL as a literal.
@@ -52,49 +64,49 @@ impl MysqlEngine {
             .await?)
     }
 
-    /// `ALTER USER` options that apply the per-account connection limit.
-    fn limit_clause() -> String {
-        format!(
-            "WITH MAX_USER_CONNECTIONS {}",
-            super::MAX_CONNECTIONS_PER_USER
-        )
+    /// `ALTER USER`/`CREATE USER` options that apply a per-account connection limit.
+    fn limit_clause(connection_limit: u32) -> String {
+        format!("WITH MAX_USER_CONNECTIONS {connection_limit}")
     }
 
-    fn create_user_sql(&self, name: &str, password: &str) -> String {
+    fn create_user_sql(&self, name: &str, password: &str, connection_limit: u32) -> String {
         format!(
             "CREATE USER {} IDENTIFIED BY '{password}' {}",
             self.account(name),
-            Self::limit_clause()
+            Self::limit_clause(connection_limit)
         )
     }
 
+    /// A password change leaves the account's connection limit as it is.
     fn set_password_sql(&self, name: &str, password: &str) -> String {
         format!(
-            "ALTER USER {} IDENTIFIED BY '{password}' {}",
-            self.account(name),
-            Self::limit_clause()
+            "ALTER USER {} IDENTIFIED BY '{password}'",
+            self.account(name)
         )
     }
 
     /// Puts back a password by its `mysql_native_password` hash (validated by the caller).
     pub(super) fn set_hash_sql(&self, name: &str, hash: &str) -> String {
         format!(
-            "ALTER USER {} IDENTIFIED BY PASSWORD '{hash}' {}",
-            self.account(name),
-            Self::limit_clause()
+            "ALTER USER {} IDENTIFIED BY PASSWORD '{hash}'",
+            self.account(name)
         )
     }
 
-    fn set_limit_sql(&self, name: &str) -> String {
-        format!("ALTER USER {} {}", self.account(name), Self::limit_clause())
+    fn set_limit_sql(&self, name: &str, connection_limit: u32) -> String {
+        format!(
+            "ALTER USER {} {}",
+            self.account(name),
+            Self::limit_clause(connection_limit)
+        )
     }
 
-    /// Applies the connection limit to each named account that exists on the server.
+    /// Applies each account's connection limit (user, limit) if it exists on the server.
     /// Callers pass only accounts the panel manages (its own records).
-    pub async fn enforce_limits(&self, users: &[String]) -> Result<usize, DbError> {
+    pub async fn enforce_limits(&self, accounts: &[(String, u32)]) -> Result<usize, DbError> {
         let mut conn = self.connect().await?;
         let mut updated = 0;
-        for user in users {
+        for (user, limit) in accounts {
             let present: i64 =
                 sqlx::query_scalar("SELECT COUNT(*) FROM mysql.user WHERE User = ? AND Host = ?")
                     .bind(user)
@@ -102,7 +114,7 @@ impl MysqlEngine {
                     .fetch_one(&mut conn)
                     .await?;
             if present > 0 {
-                super::raw_sql(&self.set_limit_sql(user))
+                super::raw_sql(&self.set_limit_sql(user, *limit))
                     .execute(&mut conn)
                     .await?;
                 updated += 1;
@@ -129,8 +141,31 @@ impl MysqlEngine {
         Ok(dbs > 0 || users > 0)
     }
 
-    fn client_args(&self, user: &str) -> Vec<String> {
-        client_args(&self.admin.host, self.admin.port, user)
+    /// `mysqldump` reading its login from `defaults_file` (`--defaults-extra-file` must come
+    /// first). `--single-transaction` keeps the dump consistent without locking.
+    fn dump_command(&self, db: &str, defaults_file: &std::path::Path) -> ClientCommand {
+        let mut args = vec![format!("--defaults-extra-file={}", defaults_file.display())];
+        args.extend(["-h".into(), self.admin.host.clone()]);
+        if let Some(p) = self.admin.port {
+            args.extend(["-P".into(), p.to_string()]);
+        }
+        args.extend(
+            [
+                "--single-transaction",
+                "--routines",
+                "--triggers",
+                "--no-tablespaces",
+                "--default-character-set=utf8mb4",
+                "--",
+                db,
+            ]
+            .map(String::from),
+        );
+        ClientCommand {
+            program: self.mysqldump.clone(),
+            args,
+            env: Vec::new(),
+        }
     }
 
     /// Where the database web UI connects to this server.
@@ -155,12 +190,39 @@ impl MysqlEngine {
         )
     }
 
+    /// What a dump needs on the one database and nothing else (no write, no DDL, no grants):
+    /// read the data, views, triggers, events, and lock tables, plus the right to see stored
+    /// routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL; a dump never calls them).
+    fn grant_dump_sql(&self, user: &str, db: &str, mariadb: bool) -> String {
+        let routines = if mariadb {
+            "SHOW CREATE ROUTINE"
+        } else {
+            "EXECUTE"
+        };
+        format!(
+            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, {routines} ON {}.* TO {}",
+            quote_mysql(&escape_like(db)),
+            self.account(user)
+        )
+    }
+
     /// A temporary account for `db` (owned by `owner`) that expires at `expires_at`.
     pub async fn create_temp(
         &self,
         owner: &str,
         db: &str,
         expires_at: i64,
+    ) -> Result<TempAccount, DbError> {
+        self.create_temp_with(owner, db, expires_at, TempRights::Full)
+            .await
+    }
+
+    async fn create_temp_with(
+        &self,
+        owner: &str,
+        db: &str,
+        expires_at: i64,
+        rights: TempRights,
     ) -> Result<TempAccount, DbError> {
         check_owned(owner, db)?;
         let user = temp::new_name(expires_at)?;
@@ -178,10 +240,17 @@ impl MysqlEngine {
         super::raw_sql(&self.create_temp_user_sql(&user, &password))
             .execute(&mut conn)
             .await?;
-        if let Err(e) = super::raw_sql(&self.grant_temp_sql(&user, db))
-            .execute(&mut conn)
-            .await
-        {
+        let grant = match rights {
+            TempRights::Full => self.grant_temp_sql(&user, db),
+            TempRights::Dump => {
+                let version: String = sqlx::query_scalar("SELECT CAST(VERSION() AS CHAR)")
+                    .fetch_one(&mut conn)
+                    .await?;
+                let mariadb = version.to_ascii_lowercase().contains("mariadb");
+                self.grant_dump_sql(&user, db, mariadb)
+            }
+        };
+        if let Err(e) = super::raw_sql(&grant).execute(&mut conn).await {
             let _ = super::raw_sql(&format!("DROP USER IF EXISTS {}", self.account(&user)))
                 .execute(&mut conn)
                 .await;
@@ -261,6 +330,29 @@ fn client_args(host: &str, port: Option<u16>, user: &str) -> Vec<String> {
     args
 }
 
+/// The `[client]` option file with a temporary account's login. The password uses only
+/// letters and digits (see `name::generate_password`), quoted anyway.
+fn login_file_contents(user: &str, password: &str) -> String {
+    let quote = |v: &str| v.replace('\\', "\\\\").replace('"', "\\\"");
+    format!(
+        "[client]\nuser=\"{}\"\npassword=\"{}\"\n",
+        quote(user),
+        quote(password)
+    )
+}
+
+/// Writes the login into a new file only the panel's user can read (mode 0600).
+fn write_login(account: &TempAccount) -> Result<tempfile::NamedTempFile, DbError> {
+    use std::io::Write;
+    let mut file = tempfile::Builder::new()
+        .prefix("metrial-dump-")
+        .suffix(".cnf")
+        .tempfile()?;
+    file.write_all(login_file_contents(&account.user, &account.password).as_bytes())?;
+    file.flush()?;
+    Ok(file)
+}
+
 /// The import client of a customer database: logs in as the database user, password in the
 /// environment. Needs no admin credentials, so the root helper can build it from typed values.
 pub(super) fn import_command(
@@ -291,7 +383,12 @@ impl DatabaseEngine for MysqlEngine {
         Engine::Mysql
     }
 
-    async fn create(&self, owner: &str, suffix: &str) -> Result<CreatedDatabase, DbError> {
+    async fn create(
+        &self,
+        owner: &str,
+        suffix: &str,
+        connection_limit: u32,
+    ) -> Result<CreatedDatabase, DbError> {
         let db = name::full_name(owner, suffix)?;
         let password = name::generate_password();
         let mut conn = self.connect().await?;
@@ -306,7 +403,7 @@ impl DatabaseEngine for MysqlEngine {
         .execute(&mut conn)
         .await?;
         let setup = async {
-            super::raw_sql(&self.create_user_sql(&db, &password))
+            super::raw_sql(&self.create_user_sql(&db, &password, connection_limit))
                 .execute(&mut conn)
                 .await?;
             // `_` is a wildcard in GRANT database names; escape it so only this database matches.
@@ -333,6 +430,23 @@ impl DatabaseEngine for MysqlEngine {
             name: db,
             password,
         })
+    }
+
+    async fn set_connection_limit(
+        &self,
+        owner: &str,
+        db: &str,
+        connection_limit: u32,
+    ) -> Result<(), DbError> {
+        check_owned(owner, db)?;
+        let mut conn = self.connect().await?;
+        if !Self::exists(&mut conn, db).await? {
+            return Err(DbError::NotFound(db.into()));
+        }
+        super::raw_sql(&self.set_limit_sql(db, connection_limit))
+            .execute(&mut conn)
+            .await?;
+        Ok(())
     }
 
     async fn list(&self, owner: &str) -> Result<Vec<DatabaseInfo>, DbError> {
@@ -395,26 +509,26 @@ impl DatabaseEngine for MysqlEngine {
         Ok(())
     }
 
-    fn dump_command(&self, owner: &str, db: &str) -> Result<ClientCommand, DbError> {
-        check_owned(owner, db)?;
-        let mut args = self.client_args(&self.admin.user);
-        args.extend(
-            [
-                "--single-transaction",
-                "--routines",
-                "--triggers",
-                "--no-tablespaces",
-                "--default-character-set=utf8mb4",
-                "--",
-                db,
-            ]
-            .map(String::from),
-        );
-        Ok(ClientCommand {
-            program: self.mysqldump.clone(),
-            args,
-            env: vec![("MYSQL_PWD".into(), self.admin.password.clone())],
-        })
+    async fn dump_session(&self, owner: &str, db: &str) -> Result<DumpSession, DbError> {
+        // A temporary account that can only read this database; its login is in a 0600 file
+        // (not in the arguments or the environment), removed with the guard.
+        let account = self
+            .create_temp_with(owner, db, temp::dump_expiry(), TempRights::Dump)
+            .await?;
+        let made = write_login(&account).map(|file| {
+            let command = self.dump_command(db, file.path());
+            (command, file)
+        });
+        match made {
+            Ok((command, file)) => Ok(DumpSession {
+                command,
+                guard: DumpGuard::mysql(self.clone(), account.user, file),
+            }),
+            Err(e) => {
+                let _ = self.drop_temp(&account.user).await;
+                Err(e)
+            }
+        }
     }
 
     #[cfg(test)]
@@ -469,20 +583,33 @@ mod tests {
     #[test]
     fn accounts_are_created_with_the_connection_limit() {
         assert_eq!(
-            engine().create_user_sql("m1_a", "pw"),
+            engine().create_user_sql("m1_a", "pw", 20),
             "CREATE USER `m1_a`@'localhost' IDENTIFIED BY 'pw' WITH MAX_USER_CONNECTIONS 20"
         );
     }
 
     #[test]
-    fn password_change_and_repair_keep_the_limit() {
+    fn the_connection_limit_is_the_given_one() {
         assert_eq!(
-            engine().set_password_sql("m1_a", "pw"),
-            "ALTER USER `m1_a`@'localhost' IDENTIFIED BY 'pw' WITH MAX_USER_CONNECTIONS 20"
+            engine().create_user_sql("m1_a", "pw", 40),
+            "CREATE USER `m1_a`@'localhost' IDENTIFIED BY 'pw' WITH MAX_USER_CONNECTIONS 40"
         );
         assert_eq!(
-            engine().set_limit_sql("m1_a"),
-            "ALTER USER `m1_a`@'localhost' WITH MAX_USER_CONNECTIONS 20"
+            engine().set_limit_sql("m1_a", 40),
+            "ALTER USER `m1_a`@'localhost' WITH MAX_USER_CONNECTIONS 40"
+        );
+    }
+
+    #[test]
+    fn password_change_and_repair_leave_the_limit_alone() {
+        assert_eq!(
+            engine().set_password_sql("m1_a", "pw"),
+            "ALTER USER `m1_a`@'localhost' IDENTIFIED BY 'pw'"
+        );
+        assert_eq!(
+            engine().set_hash_sql("m1_a", "*6C8989366EAF75BB670AD8EA7A7FC1176A95CEF4"),
+            "ALTER USER `m1_a`@'localhost' IDENTIFIED BY PASSWORD \
+             '*6C8989366EAF75BB670AD8EA7A7FC1176A95CEF4'"
         );
     }
 
@@ -504,11 +631,71 @@ mod tests {
     }
 
     #[test]
-    fn dump_keeps_password_out_of_args() {
-        let c = engine().dump_command("m1", "m1_a").unwrap();
-        assert!(c.args.iter().all(|a| !a.contains("rootpw")));
-        assert_eq!(c.env, vec![("MYSQL_PWD".to_string(), "rootpw".to_string())]);
+    fn dump_accounts_can_only_read() {
+        let user = "mt_tmp_00000010_deadbeef";
+        let sql = engine().grant_dump_sql(user, "m1_shop", true);
+        assert_eq!(
+            sql,
+            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, SHOW CREATE ROUTINE ON \
+             `m1\\_shop`.* TO `mt_tmp_00000010_deadbeef`@'localhost'"
+        );
+        assert!(
+            engine()
+                .grant_dump_sql(user, "m1_shop", false)
+                .contains("EVENT, EXECUTE ON")
+        );
+        for write in [
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "ALL",
+            "GRANT OPTION",
+            "DROP",
+            "FILE",
+        ] {
+            for mariadb in [true, false] {
+                let sql = engine().grant_dump_sql(user, "m1_shop", mariadb);
+                assert!(!sql.contains(write), "{write}");
+            }
+        }
+    }
+
+    #[test]
+    fn dump_reads_its_login_from_a_file_not_the_arguments() {
+        let c = engine().dump_command("m1_a", std::path::Path::new("/tmp/x.cnf"));
+        assert_eq!(c.args[0], "--defaults-extra-file=/tmp/x.cnf");
+        assert!(c.args.iter().all(|a| !a.contains("rootpw") && a != "-u"));
+        assert!(c.env.is_empty(), "no password in the environment");
         assert!(c.args.contains(&"3307".to_string()));
-        assert!(engine().dump_command("m2", "m1_a").is_err());
+        assert!(c.args.contains(&"--single-transaction".to_string()));
+        assert_eq!(c.args.last().unwrap(), "m1_a");
+    }
+
+    #[test]
+    fn login_file_is_private_and_quoted() {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            login_file_contents("mt_tmp_00000010_deadbeef", "pw"),
+            "[client]\nuser=\"mt_tmp_00000010_deadbeef\"\npassword=\"pw\"\n"
+        );
+        assert_eq!(
+            login_file_contents("u", "a\"b\\c"),
+            "[client]\nuser=\"u\"\npassword=\"a\\\"b\\\\c\"\n"
+        );
+        let account = TempAccount {
+            engine: Engine::Mysql,
+            database: "m1_a".into(),
+            user: "mt_tmp_00000010_deadbeef".into(),
+            password: "secret".into(),
+            expires_at: 16,
+        };
+        let file = write_login(&account).unwrap();
+        let mode = std::fs::metadata(file.path()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let text = std::fs::read_to_string(file.path()).unwrap();
+        assert!(text.contains("password=\"secret\""));
+        let path = file.path().to_path_buf();
+        drop(file);
+        assert!(!path.exists());
     }
 }

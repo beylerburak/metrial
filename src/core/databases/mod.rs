@@ -29,7 +29,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, Core, CoreError, CoreResult, actions::Entry, as_id};
 pub use crate::hosting::database::Engine;
-use crate::hosting::database::{DbError, full_name};
+use crate::hosting::database::{
+    CONNECTION_LIMIT_RANGE, DEFAULT_CONNECTION_LIMIT, DbError, check_connection_limit, full_name,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Database {
@@ -41,6 +43,8 @@ pub struct Database {
     pub user: String,
     /// `null` when the database server could not be asked.
     pub size_bytes: Option<i64>,
+    /// Simultaneous connections the database account may hold (1-500, default 20).
+    pub connection_limit: u32,
     pub created_at: DateTime<Utc>,
 }
 
@@ -53,6 +57,7 @@ struct Row {
     engine: String,
     name: String,
     db_user: String,
+    connection_limit: i32,
     created_at: DateTime<Utc>,
 }
 
@@ -70,6 +75,8 @@ impl Row {
             name: self.name,
             user: self.db_user,
             size_bytes,
+            connection_limit: u32::try_from(self.connection_limit)
+                .unwrap_or(DEFAULT_CONNECTION_LIMIT),
             created_at: self.created_at,
         })
     }
@@ -78,7 +85,7 @@ impl Row {
 macro_rules! select {
     () => {
         "SELECT d.id, d.subscription_id, s.domain, s.sys_user, d.engine, d.name, d.db_user,
-                d.created_at
+                d.connection_limit, d.created_at
          FROM databases d JOIN subscriptions s ON s.id = d.subscription_id"
     };
 }
@@ -247,7 +254,7 @@ async fn open(core: &Core, log: &mut Entry, input: NewDatabase) -> CoreResult<Da
     crate::core::plans::check_room(max, count, "database(s) for this subscription")?;
     let service = service(core).await?;
     let created = service
-        .create(input.engine, &sys_user, &suffix)
+        .create(input.engine, &sys_user, &suffix, DEFAULT_CONNECTION_LIMIT)
         .await
         .map_err(db_error)?;
     let inserted: CoreResult<i64> = async {
@@ -305,6 +312,77 @@ async fn rotate(core: &Core, log: &mut Entry, id: i64) -> CoreResult<DatabaseCre
         database: get(core, id).await?,
         password,
     })
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct UpdateDatabase {
+    pub id: i64,
+    /// New limit of simultaneous connections of the database account
+    /// ([`CONNECTION_LIMIT_RANGE`]). Admins and staff only: plans have no field to cap it by.
+    pub connection_limit: Option<i64>,
+}
+
+/// Changes settings of a database. Admins and staff may set any connection limit in range;
+/// customers cannot change it (a customer-set limit would let one database take the server's
+/// connections from the others).
+pub async fn update(core: &Core, actor: &Actor, input: UpdateDatabase) -> CoreResult<Database> {
+    crate::core::access::database(core, actor, input.id).await?;
+    let mut log = Entry::new("database.update");
+    log.set_target("database", input.id);
+    let result = change(core, actor, &mut log, input).await;
+    log.finish(core, actor, result).await
+}
+
+async fn change(
+    core: &Core,
+    actor: &Actor,
+    log: &mut Entry,
+    input: UpdateDatabase,
+) -> CoreResult<Database> {
+    let row = row(core, input.id).await?;
+    log.label(&row.name);
+    log.set_subscription(row.subscription_id);
+    let Some(requested) = input.connection_limit else {
+        return Err(CoreError::invalid(
+            "nothing to update: give connection_limit",
+        ));
+    };
+    if !actor.is_operator() {
+        return Err(CoreError::forbidden());
+    }
+    let limit = check_connection_limit(requested).map_err(|_| {
+        CoreError::invalid(format!(
+            "connection limit must be between {} and {}",
+            CONNECTION_LIMIT_RANGE.start(),
+            CONNECTION_LIMIT_RANGE.end()
+        ))
+    })?;
+    log.detail("connection_limit", limit);
+    log.detail("previous_connection_limit", row.connection_limit);
+    let engine = row.engine()?;
+    let service = service(core).await?;
+    // On the server first: a database that is unreachable keeps its stored value. An account
+    // the server does not have (a rebuilt server) takes the stored value when it is restored.
+    match service
+        .set_connection_limit(engine, &row.sys_user, &row.name, limit)
+        .await
+    {
+        Ok(()) | Err(DbError::NotFound(_)) => {}
+        Err(e) => return Err(db_error(e)),
+    }
+    let stored = sqlx::query("UPDATE databases SET connection_limit = $2 WHERE id = $1")
+        .bind(row.id)
+        .bind(i32::try_from(limit).unwrap_or(i32::MAX))
+        .execute(&core.db)
+        .await;
+    if let Err(e) = stored {
+        let previous = u32::try_from(row.connection_limit).unwrap_or(DEFAULT_CONNECTION_LIMIT);
+        let _ = service
+            .set_connection_limit(engine, &row.sys_user, &row.name, previous)
+            .await;
+        return Err(e.into());
+    }
+    get(core, row.id).await
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

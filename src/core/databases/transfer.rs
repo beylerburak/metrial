@@ -33,6 +33,7 @@ async fn start_export(core: &Core, log: &mut Entry, id: i64) -> CoreResult<(Data
     let dump = super::service(core)
         .await?
         .export(row.engine()?, &row.sys_user, &row.name)
+        .await
         .map_err(db_error)?;
     Ok((database, dump))
 }

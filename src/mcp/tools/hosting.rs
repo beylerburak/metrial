@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use super::{Key, Kind, Tool, boolean, confirm, key, out, parse, string, sub, subscription};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
-    databases::{self, Engine, ImportDatabase, NewDatabase, RemoveDatabase},
+    databases::{self, Engine, ImportDatabase, NewDatabase, RemoveDatabase, UpdateDatabase},
     php::{self, PhpChange},
 };
 use crate::hosting::php::PhpSettings;
@@ -39,6 +39,9 @@ pub(super) fn tools() -> Vec<Tool> {
             .param("name", string("Name after the prefix: a-z, 0-9, _ (e.g. shop).")),
         Tool::new("database_password", Write, "Set a new generated password for the database user and return it once. Apps using the old one stop connecting.")
             .param("database", database()),
+        Tool::new("database_update", Write, "Change a database's connection limit: the simultaneous connections its account may hold (1-500, default 20). Admins and staff only.")
+            .param("database", database())
+            .param("connection_limit", json!({ "type": "integer", "minimum": 1, "maximum": 500, "description": "Simultaneous connections of the database account." })),
         Tool::new("database_remove", Destructive, "Drop a database and its user.")
             .param("database", database()),
         Tool::new("database_export", Write, "Dump a database as SQL text (up to 5 MB; larger dumps: CLI or web UI).")
@@ -100,6 +103,13 @@ struct CreateArgs {
 #[serde(deny_unknown_fields)]
 struct DbArgs {
     database: Key,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateArgs {
+    database: Key,
+    connection_limit: i64,
 }
 
 #[derive(Deserialize)]
@@ -219,6 +229,17 @@ pub(super) async fn dispatch(
             async {
                 let a: DbArgs = parse(args)?;
                 out(databases::change_password(core, actor, db(core, &a.database).await?).await?)
+            }
+            .await
+        }
+        "database_update" => {
+            async {
+                let a: UpdateArgs = parse(args)?;
+                let input = UpdateDatabase {
+                    id: db(core, &a.database).await?,
+                    connection_limit: Some(a.connection_limit),
+                };
+                out(databases::update(core, actor, input).await?)
             }
             .await
         }

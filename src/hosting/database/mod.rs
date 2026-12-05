@@ -20,6 +20,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 
 pub use config::DatabaseConfig;
+use dump::DumpSession;
 #[cfg(test)]
 use dump::import;
 pub use dump::{Dump, export_to_file, spawn_import};
@@ -30,9 +31,27 @@ pub use postgres::PgEngine;
 pub use server::{ServerAddress, ServerConfig, address_of, default_port, valid_host};
 pub use temp::TempAccount;
 
-/// Simultaneous connections one customer database account may hold, on every engine, so one
-/// customer cannot exhaust the server's connections for the others.
-pub const MAX_CONNECTIONS_PER_USER: u32 = 20;
+/// Simultaneous connections a customer database account may hold unless its database says
+/// otherwise (`databases.connection_limit`), on every engine, so one customer cannot exhaust
+/// the server's connections for the others.
+pub const DEFAULT_CONNECTION_LIMIT: u32 = 20;
+
+/// Smallest and largest per-database connection limit that can be set.
+pub const CONNECTION_LIMIT_RANGE: std::ops::RangeInclusive<u32> = 1..=500;
+
+/// A connection limit inside [`CONNECTION_LIMIT_RANGE`] (it is inlined into SQL as a number).
+pub fn check_connection_limit(limit: i64) -> Result<u32, DbError> {
+    u32::try_from(limit)
+        .ok()
+        .filter(|n| CONNECTION_LIMIT_RANGE.contains(n))
+        .ok_or_else(|| {
+            DbError::InvalidName(format!(
+                "connection limit must be between {} and {}",
+                CONNECTION_LIMIT_RANGE.start(),
+                CONNECTION_LIMIT_RANGE.end()
+            ))
+        })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -155,15 +174,30 @@ impl ClientCommand {
 #[allow(async_fn_in_trait)]
 pub trait DatabaseEngine {
     fn engine(&self) -> Engine;
-    /// Creates `<owner>_<suffix>` and a same-named user with a fresh password.
-    async fn create(&self, owner: &str, suffix: &str) -> Result<CreatedDatabase, DbError>;
+    /// Creates `<owner>_<suffix>` and a same-named user with a fresh password and the given
+    /// connection limit.
+    async fn create(
+        &self,
+        owner: &str,
+        suffix: &str,
+        connection_limit: u32,
+    ) -> Result<CreatedDatabase, DbError>;
+    /// Sets the user's connection limit.
+    async fn set_connection_limit(
+        &self,
+        owner: &str,
+        name: &str,
+        connection_limit: u32,
+    ) -> Result<(), DbError>;
     async fn list(&self, owner: &str) -> Result<Vec<DatabaseInfo>, DbError>;
     /// Sets and returns a new generated password.
     async fn change_password(&self, owner: &str, name: &str) -> Result<String, DbError>;
     /// Drops the database and its user.
     async fn delete(&self, owner: &str, name: &str) -> Result<(), DbError>;
-    /// Dump client using the admin credentials (read-only, output only).
-    fn dump_command(&self, owner: &str, name: &str) -> Result<ClientCommand, DbError>;
+    /// Dump client that logs in as a short-lived least-privilege account of the database (never
+    /// as the admin: a superuser dumping a database its tenant can modify is an escalation
+    /// path). The account is dropped when the returned guard is released or dropped.
+    async fn dump_session(&self, owner: &str, name: &str) -> Result<DumpSession, DbError>;
     /// Import client logging in as the database user (the helper builds the real one with
     /// [`import_client`]; this keeps the engine tests against a live server).
     #[cfg(test)]
@@ -220,13 +254,15 @@ impl DatabaseService {
         }
     }
 
-    /// Brings the given panel-managed MariaDB/MySQL accounts to the connection limit
-    /// (idempotent). Accounts that do not exist are skipped. Returns how many were updated.
-    pub async fn enforce_mysql_limits(&self, users: &[String]) -> Result<usize, DbError> {
-        match &self.mysql {
-            Some(e) => e.enforce_limits(users).await,
-            None => Err(DbError::Disabled(Engine::Mysql)),
-        }
+    /// Brings the given panel-managed accounts (user, connection limit) of `engine` to their
+    /// limit (idempotent). Accounts that do not exist are skipped. Returns how many were
+    /// updated.
+    pub async fn enforce_limits(
+        &self,
+        engine: Engine,
+        accounts: &[(String, u32)],
+    ) -> Result<usize, DbError> {
+        dispatch!(self, engine, e => e.enforce_limits(accounts).await)
     }
 
     /// Creates a temporary account on `db` that expires at `expires_at` (Unix seconds), with the
@@ -321,8 +357,22 @@ impl DatabaseService {
         engine: Engine,
         owner: &str,
         suffix: &str,
+        connection_limit: u32,
     ) -> Result<CreatedDatabase, DbError> {
-        dispatch!(self, engine, e => e.create(owner, suffix).await)
+        check_connection_limit(i64::from(connection_limit))?;
+        dispatch!(self, engine, e => e.create(owner, suffix, connection_limit).await)
+    }
+
+    /// Sets the database user's connection limit on the server.
+    pub async fn set_connection_limit(
+        &self,
+        engine: Engine,
+        owner: &str,
+        name: &str,
+        connection_limit: u32,
+    ) -> Result<(), DbError> {
+        check_connection_limit(i64::from(connection_limit))?;
+        dispatch!(self, engine, e => e.set_connection_limit(owner, name, connection_limit).await)
     }
 
     /// Databases of one owner across all enabled engines.
@@ -357,15 +407,25 @@ impl DatabaseService {
         dispatch!(self, engine, e => e.delete(owner, name).await)
     }
 
-    /// Starts a dump; stream `Dump::stdout` and call `Dump::finish`.
-    pub fn export(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
-        let cmd = dispatch!(self, engine, e => e.dump_command(owner, name))?;
-        Dump::spawn(cmd)
+    /// Starts a dump as a temporary least-privilege account of the database (dropped by
+    /// `Dump::finish`, or when the dump is dropped); stream `Dump::stdout` and call
+    /// `Dump::finish`.
+    pub async fn export(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
+        let DumpSession { command, guard } =
+            dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
+        Dump::spawn(command, guard).await
     }
 
     /// Backup dumps replace matching PostgreSQL objects when restored.
-    pub fn export_backup(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
-        let mut cmd = dispatch!(self,engine,e=>e.dump_command(owner,name))?;
+    pub async fn export_backup(
+        &self,
+        engine: Engine,
+        owner: &str,
+        name: &str,
+    ) -> Result<Dump, DbError> {
+        let DumpSession { mut command, guard } =
+            dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
+        let cmd = &mut command;
         if engine == Engine::Postgres {
             cmd.args
                 .splice(0..0, ["--clean".into(), "--if-exists".into()]);
@@ -382,7 +442,7 @@ impl DatabaseService {
                 program,
             ],
         );
-        Dump::spawn(cmd)
+        Dump::spawn(command, guard).await
     }
 
     /// Imports SQL from `input` as the database user. Pass the owner's Linux user as `run_as`
