@@ -672,7 +672,7 @@ mod tests {
             &format!("{}.{key}", "0123456789abcde"),
             &format!("{id}.{key}.x"),
             &format!("{id}x{key}"),
-            "adminer_token:0123456789abcdef.00",
+            "adminer_token:0123456789abcdef.00", // gitleaks:allow (malformed test token)
         ] {
             assert_eq!(split_token(bad), None, "{bad}");
         }

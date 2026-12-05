@@ -383,7 +383,10 @@ mod tests {
         write(
             r,
             "sites/alpha/package.json",
-            &pkg("site-a", &[("@b/kit", "workspace:*"), ("astro", "catalog:")]),
+            &pkg(
+                "site-a",
+                &[("@b/kit", "workspace:*"), ("astro", "catalog:")],
+            ),
         );
         write(
             r,
