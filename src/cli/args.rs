@@ -31,6 +31,7 @@ const SWITCHES: &[&str] = &[
     "issue",
     "apply",
     "drop-query",
+    "rollback",
 ];
 
 #[derive(Debug, Default)]

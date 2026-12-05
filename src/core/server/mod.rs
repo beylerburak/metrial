@@ -3,9 +3,12 @@
 
 mod overview;
 mod search;
+pub mod upgrade;
+mod version;
 
 pub use overview::{Overview, overview};
 pub use search::{SearchHit, SearchQuery, search};
+pub use version::version;
 
 use super::{Core, CoreResult, blocking};
 use crate::hosting::{health, php::installed_versions};

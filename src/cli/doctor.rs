@@ -2,10 +2,14 @@
 
 use super::output::json;
 use crate::core::doctor::{self, Report};
+use crate::core::server::version;
 use crate::hosting::doctor::Status;
 
 /// Prints the report; `false` (exit 1) when a check failed.
 pub async fn doctor(as_json: bool) -> bool {
+    if !as_json {
+        println!("{}", version());
+    }
     let report = doctor::standalone().await;
     print!(
         "{}",

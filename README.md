@@ -77,6 +77,13 @@ metrial subscription list --json
 
 Run `metrial help` for the full command list, or see [docs/cli.md](docs/cli.md).
 
+## Upgrading
+
+Check the installed build with `metrial --version`. Tagged GitHub releases provide an x86_64
+Linux archive and `SHA256SUMS`. Verify and extract the archive, then run
+`sudo metrial upgrade --file ./metrial`. See [the upgrade guide](docs/install.md#upgrading) for
+HTTPS downloads and rollback.
+
 ## Configuration
 
 The installer writes the service configuration to `/etc/metrial/metrial.env`. Most settings

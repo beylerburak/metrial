@@ -55,6 +55,8 @@ pub struct Service {
 #[derive(Debug, Clone, Serialize)]
 pub struct Panel {
     pub version: &'static str,
+    pub commit: &'static str,
+    pub build_date: &'static str,
     pub pid: u32,
     /// Resident memory of this process.
     pub rss_bytes: u64,
@@ -68,6 +70,7 @@ const DATA_FS: &[&str] = &[
 /// Collects everything; never fails (missing pieces read as zero / unknown).
 pub fn collect(cfg: &HostingConfig, php_versions: &[String]) -> Health {
     let read = |p: &str| fs::read_to_string(p).unwrap_or_default();
+    let build = crate::core::server::version();
     Health {
         hostname: read("/proc/sys/kernel/hostname").trim().to_string(),
         os: os_name(&read("/etc/os-release")),
@@ -79,7 +82,9 @@ pub fn collect(cfg: &HostingConfig, php_versions: &[String]) -> Health {
         disks: disks(&read("/proc/mounts")),
         services: services(cfg.system, php_versions),
         panel: Panel {
-            version: env!("CARGO_PKG_VERSION"),
+            version: build.version,
+            commit: build.commit,
+            build_date: build.build_date,
             pid: std::process::id(),
             rss_bytes: parse_rss(&read("/proc/self/status")),
         },
@@ -373,5 +378,10 @@ C:\\134 /mnt/c 9p rw 0 0";
         assert!(h.memory.total_bytes > 0);
         assert!(!h.disks.is_empty());
         assert!(h.panel.rss_bytes > 0);
+        let panel = serde_json::to_value(h.panel).unwrap();
+        let version = crate::core::server::version();
+        assert_eq!(panel["version"], version.version);
+        assert_eq!(panel["commit"], version.commit);
+        assert_eq!(panel["build_date"], version.build_date);
     }
 }

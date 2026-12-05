@@ -33,6 +33,7 @@ mod setup;
 mod site;
 mod stacks;
 mod terminal;
+mod upgrade;
 mod users;
 
 pub use backup_plans::restore_panel;
@@ -43,3 +44,4 @@ pub use parse::{Command, Op, USAGE, parse};
 pub use remote::run as remote;
 pub use run::run;
 pub use site::{deploy, site};
+pub use upgrade::run as upgrade;

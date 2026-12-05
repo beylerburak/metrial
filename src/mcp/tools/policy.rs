@@ -223,6 +223,7 @@ const STAFF_TOOLS: &[&str] = &[
     "php_versions",
     "server_overview",
     "server_status",
+    "system_version",
 ];
 
 /// Customer tools that stay with admins: backup destinations (and Google OAuth).

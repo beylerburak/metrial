@@ -78,5 +78,11 @@ export type ServerStatus = {
     version: string | null
     state: ServiceState | (string & {})
   }[]
-  panel: { version: string; pid: number; rss_bytes: number }
+  panel: {
+    version: string
+    commit: string
+    build_date: string
+    pid: number
+    rss_bytes: number
+  }
 }

@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    container: rust:1-bookworm
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build web UI
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Build Linux x86_64 binary
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cargo build --release --locked
+      - name: Package release
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]
+          archive="metrial-${version}-x86_64-linux.tar.gz"
+          mkdir -p release staging
+          install -m 0755 target/release/metrial staging/metrial
+          install -m 0644 LICENSE README.md staging/
+          tar -czf "release/$archive" -C staging metrial LICENSE README.md
+          cd release
+          sha256sum "$archive" > SHA256SUMS
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            release/metrial-*-x86_64-linux.tar.gz
+            release/SHA256SUMS

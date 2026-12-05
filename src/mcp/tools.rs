@@ -774,7 +774,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         _ if name.starts_with("mail_") || name.starts_with("mailbox_") => {
             mail::dispatch(core, actor, name, args).await
         }
-        _ if name.starts_with("server_") || name == "search" => {
+        _ if name.starts_with("server_") || ["system_version", "search"].contains(&name) => {
             server::dispatch(core, actor, name, args)
                 .await
                 .unwrap_or_else(|| {

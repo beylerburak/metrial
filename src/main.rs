@@ -113,8 +113,7 @@ async fn main() {
         return;
     }
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let command = cli::parse(&args).unwrap_or_else(|usage| {
+    let command = cli::parse(&raw[1..]).unwrap_or_else(|usage| {
         eprintln!("{usage}");
         std::process::exit(2);
     });
@@ -122,6 +121,21 @@ async fn main() {
     match command {
         cli::Command::Help => {
             println!("{}", cli::USAGE);
+            return;
+        }
+        cli::Command::Version { json } => {
+            let version = core::server::version();
+            if json {
+                println!("{}", serde_json::json!(version));
+            } else {
+                println!("{version}");
+            }
+            return;
+        }
+        cli::Command::Upgrade { request, json } => {
+            if !cli::upgrade(request, json).await {
+                std::process::exit(1);
+            }
             return;
         }
         cli::Command::Remote(remote) => {
