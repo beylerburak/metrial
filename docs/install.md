@@ -44,6 +44,14 @@ sha256sum -c SHA256SUMS &&
   sudo metrial upgrade --file ./metrial
 ```
 
+A server running a build from before `metrial upgrade` existed has no such command yet: run the
+new binary itself once, with the panel's environment loaded (the `/usr/local/bin/metrial` wrapper
+normally does this):
+
+```sh
+sudo sh -c 'set -a; . /etc/metrial/metrial.env; set +a; ./metrial upgrade --file ./metrial'
+```
+
 For an installation that predates the upgrade command, re-run `scripts/install.sh --binary
 ./metrial` with the verified executable and your existing install options to enable it.
 
