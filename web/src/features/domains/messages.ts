@@ -125,6 +125,17 @@ export const domainsMessages = defineMessages({
       letsEncrypt: "Let's Encrypt",
       letsEncryptHint:
         "Free certificate, renewed automatically. The domain must already point to this server; www.<domain> is included when it is served and resolves.",
+      challenge: "Validation method",
+      challengeHttp: "HTTP-01 (the site must be reachable on port 80)",
+      challengeDns: "DNS-01 (through a DNS provider)",
+      challengeHint:
+        "DNS-01 also works for sites that are not reachable from the internet (private network, allowlist, proxy). The panel publishes the TXT records through the DNS provider; it is remembered and used for automatic renewals.",
+      challengeIs: (provider: string | null) =>
+        provider
+          ? `Validation: DNS-01 through ${provider}`
+          : "Validation: DNS-01",
+      challengeProvider: "DNS provider for DNS-01",
+      challengeNoProvider: "Choose a DNS provider",
       issue: "Get certificate",
       reissue: "Renew now",
       issued: "Certificate installed",
@@ -394,6 +405,17 @@ export const domainsMessages = defineMessages({
       letsEncrypt: "Let's Encrypt",
       letsEncryptHint:
         "Ücretsiz sertifika, otomatik yenilenir. Alan adı şimdiden bu sunucuyu göstermeli; www.<alan adı> sunuluyor ve çözümleniyorsa sertifikaya eklenir.",
+      challenge: "Doğrulama yöntemi",
+      challengeHttp: "HTTP-01 (site 80. porttan erişilebilir olmalı)",
+      challengeDns: "DNS-01 (DNS sağlayıcı üzerinden)",
+      challengeHint:
+        "DNS-01, internetten erişilemeyen sitelerde (özel ağ, izin listesi, proxy) de çalışır. Panel TXT kayıtlarını DNS sağlayıcı üzerinden ekler; seçim hatırlanır ve otomatik yenilemede kullanılır.",
+      challengeIs: (provider: string | null) =>
+        provider
+          ? `Doğrulama: ${provider} üzerinden DNS-01`
+          : "Doğrulama: DNS-01",
+      challengeProvider: "DNS-01 için DNS sağlayıcı",
+      challengeNoProvider: "Bir DNS sağlayıcı seç",
       issue: "Sertifika al",
       reissue: "Şimdi yenile",
       issued: "Sertifika kuruldu",

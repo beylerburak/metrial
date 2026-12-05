@@ -1,4 +1,4 @@
-//! Certificates per domain: Let's Encrypt (HTTP-01), uploaded certificates, removal and the
+//! Certificates per domain: Let's Encrypt (HTTP-01 or DNS-01), uploaded certificates, removal and the
 //! force-HTTPS / HSTS / HTTP/3 toggles.
 //!
 //! Order for a new certificate: obtain it into a new immutable generation (no DB lock held
@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use super::challenge::{self, SslIssue};
 use super::{Certificate, DomainView, apply_confs, certificate, conf, domain_row, get, lock_owner};
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 use crate::hosting::tls::{IssueRequest, StoredCertificate, TlsError};
@@ -150,17 +151,28 @@ pub(super) async fn install(
     }
 }
 
-/// Requests a Let's Encrypt certificate (HTTP-01) for the domain (and `www.` when served)
-/// and serves it. Takes as long as the ACME order (usually seconds).
-pub async fn issue(core: &Core, actor: &Actor, id: i64) -> CoreResult<DomainView> {
-    crate::core::access::domain(core, actor, id).await?;
-    let mut log = entry("ssl.issue", id);
+/// Requests a Let's Encrypt certificate for the domain (and `www.` when served) and serves it,
+/// with the challenge the domain has stored (HTTP-01 unless set to DNS-01); an explicit
+/// `dns-01` (operators only) with a DNS provider is remembered for the domain once the order
+/// succeeded, so renewals use it too. Takes as long as the ACME order (usually seconds).
+pub async fn issue_with(core: &Core, actor: &Actor, input: SslIssue) -> CoreResult<DomainView> {
+    crate::core::access::domain(core, actor, input.id).await?;
+    let mut log = entry("ssl.issue", input.id);
     let requested_by = super::reservation::user_request(actor);
-    let result = obtain(core, &mut log, id, false, requested_by).await;
+    let id = input.id;
+    let result = obtain_with(
+        core,
+        &mut log,
+        id,
+        false,
+        requested_by,
+        Some((actor, input)),
+    )
+    .await;
     log.finish(core, actor, result).await
 }
 
-/// Shared by [`issue`] and the maintenance jobs. Only explicit issuance has a requester
+/// Shared by [`issue_with`] and the maintenance jobs. Only explicit issuance has a requester
 /// for the preflight, including when the user reissues an existing wildcard.
 pub(super) async fn obtain(
     core: &Core,
@@ -168,6 +180,17 @@ pub(super) async fn obtain(
     id: i64,
     renewal: bool,
     requested_by: Option<&Actor>,
+) -> CoreResult<DomainView> {
+    obtain_with(core, log, id, renewal, requested_by, None).await
+}
+
+async fn obtain_with(
+    core: &Core,
+    log: &mut Entry,
+    id: i64,
+    renewal: bool,
+    requested_by: Option<&Actor>,
+    explicit: Option<(&Actor, SslIssue)>,
 ) -> CoreResult<DomainView> {
     let _guard = TLS.lock().await;
     let view = get(core, id).await?;
@@ -177,18 +200,61 @@ pub(super) async fn obtain(
     log.detail("directory", &core.hosting.acme_directory_url);
     // A wildcard certificate renews through DNS-01 with the domain's provider.
     if view.certificate.is_some_and(|c| c.wildcard) {
+        if explicit
+            .as_ref()
+            .is_some_and(|(_, i)| i.challenge.is_some() || i.provider.is_some())
+        {
+            return Err(CoreError::invalid(
+                "this domain has a wildcard certificate (always DNS-01); \
+                 use the wildcard issue command to change its provider",
+            ));
+        }
         return super::wildcard::renew(core, log, &d, renewal, requested_by).await;
     }
+    let (actor, input) = match &explicit {
+        Some((a, i)) => (Some(*a), i.clone()),
+        None => (None, SslIssue::default()),
+    };
+    let (choice, remember) = challenge::effective(core, actor, &d, &input).await?;
+    log.detail("challenge", choice.challenge);
     let request = IssueRequest {
         domain: d.name.clone(),
-        include_www: www_in_order(&d, log).await,
+        include_www: if choice.challenge == challenge::DNS_01 {
+            d.www
+        } else {
+            www_in_order(&d, log).await
+        },
         ca_root: core.hosting.acme_ca_root.clone(),
         wildcard: false,
         // A mail domain's certificate also names webmail.<domain> once that name resolves.
         include_webmail: crate::core::mail::certificate_wants_webmail(core, id).await,
-        extra_hosts: hosts_in_order(&d, log).await,
+        extra_hosts: if choice.challenge == challenge::DNS_01 {
+            d.hosts.clone()
+        } else {
+            hosts_in_order(&d, log).await
+        },
     };
     super::ownership::check_order(core, &request, requested_by).await?;
+    if choice.challenge == challenge::DNS_01 {
+        // The panel publishes the TXT records through the provider; the site need not be
+        // reachable from the internet, so no reachability probe.
+        let loaded = challenge::load_provider(core, choice.provider).await?;
+        let Some(provider) = loaded.automatic() else {
+            return Err(CoreError::invalid(
+                "DNS: dns-01 needs an automatic DNS provider, not a manual one",
+            ));
+        };
+        let stored = super::wildcard::issue_with_provider(core, &request, provider)
+            .await
+            .map_err(tls_error)?;
+        let cert = install(core, id, stored, "letsencrypt", renewal, false).await?;
+        if remember {
+            challenge::persist(core, id, &choice).await?;
+        }
+        log.detail("issuer", &cert.issuer);
+        log.detail("expires_at", cert.expires_at);
+        return get(core, id).await;
+    }
     // Behind Cloudflare the HTTP-01 request goes through Cloudflare's settings; check that the
     // file comes back before asking Let's Encrypt (failed orders count against rate limits).
     if behind_cloudflare(core, id).await {
@@ -203,6 +269,9 @@ pub(super) async fn obtain(
     let host = core.host();
     let stored = tls_blocking(move || host.tls_issue(&request, contact.as_deref())).await?;
     let cert = install(core, id, stored, "letsencrypt", renewal, false).await?;
+    if remember {
+        challenge::persist(core, id, &choice).await?;
+    }
     log.detail("issuer", &cert.issuer);
     log.detail("expires_at", cert.expires_at);
     get(core, id).await

@@ -79,12 +79,16 @@ pub async fn probe(
     Ok(Json(domains::probe(&core, &actor, id).await?))
 }
 
+/// Optional body `{challenge: "http-01"|"dns-01", provider: <dns provider id>}`.
 pub async fn issue(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
+    body: Option<Json<domains::SslIssue>>,
 ) -> ApiResult<Json<DomainView>> {
-    Ok(Json(domains::issue(&core, &actor, id).await?))
+    let mut input = body.map(|b| b.0).unwrap_or_default();
+    input.id = id;
+    Ok(Json(domains::issue_with(&core, &actor, input).await?))
 }
 
 pub async fn self_signed(

@@ -43,7 +43,8 @@ pub fn all() -> Vec<Tool> {
         Tool::new("ssl_issue", Write, "Issue a Let's Encrypt certificate for the domain (and www when served) via HTTP-01 and serve it. DNS must already point to the server. With wildcard=true it orders `*.domain` + `domain` through DNS-01: an automatic DNS provider (Cloudflare) publishes the TXT records and the certificate is issued; without one the TXT records are returned (status pending) and ssl_verify finishes the order.")
             .param("domain", domain())
             .optional("wildcard", boolean("Wildcard certificate (DNS-01)."))
-            .optional("provider", string("Admin only, with wildcard: DNS provider id or name to use and remember for the domain, or `manual`.")),
+            .optional("provider", string("Admin only: DNS provider id or name to use and remember for the domain (with wildcard, or with challenge=dns-01); wildcard also accepts `manual`."))
+            .optional("challenge", string("`http-01` (default) or `dns-01`: how a regular (non-wildcard) certificate proves control. `dns-01` (admin/staff) needs `provider` (or one already on the domain) and is remembered for automatic renewals; use it for sites not reachable from the internet.")),
         Tool::new("ssl_verify", Write, "Finish a pending manual wildcard order after the TXT records are published (checks them on the authoritative name servers first).")
             .param("domain", domain()),
         Tool::new("ssl_probe", Write, "Check that Let's Encrypt's HTTP-01 request reaches this server: puts a random file into the challenge folder, fetches it through the domain's public names like Let's Encrypt (redirects followed), removes it. For domains behind Cloudflare the result explains failures (Always Use HTTPS, redirect rules, SSL mode Full (strict), WAF challenges). Issuing and renewing run this check first for domains behind Cloudflare.")
@@ -79,6 +80,7 @@ struct IssueArgs {
     #[serde(default)]
     wildcard: bool,
     provider: Option<String>,
+    challenge: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -207,6 +209,11 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             let a: IssueArgs = parse(args)?;
             let id = dom(core, &a.domain).await?;
             if a.wildcard {
+                if a.challenge.is_some() {
+                    return Err(CoreError::invalid(
+                        "challenge does not combine with wildcard",
+                    ));
+                }
                 let provider = match a.provider.as_deref() {
                     None => None,
                     Some("manual" | "none") => Some(0),
@@ -216,10 +223,21 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                     domains::issue_wildcard(core, actor, domains::IssueWildcard { id, provider })
                         .await?,
                 )
-            } else if a.provider.is_some() {
-                Err(CoreError::invalid("provider needs wildcard"))
+            } else if a.provider.is_some() && a.challenge.is_none() {
+                Err(CoreError::invalid(
+                    "provider needs wildcard or challenge=dns-01",
+                ))
             } else {
-                out(domains::issue(core, actor, id).await?)
+                let provider = match a.provider.as_deref() {
+                    None => None,
+                    Some(p) => Some(crate::core::dns_providers::find(core, p).await?.id),
+                };
+                let input = domains::SslIssue {
+                    id,
+                    challenge: a.challenge,
+                    provider,
+                };
+                out(domains::issue_with(core, actor, input).await?)
             }
         }
         "ssl_verify" => {

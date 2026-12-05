@@ -8,6 +8,7 @@ import type {
   NewDomain,
   ProbeResult,
   SslOptions,
+  IssueOptions,
   WildcardResult,
 } from "./types"
 
@@ -55,9 +56,14 @@ export function fetchDns(domainId: number): Promise<DnsCheck> {
   return apiRequest<DnsCheck>(`/domains/${domainId}/dns`)
 }
 
-export function issueCertificate(domainId: number): Promise<Domain> {
+/** Without options the domain's stored challenge is used (HTTP-01 by default). */
+export function issueCertificate(
+  domainId: number,
+  options?: IssueOptions
+): Promise<Domain> {
   return apiRequest<Domain>(`/domains/${domainId}/ssl/letsencrypt`, {
     method: "POST",
+    body: options ?? {},
   })
 }
 

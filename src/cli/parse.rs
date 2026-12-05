@@ -160,6 +160,8 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial ssl list
        metrial ssl issue <domain> [--wildcard [--provider <id|name|manual>]]
                                                      Let's Encrypt: HTTP-01, or wildcard (DNS-01)
+       metrial ssl issue <domain> [--challenge http-01|dns-01 [--provider <id|name>]]
+                                                     dns-01 (admin/staff) is remembered for renewals
        metrial ssl verify <domain>                   finish a manual wildcard order once the TXT is set
        metrial ssl probe <domain>                    can Let's Encrypt reach this server (Cloudflare)?
        metrial dns-provider list|add|update|remove|test   (admin) DNS providers for wildcard SSL

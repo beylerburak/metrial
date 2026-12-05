@@ -2,6 +2,7 @@
 //! their TLS certificates. Every domain has its own nginx vhost; served domains share the
 //! subscription's PHP pool and Linux user. Suspend/resume/remove follow the subscription.
 
+mod challenge;
 pub mod coverage;
 mod dns;
 pub mod expiry;
@@ -16,6 +17,7 @@ mod update;
 pub mod webmail_cert;
 pub(crate) mod wildcard;
 
+pub use challenge::SslIssue;
 pub use dns::{DnsCheck, DnsRecord, check_dns, required_records};
 pub(crate) use manage::add_existing;
 pub use manage::{NewDomain, RemoveDomain, add, remove};
@@ -24,7 +26,7 @@ pub use renew::{renew_due, start_renewal};
 pub(crate) use selfsigned::self_signed_for_import;
 pub use selfsigned::{replace_due, self_signed, start_replacement};
 pub use ssl::{
-    CertificateOverview, SslOptions, UploadCertificate, configure, issue, list_certificates,
+    CertificateOverview, SslOptions, UploadCertificate, configure, issue_with, list_certificates,
     remove_certificate, upload,
 };
 pub(crate) use update::restore_hosts;
@@ -63,6 +65,9 @@ pub struct Domain {
     pub http3: bool,
     /// DNS provider for wildcard certificates; `null` = manual.
     pub dns_provider_id: Option<i64>,
+    /// How the Let's Encrypt certificate proves control: `http-01` (default) or `dns-01`
+    /// through `dns_provider_id`. Issuance and automatic renewal follow it.
+    pub acme_challenge: String,
     pub created_at: DateTime<Utc>,
     /// The public names resolved only to Cloudflare addresses at the last DNS check (proxied,
     /// orange cloud): the DNS records cannot show this server, and Let's Encrypt goes through
