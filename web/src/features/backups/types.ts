@@ -31,6 +31,8 @@ export type Backup = {
   content?: BackupContent
   stats?: BackupStats | null
   error?: string | null
+  /** A succeeded backup that left unreadable paths out: "N unreadable path(s) skipped: ...". */
+  warning?: string | null
   manifest?: {
     /** Database entries of the manifest (`{name, engine, ...}`). */
     databases?: { name: string; engine?: string }[]

@@ -46,6 +46,9 @@ pub struct Backup {
     pub content: Value,
     pub stats: Value,
     pub error: Option<String>,
+    /// Set on a succeeded backup that left unreadable paths out: "N unreadable path(s) skipped:
+    /// a, b, ...".
+    pub warning: Option<String>,
     /// The server backup plan that made it.
     pub plan_id: Option<i64>,
     /// Google Drive: the parent folder id and path below it when it was made.
@@ -57,7 +60,7 @@ pub struct Backup {
 macro_rules! select_backups {
     ($rest:literal) => {
         concat!(
-            "SELECT b.id,b.subscription_id,b.domain,b.status,b.target,b.size_bytes,b.manifest,b.created_at,b.finished_at,b.destination_id,d.name AS destination_name,b.mode,b.snapshot,b.content,b.stats,b.error,b.plan_id,b.folder_id,b.folder FROM backups b LEFT JOIN backup_destinations d ON d.id=b.destination_id ",
+            "SELECT b.id,b.subscription_id,b.domain,b.status,b.target,b.size_bytes,b.manifest,b.created_at,b.finished_at,b.destination_id,d.name AS destination_name,b.mode,b.snapshot,b.content,b.stats,b.error,b.warning,b.plan_id,b.folder_id,b.folder FROM backups b LEFT JOIN backup_destinations d ON d.id=b.destination_id ",
             $rest
         )
     };

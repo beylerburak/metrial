@@ -41,6 +41,7 @@ export const backupsMessages = defineMessages({
       succeeded: "Completed",
       running: "Running",
       failed: "Failed",
+      warning: "Completed with warnings",
     },
     actionsFor: (domain: string, id: number) => `Actions for ${domain} #${id}`,
     download: "Download",
@@ -342,6 +343,7 @@ export const backupsMessages = defineMessages({
       succeeded: "Tamamlandı",
       running: "Çalışıyor",
       failed: "Başarısız",
+      warning: "Uyarılarla tamamlandı",
     },
     actionsFor: (domain: string, id: number) =>
       `${domain} #${id} için işlemler`,

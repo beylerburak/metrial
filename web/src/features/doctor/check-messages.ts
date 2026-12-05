@@ -392,6 +392,14 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () => "cannot read the backup runs",
       hint: () => "start the panel once to migrate the database",
     },
+    "backups.skipped_paths.ok": {
+      message: () => "the last run of every plan read every path",
+    },
+    "backups.skipped_paths.some": {
+      message: (p) => `last backup run skipped unreadable paths: ${p.plans}`,
+      hint: () =>
+        "see the paths in metrial backup-plan run-show <run>; give the subscription user access to them (or exclude them) so they are backed up",
+    },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {
       message: () =>
@@ -923,6 +931,15 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "backups.recent_failures.unknown": {
       message: () => "yedek çalıştırmaları okunamıyor",
       hint: () => "veritabanını taşımak için paneli bir kez başlat",
+    },
+    "backups.skipped_paths.ok": {
+      message: () => "her planın son çalıştırması tüm yolları okudu",
+    },
+    "backups.skipped_paths.some": {
+      message: (p) =>
+        `son yedek çalıştırması okunamayan yolları atladı: ${p.plans}`,
+      hint: () =>
+        "yolları metrial backup-plan run-show <run> ile gör; abonelik kullanıcısına erişim ver (veya hariç tut) ki yedeklensin",
     },
     "dns.public_ip.ok": { message: (p) => p.addresses },
     "dns.public_ip.private_only": {

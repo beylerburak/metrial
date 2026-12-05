@@ -9,6 +9,7 @@ import {
   PrimaryCell,
   type DataViewColumn,
 } from "@/components/shared/data-view"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
@@ -46,10 +47,10 @@ export function PlanRunItems({ runId }: { runId: number }) {
       width: "minmax(10rem,2fr)",
       hideable: false,
       cell: (i) => (
-        <span title={i.error ?? undefined} className="min-w-0">
+        <span title={i.error ?? i.warning ?? undefined} className="min-w-0">
           <PrimaryCell
             title={i.kind === "panel" ? t.scope.panel : i.label}
-            subtitle={i.error ?? undefined}
+            subtitle={i.error ?? i.warning ?? undefined}
           />
         </span>
       ),
@@ -58,7 +59,14 @@ export function PlanRunItems({ runId }: { runId: number }) {
       id: "status",
       header: r.status,
       width: "max-content",
-      cell: (i) => <PlanRunBadge status={i.status} item />,
+      cell: (i) =>
+        i.status === "succeeded" && i.warning ? (
+          <Badge variant="warning" size="sm">
+            {r.warning}
+          </Badge>
+        ) : (
+          <PlanRunBadge status={i.status} item />
+        ),
     },
     {
       id: "backup",

@@ -307,7 +307,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             let backups = backups::list(core, id).await?;
             show(as_json, &backups, |rows| {
                 let mut table = super::output::Table::new(&[
-                    "ID", "DOMAIN", "DATE", "BYTES", "STATUS", "TARGET",
+                    "ID", "DOMAIN", "DATE", "BYTES", "STATUS", "TARGET", "WARNING",
                 ]);
                 for b in rows {
                     table.row(vec![
@@ -317,6 +317,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
                         b.size_bytes.to_string(),
                         b.status.clone(),
                         b.target.clone(),
+                        b.warning.clone().unwrap_or_default(),
                     ]);
                 }
                 table.render()

@@ -12,8 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `metrial doctor` warns about problems that went unnoticed for days: failed systemd units
   (`systemd.failed_units`) and half-configured Debian packages from `dpkg --audit`
   (`packages.broken`) on a server, no enabled notification channel (`notifications.channel`), and
-  backup plans whose last run failed or was partial (`backups.recent_failures`). Warnings never
-  change the exit code.
+  backup plans whose last run failed or was partial (`backups.recent_failures`) or skipped
+  unreadable paths (`backups.skipped_paths`). Warnings never change the exit code.
 - Per-key environment listing, setting and removal for apps, extra processes and Git builds
   through `app env`, the HTTP API and MCP. Secret values are masked in responses and omitted
   from the action log.
@@ -45,6 +45,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- One unreadable entry no longer fails a whole subscription backup. A root-owned or foreign
+  folder or file the subscription user cannot read (for example an empty `root:root 0700` folder
+  left in a container volume) is skipped, the backup succeeds with a warning that lists the
+  skipped paths (`backup list`, `backup-plan run-show`, API, MCP, the Backups views, and
+  `backups.skipped_paths` in `metrial doctor`). Any other error still fails the backup.
 - Mail setup on Debian 13: the redundant `clamav-freshclam-once.timer` (it failed every night on the
   freshclam daemon's log lock and left a permanently failed unit) is disabled and masked when the
   antivirus is on.

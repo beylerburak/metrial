@@ -323,6 +323,7 @@ async fn run(
         size: stats.bytes_added as i64,
         snapshot: Some(snapshot),
         stats: json!(stats),
+        warning: None,
     })
 }
 

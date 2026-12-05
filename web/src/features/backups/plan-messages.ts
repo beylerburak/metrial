@@ -174,6 +174,7 @@ export const planMessages = defineMessages({
       backup: "Backup",
       size: "Size",
       error: "Error",
+      warning: "Succeeded with warnings",
       recoveryKey: "Recovery key",
       panelKeyWarning:
         "Store the panel's recovery key outside this server. Without it, the panel snapshot can't be opened after a disaster.",
@@ -351,6 +352,7 @@ export const planMessages = defineMessages({
       backup: "Yedek",
       size: "Boyut",
       error: "Hata",
+      warning: "Uyarılarla başarılı",
       recoveryKey: "Kurtarma anahtarı",
       panelKeyWarning:
         "Panelin kurtarma anahtarını bu sunucunun dışında sakla. Anahtar olmadan felaket sonrası panel yedeği açılamaz.",

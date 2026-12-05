@@ -35,6 +35,8 @@ pub struct RunItem {
     pub size_bytes: i64,
     pub uploaded_bytes: i64,
     pub error: Option<String>,
+    /// Succeeded, but unreadable paths were left out (the backup's warning).
+    pub warning: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
 }
@@ -88,7 +90,7 @@ pub async fn run_detail(core: &Core, run_id: i64) -> CoreResult<RunDetail> {
         .fetch_one(&core.db)
         .await?;
     let items = sqlx::query_as(
-        "SELECT id,kind,subscription_id,label,backup_id,status,size_bytes,uploaded_bytes,error,started_at,finished_at
+        "SELECT id,kind,subscription_id,label,backup_id,status,size_bytes,uploaded_bytes,error,warning,started_at,finished_at
          FROM backup_plan_run_items WHERE run_id=$1 ORDER BY id",
     )
     .bind(run_id)
@@ -321,8 +323,8 @@ async fn item_done(core: &Core, item: i64, result: &CoreResult<Backup>) {
             } else {
                 b.size_bytes
             };
-            sqlx::query("UPDATE backup_plan_run_items SET status='succeeded',backup_id=$2,size_bytes=$3,uploaded_bytes=$4,finished_at=now() WHERE id=$1")
-                .bind(item).bind(b.id).bind(total).bind(uploaded)
+            sqlx::query("UPDATE backup_plan_run_items SET status='succeeded',backup_id=$2,size_bytes=$3,uploaded_bytes=$4,warning=$5,finished_at=now() WHERE id=$1")
+                .bind(item).bind(b.id).bind(total).bind(uploaded).bind(&b.warning)
                 .execute(&core.db).await
         }
         Err(e) => {

@@ -141,6 +141,7 @@ async fn report(
         checks.push(super::domains::expiry::doctor_check(db).await);
         checks.push(channel_check(db).await);
         checks.push(backup_runs_check(db).await);
+        checks.extend(backup_skipped_check(db).await);
     }
     checks.extend(local_checks(cfg, host).await);
     Report::new(checks)
@@ -196,6 +197,48 @@ async fn backup_runs_check(db: &PgPool) -> Check {
         )
         .key("backups.recent_failures.unknown"),
     }
+}
+
+/// Enabled backup plans whose most recent finished run left unreadable paths out of some
+/// backups (they succeeded with a warning). `None` when the runs cannot be read (the
+/// `backups.recent_failures` check already says so).
+async fn backup_skipped_check(db: &PgPool) -> Option<Check> {
+    let rows: Result<Vec<(String, i64, i64)>, _> = sqlx::query_as(
+        "SELECT p.name, r.id, (SELECT count(*) FROM backup_plan_run_items i WHERE i.run_id = r.id AND i.warning IS NOT NULL)
+         FROM backup_plans p
+         JOIN LATERAL (SELECT id FROM backup_plan_runs
+                        WHERE plan_id = p.id AND status IN ('succeeded', 'partial', 'failed')
+                        ORDER BY id DESC LIMIT 1) r ON true
+         WHERE p.enabled AND EXISTS (SELECT 1 FROM backup_plan_run_items i WHERE i.run_id = r.id AND i.warning IS NOT NULL)
+         ORDER BY p.name",
+    )
+    .fetch_all(db)
+    .await;
+    rows.ok().map(|rows| backup_skipped_check_for(&rows))
+}
+
+/// `(plan name, run id, backups with skipped paths)` of each plan whose last run skipped paths.
+fn backup_skipped_check_for(skipped: &[(String, i64, i64)]) -> Check {
+    if skipped.is_empty() {
+        return Check::pass(
+            "backups.skipped_paths",
+            "the last run of every plan read every path",
+        )
+        .key("backups.skipped_paths.ok");
+    }
+    let list: Vec<String> = skipped
+        .iter()
+        .map(|(name, run, items)| format!("{name} (run #{run}, {items} backup(s))"))
+        .collect();
+    let shown = doctor::capped_list(&list);
+    Check::warn(
+        "backups.skipped_paths",
+        format!("last backup run skipped unreadable paths: {shown}"),
+        "see the paths in metrial backup-plan run-show <run>; give the subscription user access to them (or exclude them) so they are backed up",
+    )
+    .key("backups.skipped_paths.some")
+    .param("count", skipped.len())
+    .param("plans", shown)
 }
 
 /// `(plan name, run id, status)` of each plan whose last run did not succeed.
@@ -630,9 +673,19 @@ mod tests {
             channel_check_for(None),
             backup_runs_check_for(&[]),
             backup_runs_check_for(&[("n".into(), 1, "partial".into())]),
+            backup_skipped_check_for(&[]),
+            backup_skipped_check_for(&[("n".into(), 1, 1)]),
         ] {
             assert!(c.key.is_some());
         }
+    }
+
+    #[test]
+    fn skipped_paths_check() {
+        assert_eq!(backup_skipped_check_for(&[]).status, Status::Pass);
+        let c = backup_skipped_check_for(&[("Nightly".into(), 7, 2)]);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.message.contains("Nightly") && c.message.contains("#7"));
     }
 
     #[tokio::test]

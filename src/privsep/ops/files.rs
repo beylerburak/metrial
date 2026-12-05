@@ -244,10 +244,11 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
     // A container subscription's home is read inside its user namespace (volume files of the
     // image's users); every other backup runs in-process as the subscription user.
     if let (FilesOp::Backup { excludes }, Some(out)) = (&op, fds.last())
-        && crate::hosting::files::userns::backup_to_fd(&ctx.hosting, &spec, out, excludes)
-            .map_err(fault)?
+        && let Some(skipped) =
+            crate::hosting::files::userns::backup_to_fd(&ctx.hosting, &spec, out, excludes)
+                .map_err(fault)?
     {
-        return Done::unit();
+        return value(&skipped);
     }
     let f = Files::new(&ctx.hosting, &spec, limits).map_err(fault)?;
     run(&f, op, fds.pop()).map_err(|e| match e {
@@ -351,9 +352,9 @@ fn run(f: &Files, op: FilesOp, fd: Option<OwnedFd>) -> Result<Done, Failure> {
         } => value(&f.extract(&source, &dest, format)?)?,
         FilesOp::Backup { excludes } => {
             let mut out = BufWriter::with_capacity(256 * 1024, fd.expect("one descriptor"));
-            f.backup_to(&mut out, &excludes)?;
+            let skipped = f.backup_to(&mut out, &excludes)?;
             out.flush().map_err(FilesError::from)?;
-            Done::unit()?
+            value(&skipped)?
         }
         FilesOp::Restore { only } => {
             let input = BufReader::with_capacity(256 * 1024, fd.expect("one descriptor"));

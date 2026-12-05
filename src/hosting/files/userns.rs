@@ -4,7 +4,7 @@
 //! namespace (where the user is root over its own uid range) it can. The walker is the same
 //! capability-confined code ([`Files::backup_to`]), re-executed as `metrial __backup-home`;
 //! it never runs as host root and holds nothing the user's own `podman unshare` would not.
-use super::{Files, FilesError, Limits, Result, SiteSpec, guard, identity, path};
+use super::{Files, FilesError, Limits, Result, SiteSpec, Skipped, guard, identity, path};
 use crate::hosting::{
     HostingConfig,
     container::{self, ContainerConfig, RUN_BASE},
@@ -18,6 +18,26 @@ use std::{
 
 /// The internal subcommand (dispatched in `main` before dotenv or the database).
 pub const SUBCOMMAND: &str = "__backup-home";
+
+/// The walker's last line on stderr when it succeeded (stdout is the tar): the paths it could
+/// not read and left out, as JSON ([`Skipped`]).
+const SKIPPED_PREFIX: &str = "metrial-skipped: ";
+
+fn skipped_line(skipped: &Skipped) -> String {
+    format!(
+        "{SKIPPED_PREFIX}{}",
+        serde_json::to_string(skipped).unwrap_or_default()
+    )
+}
+
+/// The report line of the walker's stderr, if it sent one.
+fn parse_skipped(stderr: &str) -> Option<Skipped> {
+    stderr
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix(SKIPPED_PREFIX))
+        .and_then(|json| serde_json::from_str(json).ok())
+}
 
 /// The user's rootless Podman, when the subscription runs containers: its storage and the
 /// holder's runtime folder both exist.
@@ -33,20 +53,21 @@ fn podman_of(cfg: &ContainerConfig, user: &str) -> Option<Vec<String>> {
     Some(cmd.split_whitespace().map(str::to_string).collect())
 }
 
-/// Writes the home's backup tar to `out` from inside the user's namespace. `Ok(false)`: the
-/// subscription has no rootless Podman (or this is not a system install); the caller backs up
-/// in-process as the user, where nothing of the image's users can exist.
+/// Writes the home's backup tar to `out` from inside the user's namespace and returns the
+/// paths it left out as unreadable. `Ok(None)`: the subscription has no rootless Podman (or
+/// this is not a system install); the caller backs up in-process as the user, where nothing of
+/// the image's users can exist.
 pub fn backup_to_fd(
     hosting: &HostingConfig,
     site: &SiteSpec,
     out: &OwnedFd,
     excludes: &[String],
-) -> Result<bool> {
+) -> Result<Option<Skipped>> {
     if !hosting.system {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(podman) = podman_of(&ContainerConfig::from_env(), &site.sys_user) else {
-        return Ok(false);
+        return Ok(None);
     };
     site.validate()?;
     for e in excludes {
@@ -97,15 +118,15 @@ pub fn backup_to_fd(
         .spawn()?;
     let mut err = Vec::new();
     if let Some(mut s) = child.stderr.take() {
-        // Bounded: the walker writes one line on failure; Podman a few.
+        // Bounded: the walker writes one line (the error, or the skipped paths); Podman a few.
         let _ = s.by_ref().take(64 * 1024).read_to_end(&mut err);
         let _ = std::io::copy(&mut s, &mut std::io::sink());
     }
     let status = child.wait()?;
-    if status.success() {
-        return Ok(true);
-    }
     let text = String::from_utf8_lossy(&err);
+    if status.success() {
+        return Ok(Some(parse_skipped(&text).unwrap_or_default()));
+    }
     let last = text
         .lines()
         .rev()
@@ -131,17 +152,20 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("home must be absolute");
         return 2;
     }
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<Skipped> {
         use std::os::fd::AsFd;
         let files = Files::at_dir(home.to_path_buf(), None, Limits::default())?;
         let stdout = std::fs::File::from(std::io::stdout().as_fd().try_clone_to_owned()?);
         let mut out = std::io::BufWriter::with_capacity(256 * 1024, stdout);
-        files.backup_to(&mut out, excludes)?;
+        let skipped = files.backup_to(&mut out, excludes)?;
         out.flush()?;
-        Ok(())
+        Ok(skipped)
     })();
     match result {
-        Ok(()) => 0,
+        Ok(skipped) => {
+            eprintln!("{}", skipped_line(&skipped));
+            0
+        }
         Err(e) => {
             eprintln!("{e}");
             1
@@ -173,6 +197,22 @@ mod tests {
             php_version: None,
         };
         let (r, _w) = crate::core::files::pipe::pipe().unwrap();
-        assert!(!backup_to_fd(&cfg, &site, &r, &[]).unwrap());
+        assert!(backup_to_fd(&cfg, &site, &r, &[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn skipped_report_travels_on_stderr() {
+        let mut skipped = Skipped::default();
+        skipped.add(Path::new("stacks/app/volumes/db\nweird"));
+        skipped.add(Path::new("x"));
+        let line = skipped_line(&skipped);
+        assert!(!line.contains('\n'));
+        // Podman's own noise around the line does not matter; the report is found.
+        let stderr = format!("warning: something\n{line}\n");
+        assert_eq!(parse_skipped(&stderr), Some(skipped));
+        assert_eq!(parse_skipped("nothing here\n"), None);
+        assert_eq!(parse_skipped("metrial-skipped: not json\n"), None);
+        let empty = Skipped::default();
+        assert_eq!(parse_skipped(&skipped_line(&empty)), Some(empty));
     }
 }

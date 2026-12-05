@@ -157,12 +157,17 @@ async fn create_inner(
         Ok(_) => ("succeeded", None),
         Err(e) => ("failed", Some(e.to_string())),
     };
-    let (size, snapshot, stats) = match &result {
-        Ok(o) => (o.size, o.snapshot.clone(), o.stats.clone()),
-        Err(_) => (0, None, json!({})),
+    let (size, snapshot, stats, warning) = match &result {
+        Ok(o) => (
+            o.size,
+            o.snapshot.clone(),
+            o.stats.clone(),
+            o.warning.clone(),
+        ),
+        Err(_) => (0, None, json!({}), None),
     };
-    sqlx::query("UPDATE backups SET status=$2,size_bytes=$3,finished_at=now(),snapshot=$4,stats=$5,error=$6 WHERE id=$1")
-        .bind(id).bind(status).bind(size).bind(&snapshot).bind(&stats).bind(&error)
+    sqlx::query("UPDATE backups SET status=$2,size_bytes=$3,finished_at=now(),snapshot=$4,stats=$5,error=$6,warning=$7 WHERE id=$1")
+        .bind(id).bind(status).bind(size).bind(&snapshot).bind(&stats).bind(&error).bind(&warning)
         .execute(&core.db).await?;
     match &result {
         Ok(_) if !dest.builtin => destinations::mark_ok(core, dest.id, None).await,
@@ -269,11 +274,12 @@ async fn archive_run(
         .tempdir_in(root())
         .map_err(internal)?;
     hand_over_dir(stage.path());
+    let mut warning = None;
     if content.files {
         let home = std::fs::File::create(stage.path().join("home.tar")).map_err(internal)?;
         hand_over_file(&home);
         // The tar of the home is written by the host straight into this file.
-        files::call_fds::<()>(
+        let (skipped, _) = files::call_fds::<crate::hosting::files::Skipped>(
             core,
             site,
             Limits::default(),
@@ -281,6 +287,7 @@ async fn archive_run(
             vec![home.into()],
         )
         .await?;
+        warning = skipped.warning();
     }
     if content.databases {
         let dbs = crate::core::databases::list(core, Some(site.id)).await?;
@@ -355,6 +362,7 @@ async fn archive_run(
             size,
             snapshot: None,
             stats: json!({}),
+            warning,
         });
     }
     let name = format!(
@@ -379,5 +387,6 @@ async fn archive_run(
         size,
         snapshot: Some(name),
         stats: json!({}),
+        warning,
     })
 }

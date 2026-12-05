@@ -72,6 +72,8 @@ export type RunItem = {
   size_bytes: number
   uploaded_bytes: number
   error: string | null
+  /** Succeeded, but unreadable paths were left out of the backup. */
+  warning: string | null
   started_at: string | null
   finished_at: string | null
 }
