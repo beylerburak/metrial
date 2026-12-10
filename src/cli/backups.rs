@@ -297,8 +297,12 @@ fn drill_detail(d: &backups::BackupDrill) -> String {
         parts.push(format!("{n} messages"));
     }
     for db in c["databases"].as_array().into_iter().flatten() {
+        let rows = db["rows"]
+            .as_u64()
+            .map(|n| format!(", {n} rows"))
+            .unwrap_or_default();
         parts.push(format!(
-            "{} ({}): {} tables",
+            "{} ({}): {} tables{rows}",
             db["name"].as_str().unwrap_or("?"),
             db["engine"].as_str().unwrap_or("?"),
             db["tables"]

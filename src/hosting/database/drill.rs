@@ -127,6 +127,60 @@ impl DatabaseService {
         Ok(count.max(0) as u64)
     }
 
+    /// Rows in all base tables of a scratch database, counted exactly (`COUNT(*)` per table, as
+    /// the server's admin: the names come from the catalogue and are quoted).
+    pub async fn drill_rows(&self, engine: Engine, name: &str) -> Result<u64, DbError> {
+        check_name(name)?;
+        let mut total: i64 = 0;
+        match engine {
+            Engine::Mysql => {
+                let e = self.mysql.as_ref().ok_or(DbError::Disabled(engine))?;
+                let mut conn = e.connect().await?;
+                let tables: Vec<String> = sqlx::query_scalar(
+                    "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
+                     WHERE table_schema = ? AND table_type = 'BASE TABLE'",
+                )
+                .bind(name)
+                .fetch_all(&mut conn)
+                .await?;
+                for table in tables {
+                    let sql = format!(
+                        "SELECT CAST(COUNT(*) AS SIGNED) FROM {}.{}",
+                        super::name::quote_mysql(name),
+                        super::name::quote_mysql(&table)
+                    );
+                    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                        .fetch_one(&mut conn)
+                        .await?;
+                    total = total.saturating_add(n);
+                }
+            }
+            Engine::Postgres => {
+                let e = self.postgres.as_ref().ok_or(DbError::Disabled(engine))?;
+                let mut conn = e.connect_to(name).await?;
+                let tables: Vec<(String, String)> = sqlx::query_as(
+                    "SELECT table_schema::text, table_name::text FROM information_schema.tables \
+                     WHERE table_type = 'BASE TABLE' \
+                     AND table_schema NOT IN ('pg_catalog', 'information_schema')",
+                )
+                .fetch_all(&mut conn)
+                .await?;
+                for (schema, table) in tables {
+                    let sql = format!(
+                        "SELECT COUNT(*)::bigint FROM {}.{}",
+                        super::name::quote_pg(&schema),
+                        super::name::quote_pg(&table)
+                    );
+                    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                        .fetch_one(&mut conn)
+                        .await?;
+                    total = total.saturating_add(n);
+                }
+            }
+        }
+        Ok(total.max(0) as u64)
+    }
+
     /// The scratch databases on the server (expired or not).
     pub async fn drill_list(&self, engine: Engine) -> Result<Vec<String>, DbError> {
         let found = match engine {

@@ -16,12 +16,9 @@ use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, files, s
 use crate::hosting::files::Limits;
 use crate::privsep::ops::files::FilesOp;
 use chrono::{DateTime, Utc};
-// `DrillStatus`, `drill_status`, `needs_attention`, the sweep and the stale limit are for the
-// overview and the caller; no caller in this crate uses them yet.
-#[allow(unused_imports)]
 pub use drill::{
-    BackupDrill, DEFAULT_LIMIT as DRILL_LIMIT, DrillStatus, STALE_AFTER_DAYS as DRILL_STALE_DAYS,
-    drill_status, drills, get_drill, needs_attention, start_drill, sweep_drill_databases,
+    BackupDrill, DEFAULT_LIMIT as DRILL_LIMIT, DrillStatus, Finding as DrillFinding, drill_status,
+    drills, finding as drill_finding, get_drill, start_drill,
 };
 pub use incremental::{Collected, RecoveryKey, collect, offline, recovery_key};
 pub use quota::{Quota, quota};

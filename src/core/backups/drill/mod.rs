@@ -6,20 +6,48 @@
 mod check;
 mod job;
 mod scratch;
+mod space;
 mod sql;
 mod status;
 
 use super::*;
 use crate::core::databases::{self, Engine};
 use scratch::Dump;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 pub(super) use job::{recover, tick};
 pub use scratch::sweep as sweep_drill_databases;
-pub use status::{DrillStatus, STALE_AFTER_DAYS, drill_status, needs_attention};
+pub use status::{DrillStatus, Finding, drill_status, finding};
 
 /// A test that takes longer than this is abandoned (its scratch databases are dropped).
 const MAX_RUNTIME: Duration = Duration::from_secs(5 * 3600);
+
+/// At most this many tests run at the same time on one server (each stages dumps on the disk
+/// and loads a database server); more are refused with a `409`.
+const MAX_PARALLEL: usize = 2;
+
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// One of the [`MAX_PARALLEL`] places; freed when dropped.
+struct Slot;
+
+impl Slot {
+    fn take() -> Option<Slot> {
+        ACTIVE
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                (n < MAX_PARALLEL).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Slot)
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        ACTIVE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// How many tests `drills` returns by default.
 pub const DEFAULT_LIMIT: i64 = 20;
@@ -34,7 +62,7 @@ pub struct BackupDrill {
     pub status: String,
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
-    /// `{mode, destination, chunks, files, bytes, mail_messages, databases: [{name, engine, tables}]}`
+    /// `{mode, destination, chunks, files, bytes, mail_messages, databases: [{name, engine, tables, rows}]}`
     pub checked: Value,
     pub error: Option<String>,
 }
@@ -130,11 +158,11 @@ async fn start(
     let mut log = Entry::new("backup.drill");
     log.set_subscription(subscription_id);
     match begin(core, actor, subscription_id).await {
-        Ok((row, lock, backup, site)) => {
+        Ok((row, lock, slot, backup, site)) => {
             log.set_target("backup", backup.id);
             log.label(&backup.domain);
             let (c, a, r) = (core.clone(), actor.clone(), row.clone());
-            core.spawn(async move { finish(&c, &a, log, r, backup, site, lock).await });
+            core.spawn(async move { finish(&c, &a, log, r, backup, site, (lock, slot)).await });
             Ok(row)
         }
         Err(e) if quiet => Err(e),
@@ -150,12 +178,21 @@ async fn begin(
     core: &Core,
     actor: &Actor,
     subscription_id: i64,
-) -> CoreResult<(BackupDrill, Lock, Backup, files::Site)> {
+) -> CoreResult<(BackupDrill, Lock, Slot, Backup, files::Site)> {
     access::require_operator(actor)?;
     access::subscription(core, actor, subscription_id).await?;
     let site = files::site(core, subscription_id).await?;
     let lock = lock(core, subscription_id).await?;
     let backup = pick_backup(core, subscription_id).await?;
+    let slot = Slot::take().ok_or_else(|| {
+        CoreError::conflict("restore tests are running for other subscriptions; try again later")
+    })?;
+    // A test holds the lock until it has recorded its result, so a row still `running` while
+    // this one holds the lock belongs to a process that died; it must not block this test.
+    sqlx::query("DELETE FROM backup_drills WHERE subscription_id = $1 AND status = 'running'")
+        .bind(subscription_id)
+        .execute(&core.db)
+        .await?;
     let row: BackupDrill = sqlx::query_as(drill_sql!(
         "INSERT INTO backup_drills(subscription_id, backup_id, status)",
         "VALUES($1, $2, 'running')"
@@ -168,7 +205,7 @@ async fn begin(
         CoreError::Conflict(_) => CoreError::conflict("a restore test is already running"),
         other => other,
     })?;
-    Ok((row, lock, backup, site))
+    Ok((row, lock, slot, backup, site))
 }
 
 /// Runs the test, records the result, frees the lock, writes the action-log entry.
@@ -179,11 +216,15 @@ async fn finish(
     row: BackupDrill,
     backup: Backup,
     site: files::Site,
-    lock: Lock,
+    (lock, _slot): (Lock, Slot),
 ) {
     let result = match tokio::time::timeout(MAX_RUNTIME, run(core, &backup, &site)).await {
         Ok(r) => r,
-        Err(_) => Err(CoreError::conflict("the restore test took too long")),
+        Err(_) => {
+            // The abandoned test's scratch databases are being dropped.
+            scratch::settle().await;
+            Err(CoreError::conflict("the restore test took too long"))
+        }
     };
     let hosts = server_hosts(core).await;
     let (status, checked, error) = match &result {
@@ -291,6 +332,7 @@ struct DbCheck {
     name: String,
     engine: String,
     tables: u64,
+    rows: u64,
 }
 
 fn content_of(b: &Backup) -> Content {
@@ -337,17 +379,25 @@ async fn run(core: &Core, b: &Backup, site: &files::Site) -> CoreResult<(Value, 
         Vec::new()
     };
     std::fs::create_dir_all(root()).map_err(internal)?;
+    // How much of the disk the staged dumps may take; nothing is staged without room.
+    let budget = space::budget_for(&root()).map_err(|e| {
+        context(
+            "the backup could not be read completely",
+            CoreError::conflict(e.to_string()),
+        )
+    })?;
     let stage = tempfile::Builder::new()
         .prefix(".drill-")
         .tempdir_in(root())
         .map_err(internal)?;
     let ids: Vec<i64> = dumps.iter().map(|d| d.id).collect();
     let read = if b.mode == "incremental" {
-        check::incremental(core, b, stage.path(), ids).await
+        check::incremental(core, b, stage.path(), ids, budget).await
     } else {
         let expect = check::Expect {
             files: content.files,
             db_ids: ids,
+            budget,
         };
         check::archive(core, b, stage.path(), expect).await
     }
@@ -356,7 +406,7 @@ async fn run(core: &Core, b: &Backup, site: &files::Site) -> CoreResult<(Value, 
     let mut leftover = None;
     for dump in &dumps {
         let engine = dump.engine.as_str();
-        let (tables, left) = scratch::restore(core, site, dump, stage.path())
+        let (counted, left) = scratch::restore(core, site, dump, stage.path())
             .await
             .map_err(|e| {
                 context(
@@ -368,7 +418,8 @@ async fn run(core: &Core, b: &Backup, site: &files::Site) -> CoreResult<(Value, 
         restored.push(DbCheck {
             name: dump.name.clone(),
             engine: engine.to_string(),
-            tables,
+            tables: counted.tables,
+            rows: counted.rows,
         });
     }
     let checked = json!({

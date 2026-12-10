@@ -1,11 +1,11 @@
-//! Where each subscription stands with its restore tests: for the overview's attention list (the
-//! caller wires it in) and for the job that decides what to test next.
+//! Where each subscription stands with its restore tests: for the attention list
+//! (`core::server::attention`) and for the job that decides what to test next.
 use super::{Core, CoreResult};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 
-/// A subscription with backups and no restore test for this long needs a look.
-#[allow(dead_code)] // read by `needs_attention`, which the overview wires in
+/// A subscription with backups and no passed restore test for this long needs a look (the weekly
+/// job tests every week, so two weeks without a pass means it could not).
 pub const STALE_AFTER_DAYS: i64 = 14;
 
 /// A subscription is tested again this long after its last passed test.
@@ -25,57 +25,63 @@ pub struct DrillStatus {
     pub last_status: Option<String>,
     pub last_finished_at: Option<DateTime<Utc>>,
     pub last_backup_id: Option<i64>,
+    /// Why the last test failed (text that is safe to show to customers).
+    pub last_error: Option<String>,
     /// A test is running now.
     pub running: bool,
 }
 
-/// The state of one subscription, or of all of them.
-pub async fn drill_status(core: &Core, subscription: Option<i64>) -> CoreResult<Vec<DrillStatus>> {
+/// The state of the given subscriptions, or of all of them (`None`).
+pub async fn drill_status(
+    core: &Core,
+    subscriptions: Option<&[i64]>,
+) -> CoreResult<Vec<DrillStatus>> {
     Ok(sqlx::query_as(
         "SELECT s.id AS subscription_id,
                 EXISTS(SELECT 1 FROM backups b WHERE b.subscription_id = s.id AND b.status = 'succeeded') AS has_backups,
                 (SELECT MIN(b.created_at) FROM backups b WHERE b.subscription_id = s.id AND b.status = 'succeeded') AS backups_since,
                 l.status AS last_status, l.finished_at AS last_finished_at, l.backup_id AS last_backup_id,
+                l.error AS last_error,
                 EXISTS(SELECT 1 FROM backup_drills r WHERE r.subscription_id = s.id AND r.status = 'running') AS running
          FROM subscriptions s
          LEFT JOIN LATERAL (
-             SELECT d.status, d.finished_at, d.backup_id FROM backup_drills d
+             SELECT d.status, d.finished_at, d.backup_id, d.error FROM backup_drills d
              WHERE d.subscription_id = s.id AND d.status IN ('ok', 'failed')
              ORDER BY d.id DESC LIMIT 1) l ON true
-         WHERE ($1::bigint IS NULL OR s.id = $1)
+         WHERE ($1::bigint[] IS NULL OR s.id = ANY($1))
          ORDER BY s.id",
     )
-    .bind(subscription)
+    .bind(subscriptions)
     .fetch_all(&core.db)
     .await?)
 }
 
-/// What the overview should show for a subscription: `("critical" | "warning", label)`.
-/// A failed last test is critical; backups that exist but were not tested for
-/// [`STALE_AFTER_DAYS`] days (counted from the last test, or from the first backup when there was
-/// none) are a warning. A subscription without backups has nothing to test.
-#[allow(dead_code)] // the overview's attention list wires this in
-pub fn needs_attention(s: &DrillStatus, now: DateTime<Utc>) -> Option<(&'static str, String)> {
+/// What is wrong with a subscription's restore tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Finding {
+    /// The latest finished test failed (it is critical: the backup may not restore).
+    Failed,
+    /// The backups were not tested for [`STALE_AFTER_DAYS`] days (a warning); `last` is the last
+    /// passed test, `None` when they never were (counted from the first backup).
+    Untested { last: Option<DateTime<Utc>> },
+}
+
+/// What the attention list should show for a subscription. A subscription without backups has
+/// nothing to test.
+pub fn finding(s: &DrillStatus, now: DateTime<Utc>) -> Option<Finding> {
     if !s.has_backups {
         return None;
     }
     if s.last_status.as_deref() == Some("failed") {
-        return Some(("critical", "Restore test failed".into()));
+        return Some(Finding::Failed);
     }
     let tested = s
-        .last_finished_at
-        .filter(|_| s.last_status.is_some())
-        .map(|at| (at, true));
-    let (since, was_tested) = tested.or(s.backups_since.map(|at| (at, false)))?;
-    let days = (now - since).num_days();
-    (days >= STALE_AFTER_DAYS).then(|| {
-        let label = if was_tested {
-            format!("No restore test for {days} days")
-        } else {
-            format!("Backups never tested ({days} days)")
-        };
-        ("warning", label)
-    })
+        .last_status
+        .is_some()
+        .then_some(s.last_finished_at)
+        .flatten();
+    let since = tested.or(s.backups_since)?;
+    ((now - since).num_days() >= STALE_AFTER_DAYS).then_some(Finding::Untested { last: tested })
 }
 
 /// Whether the weekly job should test this subscription now.
@@ -106,34 +112,38 @@ mod tests {
             last_status: Some("ok".into()),
             last_finished_at: Some(at("2026-11-01T00:00:00Z")),
             last_backup_id: Some(5),
+            last_error: None,
             running: false,
         }
     }
 
     #[test]
-    fn failed_is_critical_and_needs_backups() {
+    fn a_failed_test_is_a_finding_and_needs_backups() {
         let now = at("2026-11-02T00:00:00Z");
         let s = DrillStatus {
             last_status: Some("failed".into()),
             ..status()
         };
-        assert_eq!(needs_attention(&s, now).unwrap().0, "critical");
+        assert_eq!(finding(&s, now), Some(Finding::Failed));
         let none = DrillStatus {
             has_backups: false,
             ..s
         };
-        assert_eq!(needs_attention(&none, now), None);
+        assert_eq!(finding(&none, now), None);
     }
 
     #[test]
-    fn stale_after_fourteen_days_is_a_warning() {
+    fn stale_after_fourteen_days_without_a_pass() {
         let s = status();
-        assert_eq!(needs_attention(&s, at("2026-11-14T23:59:00Z")), None);
-        let (sev, label) = needs_attention(&s, at("2026-11-15T00:00:00Z")).unwrap();
-        assert_eq!(sev, "warning");
-        assert!(label.contains("14 days"), "{label}");
+        assert_eq!(finding(&s, at("2026-11-14T23:59:00Z")), None);
+        assert_eq!(
+            finding(&s, at("2026-11-15T00:00:00Z")),
+            Some(Finding::Untested {
+                last: Some(at("2026-11-01T00:00:00Z"))
+            })
+        );
         // A recent pass resets it.
-        assert_eq!(needs_attention(&s, at("2026-11-02T00:00:00Z")), None);
+        assert_eq!(finding(&s, at("2026-11-02T00:00:00Z")), None);
     }
 
     #[test]
@@ -144,16 +154,17 @@ mod tests {
             last_backup_id: None,
             ..status()
         };
-        assert_eq!(needs_attention(&s, at("2026-10-10T00:00:00Z")), None);
-        let (sev, label) = needs_attention(&s, at("2026-10-16T00:00:00Z")).unwrap();
-        assert_eq!(sev, "warning");
-        assert!(label.contains("never tested"), "{label}");
+        assert_eq!(finding(&s, at("2026-10-10T00:00:00Z")), None);
+        assert_eq!(
+            finding(&s, at("2026-10-16T00:00:00Z")),
+            Some(Finding::Untested { last: None })
+        );
         // No first backup date and no test: nothing to compare with.
         let unknown = DrillStatus {
             backups_since: None,
             ..s
         };
-        assert_eq!(needs_attention(&unknown, at("2027-01-01T00:00:00Z")), None);
+        assert_eq!(finding(&unknown, at("2027-01-01T00:00:00Z")), None);
     }
 
     #[test]

@@ -50,6 +50,11 @@ async fn mysql_drill_database_is_isolated_and_dropped() {
         .await
         .unwrap();
     assert_eq!(svc.drill_tables(Engine::Mysql, &db.name).await.unwrap(), 1);
+    sqlx::query("INSERT INTO t VALUES (1), (2), (3)")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(svc.drill_rows(Engine::Mysql, &db.name).await.unwrap(), 3);
     // Nothing but its own database.
     assert!(
         sqlx::query("SELECT * FROM mysql.user LIMIT 1")
@@ -109,6 +114,11 @@ async fn postgres_drill_database_is_isolated_and_dropped() {
         svc.drill_tables(Engine::Postgres, &db.name).await.unwrap(),
         1
     );
+    sqlx::query("INSERT INTO t VALUES (1), (2), (3)")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(svc.drill_rows(Engine::Postgres, &db.name).await.unwrap(), 3);
     drop(conn);
     // Not the maintenance database, nor anyone else's.
     assert!(

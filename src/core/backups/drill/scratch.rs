@@ -7,6 +7,22 @@ use crate::core::databases::{self, Engine, db_error};
 use crate::hosting::database::DatabaseService;
 use crate::hosting::database::drill;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+/// Drops queued by abandoned guards that have not finished yet.
+static PENDING_DROPS: AtomicUsize = AtomicUsize::new(0);
+
+/// Waits (at most half a minute) for the drops of abandoned guards, so a process that ends
+/// right after an abandoned test (the CLI) does not leave its scratch databases to the sweep.
+pub(super) async fn settle() {
+    for _ in 0..300 {
+        if PENDING_DROPS.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
 
 /// A scratch database and its account. [`Scratch::release`] drops them; a guard dropped without
 /// that (the test was abandoned) queues the drop on the runtime. What a crash leaves behind is
@@ -52,10 +68,12 @@ impl Drop for Scratch {
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
             let (engine, name) = (self.engine, self.name.clone());
+            PENDING_DROPS.fetch_add(1, Ordering::SeqCst);
             runtime.spawn(async move {
                 if let Err(e) = svc.drill_drop(engine, &name).await {
                     eprintln!("restore test: cannot drop {name}: {e}");
                 }
+                PENDING_DROPS.fetch_sub(1, Ordering::SeqCst);
             });
         }
     }
@@ -69,14 +87,20 @@ pub(super) struct Dump {
     pub engine: Engine,
 }
 
+/// What a restored database holds.
+pub(super) struct Counted {
+    pub tables: u64,
+    pub rows: u64,
+}
+
 /// Restores one staged dump into a scratch database, counts its tables and drops it again.
-/// Returns the number of tables.
+/// Returns the number of tables and rows.
 pub(super) async fn restore(
     core: &Core,
     site: &files::Site,
     dump: &Dump,
     stage: &Path,
-) -> CoreResult<(u64, Option<String>)> {
+) -> CoreResult<(Counted, Option<String>)> {
     let missing = || {
         CoreError::conflict(format!(
             "the dump of {} is missing from the backup",
@@ -109,15 +133,20 @@ pub(super) async fn restore(
             file,
         )
         .await?;
-        databases::service(core)
-            .await?
+        let svc = databases::service(core).await?;
+        let tables = svc
             .drill_tables(dump.engine, guard.name())
             .await
-            .map_err(db_error)
+            .map_err(db_error)?;
+        let rows = svc
+            .drill_rows(dump.engine, guard.name())
+            .await
+            .map_err(db_error)?;
+        Ok(Counted { tables, rows })
     }
     .await;
     let leftover = guard.release().await;
-    result.map(|tables| (tables, leftover))
+    result.map(|counted| (counted, leftover))
 }
 
 /// Drops the scratch databases whose expiry has passed (left by a crashed process), on every

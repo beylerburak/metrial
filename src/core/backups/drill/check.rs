@@ -5,7 +5,7 @@ use super::super::repo::{self, BlobId, Index, Reader, Selection, tree::Node};
 use super::super::{
     Backup, CoreError, CoreResult, fetch, incremental, internal, low_priority, root,
 };
-use super::Core;
+use super::{Core, space};
 use std::collections::HashSet;
 use std::io::{self, Read};
 use std::path::Path;
@@ -42,20 +42,26 @@ fn is_message_dir(name: &str) -> bool {
 
 struct Walk<'i> {
     index: &'i Index,
+    /// The database dumps that will be staged.
+    wanted: &'i [i64],
     data: HashSet<BlobId>,
     files: u64,
     bytes: u64,
     mail: Option<u64>,
+    /// Size of the wanted dumps.
+    dump_bytes: u64,
 }
 
 impl<'i> Walk<'i> {
-    fn new(index: &'i Index) -> Self {
+    fn new(index: &'i Index, wanted: &'i [i64]) -> Self {
         Self {
             index,
+            wanted,
             data: HashSet::new(),
             files: 0,
             bytes: 0,
             mail: None,
+            dump_bytes: 0,
         }
     }
 
@@ -126,6 +132,12 @@ impl<'i> Walk<'i> {
             Part::Mail if is_message_dir(parent) => {
                 self.mail = Some(self.mail.unwrap_or(0) + 1);
             }
+            Part::Other
+                if parent == "databases"
+                    && dump_id(&n.name).is_some_and(|id| self.wanted.contains(&id)) =>
+            {
+                self.dump_bytes += n.size;
+            }
             _ => {}
         }
         Ok(())
@@ -153,6 +165,7 @@ pub(super) async fn incremental(
     b: &Backup,
     stage: &Path,
     db_ids: Vec<i64>,
+    budget: u64,
 ) -> CoreResult<Integrity> {
     let (repo, snapshot) = incremental::repo_of(core, b).await?;
     let snap = repo.snapshot(&snapshot).await.map_err(remote)?;
@@ -167,11 +180,14 @@ pub(super) async fn incremental(
     crate::core::blocking("check snapshot", move || {
         low_priority(move || {
             let mut r = Reader::new(&repo, &index, rt, scratch.path());
-            let mut walk = Walk::new(&index);
+            let mut walk = Walk::new(&index, &db_ids);
             walk.top(&mut r, &snap.tree)?;
+            if walk.dump_bytes > budget {
+                return Err(space::too_large(budget));
+            }
             let chunks = walk.verify(&mut r)?;
             let sel = Selection {
-                databases: Some(db_ids),
+                databases: Some(db_ids.clone()),
                 ..Selection::default()
             };
             repo::materialize(&mut r, &snap.tree, &stage, &sel)?;
@@ -228,6 +244,8 @@ fn read_tar(input: impl Read, mail: bool) -> io::Result<(u64, u64, u64)> {
 pub(super) struct Expect {
     pub files: bool,
     pub db_ids: Vec<i64>,
+    /// How many bytes of dumps may be staged (see `space`).
+    pub budget: u64,
 }
 
 /// One pass over an archive (`.tar.zst`): decompresses all of it (zstd checks a stored checksum
@@ -257,6 +275,7 @@ fn archive_pass(source: std::fs::File, stage: &Path, expect: &Expect) -> io::Res
     let (mut home, mut manifest) = (false, false);
     let mut found = HashSet::new();
     let mut out = Integrity::default();
+    let mut staged = 0u64;
     for entry in outer.entries()? {
         let mut e = entry?;
         let name = e
@@ -282,7 +301,12 @@ fn archive_pass(source: std::fs::File, stage: &Path, expect: &Expect) -> io::Res
                     .create_new(true)
                     .mode(0o600)
                     .open(stage.join(&name))?;
-                io::copy(&mut e, &mut file)?;
+                // Never write more than the budget allows: one byte over is enough to know.
+                let room = expect.budget.saturating_sub(staged);
+                staged += io::copy(&mut (&mut e).take(room.saturating_add(1)), &mut file)?;
+                if staged > expect.budget {
+                    return Err(space::too_large(expect.budget));
+                }
                 found.insert(id);
             } else {
                 io::copy(&mut e, &mut io::sink())?;
@@ -330,9 +354,16 @@ mod tests {
     }
 
     fn archive_file(dir: &Path, parts: &[(&str, Vec<u8>)]) -> std::fs::File {
+        archive_file_with(dir, parts, false)
+    }
+
+    /// An archive written like `archive.rs` writes it (`checksum`) or like older versions did.
+    fn archive_file_with(dir: &Path, parts: &[(&str, Vec<u8>)], checksum: bool) -> std::fs::File {
         let path = dir.join("a.tar.zst");
         let out = std::fs::File::create(&path).unwrap();
-        let mut b = tar::Builder::new(zstd::Encoder::new(out, 3).unwrap());
+        let mut encoder = zstd::Encoder::new(out, 3).unwrap();
+        encoder.include_checksum(checksum).unwrap();
+        let mut b = tar::Builder::new(encoder);
         for (name, data) in parts {
             let mut h = tar::Header::new_gnu();
             h.set_size(data.len() as u64);
@@ -378,6 +409,7 @@ mod tests {
         let expect = Expect {
             files: true,
             db_ids: vec![7],
+            budget: 1 << 20,
         };
         let r = archive_pass(file, stage.path(), &expect).unwrap();
         assert_eq!(r.files, 2);
@@ -394,7 +426,11 @@ mod tests {
     fn missing_parts_and_corruption_fail() {
         let tmp = tempfile::tempdir().unwrap();
         let stage = tempfile::tempdir().unwrap();
-        let expect = |files, db_ids: Vec<i64>| Expect { files, db_ids };
+        let expect = |files, db_ids: Vec<i64>| Expect {
+            files,
+            db_ids,
+            budget: 1 << 20,
+        };
         // No manifest.
         let f = archive_file(tmp.path(), &[("home.tar", tar_with(&[("a", b"1")]))]);
         assert!(archive_pass(f, stage.path(), &expect(true, vec![])).is_err());
@@ -421,5 +457,73 @@ mod tests {
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
         let f = std::fs::File::open(&path).unwrap();
         assert!(archive_pass(f, stage.path(), &expect(true, vec![])).is_err());
+    }
+
+    #[test]
+    fn dumps_over_the_budget_are_refused_while_staging() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir().unwrap();
+        let dump = vec![b'x'; 10_000];
+        let f = archive_file(
+            tmp.path(),
+            &[
+                ("db-1.sql", dump.clone()),
+                ("manifest.json", b"{}".to_vec()),
+            ],
+        );
+        let tight = Expect {
+            files: false,
+            db_ids: vec![1],
+            budget: 9_999,
+        };
+        let e = archive_pass(f, stage.path(), &tight).unwrap_err();
+        assert!(e.to_string().contains("free disk space"), "{e}");
+        // Nothing past the budget (plus the one byte that proves it) reached the disk.
+        assert!(
+            std::fs::metadata(stage.path().join("db-1.sql"))
+                .unwrap()
+                .len()
+                <= 10_000
+        );
+        let f = archive_file(
+            tmp.path(),
+            &[("db-1.sql", dump), ("manifest.json", b"{}".to_vec())],
+        );
+        let stage = tempfile::tempdir().unwrap();
+        let exact = Expect {
+            budget: 10_000,
+            ..tight
+        };
+        archive_pass(f, stage.path(), &exact).unwrap();
+    }
+
+    #[test]
+    fn archives_with_and_without_a_frame_checksum_are_read_and_damage_is_caught() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir().unwrap();
+        let expect = || Expect {
+            files: true,
+            db_ids: vec![],
+            budget: 1 << 20,
+        };
+        // Archives from before the checksum was written still read.
+        let home: Vec<u8> = (0..50_000u32).flat_map(|i| i.to_le_bytes()).collect();
+        let parts = [
+            ("home.tar", tar_with(&[("big", &home)])),
+            ("manifest.json", b"{}".to_vec()),
+        ];
+        let f = archive_file_with(tmp.path(), &parts, false);
+        archive_pass(f, stage.path(), &expect()).unwrap();
+        // With the checksum they read too, and a flipped byte in the data is caught (a
+        // checksum-less archive may decode the damaged data without noticing).
+        let f = archive_file_with(tmp.path(), &parts, true);
+        archive_pass(f, stage.path(), &expect()).unwrap();
+        let path = tmp.path().join("a.tar.zst");
+        let mut bytes = std::fs::read(&path).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0xff;
+        std::fs::write(&path, &bytes).unwrap();
+        let f = std::fs::File::open(&path).unwrap();
+        assert!(archive_pass(f, stage.path(), &expect()).is_err());
     }
 }
