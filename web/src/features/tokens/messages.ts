@@ -6,7 +6,7 @@ export const tokensMessages = defineMessages({
     description:
       "Tokens let an agent (MCP) or the remote CLI use the panel. A customer token only sees that customer's subscriptions.",
     add: "Create token",
-    connection: "Connection details",
+    connection: "Connect an agent",
     footnote: {
       before:
         "Admin tokens reach the whole panel; a customer token only sees that customer's subscriptions. Agents connect over MCP, see the ",
@@ -93,11 +93,45 @@ export const tokensMessages = defineMessages({
         copy: "Copy command",
         copied: "Copied",
       },
-      title: "Connection details",
+      title: "Connect an agent",
       description:
-        "Replace <TOKEN> with the token shown once when you create one.",
+        "Pick your agent, paste the snippet and replace <token> with a token (shown once when you create it), or copy the setup prompt.",
+      descriptionFresh:
+        "Your new token is already in the snippets and the prompt. Copy them now; it is not shown again.",
       close: "Close",
-      claude: "Claude Code",
+      connect: "Connect an agent",
+      copyPrompt: "Copy setup prompt",
+      prompt: "Setup prompt for any agent",
+      agents: {
+        claude: {
+          name: "Claude Code",
+          where:
+            "Run in a terminal (add --scope user to use it in every project).",
+        },
+        cursor: {
+          name: "Cursor",
+          where:
+            "Add to ~/.cursor/mcp.json (or .cursor/mcp.json in a project).",
+        },
+        vscode: {
+          name: "VS Code",
+          where:
+            "Add to .vscode/mcp.json. VS Code asks for the token once and stores it, so it stays out of the file.",
+        },
+        codex: {
+          name: "Codex CLI",
+          where:
+            "Add the TOML to ~/.codex/config.toml. Codex reads the token from the METRIAL_TOKEN environment variable, so export it first.",
+        },
+        gemini: {
+          name: "Gemini CLI",
+          where: "Add to ~/.gemini/settings.json.",
+        },
+        windsurf: {
+          name: "Windsurf",
+          where: "Add to ~/.codeium/windsurf/mcp_config.json.",
+        },
+      },
       remote: "Remote CLI (metrial remote)",
       copy: "Copy command",
       copied: "Copied",
@@ -138,7 +172,7 @@ export const tokensMessages = defineMessages({
     description:
       "Anahtarlar bir ajanın (MCP) ya da uzak CLI'ın paneli kullanmasını sağlar. Müşteri anahtarı yalnızca o müşterinin aboneliklerini görür.",
     add: "Anahtar oluştur",
-    connection: "Bağlantı bilgileri",
+    connection: "Ajan bağla",
     footnote: {
       before:
         "Yönetici anahtarları tüm panele erişir; müşteri anahtarı yalnızca o müşterinin aboneliklerini görür. Ajanlar MCP ile bağlanır, ",
@@ -226,11 +260,45 @@ export const tokensMessages = defineMessages({
         copy: "Komutu kopyala",
         copied: "Kopyalandı",
       },
-      title: "Bağlantı bilgileri",
+      title: "Ajan bağla",
       description:
-        "<TOKEN> yerine anahtarı oluştururken bir kez gösterilen değeri koy.",
+        "Ajanını seç, kodu yapıştır ve <token> yerine bir anahtar koy (oluştururken bir kez gösterilir); ya da kurulum prompt'unu kopyala.",
+      descriptionFresh:
+        "Yeni anahtarın kodlara ve prompt'a eklendi. Şimdi kopyala; bir daha gösterilmez.",
       close: "Kapat",
-      claude: "Claude Code",
+      connect: "Ajan bağla",
+      copyPrompt: "Kurulum prompt'unu kopyala",
+      prompt: "Her ajan için kurulum prompt'u",
+      agents: {
+        claude: {
+          name: "Claude Code",
+          where:
+            "Terminalde çalıştır (her projede kullanmak için --scope user ekle).",
+        },
+        cursor: {
+          name: "Cursor",
+          where:
+            "~/.cursor/mcp.json dosyasına ekle (ya da projedeki .cursor/mcp.json).",
+        },
+        vscode: {
+          name: "VS Code",
+          where:
+            ".vscode/mcp.json dosyasına ekle. VS Code anahtarı bir kez sorar ve saklar, dosyada durmaz.",
+        },
+        codex: {
+          name: "Codex CLI",
+          where:
+            "TOML'u ~/.codex/config.toml dosyasına ekle. Codex anahtarı METRIAL_TOKEN ortam değişkeninden okur, önce onu tanımla.",
+        },
+        gemini: {
+          name: "Gemini CLI",
+          where: "~/.gemini/settings.json dosyasına ekle.",
+        },
+        windsurf: {
+          name: "Windsurf",
+          where: "~/.codeium/windsurf/mcp_config.json dosyasına ekle.",
+        },
+      },
       remote: "Uzak CLI (metrial remote)",
       copy: "Komutu kopyala",
       copied: "Kopyalandı",

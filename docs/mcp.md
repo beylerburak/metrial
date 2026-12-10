@@ -56,6 +56,92 @@ The admin-only `settings_get` tool takes `key` and optional `stored: true`, mirr
 only a database override has a value. Secret values are always null. Use `settings_show` for
 the full settings view.
 
+## Connecting an agent
+
+In the web UI, **Settings > API tokens > Connect an agent** (also offered right after you create a token) shows these snippets with a copy button, plus a short setup prompt you can paste into any agent. Create a token first (see [Tokens](#tokens)) and use its value for `<token>`; `https://panel.example.com` is your panel's public URL.
+
+**Claude Code** ([docs](https://code.claude.com/docs/en/mcp)):
+
+```sh
+claude mcp add --transport http metrial https://panel.example.com/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+**Cursor**, `~/.cursor/mcp.json` or `.cursor/mcp.json` in a project ([docs](https://docs.grok.com/build/agents-window/mcp), the page Cursor's docs redirect to):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "url": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**VS Code**, `.vscode/mcp.json` ([docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). The `inputs` entry makes VS Code ask for the token once and store it, so it never sits in a file you might commit:
+
+```json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "metrial-token",
+      "description": "metrial API token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "metrial": {
+      "type": "http",
+      "url": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:metrial-token}" }
+    }
+  }
+}
+```
+
+**Codex CLI**, `~/.codex/config.toml` ([docs](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), formerly developers.openai.com/codex/mcp). Codex reads the bearer token from an environment variable, not from the file:
+
+```toml
+[mcp_servers.metrial]
+url = "https://panel.example.com/mcp"
+bearer_token_env_var = "METRIAL_TOKEN"
+```
+
+```sh
+export METRIAL_TOKEN=<token>   # in your shell profile
+```
+
+**Gemini CLI**, `~/.gemini/settings.json` ([docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)). `httpUrl` is the Streamable HTTP endpoint (`url` would mean SSE):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "httpUrl": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Windsurf**, `~/.codeium/windsurf/mcp_config.json` ([docs](https://docs.devin.ai/windsurf/plugins/cascade/mcp)):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "serverUrl": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+All of these send the Bearer header natively; no bridge such as `mcp-remote` is needed. Once connected, ask the agent to list the tools and run `doctor`. Destructive tools still need `"confirm": true`, so a well-behaved agent asks you first.
+
 ## Example: Claude Code
 
 Any MCP client can use either transport. For Claude Code:
