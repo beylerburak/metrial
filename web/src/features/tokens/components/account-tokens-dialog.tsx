@@ -25,6 +25,7 @@ import {
 import { tokensMessages } from "../messages"
 import type { ApiToken, CreatedToken } from "../types"
 import { AccountTokenCreatedDialog } from "./account-token-created-dialog"
+import { ConnectionDetailsDialog } from "./connection-details"
 import { CreateAccountTokenDialog } from "./create-account-token-dialog"
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void }
@@ -43,6 +44,7 @@ export function AccountTokensDialog({ open, onOpenChange }: Props) {
   const toggle = useSetTokenEnabled("own")
   const revoke = useRevokeToken("own")
   const [creating, setCreating] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const [created, setCreated] = useState<CreatedToken | null>(null)
   const [revoking, setRevoking] = useState<ApiToken | null>(null)
   // Expiry is judged against the time the dialog was opened.
@@ -140,6 +142,13 @@ export function AccountTokensDialog({ open, onOpenChange }: Props) {
             <Button
               type="button"
               variant="outline"
+              onClick={() => setConnecting(true)}
+            >
+              {rt.setup.connect}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => setCreating(true)}
             >
               <PlusIcon />
@@ -151,6 +160,7 @@ export function AccountTokensDialog({ open, onOpenChange }: Props) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConnectionDetailsDialog open={connecting} onOpenChange={setConnecting} />
       <CreateAccountTokenDialog
         open={creating}
         onOpenChange={setCreating}

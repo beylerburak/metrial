@@ -1,4 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react"
+import { useState } from "react"
 
 import { Callout } from "@/components/shared/callout"
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ import { useMessages } from "@/i18n"
 import { usePanelUrl } from "../hooks/use-panel-url"
 import { tokensMessages } from "../messages"
 import type { CreatedToken } from "../types"
+import { ConnectionDetailsDialog } from "./connection-details"
 import { Snippet } from "./snippet"
 
 /** Shows a new own token once, with the MCP endpoint and header to paste. Closed while null. */
@@ -29,6 +31,7 @@ export function AccountTokenCreatedDialog({
   const a = t.account.shown
   const panelUrl = usePanelUrl().replace(/\/+$/, "")
   const secret = token?.token ?? ""
+  const [connecting, setConnecting] = useState(false)
 
   return (
     <Dialog open={token !== null} onOpenChange={(open) => !open && onClose()}>
@@ -64,11 +67,23 @@ export function AccountTokenCreatedDialog({
           />
         </div>
         <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConnecting(true)}
+          >
+            {t.setup.connect}
+          </Button>
           <Button type="button" onClick={onClose}>
             {a.done}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ConnectionDetailsDialog
+        open={connecting && token !== null}
+        onOpenChange={setConnecting}
+        token={secret}
+      />
     </Dialog>
   )
 }
