@@ -40,6 +40,7 @@ import { PhpSection, phpMessages } from "@/features/php"
 import { Page } from "@/components/shared/page"
 import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
+import { usePlainHotkey } from "@/hooks/use-plain-hotkey"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMessages } from "@/i18n"
 
@@ -92,6 +93,12 @@ export function SubscriptionDetailPage() {
   const [editing, setEditing] = useState(false)
   const openTab = (next: string) =>
     setSearch(next === "overview" ? {} : { tab: next }, { replace: true })
+  // `1`..`9` open the n-th tab; every tab is visible to every role that reaches this page.
+  usePlainHotkey(["1", "2", "3", "4", "5", "6", "7", "8", "9"], (event) => {
+    const next = TABS[Number(event.key) - 1]
+    if (!subscription || !next) return false
+    openTab(next)
+  })
   const icon = { className: "size-[18px]", strokeWidth: 1.5 }
 
   return (
