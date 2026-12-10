@@ -1,24 +1,27 @@
 //! The scan over real files read backwards in small windows (the helper's reader).
 use super::*;
-use crate::hosting::observability::chunk_back;
+use crate::{
+    hosting::observability::{ROTATED_GENERATIONS, chunk_back, rotated_name},
+    privsep::ops::logs::{RotatedLog, RotatedMeta},
+};
 use chrono::Utc;
-use std::{collections::HashMap, fs::File};
+use std::{collections::HashMap, fs::File, io, path::Path, time::UNIX_EPOCH};
 
-const NOW: i64 = 1_800_000_000;
+pub(super) const NOW: i64 = 1_800_000_000;
 
-fn stamp(t: i64) -> String {
+pub(super) fn stamp(t: i64) -> String {
     DateTime::from_timestamp(t, 0)
         .unwrap()
         .format("%d/%b/%Y:%H:%M:%S +0000")
         .to_string()
 }
-fn access(t: i64, status: u16, path: &str) -> String {
+pub(super) fn access(t: i64, status: u16, path: &str) -> String {
     format!(
         "203.0.113.7 - - [{}] \"GET {path} HTTP/1.1\" {status} 10 \"-\" \"curl/8\"",
         stamp(t)
     )
 }
-fn error(t: i64, message: &str) -> String {
+pub(super) fn error(t: i64, message: &str) -> String {
     format!(
         "{} [error] 1#1: *2 {message}, client: 203.0.113.7, server: x, request: \"GET /e HTTP/1.1\"",
         DateTime::from_timestamp(t, 0)
@@ -27,13 +30,13 @@ fn error(t: i64, message: &str) -> String {
     )
 }
 
-struct Fixture {
-    dir: tempfile::TempDir,
-    sources: Vec<Source>,
+pub(super) struct Fixture {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) sources: Vec<Source>,
 }
 impl Fixture {
     /// `files`: (site, kind, lines oldest first).
-    fn new(files: &[(&str, Kind, Vec<String>)]) -> Self {
+    pub(super) fn new(files: &[(&str, Kind, Vec<String>)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut sources = vec![];
         for (rank, (site, kind, lines)) in files.iter().enumerate() {
@@ -52,26 +55,57 @@ impl Fixture {
     }
 
     /// Runs a scan with 400-byte windows; returns the outcome and how many windows it read.
-    fn run(&self, plan: &Plan) -> (Outcome, usize) {
+    pub(super) fn run(&self, plan: &Plan) -> (Outcome, usize) {
         let mut calls = 0;
         let sources: HashMap<_, _> = self.sources.iter().map(|s| (s.rank, s.clone())).collect();
-        let out = scan(&self.sources, plan, &Utc, |s, inode, end| {
-            calls += 1;
-            let path =
-                self.dir
-                    .path()
-                    .join(format!("{}.{}", sources[&s.rank].site, s.kind.as_str()));
-            chunk_back(File::open(path)?, inode, end, 400).map(Some)
-        })
+        let out = scan(
+            &self.sources,
+            plan,
+            &Utc,
+            |s, inode, end| {
+                calls += 1;
+                let path =
+                    self.dir
+                        .path()
+                        .join(format!("{}.{}", sources[&s.rank].site, s.kind.as_str()));
+                chunk_back(File::open(path)?, inode, end, 400).map(Some)
+            },
+            |s, generation| open_rotated(self.dir.path(), s, generation),
+        )
         .unwrap();
         (out, calls)
     }
 }
 
-fn plan<'a>(filter: &'a Filter, limit: usize) -> Plan<'a> {
+/// The rotated copy `generation` of a fixture source, opened like the helper does.
+pub(super) fn open_rotated(
+    dir: &Path,
+    s: &Source,
+    generation: u8,
+) -> io::Result<Option<RotatedLog>> {
+    assert!((1..=ROTATED_GENERATIONS).contains(&generation));
+    let name = rotated_name(&format!("{}.{}", s.site, s.kind.as_str()), generation)?;
+    let file = match File::open(dir.join(name)) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let m = file.metadata()?;
+    let mtime = m.modified()?.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+    Ok(Some(RotatedLog {
+        meta: RotatedMeta {
+            mtime,
+            size: m.len(),
+            compressed: generation >= 2,
+        },
+        file,
+    }))
+}
+
+pub(super) fn plan<'a>(filter: &'a Filter, limit: usize) -> Plan<'a> {
     Plan::new(filter, Buckets::for_range(NOW, Range::H1), limit)
 }
-fn paths(o: &Outcome) -> Vec<&str> {
+pub(super) fn paths(o: &Outcome) -> Vec<&str> {
     o.lines.iter().map(|l| l.path.as_deref().unwrap()).collect()
 }
 
@@ -253,21 +287,38 @@ fn missing_and_unreadable_files() {
     let f = two_sites();
     let filter = Filter::default();
     // A missing log is an empty source.
-    let out = scan(&f.sources, &plan(&filter, 10), &Utc, |_, _, _| Ok(None)).unwrap();
+    let out = scan(
+        &f.sources,
+        &plan(&filter, 10),
+        &Utc,
+        |_, _, _| Ok(None),
+        |_, _| Ok(None),
+    )
+    .unwrap();
     assert!(out.lines.is_empty() && out.truncated.is_none());
     // Everything unreadable is an error; one unreadable file is skipped.
-    let all = scan(&f.sources, &plan(&filter, 10), &Utc, |_, _, _| {
-        Err(std::io::Error::other("denied"))
-    });
+    let all = scan(
+        &f.sources,
+        &plan(&filter, 10),
+        &Utc,
+        |_, _, _| Err(std::io::Error::other("denied")),
+        |_, _| Ok(None),
+    );
     assert!(all.is_err());
     let mut first = true;
-    let some = scan(&f.sources, &plan(&filter, 10), &Utc, |s, inode, end| {
-        if std::mem::take(&mut first) {
-            return Err(std::io::Error::other("denied"));
-        }
-        let path = f.dir.path().join(format!("{}.{}", s.site, s.kind.as_str()));
-        chunk_back(File::open(path)?, inode, end, 400).map(Some)
-    })
+    let some = scan(
+        &f.sources,
+        &plan(&filter, 10),
+        &Utc,
+        |s, inode, end| {
+            if std::mem::take(&mut first) {
+                return Err(std::io::Error::other("denied"));
+            }
+            let path = f.dir.path().join(format!("{}.{}", s.site, s.kind.as_str()));
+            chunk_back(File::open(path)?, inode, end, 400).map(Some)
+        },
+        |_, _| Ok(None),
+    )
     .unwrap();
     assert_eq!(some.lines.len(), 10);
 }
@@ -291,10 +342,16 @@ fn error_log_lines_use_the_given_zone() {
     let f = Fixture::new(&[("a.test", Kind::Error, vec![error(t + 2 * 3600, "late")])]);
     let filter = Filter::default();
     let p = Plan::new(&filter, Buckets::for_window(t - 60, t + 60), 10);
-    let out = scan(&f.sources, &p, &tz, |s, inode, end| {
-        let path = f.dir.path().join(format!("{}.{}", s.site, s.kind.as_str()));
-        chunk_back(File::open(path)?, inode, end, 400).map(Some)
-    })
+    let out = scan(
+        &f.sources,
+        &p,
+        &tz,
+        |s, inode, end| {
+            let path = f.dir.path().join(format!("{}.{}", s.site, s.kind.as_str()));
+            chunk_back(File::open(path)?, inode, end, 400).map(Some)
+        },
+        |_, _| Ok(None),
+    )
     .unwrap();
     assert_eq!(out.lines.len(), 1);
     assert_eq!(out.lines[0].time.timestamp(), t);

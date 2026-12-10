@@ -65,6 +65,17 @@ pub enum Req {
         inode: Option<String>,
         end: Option<u64>,
     },
+    /// An open rotated copy of an nginx log, as a descriptor: `generation` 1 is `<kind>.log.1`
+    /// (plain), 2 to 14 are `<kind>.log.<n>.gz`. The helper builds the name from the number and
+    /// opens it as the subscription's user, `O_NOFOLLOW` all the way; the panel reads it (a
+    /// gzip file cannot be read in windows, and it must not be inflated again for every one).
+    Rotated {
+        main: String,
+        domain: String,
+        user: String,
+        kind: String,
+        generation: u8,
+    },
     /// Create the domain's folders and log files in the root-owned log tree (nothing in the home).
     Prepare {
         main: String,
@@ -97,6 +108,23 @@ pub enum Req {
 
 /// What a file read found: `None` when the log does not exist yet.
 pub type Found = Option<Batch>;
+
+/// What [`Req::Rotated`] says about the descriptor it returns (`None` when the copy is missing).
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RotatedMeta {
+    /// When the copy was last written (Unix seconds): nothing in it is newer.
+    pub mtime: i64,
+    /// Size on disk (compressed for a `.gz`).
+    pub size: u64,
+    pub compressed: bool,
+}
+
+/// A rotated log opened by [`Host::logs_rotated`].
+#[derive(Debug)]
+pub struct RotatedLog {
+    pub file: std::fs::File,
+    pub meta: RotatedMeta,
+}
 
 /// Answer of [`Req::Prepare`].
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -202,6 +230,43 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
                     }
                 })?;
             Done::value(&found)
+        }
+        Req::Rotated {
+            main,
+            domain,
+            user,
+            kind,
+            generation,
+        } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            if !["access", "error"].contains(&kind.as_str()) {
+                return Err(Fault::refused("log kind", &kind));
+            }
+            if !(1..=obs::ROTATED_GENERATIONS).contains(&generation) {
+                return Err(Fault::refused("log generation", &generation.to_string()));
+            }
+            let found = obs::as_log_user(cfg, &main, &user, || {
+                match obs::rotated_log_file(cfg, &main, &domain, &kind, generation) {
+                    Ok(f) => {
+                        use std::os::unix::fs::MetadataExt;
+                        let m = f.metadata()?;
+                        let meta = RotatedMeta {
+                            mtime: m.mtime(),
+                            size: m.len(),
+                            compressed: generation >= 2,
+                        };
+                        Ok(Some((f, meta)))
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(e),
+                }
+            })?;
+            match found {
+                Some((file, meta)) => {
+                    Ok(Done::value(&Some(meta))?.with_fds(vec![OwnedFd::from(file)]))
+                }
+                None => Done::value(&None::<RotatedMeta>),
+            }
         }
         Req::Prepare { main, domain, user } => {
             check_file_request(ctx, &main, &domain, &user)?;
@@ -351,6 +416,37 @@ impl Host {
             inode: inode.map(str::to_owned),
             end,
         }))
+    }
+
+    /// The rotated copy `generation` (1-14) of an nginx log, open for reading; `None` when it
+    /// does not exist (no older copy follows either).
+    pub fn logs_rotated(
+        &self,
+        main: &str,
+        domain: &str,
+        user: &str,
+        kind: &str,
+        generation: u8,
+    ) -> Result<Option<RotatedLog>, Fault> {
+        let answer = self.call_with::<Option<RotatedMeta>>(
+            Request::Logs(Req::Rotated {
+                main: main.into(),
+                domain: domain.into(),
+                user: user.into(),
+                kind: kind.into(),
+                generation,
+            }),
+            &[],
+        )?;
+        let mut fds = answer.fds;
+        match (answer.value, fds.pop(), fds.is_empty()) {
+            (Some(meta), Some(fd), true) => Ok(Some(RotatedLog {
+                file: std::fs::File::from(fd),
+                meta,
+            })),
+            (None, None, _) => Ok(None),
+            _ => Err(Fault::unavailable("unexpected descriptors from the helper")),
+        }
     }
 
     pub fn logs_follow_open(
@@ -763,6 +859,112 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(other.lines.is_empty() && other.start == 0);
+    }
+
+    #[test]
+    fn rotated_requests_are_checked_and_open_only_the_named_generation() {
+        use std::io::Read;
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        site(tmp.path());
+        let logs = tmp.path().join("nginx/sitelogs/a.test");
+        fs::write(logs.join("access.log.1"), "old one\nold two\n").unwrap();
+        fs::write(logs.join("access.log.2.gz"), b"gz bytes").unwrap();
+        fs::write(logs.join("b.test/error.log.14.gz"), b"deep").unwrap();
+        let ctx = ctx(tmp.path());
+        let rotated =
+            |main: &str, domain: &str, user: &str, kind: &str, generation: u8| Req::Rotated {
+                main: main.into(),
+                domain: domain.into(),
+                user: user.into(),
+                kind: kind.into(),
+                generation,
+            };
+        // Only generations 1 to 14 exist; the number is all that names the file.
+        for generation in [0, 15, 16, 100, 255] {
+            assert_refused(
+                &ctx,
+                rotated("a.test", "a.test", "m1", "access", generation),
+            );
+        }
+        for bad in ["a.test;id", "../x", ""] {
+            assert_refused(&ctx, rotated(bad, "a.test", "m1", "access", 1));
+            assert_refused(&ctx, rotated("a.test", bad, "m1", "access", 1));
+        }
+        for bad in ["root", "m1;id", "m0", "../m1"] {
+            assert_refused(&ctx, rotated("a.test", "a.test", bad, "access", 1));
+        }
+        for kind in [
+            "php-slow",
+            "php-error",
+            "node",
+            "access.log",
+            "../../etc/shadow",
+            "",
+        ] {
+            assert_refused(&ctx, rotated("a.test", "a.test", "m1", kind, 1));
+        }
+        // A generation that is not a small integer does not even decode (the helper's wire).
+        for bad in ["-1", "256", "1.5", "\"1\"", "null"] {
+            let json = format!(
+                r#"{{"logs":{{"rotated":{{"main":"a.test","domain":"a.test","user":"m1","kind":"access","generation":{bad}}}}}}}"#
+            );
+            assert!(serde_json::from_str::<Request>(&json).is_err(), "{bad}");
+        }
+        let host = Host::Local(std::sync::Arc::new(ctx));
+        // `.1` is plain, the others gzip; the descriptor reads the file and the meta describes it.
+        let one = host
+            .logs_rotated("a.test", "a.test", "m1", "access", 1)
+            .unwrap()
+            .unwrap();
+        assert!(!one.meta.compressed && one.meta.size == 16 && one.meta.mtime > 0);
+        let mut text = String::new();
+        { one.file }.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "old one\nold two\n");
+        let two = host
+            .logs_rotated("a.test", "a.test", "m1", "access", 2)
+            .unwrap()
+            .unwrap();
+        assert!(two.meta.compressed && two.meta.size == 8);
+        // An additional domain has its own folder; a missing copy is `None`, not an error.
+        let deep = host
+            .logs_rotated("a.test", "b.test", "m1", "error", 14)
+            .unwrap();
+        assert!(deep.is_some_and(|d| d.meta.compressed));
+        assert!(
+            host.logs_rotated("a.test", "a.test", "m1", "access", 3)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            host.logs_rotated("a.test", "a.test", "m1", "error", 1)
+                .unwrap()
+                .is_none()
+        );
+
+        // A symlink in place of a rotated copy is never followed, whoever made it and wherever
+        // it points; neither is a link in place of a folder, nor a second hard link.
+        let secret = tmp.path().join("secret");
+        fs::write(&secret, "not a log").unwrap();
+        symlink(&secret, logs.join("access.log.3.gz")).unwrap();
+        symlink(&secret, logs.join("error.log.1")).unwrap();
+        symlink("/etc/hostname", logs.join("error.log.2.gz")).unwrap();
+        for (kind, generation) in [("access", 3), ("error", 1), ("error", 2)] {
+            let got = host.logs_rotated("a.test", "a.test", "m1", kind, generation);
+            assert!(got.is_err(), "{kind}.{generation} followed a link");
+        }
+        fs::hard_link(logs.join("access.log.1"), tmp.path().join("second-name")).unwrap();
+        assert!(
+            host.logs_rotated("a.test", "a.test", "m1", "access", 1)
+                .is_err()
+        );
+        fs::remove_dir_all(logs.join("b.test")).unwrap();
+        symlink(tmp.path(), logs.join("b.test")).unwrap();
+        fs::write(tmp.path().join("error.log.14.gz"), b"outside").unwrap();
+        assert!(
+            host.logs_rotated("a.test", "b.test", "m1", "error", 14)
+                .is_err()
+        );
     }
 
     #[test]

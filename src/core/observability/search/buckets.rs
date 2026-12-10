@@ -88,6 +88,14 @@ pub struct Bucket {
     pub error: u64,
 }
 impl Bucket {
+    /// Adds the counts of the same bucket from another tally.
+    pub fn merge(&mut self, o: &Bucket) {
+        self.s2xx += o.s2xx;
+        self.s3xx += o.s3xx;
+        self.s4xx += o.s4xx;
+        self.s5xx += o.s5xx;
+        self.error += o.error;
+    }
     pub fn add(&mut self, p: &Parsed) {
         match (p.kind, p.status.map(|s| s / 100)) {
             (Kind::Error, _) | (_, None) => self.error += 1,

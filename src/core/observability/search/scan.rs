@@ -1,12 +1,18 @@
 //! The scan: files are read backwards in windows, always the file whose unread part is newest,
-//! so a spent byte budget costs the oldest lines of every site and not all of one site.
+//! so a spent byte budget costs the oldest lines of every site and not all of one site. After
+//! its current file a source continues with the rotated copies, newest first (`.1` backwards
+//! like the current file, the gzip ones whole, see [`super::rotated`]).
 use super::{
     Line, SCAN_BUDGET,
     buckets::{Bucket, Buckets},
     line::{self, Kind, Parsed},
     query::Filter,
+    rotated::{self, GzEnd},
 };
-use crate::hosting::observability::Chunk;
+use crate::{
+    hosting::observability::{Chunk, ROTATED_GENERATIONS, chunk_back},
+    privsep::ops::logs::{CHUNK_BYTES, RotatedLog},
+};
 use chrono::TimeZone;
 use std::{cmp::Reverse, collections::BinaryHeap, io, time::Instant};
 
@@ -28,7 +34,16 @@ pub struct Source {
 pub struct Cursor {
     time: i64,
     rank: u32,
+    /// Position in the source: the file's generation (older files order first) above the byte
+    /// offset in that file, see [`position`].
     offset: u64,
+}
+/// Bits of a file offset in a cursor's position (256 TB, far above any log).
+const OFFSET_BITS: u32 = 48;
+/// The position of a line of a source: later (newer) files and later lines in a file are greater.
+fn position(generation: u8, offset: u64) -> u64 {
+    let newer = u64::from(ROTATED_GENERATIONS + 1 - generation);
+    (newer << OFFSET_BITS) | offset.min((1 << OFFSET_BITS) - 1)
 }
 impl Cursor {
     pub fn parse(s: &str) -> Result<Self, String> {
@@ -60,6 +75,9 @@ pub struct Plan<'a> {
     pub budget: u64,
     /// When to stop reading, whatever is left (`None`: no wall-clock limit).
     pub deadline: Option<Instant>,
+    /// When the search started (Unix seconds). A rotated copy written after that was created by a
+    /// rotation during the scan: the lines of the current file moved into it, so it is not read.
+    pub started: i64,
 }
 impl<'a> Plan<'a> {
     pub fn new(filter: &'a Filter, grid: Buckets, limit: usize) -> Self {
@@ -71,6 +89,7 @@ impl<'a> Plan<'a> {
             after: None,
             budget: SCAN_BUDGET,
             deadline: None,
+            started: i64::MAX,
         }
     }
 }
@@ -82,6 +101,11 @@ pub struct Outcome {
     pub scanned_bytes: u64,
     pub truncated: Option<&'static str>,
     pub next_before: Option<String>,
+    /// Rotated files that could not be read (or not completely): see [`rotated`].
+    pub damaged: usize,
+    /// With `scan_limit` or `time_limit`: everything newer than this was scanned in every file
+    /// (`None`: some file was not reached at all).
+    pub reached: Option<i64>,
 }
 
 struct State {
@@ -90,6 +114,29 @@ struct State {
     /// Time of the oldest line read so far: the unread part is older (`None`: nothing read).
     frontier: Option<i64>,
     done: bool,
+    /// 0: the live file, 1-14: the rotated copies.
+    generation: u8,
+    /// Done, but older lines of it were left unread for want of budget (`frontier` says where).
+    cut: bool,
+}
+impl State {
+    fn new() -> Self {
+        State {
+            end: None,
+            inode: None,
+            frontier: None,
+            done: false,
+            generation: 0,
+            cut: false,
+        }
+    }
+    /// The next older file of the source.
+    fn older(&mut self) {
+        self.generation += 1;
+        self.end = None;
+        self.inode = None;
+        self.done |= self.generation > ROTATED_GENERATIONS;
+    }
 }
 
 /// A candidate page line, ordered by its cursor key.
@@ -117,33 +164,104 @@ impl Ord for Candidate {
 /// Longest raw line returned.
 const MAX_RAW: usize = 8192;
 
-/// Scans `sources`. `read(source, inode, end)` is one window of one file (the helper request);
-/// a file that cannot be read ends that source, and if no file at all could be read the first
-/// error is returned.
+/// What a scan collects: the histogram of every match and the newest `limit + 1` lines after the
+/// cursor (the extra one says whether more follow). The page is a bounded heap, so lines may be
+/// offered in any order: a gzip file reads forward into an `Acc` of its own, merged when the file
+/// is complete (a file cut short must not leave a hole of its newest lines under older ones).
+pub(super) struct Acc<'a> {
+    plan: &'a Plan<'a>,
+    histogram: Vec<Bucket>,
+    page: BinaryHeap<Reverse<Candidate>>,
+}
+impl<'a> Acc<'a> {
+    pub(super) fn new(plan: &'a Plan<'a>) -> Self {
+        Acc {
+            plan,
+            histogram: plan.grid.empty(),
+            page: BinaryHeap::new(),
+        }
+    }
+
+    /// One line of file `generation` of `src`, at `offset` in it.
+    pub(super) fn take<Tz: TimeZone>(
+        &mut self,
+        src: &Source,
+        generation: u8,
+        offset: u64,
+        raw: &str,
+        tz: &Tz,
+    ) {
+        let plan = self.plan;
+        // Cheap test on the text first: most lines of a busy site fail it.
+        if !plan.filter.text_matches(raw) {
+            return;
+        }
+        let Some(p) = line::parse(src.kind, raw, tz) else {
+            return;
+        };
+        let t = p.time.timestamp();
+        if t < plan.grid.start || plan.upper.is_some_and(|u| t > u) {
+            return;
+        }
+        if !plan.filter.fields_match(&p) {
+            return;
+        }
+        if let Some(b) = plan.grid.index(t) {
+            self.histogram[b].add(&p);
+        }
+        let key = Cursor {
+            time: t,
+            rank: src.rank,
+            offset: position(generation, offset),
+        };
+        self.offer(key, || to_line(src, p, raw));
+    }
+
+    fn offer(&mut self, key: Cursor, line: impl FnOnce() -> Line) {
+        let limit = self.plan.limit;
+        if self.plan.after.is_some_and(|c| key >= c) {
+            return;
+        }
+        if self.page.len() > limit && self.page.peek().is_some_and(|Reverse(min)| key <= min.key) {
+            return;
+        }
+        self.page.push(Reverse(Candidate { key, line: line() }));
+        if self.page.len() > limit + 1 {
+            self.page.pop();
+        }
+    }
+
+    /// Adds everything `other` collected.
+    pub(super) fn merge(&mut self, other: Acc) {
+        for (to, from) in self.histogram.iter_mut().zip(&other.histogram) {
+            to.merge(from);
+        }
+        for Reverse(c) in other.page {
+            self.offer(c.key, || c.line);
+        }
+    }
+}
+
+/// Scans `sources`. `read(source, inode, end)` is one window of the live file of a source (the
+/// helper request); `open(source, generation)` its rotated copy `generation` (1-14, `None`: no
+/// such copy, so no older one either). A live file that cannot be read ends that source, and if
+/// no live file at all could be read the first error is returned; a rotated copy that cannot be
+/// read is skipped and counted in `damaged`.
 pub fn scan<Tz: TimeZone>(
     sources: &[Source],
     plan: &Plan,
     tz: &Tz,
     mut read: impl FnMut(&Source, Option<&str>, Option<u64>) -> io::Result<Option<Chunk>>,
+    mut open: impl FnMut(&Source, u8) -> io::Result<Option<RotatedLog>>,
 ) -> io::Result<Outcome> {
-    let grid = plan.grid;
-    let window_start = grid.start;
-    let mut histogram = grid.empty();
-    // The newest `limit + 1` lines after the cursor; the extra one says whether more follow.
-    let mut page: BinaryHeap<Reverse<Candidate>> = BinaryHeap::new();
-    let mut states: Vec<State> = sources
-        .iter()
-        .map(|_| State {
-            end: None,
-            inode: None,
-            frontier: None,
-            done: false,
-        })
-        .collect();
+    let window_start = plan.grid.start;
+    let mut acc = Acc::new(plan);
+    let mut states: Vec<State> = sources.iter().map(|_| State::new()).collect();
     let mut scanned = 0u64;
     let mut budget_hit = false;
     let mut time_hit = false;
     let mut reads = 0usize;
+    let mut damaged = 0usize;
     let mut first_error: Option<io::Error> = None;
 
     loop {
@@ -165,25 +283,96 @@ pub fn scan<Tz: TimeZone>(
         }
         let src = &sources[i];
         let st = &mut states[i];
-        let chunk = match read(src, st.inode.as_deref(), st.end) {
-            Ok(Some(c)) => {
-                reads += 1;
-                c
+        let generation = st.generation;
+        let chunk = if generation == 0 {
+            match read(src, st.inode.as_deref(), st.end) {
+                Ok(Some(c)) => {
+                    reads += 1;
+                    c
+                }
+                Ok(None) => {
+                    reads += 1;
+                    st.done = true;
+                    continue;
+                }
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                    st.done = true;
+                    continue;
+                }
             }
-            Ok(None) => {
-                reads += 1;
+        } else {
+            let rot = match open(src, generation) {
+                Ok(Some(r)) => r,
+                Ok(None) => {
+                    st.done = true;
+                    continue;
+                }
+                Err(_) => {
+                    damaged += 1;
+                    st.older();
+                    continue;
+                }
+            };
+            // Nothing in a copy is newer than its mtime, and the older copies are older still.
+            if rot.meta.mtime < window_start || rot.meta.mtime > plan.started {
                 st.done = true;
                 continue;
             }
-            Err(e) => {
-                first_error.get_or_insert(e);
-                st.done = true;
+            if rot.meta.compressed {
+                let got = rotated::read_gz(
+                    rot.file,
+                    rot.meta.size,
+                    (src, generation),
+                    plan,
+                    tz,
+                    plan.budget - scanned,
+                    &mut acc,
+                );
+                scanned += got.scanned;
+                if got.oldest.is_some() {
+                    st.frontier = got.oldest;
+                }
+                match got.end {
+                    GzEnd::Complete if got.oldest.is_some_and(|o| o < window_start) => {
+                        st.done = true;
+                    }
+                    GzEnd::Complete => st.older(),
+                    GzEnd::Cut => {
+                        st.done = true;
+                        st.cut = true;
+                        budget_hit = true;
+                    }
+                    GzEnd::Damaged => {
+                        damaged += 1;
+                        st.older();
+                    }
+                    GzEnd::Budget => {
+                        budget_hit = true;
+                        break;
+                    }
+                    GzEnd::Time => {
+                        time_hit = true;
+                        break;
+                    }
+                }
                 continue;
+            }
+            match chunk_back(rot.file, st.inode.as_deref(), st.end, CHUNK_BYTES as u64) {
+                Ok(c) => c,
+                Err(_) => {
+                    damaged += 1;
+                    st.older();
+                    continue;
+                }
             }
         };
         scanned += chunk.end.saturating_sub(chunk.start);
         // A window must move back; anything else is a file that changed under us.
         let stuck = chunk.start != 0 && st.end.is_some_and(|prev| chunk.start >= prev);
+        // Another file than the one being read (a rotation): a scan that went on would read
+        // lines twice.
+        let swapped = st.inode.as_deref().is_some_and(|prev| prev != chunk.inode);
         st.inode = Some(chunk.inode);
         st.end = Some(chunk.start);
         // Lines are chronological: the first one that parses is the oldest of the window.
@@ -193,45 +382,14 @@ pub fn scan<Tz: TimeZone>(
             .find_map(|(_, raw)| line::parse(src.kind, raw, tz))
             .map(|p| p.time.timestamp());
         for (offset, raw) in chunk.lines.iter().rev() {
-            // Cheap test on the text first: most lines of a busy site fail it.
-            if !plan.filter.text_matches(raw) {
-                continue;
-            }
-            let Some(p) = line::parse(src.kind, raw, tz) else {
-                continue;
-            };
-            let t = p.time.timestamp();
-            if t < window_start || plan.upper.is_some_and(|u| t > u) {
-                continue;
-            }
-            if !plan.filter.fields_match(&p) {
-                continue;
-            }
-            if let Some(b) = grid.index(t) {
-                histogram[b].add(&p);
-            }
-            let key = Cursor {
-                time: t,
-                rank: src.rank,
-                offset: *offset,
-            };
-            if plan.after.is_some_and(|c| key >= c) {
-                continue;
-            }
-            if page.len() > plan.limit && page.peek().is_some_and(|Reverse(min)| key <= min.key) {
-                continue;
-            }
-            page.push(Reverse(Candidate {
-                key,
-                line: to_line(src, p, raw),
-            }));
-            if page.len() > plan.limit + 1 {
-                page.pop();
-            }
+            acc.take(src, generation, *offset, raw, tz);
         }
         st.frontier = oldest.or(st.frontier);
-        if stuck || chunk.start == 0 || oldest.is_some_and(|o| o < window_start) {
+        if stuck || swapped || oldest.is_some_and(|o| o < window_start) {
             st.done = true;
+        } else if chunk.start == 0 {
+            // The start of this file, still inside the window: the rotated copy continues.
+            st.older();
         }
     }
     if reads == 0
@@ -240,6 +398,20 @@ pub fn scan<Tz: TimeZone>(
         return Err(e);
     }
 
+    // Everything newer than the latest of the frontiers of the files left unfinished is complete.
+    let reached = (budget_hit || time_hit)
+        .then(|| {
+            states
+                .iter()
+                .filter(|s| !s.done || s.cut)
+                .map(|s| s.frontier)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|f| f.into_iter().max())
+        })
+        .flatten();
+    let Acc {
+        page, histogram, ..
+    } = acc;
     let mut ordered: Vec<Candidate> = page.into_iter().map(|Reverse(c)| c).collect();
     ordered.sort_by_key(|c| Reverse(c.key));
     let more = ordered.len() > plan.limit;
@@ -262,6 +434,8 @@ pub fn scan<Tz: TimeZone>(
         scanned_bytes: scanned,
         truncated,
         next_before,
+        damaged,
+        reached,
     })
 }
 

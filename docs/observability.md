@@ -42,11 +42,13 @@ bar. `limit` is 1-1000 (default 200).
 The answer: `lines` (newest first: `time`, `site`, `subscription_id`, `kind`, `status`,
 `method`, `path`, `ip`, `bytes`, `ua`, `message` and `level` for error lines, `raw`), `histogram`
 (about 60 buckets over the window: `start`, `s2xx` (with 1xx), `s3xx`, `s4xx`, `s5xx`, `error`),
-`bucket_seconds`, `from`/`to`, `scanned_bytes`, `files`, `truncated` and `next_before`. `ip` and
+`bucket_seconds`, `from`/`to`, `scanned_bytes`, `files`, `truncated`, `next_before`,
+`searched_back_to` (with `scan_limit`/`time_limit`: everything newer than this was scanned in
+every file) and `damaged_files` (rotated files skipped or not read completely). `ip` and
 `path` are as the log has them, like the per-domain log view (the query string only when the
 domain's access log mode keeps it); nothing is masked.
 
-**Bounded scan.** Each site's `access.log` and `error.log` is read backwards from its end in
+**Bounded scan.** Each site's `access.log` and `error.log`, then its rotated copies, are read; the live file is read backwards from its end in
 windows of 512 KiB through one helper request (`logs.chunk`, read as the subscription's user like
 every other log read), always the file whose unread part is newest, so the sites interleave by
 time. A file is left when it reaches the start of the window or of the file; at most 256 MB are
@@ -61,9 +63,26 @@ matching line in the scanned part of the window, not only the returned ones, so 
 unless `truncated` is `scan_limit` or `time_limit`. Paging with `before` is stable within one second (the cursor
 is time, source and file offset).
 
-Only the live `access.log` and `error.log` are searched: rotated files (`*.1`, `*.gz`) are not
-read by any log reader of the panel. With daily rotation a `7d` range therefore reaches back to
-the last rotation. Error log lines carry no time zone; they are read in the server's local zone
+**Rotated files are searched too.** After the live file a site continues with the copies
+logrotate keeps (`rotate 14`, `delaycompress`, `copytruncate`, see below): `<kind>.log.1` (plain)
+and `<kind>.log.2.gz` to `<kind>.log.14.gz`, newest first, until the start of the window. A copy
+whose last write (mtime) is older than the window start is not opened, nor are the older ones; a
+copy missing ends the walk of that site. The files are opened through one more helper request,
+`logs.rotated`, which takes a **number** (1-14, validated by the helper) and builds the file name
+itself under the site's root-owned log folder, as the subscription's user, `O_NOFOLLOW` on every
+component, plain single-link files only: a client never names a file or path. `.1` is read
+backwards in windows like the live file; a gzip file cannot be read backwards, so it is inflated
+once, forward, as a stream (line by line, at most 64 KiB kept per line, never the whole file in
+memory) and its matches are merged only when the file was read completely. The limits stay the
+same for the whole search, rotated files included: 256 MB, 20 s, two searches at a time. A gzip
+file counts the **inflated** bytes it is read through against the 256 MB; one whose size (from its
+trailer) exceeds what is left has its oldest part skipped, so a spent budget costs the oldest
+lines as elsewhere (`truncated: scan_limit`). A damaged or unreadable rotated file is skipped and
+counted in `damaged_files`; it never fails the search. A copy written after the search began (a
+rotation during the scan moved the live lines into it) is not read, so no line is seen twice.
+The flate2 crate (already a dependency) does the inflating.
+
+Error log lines carry no time zone; they are read in the server's local zone
 (`TZ`) and shown in UTC like every other time. Unparseable lines (a malformed access line, an
 error log continuation line) are skipped. Live view in the UI polls this same search every
 3 seconds (every two search durations when a search takes longer than 1.5 seconds).

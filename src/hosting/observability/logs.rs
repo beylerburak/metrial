@@ -15,10 +15,50 @@ use std::{
 /// home. Every component is opened with `O_NOFOLLOW` through retained directory descriptors, so
 /// a rename race cannot redirect the read.
 pub fn log_file(cfg: &HostingConfig, main: &str, domain: &str, kind: &str) -> io::Result<File> {
+    open_log(cfg, main, domain, kind, None)
+}
+
+/// Generations logrotate keeps (`rotate 14` in the policy this panel writes, see
+/// [`super::config`]): the rotated files are `<kind>.log.1` and `<kind>.log.2.gz` to
+/// `<kind>.log.14.gz`.
+pub const ROTATED_GENERATIONS: u8 = 14;
+
+/// The name of a rotated copy of `file` (`access.log`): `.1` is not compressed yet
+/// (`delaycompress`), the older ones are gzip. Built here from a number, never from input.
+pub fn rotated_name(file: &str, generation: u8) -> io::Result<String> {
+    match generation {
+        1 => Ok(format!("{file}.1")),
+        2..=ROTATED_GENERATIONS => Ok(format!("{file}.{generation}.gz")),
+        _ => Err(io::Error::other("invalid log generation")),
+    }
+}
+
+/// Opens the rotated copy `generation` (1 to [`ROTATED_GENERATIONS`]) of an nginx log, exactly
+/// like [`log_file`]: same directories, `O_NOFOLLOW` on every component, a plain single-link file.
+pub fn rotated_log_file(
+    cfg: &HostingConfig,
+    main: &str,
+    domain: &str,
+    kind: &str,
+    generation: u8,
+) -> io::Result<File> {
+    if !["access", "error"].contains(&kind) {
+        return Err(io::Error::other("invalid log kind"));
+    }
+    open_log(cfg, main, domain, kind, Some(generation))
+}
+
+fn open_log(
+    cfg: &HostingConfig,
+    main: &str,
+    domain: &str,
+    kind: &str,
+    generation: Option<u8>,
+) -> io::Result<File> {
     if !crate::hosting::valid_domain(domain) {
         return Err(io::Error::other("invalid domain"));
     }
-    let (start, components) = match super::sitelogs::components(main, domain, kind)? {
+    let (start, mut components) = match super::sitelogs::components(main, domain, kind)? {
         Some(parts) => (super::sitelogs::root(cfg), parts),
         None => (
             guard::site_dir(&cfg.vhosts_root, main)?
@@ -26,6 +66,11 @@ pub fn log_file(cfg: &HostingConfig, main: &str, domain: &str, kind: &str) -> io
             vec!["logs".to_string(), "php-error.log".to_string()],
         ),
     };
+    if let Some(generation) = generation
+        && let Some(last) = components.last_mut()
+    {
+        *last = rotated_name(last, generation)?;
+    }
     use std::os::unix::fs::OpenOptionsExt;
     let mut dir = std::fs::OpenOptions::new()
         .read(true)
