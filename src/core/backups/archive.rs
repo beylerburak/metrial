@@ -341,7 +341,10 @@ async fn archive_run(
                     .mode(0o600)
                     .open(&temporary)?;
                 hand_over_file(&out);
-                let mut tar = tar::Builder::new(zstd::Encoder::new(out, 3)?);
+                let mut encoder = zstd::Encoder::new(out, 3)?;
+                // A frame checksum lets a restore (and a restore test) notice damaged data.
+                encoder.include_checksum(true)?;
+                let mut tar = tar::Builder::new(encoder);
                 tar.sparse(false);
                 for entry in std::fs::read_dir(stage.path())? {
                     let entry = entry?;
