@@ -1,8 +1,10 @@
 //! Search the nginx logs of every site (admin and staff): a bounded, newest-first scan of the
-//! files the helper reads for us, merged across sites, with a histogram of what matched.
+//! files the helper reads for us (the live log of each site, then its rotated copies), merged
+//! across sites, with a histogram of what matched.
 mod buckets;
 mod line;
 mod query;
+mod rotated;
 mod scan;
 
 use super::{Actor, Core, CoreError, CoreResult, access, blocking};
@@ -26,7 +28,8 @@ use scan::{Cursor, Plan, Source, scan};
 /// Most lines one page returns, and the default.
 pub const MAX_LIMIT: usize = 1000;
 pub const DEFAULT_LIMIT: usize = 200;
-/// Most bytes of log files one search reads, all sites together.
+/// Most bytes of log files one search reads, all sites together (rotated gzip files count what
+/// they inflate to).
 pub const SCAN_BUDGET: u64 = 256 * 1024 * 1024;
 /// Longest one search keeps reading (wall clock); the lines found so far are returned.
 pub const SCAN_TIME: Duration = Duration::from_secs(20);
@@ -90,6 +93,11 @@ pub struct Search {
     /// `time_limit` (the time did).
     pub truncated: Option<&'static str>,
     pub next_before: Option<String>,
+    /// With `scan_limit` or `time_limit`: how far back the search got, everything newer than this
+    /// was scanned in every file (absent when some file was not reached at all).
+    pub searched_back_to: Option<DateTime<Utc>>,
+    /// Rotated log files that were skipped (unreadable) or not read completely (damaged gzip).
+    pub damaged_files: usize,
 }
 
 fn ts(secs: i64) -> DateTime<Utc> {
@@ -166,10 +174,20 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
         plan.upper = upper;
         plan.after = after;
         plan.deadline = Some(Instant::now() + SCAN_TIME);
-        scan(&sources, &plan, &chrono::Local, |s, inode, end| {
-            host.logs_chunk(&s.main, &s.site, &s.user, s.kind.as_str(), inode, end)
-                .map_err(std::io::Error::from)
-        })
+        plan.started = now;
+        scan(
+            &sources,
+            &plan,
+            &chrono::Local,
+            |s, inode, end| {
+                host.logs_chunk(&s.main, &s.site, &s.user, s.kind.as_str(), inode, end)
+                    .map_err(std::io::Error::from)
+            },
+            |s, generation| {
+                host.logs_rotated(&s.main, &s.site, &s.user, s.kind.as_str(), generation)
+                    .map_err(std::io::Error::from)
+            },
+        )
     })
     .await?;
     Ok(Search {
@@ -182,8 +200,12 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
         files,
         truncated: outcome.truncated,
         next_before: outcome.next_before,
+        searched_back_to: outcome.reached.map(ts),
+        damaged_files: outcome.damaged,
     })
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rotated;
