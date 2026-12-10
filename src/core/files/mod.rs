@@ -238,6 +238,7 @@ pub struct DiskUsage {
 pub async fn usage(core: &Core, subscription_id: i64) -> CoreResult<DiskUsage> {
     let site = site(core, subscription_id).await?;
     let u: Usage = call(core, &site, base_limits(), FilesOp::Usage).await?;
+    store_usage(core, subscription_id, u.bytes).await;
     Ok(DiskUsage {
         bytes: u.bytes,
         entries: u.entries,
@@ -246,12 +247,25 @@ pub async fn usage(core: &Core, subscription_id: i64) -> CoreResult<DiskUsage> {
     })
 }
 
+/// Keeps the measurement for the attention list and the subscription health, which never
+/// walk the home themselves. Best effort: a failed write only leaves the older value.
+pub(crate) async fn store_usage(core: &Core, subscription_id: i64, bytes: u64) {
+    let _ = sqlx::query(
+        "UPDATE subscriptions SET disk_used_bytes = $2, disk_checked_at = now() WHERE id = $1",
+    )
+    .bind(subscription_id)
+    .bind(i64::try_from(bytes).unwrap_or(i64::MAX))
+    .execute(&core.db)
+    .await;
+}
+
 /// Bytes still free under the plan quota; `u64::MAX` without a quota.
 pub(crate) async fn free_bytes(core: &Core, site: &Site) -> CoreResult<u64> {
     let Some(quota) = site.quota() else {
         return Ok(u64::MAX);
     };
     let used: Usage = call(core, site, base_limits(), FilesOp::Usage).await?;
+    store_usage(core, site.id, used.bytes).await;
     Ok(quota.saturating_sub(used.bytes))
 }
 

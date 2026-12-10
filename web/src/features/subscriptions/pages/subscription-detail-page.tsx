@@ -45,6 +45,7 @@ import { useMessages } from "@/i18n"
 import { SubscriptionContainerTier } from "../components/subscription-container-tier"
 import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
 import { SubscriptionActions } from "../components/subscription-actions"
+import { SubscriptionHealthSection } from "../components/subscription-health"
 import { SubscriptionHosting } from "../components/subscription-hosting"
 import { SubscriptionMeta } from "../components/subscription-meta"
 import { SubscriptionStatusBadge } from "../components/subscription-status-badge"
@@ -191,6 +192,7 @@ export function SubscriptionDetailPage() {
                       ) : undefined
                     }
                   />
+                  <SubscriptionHealthSection id={subscription.id} />
                   <SubscriptionSummary
                     subscription={subscription}
                     onEdit={() => setEditing(true)}

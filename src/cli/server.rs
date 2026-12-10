@@ -5,13 +5,18 @@ use super::output::{Table, fields};
 use super::run::show;
 use crate::core::{
     Core, CoreResult,
-    server::{self, Health, Overview, SearchHit, SearchQuery},
+    server::{
+        self, Health, Overview, SearchHit, SearchQuery,
+        attention::{Attention, AttentionList},
+    },
 };
 
 #[derive(Debug, PartialEq)]
 pub enum ServerOp {
     Status,
     Overview,
+    /// `metrial attention`: what needs looking at across the server.
+    Attention,
     Search(SearchQuery),
 }
 
@@ -35,6 +40,12 @@ pub async fn run(core: &Core, op: ServerOp, as_json: bool) -> CoreResult<()> {
     match op {
         ServerOp::Status => show(as_json, &server::status(core).await?, status_text),
         ServerOp::Overview => show(as_json, &server::overview(core).await?, overview_text),
+        ServerOp::Attention => {
+            let items = server::attention::for_actor(core, &crate::core::Actor::Cli, None).await?;
+            show(as_json, &AttentionList::new(items), |l| {
+                attention_text(&l.items)
+            })
+        }
         ServerOp::Search(q) => show(as_json, &server::search(core, &q).await?, |hits| {
             hits_table(hits)
         }),
@@ -163,23 +174,36 @@ fn overview_text(o: &Overview) -> String {
             ),
         ),
     ]);
+    out.push_str("\nneeds attention\n");
+    out.push_str(&attention_table(&o.attention));
+    out
+}
+
+/// Severity, kind, what it is about (the subscription's domain in brackets when it differs)
+/// and a short detail.
+pub(super) fn attention_table(items: &[Attention]) -> String {
     let mut t = Table::new(&["SEVERITY", "KIND", "TARGET", "DETAIL"]);
-    for a in &o.attention {
-        let detail = match (&a.error, a.days_left) {
-            (Some(e), _) => e.lines().next().unwrap_or_default().to_string(),
-            (None, Some(d)) => format!("{d} day(s) left"),
+    for a in items {
+        let detail = match (&a.error, a.days_left, a.percent) {
+            (Some(e), _, _) => e.lines().next().unwrap_or_default().to_string(),
+            (None, _, Some(p)) => format!("{p}% of the disk limit"),
+            (None, Some(d), _) => format!("{d} day(s) left"),
             _ => String::new(),
         };
-        t.row(vec![
-            a.severity.into(),
-            a.kind.into(),
-            a.label.clone(),
-            detail,
-        ]);
+        let target = match &a.subscription_domain {
+            Some(s) if *s != a.label => format!("{} ({s})", a.label),
+            _ => a.label.clone(),
+        };
+        t.row(vec![a.severity.into(), a.kind.into(), target, detail]);
     }
-    out.push_str("\nneeds attention\n");
-    out.push_str(&t.render());
-    out
+    t.render()
+}
+
+fn attention_text(items: &[Attention]) -> String {
+    if items.is_empty() {
+        return "all good\n".into();
+    }
+    attention_table(items)
 }
 
 fn hits_table(hits: &[SearchHit]) -> String {

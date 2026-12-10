@@ -60,6 +60,7 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/mailboxes", Own),
     // One subscription and what belongs to it.
     ("GET", "/subscriptions/{id}/stats", Subscription),
+    ("GET", "/subscriptions/{id}/health", Subscription),
     ("GET", "/subscriptions/{id}/resources", Subscription),
     ("GET", "/subscriptions/{id}", Subscription),
     ("GET", "/subscriptions/{id}/git", Subscription),
@@ -165,6 +166,8 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),
+    // What needs attention across the server (core refuses customers).
+    ("GET", "/attention", Own),
 ];
 
 fn matches(pattern: &str, path: &str) -> bool {
@@ -530,6 +533,7 @@ pub(crate) mod tests {
             (Method::POST, "/domains/{id}/mail/disable"),
             (Method::GET, "/server/overview"),
             (Method::GET, "/server/status"),
+            (Method::GET, "/attention"),
         ] {
             assert!(staff_allows(m.clone(), p), "staff must reach {m} {p}");
         }
@@ -621,6 +625,7 @@ pub(crate) mod tests {
             "PUT /subscriptions/{id}/tags",
             "GET /server/overview",
             "GET /server/status",
+            "GET /attention",
             "POST /users/{id}/disable",
             "POST /users/{id}/enable",
             "POST /users/{id}/password",

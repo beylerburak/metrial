@@ -37,6 +37,7 @@ use Arg::*;
 const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
     ("subscription_list", &[]),
     ("subscription_show", &[("subscription", Subscription)]),
+    ("subscription_health", &[("subscription", Subscription)]),
     ("action_list", &[("subscription", Subscription)]),
     ("search", &[]),
     ("git_list", &[("subscription", Subscription)]),
@@ -228,6 +229,7 @@ const STAFF_TOOLS: &[&str] = &[
     "server_overview",
     "server_status",
     "system_version",
+    "attention_list",
 ];
 
 /// Customer tools that stay with admins: backup destinations (and Google OAuth).

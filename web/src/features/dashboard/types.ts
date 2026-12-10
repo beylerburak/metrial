@@ -1,30 +1,4 @@
-export type AttentionKind =
-  | "subscription.expiring"
-  | "subscription.expired"
-  | "certificate.expiring"
-  | "certificate.expired"
-  | "certificate.renew_failed"
-  | "deployment.failed"
-  | "subscription.provision_failed"
-  | "subscription.suspended"
-  | "backup.failed"
-
-export type Severity = "critical" | "warning"
-
-export type Attention = {
-  /** A known kind, or a newer one this UI shows generically. */
-  kind: AttentionKind | (string & {})
-  severity: Severity
-  /** Domain or subscription it is about. */
-  label: string
-  subscription_id: number | null
-  domain_id: number | null
-  deployment_id: number | null
-  notification_id: number | null
-  at: string | null
-  days_left: number | null
-  error: string | null
-}
+import type { Attention } from "@/features/attention"
 
 export type Overview = {
   subscriptions: {

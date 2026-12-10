@@ -223,7 +223,10 @@ fn core_tools() -> Vec<Tool> {
             .optional("notes", string("Free-form notes.")),
         Tool::new("customer_remove", Destructive, "Delete a customer. Refused while they have subscriptions.")
             .param("customer", key("Customer id or email.")),
-        Tool::new("subscription_list", Read, "List subscriptions (domain, status, customer, plan, system user). A subscription without a customer (customer_id null) is the platform owner's own."),
+        Tool::new("subscription_list", Read, "List subscriptions (domain, status, customer, plan, system user, attention: {critical, warning} counts of what needs looking at). A subscription without a customer (customer_id null) is the platform owner's own.")
+            .optional("attention", boolean("Only subscriptions with something that needs attention.")),
+        Tool::new("subscription_health", Read, "Is it OK? One subscription's status, certificate (valid/expiring/expired/selfsigned/none, days left), last backup, uptime of the main domain (7 days), disk use against the plan limit, PHP version and the list of things that need attention (kind, severity, label, domain, tab).")
+            .param("subscription", subscription()),
         Tool::new("subscription_show", Read, "Show one subscription with its plan limits and document root.")
             .param("subscription", subscription()),
         Tool::new("subscription_create", Write, "Open a subscription: creates the system user, site folders, nginx vhost and (optionally) PHP-FPM pool.")
@@ -582,8 +585,21 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             out(customers::remove(core, actor, id).await?)
         }
         "subscription_list" => {
-            parse::<NoArgs>(args)?;
-            out(crate::core::scoped::subscriptions(core, actor).await?)
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct A {
+                attention: Option<bool>,
+            }
+            let a: A = parse(args)?;
+            out(
+                crate::core::scoped::subscriptions(core, actor, a.attention.unwrap_or(false))
+                    .await?,
+            )
+        }
+        "subscription_health" => {
+            let a: SubArgs = parse(args)?;
+            let id = sub(core, &a.subscription).await?;
+            out(subscriptions::health::health(core, actor, id).await?)
         }
         "subscription_show" => {
             let a: SubArgs = parse(args)?;
@@ -774,7 +790,9 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         _ if name.starts_with("mail_") || name.starts_with("mailbox_") => {
             mail::dispatch(core, actor, name, args).await
         }
-        _ if name.starts_with("server_") || ["system_version", "search"].contains(&name) => {
+        _ if name.starts_with("server_")
+            || ["system_version", "search", "attention_list"].contains(&name) =>
+        {
             server::dispatch(core, actor, name, args)
                 .await
                 .unwrap_or_else(|| {

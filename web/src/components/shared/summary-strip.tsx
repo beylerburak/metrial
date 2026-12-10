@@ -6,6 +6,8 @@ export type SummaryItem = {
   label: string
   /** Short value; truncated when too long. Links are fine. */
   value: ReactNode
+  /** Extra classes for the cell, e.g. `flex-[1.5]` to give a long value more room. */
+  className?: string
 }
 
 /**
@@ -32,7 +34,10 @@ export function SummaryStrip({
         {items.map((item) => (
           <div
             key={item.label}
-            className="flex min-w-40 flex-1 flex-col gap-1 border-t border-l border-gray-alpha-150 px-4 py-3"
+            className={cn(
+              "flex min-w-40 flex-1 flex-col gap-1 border-t border-l border-gray-alpha-150 px-4 py-3",
+              item.className
+            )}
           >
             <dt className="text-xs font-normal text-secondary uppercase">
               {item.label}

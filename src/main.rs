@@ -277,6 +277,8 @@ async fn serve(core: Core) {
 
     core::domains::start_renewal(&core);
     core::domains::start_replacement(&core);
+    // Keeps the stored DNS state and disk measurements the attention list reads fresh.
+    core::subscriptions::health::spawn_refresh_ticker(&core);
     core::cloudflare::start(&core);
 
     // Panel-managed database accounts: bring them to the connection limit stored per database.

@@ -103,9 +103,15 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 format!("customer removed: {}\n", c.email)
             });
         }
-        Op::SubscriptionList => show(as_json, &subscriptions::list(core).await?, |s| {
-            subscription_table(s)
-        }),
+        Op::SubscriptionList { attention } => {
+            let rows = crate::core::scoped::subscriptions(core, actor, attention).await?;
+            show(as_json, &rows, |r| subscription_rows_table(r))
+        }
+        Op::SubscriptionHealth(key) => {
+            let id = subscriptions::resolve(core, &key).await?;
+            let h = subscriptions::health::health(core, actor, id).await?;
+            show(as_json, &h, |h| health_text(&key, h));
+        }
         Op::SubscriptionShow(key) => {
             let id = subscriptions::resolve(core, &key).await?;
             let detail = subscriptions::get(core, id).await?;
@@ -421,6 +427,109 @@ fn owner(s: &Subscription) -> String {
         (Some(name), Some(id)) => format!("{name} (#{id})"),
         _ => format!("{PLATFORM} (no customer)"),
     }
+}
+
+fn subscription_rows_table(rows: &[subscriptions::SubscriptionRow]) -> String {
+    let mut t = Table::new(&[
+        "ID",
+        "DOMAIN",
+        "STATUS",
+        "CUSTOMER",
+        "PLAN",
+        "USER",
+        "PHP",
+        "ENDS",
+        "ATTENTION",
+    ]);
+    for r in rows {
+        let s = &r.subscription;
+        let a = &r.attention;
+        let attention = match (a.critical, a.warning) {
+            (0, 0) => String::new(),
+            (c, 0) => format!("{c} critical"),
+            (0, w) => format!("{w} warning"),
+            (c, w) => format!("{c} critical, {w} warning"),
+        };
+        t.row(vec![
+            s.id.to_string(),
+            s.domain.clone(),
+            status(s),
+            s.customer_name.clone().unwrap_or_else(|| PLATFORM.into()),
+            s.plan_name.clone(),
+            s.sys_user.clone(),
+            if s.php_enabled { "on" } else { "off" }.into(),
+            ends(s),
+            attention,
+        ]);
+    }
+    t.render()
+}
+
+/// `metrial subscription health`: one block, then what needs attention.
+fn health_text(key: &str, h: &subscriptions::health::Health) -> String {
+    use super::server::attention_table;
+    let size = |b: i64| {
+        const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+        let mut v = b as f64;
+        let mut unit = 0;
+        while v >= 1024.0 && unit < UNITS.len() - 1 {
+            v /= 1024.0;
+            unit += 1;
+        }
+        if unit == 0 {
+            format!("{b} B")
+        } else {
+            format!("{v:.1} {}", UNITS[unit])
+        }
+    };
+    let status = match &h.suspend_reason {
+        Some(r) if h.status == "suspended" => format!("suspended ({r})"),
+        _ => h.status.clone(),
+    };
+    let certificate = match (h.certificate.state, h.certificate.days_left) {
+        ("none", _) => format!("none ({})", h.certificate.domain),
+        (state, Some(d)) => format!("{state}, {d} day(s) left ({})", h.certificate.domain),
+        (state, None) => format!("{state} ({})", h.certificate.domain),
+    };
+    let backup = match &h.last_backup {
+        Some(b) => format!("{} ({})", time(&b.at), b.status),
+        None => "never".into(),
+    };
+    let uptime = match &h.uptime {
+        None => "not monitored".into(),
+        Some(u) => {
+            let now = match u.up {
+                Some(true) => "up",
+                Some(false) => "down",
+                None => "no result yet",
+            };
+            match u.percent_7d {
+                Some(p) => format!("{p}% in 7 days, {now}"),
+                None => now.into(),
+            }
+        }
+    };
+    let disk = match (h.disk.used_bytes, h.disk.limit_bytes, h.disk.percent) {
+        (None, ..) => "not measured yet".into(),
+        (Some(u), Some(l), Some(p)) => format!("{} of {} ({p}%)", size(u), size(l)),
+        (Some(u), ..) => format!("{} (no limit)", size(u)),
+    };
+    let mut out = fields(&[
+        ("subscription", key.to_string()),
+        ("status", status),
+        ("certificate", certificate),
+        ("last backup", backup),
+        ("uptime", uptime),
+        ("disk", disk),
+        ("php", h.php_version.clone().unwrap_or_else(|| "off".into())),
+    ]);
+    out.push_str("\nneeds attention\n");
+    out.push_str(&if h.attention.is_empty() {
+        "(none)\n".to_string()
+    } else {
+        attention_table(&h.attention)
+    });
+    out
 }
 
 fn subscription_table(subs: &[Subscription]) -> String {
