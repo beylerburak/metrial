@@ -26,6 +26,16 @@ metrial token list                      # names, key hint, scope, created, last 
 metrial token revoke mcp-agent --yes
 ```
 
+## Health and attention
+
+`subscription_health` (`subscription`; customer tokens on their own subscriptions) returns the
+subscription's status, main-domain certificate state, last backup, 7-day uptime, disk use, PHP
+version and attention items. `attention_list` (admin and staff tokens) returns what needs looking
+at across the server: `{items, counts}`, each item with `kind`, `severity` (`critical|warning`),
+`label`, `subscription_id`, `subscription_domain`, `domain` and `tab`. `subscription_list`
+rows carry `attention: {critical, warning}` and take `attention: true` to keep only those with
+items. All read-only.
+
 ## Command line client
 
 ```sh

@@ -269,8 +269,16 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
   to its page) › page title (`text-foreground`) with a 20px `text-subtle` chevron. `Page` sets
   the second crumb from its `title` (or `crumb`); `usePageCrumb()` from `@/lib/page-crumb` for
   pages without `Page`.
-- Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): "Search ⌘K", "Help";
-  for admins a 32px outline bell with an 8px `#007AFF` unread dot.
+- Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): for admins and staff
+  the **status pill** first, then "Search ⌘K", "Help"; for admins a 32px outline bell with an 8px
+  `#007AFF` unread dot.
+- **Status pill** (`workspace/components/status-pill.tsx`): same height as Search/Help. A
+  `CircleCheck` in `text-status-good` + "All good", or a `CircleAlert` in `text-status-warning`
+  + "N issues" (warnings only), `text-error` when any item is critical: the icon carries the
+  state, never a dot. Click opens a solid `bg-popover` popover (`w-96`, no blur) listing up to 8
+  items (severity icon, kind text, muted domain; two-line rule) that link to
+  `/subscriptions/<id>?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
+  (`useAttention`).
 
 ### Keyboard shortcuts
 
@@ -437,6 +445,13 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 Key facts at the top of a detail page: one `rounded-xl` bordered container, cells side by side
 with dividers, label `text-xs uppercase text-secondary`, value `text-sm`.
 
+**Health strip** (subscription Overview, under `TermNotice`): Status, Certificate, Last backup,
+Uptime, Disk, PHP. A value that is not fine shows an icon next to its tone (`text-status-warning`
+for "Expires in 9 days", "Never", "Self-signed", disk from 90%; `text-error` for "Failed",
+"Expired", site down, disk full), muted for "None" and "Not monitored". Directly under it, only
+when non-empty, the shared "Needs attention" list (`AttentionList` from `features/attention`,
+`scoped`), each row opening its tab of this subscription. The dashboard uses the same component.
+
 ### Metadata grid (`metadata-grid.tsx`)
 
 Read-only overview of a record (subscription Overview, customer details): `MetadataSection` with
@@ -529,6 +544,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 | Settings rows | `SettingsRows`: title + value + one action per row; destructive row at the end | Tools & Settings › General, Outgoing email, Mail server, Security check; customer and subscription Overview facts |
 | Tabbed detail page | Page with underlined tabs, each tab its own route | Subscription detail, Customer detail |
 | Dashboard tiles | KPI tiles + charts | Overview, subscription Monitoring |
+| Health strip + attention list | Summary strip of status, certificate, backup, uptime, disk, PHP; "Needs attention" rows | Subscription Overview; the list also on the dashboard |
 | Filterable log | DataView with filters | Action log, customer Activity |
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |

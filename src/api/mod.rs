@@ -185,6 +185,7 @@ pub fn router() -> Router<AppState> {
                 .patch(subscriptions::update)
                 .delete(subscriptions::remove),
         )
+        .route("/subscriptions/{id}/health", get(subscriptions::health))
         .route("/subscriptions/{id}/suspend", post(subscriptions::suspend))
         .route("/subscriptions/{id}/resume", post(subscriptions::resume))
         .route("/subscriptions/{id}/tags", put(subscriptions::set_tags))
@@ -427,6 +428,7 @@ pub fn router() -> Router<AppState> {
         .route("/team", get(users::team).post(users::team_create))
         .route("/server/status", get(server::status))
         .route("/server/overview", get(server::overview))
+        .route("/attention", get(server::attention))
         .route("/search", get(server::search))
         .route(
             "/customers/{id}/users",

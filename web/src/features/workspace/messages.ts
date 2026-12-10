@@ -15,6 +15,13 @@ export const workspaceMessages = defineMessages({
     header: {
       notifications: "Notifications",
       notificationsUnread: (n: number) => `Notifications, ${n} unread`,
+      status: {
+        allGood: "All good",
+        issues: (n: number) => (n === 1 ? "1 issue" : `${n} issues`),
+        title: "Server status",
+        more: (n: number) => (n === 1 ? "1 more" : `${n} more`),
+        openOverview: "Open Overview",
+      },
       help: "Help",
       shortcuts: "Keyboard shortcuts",
       shortcutSearch: "Search and commands",
@@ -126,6 +133,13 @@ export const workspaceMessages = defineMessages({
     header: {
       notifications: "Bildirimler",
       notificationsUnread: (n: number) => `Bildirimler, ${n} okunmamış`,
+      status: {
+        allGood: "Her şey yolunda",
+        issues: (n: number) => `${n} sorun`,
+        title: "Sunucu durumu",
+        more: (n: number) => `${n} tane daha`,
+        openOverview: "Genel bakışa git",
+      },
       help: "Yardım",
       shortcuts: "Klavye kısayolları",
       shortcutSearch: "Arama ve komutlar",

@@ -46,6 +46,7 @@ and [architecture.md](architecture.md).
 | Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Server attention (`/attention`, header status pill), a subscription's health (`/subscriptions/{id}/health`) | all | all | health of own subscriptions; no server attention |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
@@ -64,6 +65,48 @@ and [architecture.md](architecture.md).
   recovery codes, login rate limiting, session list, customer-scoped and user-owned API tokens (optional
   expiry, disable/enable without revoking, key hint of the last 4 characters) and
   `metrial remote`. See [cli.md](cli.md#logins-roles-and-access).
+
+## Health and attention
+
+"Is it OK?" per subscription and "is anything wrong?" across the server, from one list of
+attention items (`src/core/server/attention.rs`).
+
+- An item has a `kind`, a `severity` (`critical` = broken now, `warning` = will break), a
+  `label`, its `subscription_id` and `subscription_domain`, the `domain` when it is about one, a
+  `tab` hint (`overview`, `domains`, `deploy`, `backups`, `observability`) and a few
+  numbers (`days_left`, `percent`, `at`). Kinds: `subscription.expiring|expired|suspended|
+  provision_failed`, `certificate.expiring|expired|renew_failed`, `deployment.failed`,
+  `backup.failed`, and
+  - `disk.near_quota`: warning from 90% of the plan's disk limit, critical at 100%; limit `0`
+    (unlimited) never. Reads the last measured size (`subscriptions.disk_used_bytes`), written by
+    the file manager's usage call and an hourly pass (ten subscriptions per pass, at most every 6
+    hours); the attention path never walks a home.
+  - `uptime.down`: critical, a domain with an enabled uptime check whose latest result is down.
+  - `backup.stale`: warning, the subscription is covered by its own enabled schedule or an
+    enabled backup plan and has no succeeded backup for 7 days (never: once the subscription is
+    older than 7 days). Not listed when `backup.failed` already is.
+  - `dns.not_here`: warning, a served (non-redirect) domain whose last DNS check found it
+    `partial`, `mismatch` or `missing`. `domains.dns_state` is written by the DNS check (UI, CLI,
+    MCP, the hourly self-signed pass) and by an hourly pass over all served domains; no lookup
+    happens when attention is read. Proxied (`cloudflare`) and unconfigured are fine.
+  The new kinds only look at active subscriptions. Threshold monitors and backup restore tests
+  append their own sources in `collect_with_certificates`.
+- Scope: customers see only their own subscriptions' items (never platform-owned ones, never
+  failed provisioning), staff and admins everything.
+- **Subscription health** (`GET /api/subscriptions/{id}/health`, `metrial subscription health
+  <sub>`, MCP `subscription_health`; customers too): status, main-domain certificate (`valid`,
+  `expiring` within 14 days, `expired`, `selfsigned`, `none`), last backup, uptime of the main
+  domain (7 days, only while a check is enabled), disk use against the plan limit, PHP version
+  and the subscription's attention items. Read-only, no action-log entry. The disk is measured on
+  the first read when it never was.
+- **Server attention** (`GET /api/attention`, `metrial attention`, MCP `attention_list`; admin
+  and staff): `{items, counts: {critical, warning}}`.
+- The subscriptions list rows carry `attention: {critical, warning}` (one aggregation, no N+1);
+  `GET /api/subscriptions?attention=1`, `metrial subscription list --attention` and MCP
+  `subscription_list {attention: true}` keep only rows with items.
+- UI: a health strip and, when there is something, the "Needs attention" list at the top of a
+  subscription's Overview; a status pill in the header for admins and staff; an "Attention"
+  column and filter in the subscriptions list; the same list on the dashboard.
 
 ## File manager
 

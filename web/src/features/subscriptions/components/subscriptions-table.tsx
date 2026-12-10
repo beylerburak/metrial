@@ -3,12 +3,14 @@ import {
   ArrowLeftRightIcon,
   CirclePauseIcon,
   CirclePlayIcon,
+  CircleAlertIcon,
   GlobeIcon,
+  OctagonAlertIcon,
   PencilIcon,
   ServerIcon,
   Trash2Icon,
 } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import { OpenCreateButton } from "@/components/shared/create-side-peek"
@@ -24,6 +26,13 @@ import {
   type DataViewGrouping,
 } from "@/components/shared/data-view"
 import { Badge } from "@/components/ui/badge"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { attentionMessages, useAttention } from "@/features/attention"
+import type { Attention } from "@/features/attention"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
@@ -55,6 +64,13 @@ type SubscriptionsTableProps = {
   emptyText?: string
 }
 
+/** The worst severity of a row's attention items; null when it has none. */
+function worstSeverity(s: Subscription): "critical" | "warning" | null {
+  if (!s.attention) return null
+  if (s.attention.critical > 0) return "critical"
+  return s.attention.warning > 0 ? "warning" : null
+}
+
 /** The tags in use as filter options. */
 function tagOptions(rows: Subscription[]) {
   return [...new Set(rows.flatMap((s) => s.tags))]
@@ -79,6 +95,38 @@ export function SubscriptionsTable({
   const [editing, setEditing] = useState<Subscription | null>(null)
   const [deleting, setDeleting] = useState<Subscription | null>(null)
   const { columns: c, filter: f } = t
+  const attentionText = useMessages(attentionMessages)
+  // Admins and staff get the item labels for the tooltip from the server-wide list (shared with
+  // the header status pill); customers see counts only. A customer's page shows no column.
+  const showAttention = !hideCustomer
+  const items = useAttention(isOperator && showAttention).data?.items
+  const itemsBySubscription = useMemo(() => {
+    const map = new Map<number, Attention[]>()
+    for (const item of items ?? []) {
+      if (item.subscription_id === null) continue
+      map.set(item.subscription_id, [
+        ...(map.get(item.subscription_id) ?? []),
+        item,
+      ])
+    }
+    return map
+  }, [items])
+
+  function attentionTooltip(s: Subscription) {
+    const own = itemsBySubscription.get(s.id)
+    if (own && own.length > 0) {
+      return own.map((item) => {
+        const text =
+          attentionText.kinds[item.kind]?.(item) ?? attentionText.other
+        return item.label !== s.domain ? `${text} (${item.label})` : text
+      })
+    }
+    const a = s.attention
+    return [
+      ...(a && a.critical > 0 ? [t.attentionCell.critical(a.critical)] : []),
+      ...(a && a.warning > 0 ? [t.attentionCell.warning(a.warning)] : []),
+    ]
+  }
   const ownerName = (s: Subscription) => s.customer_name ?? t.platform
 
   const columns: DataViewColumn<Subscription>[] = [
@@ -146,6 +194,47 @@ export function SubscriptionsTable({
       cell: (s) => <SubscriptionStatusBadge subscription={s} />,
       sortValue: (s) => displayStatus(s),
     },
+    ...(showAttention
+      ? [
+          {
+            id: "attention",
+            header: c.attention,
+            width: "max-content",
+            cell: (s: Subscription) => {
+              const worst = worstSeverity(s)
+              if (!s.attention || worst === null) return null
+              const Icon =
+                worst === "critical" ? OctagonAlertIcon : CircleAlertIcon
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">
+                      <Badge
+                        variant={
+                          worst === "critical" ? "destructive" : "warning"
+                        }
+                        size="sm"
+                      >
+                        <Icon aria-hidden strokeWidth={1.5} />
+                        {s.attention.critical + s.attention.warning}
+                      </Badge>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <ul className="flex flex-col gap-0.5">
+                      {attentionTooltip(s).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </TooltipContent>
+                </Tooltip>
+              )
+            },
+            sortValue: (s: Subscription) =>
+              (s.attention?.critical ?? 0) * 1000 + (s.attention?.warning ?? 0),
+          } satisfies DataViewColumn<Subscription>,
+        ]
+      : []),
     {
       id: "ends",
       header: c.endsAt,
@@ -196,6 +285,25 @@ export function SubscriptionsTable({
         ...(expiringInDays(s) !== null ? ["expiring"] : []),
       ],
     },
+    ...(showAttention
+      ? [
+          {
+            id: "attention",
+            label: f.attention,
+            pinned: true,
+            options: [
+              { value: "any", label: f.attentionAny },
+              { value: "critical", label: f.attentionCritical },
+              { value: "warning", label: f.attentionWarning },
+            ],
+            // Rows without items match no option; the others match "any" and their worst.
+            value: (s: Subscription) => {
+              const worst = worstSeverity(s)
+              return worst ? ["any", worst] : []
+            },
+          } satisfies DataViewFilter<Subscription>,
+        ]
+      : []),
     {
       id: "plan",
       label: f.plan,

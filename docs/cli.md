@@ -40,6 +40,7 @@ API errors answer `{"error": "<English text>", "code": "<stable code>", "field"?
 ```sh
 metrial server status                      # host, load, memory, disks, services, panel version + RSS
 metrial server overview                    # counts and what needs attention (the dashboard)
+metrial attention [--json]                 # what needs looking at across the server (severity, kind, target, detail)
 metrial search <term> [--limit 5]          # subscriptions, customers and domains
 metrial doctor [--json]                    # production readiness checks (no database needed to run)
 metrial settings get <key> [--stored] [--json]
@@ -192,8 +193,9 @@ metrial plan update <id|name> [--name ..] [--php ..] [same limit flags] | remove
 metrial customer list | show <id|email> | remove <id|email> --yes
 metrial customer create <name> --email <email> [--phone ..] [--company ..] [--notes ..]
 metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--company ..] [--notes ..]   # "" clears
-metrial subscription list | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
+metrial subscription list [--attention] | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
 metrial subscription map <sub> [--json]   # how the site is wired: domains, routes, apps/processes/services, databases, mail, cron (read-only)
+metrial subscription health <sub> [--json]   # is it OK?: status, certificate, last backup, uptime, disk, PHP, what needs attention
 metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]   # no --customer: the platform owner's own
 metrial subscription update <sub> [--plan ..] [--customer <id|email|none>] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]   # none: move to the platform
 metrial subscription check-expiry          # what the server's expiry job does every 5 minutes

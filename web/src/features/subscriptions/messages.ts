@@ -29,6 +29,14 @@ export const subscriptionsMessages = defineMessages({
       php: "PHP",
       phpOn: "PHP on",
       phpOff: "PHP off",
+      attention: "Needs attention",
+      attentionAny: "Any issue",
+      attentionCritical: "Critical",
+      attentionWarning: "Warnings only",
+    },
+    attentionCell: {
+      critical: (n: number) => (n === 1 ? "1 critical" : `${n} critical`),
+      warning: (n: number) => (n === 1 ? "1 warning" : `${n} warnings`),
     },
     containerTier: {
       section: "Containers",
@@ -84,6 +92,7 @@ export const subscriptionsMessages = defineMessages({
       sysUser: "System user",
       tags: "Tags",
       status: "Status",
+      attention: "Attention",
       endsAt: "Ends",
       createdAt: "Opened",
     },
@@ -130,6 +139,40 @@ export const subscriptionsMessages = defineMessages({
         docroot: "Document root",
         copy: "Copy path",
         copied: "Copied",
+      },
+      health: {
+        label: "Health",
+        status: "Status",
+        certificate: "Certificate",
+        backup: "Last backup",
+        uptime: "Uptime",
+        disk: "Disk",
+        php: "PHP",
+        certValid: (days: number | null) =>
+          days === null
+            ? "Valid"
+            : `Valid · ${days} ${days === 1 ? "day" : "days"}`,
+        certExpiring: (days: number | null) =>
+          days === 0
+            ? "Expires today"
+            : `Expires in ${days ?? 0} ${days === 1 ? "day" : "days"}`,
+        certExpired: "Expired",
+        certSelfSigned: "Self-signed",
+        certNone: "None",
+        backupNever: "Never",
+        backupFailed: "Failed",
+        backupRunning: "Running",
+        uptimePercent: (percent: number | null) =>
+          percent === null
+            ? "Waiting for the first check"
+            : `${percent}% · 7 days`,
+        uptimeDown: "Down",
+        notMonitored: "Not monitored",
+        diskOf: (used: string, limit: string, percent: number | null) =>
+          `${used} of ${limit}${percent === null ? "" : ` · ${percent}%`}`,
+        diskUsed: (used: string) => `${used} used`,
+        diskUnknown: "Not measured yet",
+        phpOff: "Off",
       },
       deleteDialog: {
         title: "Delete subscription",
@@ -221,6 +264,14 @@ export const subscriptionsMessages = defineMessages({
       php: "PHP",
       phpOn: "PHP açık",
       phpOff: "PHP kapalı",
+      attention: "Dikkat gerekenler",
+      attentionAny: "Herhangi bir sorun",
+      attentionCritical: "Kritik",
+      attentionWarning: "Yalnızca uyarılar",
+    },
+    attentionCell: {
+      critical: (n: number) => `${n} kritik`,
+      warning: (n: number) => `${n} uyarı`,
     },
     containerTier: {
       section: "Konteynerler",
@@ -272,6 +323,7 @@ export const subscriptionsMessages = defineMessages({
       sysUser: "Sistem kullanıcısı",
       tags: "Etiketler",
       status: "Durum",
+      attention: "Dikkat",
       endsAt: "Bitiş",
       createdAt: "Açılış",
     },
@@ -318,6 +370,34 @@ export const subscriptionsMessages = defineMessages({
         docroot: "Belge kök dizini",
         copy: "Yolu kopyala",
         copied: "Kopyalandı",
+      },
+      health: {
+        label: "Sağlık",
+        status: "Durum",
+        certificate: "Sertifika",
+        backup: "Son yedek",
+        uptime: "Erişilebilirlik",
+        disk: "Disk",
+        php: "PHP",
+        certValid: (days: number | null) =>
+          days === null ? "Geçerli" : `Geçerli · ${days} gün`,
+        certExpiring: (days: number | null) =>
+          days === 0 ? "Bugün bitiyor" : `${days ?? 0} gün içinde bitiyor`,
+        certExpired: "Süresi doldu",
+        certSelfSigned: "Kendinden imzalı",
+        certNone: "Yok",
+        backupNever: "Hiç",
+        backupFailed: "Başarısız",
+        backupRunning: "Çalışıyor",
+        uptimePercent: (percent: number | null) =>
+          percent === null ? "İlk kontrol bekleniyor" : `%${percent} · 7 gün`,
+        uptimeDown: "Erişilemiyor",
+        notMonitored: "İzlenmiyor",
+        diskOf: (used: string, limit: string, percent: number | null) =>
+          `${used} / ${limit}${percent === null ? "" : ` · %${percent}`}`,
+        diskUsed: (used: string) => `${used} kullanımda`,
+        diskUnknown: "Henüz ölçülmedi",
+        phpOff: "Kapalı",
       },
       deleteDialog: {
         title: "Aboneliği sil",

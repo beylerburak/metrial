@@ -9,15 +9,34 @@ use super::{
     databases::{self, Database},
     domains::{self, CertificateOverview},
     mail::{self, Mailbox},
-    server::{self, SearchHit, SearchQuery},
-    subscriptions::{self, Subscription},
+    server::{self, SearchHit, SearchQuery, attention},
+    subscriptions::{self, SubscriptionRow},
 };
 
-pub async fn subscriptions(core: &Core, actor: &Actor) -> CoreResult<Vec<Subscription>> {
-    match actor.customer_scope() {
-        None => subscriptions::list(core).await,
-        Some(customer) => subscriptions::list_for_customer(core, customer).await,
-    }
+/// The subscriptions `actor` sees, each with its attention counts from one aggregation;
+/// `attention_only` keeps those with at least one item.
+pub async fn subscriptions(
+    core: &Core,
+    actor: &Actor,
+    attention_only: bool,
+) -> CoreResult<Vec<SubscriptionRow>> {
+    let rows = match actor.customer_scope() {
+        None => subscriptions::list(core).await?,
+        Some(customer) => subscriptions::list_for_customer(core, customer).await?,
+    };
+    let visible = actor
+        .customer_scope()
+        .map(|_| rows.iter().map(|s| s.id).collect());
+    let scope = attention::Scope::for_visible(visible, None);
+    let mut counts = attention::counts_by_subscription(core, &scope).await?;
+    Ok(rows
+        .into_iter()
+        .map(|s| SubscriptionRow {
+            attention: counts.remove(&s.id).unwrap_or_default(),
+            subscription: s,
+        })
+        .filter(|r| !attention_only || r.attention.total() > 0)
+        .collect())
 }
 
 pub async fn databases(core: &Core, actor: &Actor) -> CoreResult<Vec<Database>> {

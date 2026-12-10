@@ -60,30 +60,6 @@ export const dashboardMessages = defineMessages({
       needsAction: "Needs action",
       failing: (n: number) => `${n} failing`,
     },
-    attention: {
-      title: "Needs attention",
-      description: "Terms, certificates, backups, deployments and provisioning",
-      allClear: "All clear",
-      allClearHint: "Nothing needs your attention right now.",
-      critical: "Critical",
-      warning: "Warning",
-      kinds: {
-        "subscription.expiring": (days: number | null) =>
-          days === 0
-            ? "Term ends today"
-            : `Term ends in ${plural(days ?? 0, "day", "days")}`,
-        "subscription.expired": () => "Term ended, site suspended",
-        "certificate.expiring": (days: number | null) =>
-          `Certificate expires in ${plural(days ?? 0, "day", "days")}`,
-        "certificate.expired": () => "Certificate expired",
-        "certificate.renew_failed": () => "Certificate renewal failed",
-        "deployment.failed": () => "Last deployment failed",
-        "subscription.provision_failed": () => "Provisioning failed",
-        "subscription.suspended": () => "Suspended",
-        "backup.failed": () => "Last backup failed",
-      } as Record<string, (days: number | null) => string>,
-      other: "Needs a look",
-    },
     health: {
       title: "Server health",
       uptime: (text: string) => `Up ${text}`,
@@ -161,12 +137,6 @@ export const dashboardMessages = defineMessages({
         expired: "Expired",
       },
     },
-    columns: {
-      severity: "Severity",
-      type: "Type",
-      subject: "Subject",
-      when: "When",
-    },
     activity: { title: "Recent activity", viewAll: "View all" },
     quick: {
       title: "Quick actions",
@@ -231,30 +201,6 @@ export const dashboardMessages = defineMessages({
       databasesHint: "MariaDB ve PostgreSQL",
       needsAction: "İlgilen",
       failing: (n: number) => `${n} hatalı`,
-    },
-    attention: {
-      title: "İlgilenmen gerekenler",
-      description: "Süreler, sertifikalar, yedekler, dağıtımlar ve kurulum",
-      allClear: "Her şey yolunda",
-      allClearHint: "Şu an ilgilenmen gereken bir şey yok.",
-      critical: "Kritik",
-      warning: "Uyarı",
-      kinds: {
-        "subscription.expiring": (days: number | null) =>
-          days === 0
-            ? "Süre bugün bitiyor"
-            : `Süre ${days ?? 0} gün içinde bitiyor`,
-        "subscription.expired": () => "Süre doldu, site askıda",
-        "certificate.expiring": (days: number | null) =>
-          `Sertifika ${days ?? 0} gün içinde bitiyor`,
-        "certificate.expired": () => "Sertifikanın süresi doldu",
-        "certificate.renew_failed": () => "Sertifika yenilenemedi",
-        "deployment.failed": () => "Son dağıtım başarısız",
-        "subscription.provision_failed": () => "Kurulum başarısız",
-        "subscription.suspended": () => "Askıda",
-        "backup.failed": () => "Son yedek başarısız",
-      } as Record<string, (days: number | null) => string>,
-      other: "Göz atılmalı",
     },
     health: {
       title: "Sunucu durumu",
@@ -331,12 +277,6 @@ export const dashboardMessages = defineMessages({
         suspended: "Askıda",
         expired: "Süresi dolmuş",
       },
-    },
-    columns: {
-      severity: "Önem",
-      type: "Tür",
-      subject: "Konu",
-      when: "Zaman",
     },
     activity: { title: "Son etkinlikler", viewAll: "Tümünü gör" },
     quick: {
