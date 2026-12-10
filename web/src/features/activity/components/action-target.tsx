@@ -3,11 +3,12 @@ import { Link } from "react-router"
 import { useLocalizedPath } from "@/i18n"
 
 import type { ActionEntry } from "../types"
+import { useActionLabels } from "./use-action-labels"
 
 /** Target of an action; links to the subscription unless it was removed. */
 export function ActionTarget({ entry }: { entry: ActionEntry }) {
   const localize = useLocalizedPath()
-  const label = entry.target_label ?? entry.target_id
+  const label = useActionLabels().target(entry)
 
   if (!label) return <span className="text-muted-foreground">-</span>
 

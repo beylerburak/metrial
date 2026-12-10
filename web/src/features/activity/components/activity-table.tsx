@@ -78,7 +78,7 @@ export function ActivityTable({
     [
       labels.action(e.action),
       e.action,
-      e.target_label ?? e.target_id ?? "",
+      labels.target(e) ?? "",
       labels.actor(e),
       e.error ?? "",
     ].join(" ")
@@ -137,7 +137,7 @@ export function ActivityTable({
             e.result === "error" && e.error ? (
               <span className="text-error">{e.error}</span>
             ) : (
-              (e.target_label ?? e.target_id)
+              labels.target(e)
             )
           }
         />
@@ -148,9 +148,7 @@ export function ActivityTable({
       header: t.columns.target,
       defaultHidden: true,
       hideBelow: "md",
-      cell: (e) => (
-        <MutedCell>{e.target_label ?? e.target_id ?? "—"}</MutedCell>
-      ),
+      cell: (e) => <MutedCell>{labels.target(e) ?? "—"}</MutedCell>,
     },
     {
       id: "result",
