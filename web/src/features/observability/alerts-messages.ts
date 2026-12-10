@@ -57,9 +57,9 @@ export const alertsMessages = defineMessages({
         "How long the main domain has been down in a row. Needs uptime checks on the domain.",
     } satisfies Metrics,
     condition: (metric: MonitorMetric, threshold: number, minutes: number) =>
-      metric === "uptime_down_minutes"
-        ? `Down for more than ${threshold} min`
-        : `${alertsNames.en[metric]} above ${threshold}% for ${minutes} min`,
+      `${alertsNames.en[metric]} above ${threshold}${
+        metric === "uptime_down_minutes" ? " min" : "%"
+      } for ${minutes} min`,
     state: {
       ok: "OK",
       firing: "Firing",
@@ -137,9 +137,9 @@ export const alertsMessages = defineMessages({
         "Ana alan adının art arda kesinti süresi. Alan adında erişilebilirlik kontrolü gerekir.",
     } satisfies Metrics,
     condition: (metric: MonitorMetric, threshold: number, minutes: number) =>
-      metric === "uptime_down_minutes"
-        ? `${threshold} dk'dan uzun kesinti`
-        : `${alertsNames.tr[metric]} %${threshold} üzerinde, ${minutes} dk`,
+      `${alertsNames.tr[metric]} ${
+        metric === "uptime_down_minutes" ? `${threshold} dk` : `%${threshold}`
+      } üzerinde, ${minutes} dk`,
     state: {
       ok: "Normal",
       firing: "Alarm veriyor",

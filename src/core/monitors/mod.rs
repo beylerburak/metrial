@@ -272,13 +272,15 @@ struct FiringRow {
     firing_since: DateTime<Utc>,
 }
 
-/// The monitors firing now, newest alert first: of one subscription, or of all.
+/// The monitors firing now, newest alert first: of one subscription, or of all. Suspended
+/// subscriptions are left out (their monitors are not evaluated, so their state is frozen).
 pub async fn firing(core: &Core, subscription: Option<i64>) -> CoreResult<Vec<Firing>> {
     let rows: Vec<FiringRow> = sqlx::query_as(
         "SELECT m.subscription_id, s.domain, m.metric, m.threshold, m.duration_minutes,
                 m.last_value, m.firing_since
          FROM monitors m JOIN subscriptions s ON s.id = m.subscription_id
          WHERE m.enabled AND m.state = 'firing' AND m.firing_since IS NOT NULL
+           AND s.status = 'active'
            AND ($1::bigint IS NULL OR m.subscription_id = $1)
          ORDER BY m.firing_since DESC, m.id",
     )

@@ -287,7 +287,10 @@ pub fn decide(rule: Rule, cur: Current, obs: Observation, now: DateTime<Utc>) ->
             if above {
                 let since = cur.pending_since.unwrap_or(now);
                 pending_since = Some(since);
-                now - since >= Duration::minutes(i64::from(rule.duration_minutes) - 1)
+                // Already firing and still above: it stays so, whatever the pending start
+                // is (it is cleared by a no-data run or an edit).
+                cur.state == State::Firing
+                    || now - since >= Duration::minutes(i64::from(rule.duration_minutes) - 1)
             } else {
                 false
             }
@@ -329,17 +332,13 @@ pub fn condition(rule: Rule, value: Option<f64>) -> String {
     let unit = rule.metric.unit();
     let name = rule.metric.short();
     let threshold = limit(rule.threshold);
-    match (rule.metric, value) {
-        (Metric::UptimeDownMinutes, Some(v)) => {
-            format!("down {} min (above {threshold} min)", number(v))
-        }
-        (Metric::UptimeDownMinutes, None) => format!("down above {threshold} min"),
-        (_, Some(v)) => format!(
+    match value {
+        Some(v) => format!(
             "{name} {}{unit} (above {threshold}{unit}) for {} min",
             number(v),
             rule.duration_minutes
         ),
-        (_, None) => format!(
+        None => format!(
             "{name} above {threshold}{unit} for {} min",
             rule.duration_minutes
         ),
@@ -638,6 +637,29 @@ mod tests {
     }
 
     #[test]
+    fn a_firing_disk_stays_firing_without_a_pending_start() {
+        let r = rule(Metric::DiskPercent, 90.0, 15);
+        // After a no-data run (or an edit) the pending start is gone.
+        let d = decide(
+            r,
+            cur(State::Firing, Some(0)),
+            Observation::Value(95.0),
+            at(30),
+        );
+        assert_eq!((d.state, d.event), (State::Firing, None));
+        assert_eq!(d.firing_since, Some(at(0)));
+        assert_eq!(d.pending_since, Some(at(30)));
+        // Below the threshold it resolves once.
+        let d = decide(
+            r,
+            cur(State::Firing, Some(0)),
+            Observation::Value(50.0),
+            at(30),
+        );
+        assert_eq!((d.state, d.event), (State::Ok, Some(Event::Resolved)));
+    }
+
+    #[test]
     fn labels() {
         let r = rule(Metric::Http5xxPercent, 5.0, 10);
         assert_eq!(
@@ -653,8 +675,12 @@ mod tests {
             "shop.example.com: CPU 92% (above 80.5%) for 5 min"
         );
         assert_eq!(
-            firing_label("a.test", rule(Metric::UptimeDownMinutes, 5.0, 5), Some(7.0)),
-            "a.test: down 7 min (above 5 min)"
+            firing_label(
+                "a.test",
+                rule(Metric::UptimeDownMinutes, 5.0, 10),
+                Some(11.0)
+            ),
+            "a.test: down 11 min (above 5 min) for 10 min"
         );
         assert_eq!(
             resolved_label("shop.example.com", r, Some(2.0)),
