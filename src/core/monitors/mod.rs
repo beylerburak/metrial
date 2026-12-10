@@ -239,6 +239,10 @@ pub async fn update(core: &Core, actor: &Actor, changes: MonitorChanges) -> Core
         .bind(reset)
         .fetch_one(&core.db)
         .await?;
+        // The resulting rule, so the log can be worded in the reader's language.
+        log.detail("metric", &monitor.metric);
+        log.detail("threshold", monitor.threshold);
+        log.detail("duration_minutes", monitor.duration_minutes);
         log.label(monitor.describe());
         Ok(monitor)
     }
@@ -254,6 +258,9 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Monitor> 
         access::require_operator(actor)?;
         let monitor = row(core, id).await?;
         log.set_subscription(monitor.subscription_id);
+        log.detail("metric", &monitor.metric);
+        log.detail("threshold", monitor.threshold);
+        log.detail("duration_minutes", monitor.duration_minutes);
         log.label(monitor.describe());
         sqlx::query("DELETE FROM monitors WHERE id = $1")
             .bind(id)
