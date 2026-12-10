@@ -4,6 +4,7 @@ import {
   HistoryIcon,
   HouseIcon,
   LayoutGridIcon,
+  ScrollTextIcon,
   SettingsIcon,
   UserRoundIcon,
 } from "lucide-react"
@@ -13,7 +14,13 @@ import type { Role } from "@/features/auth"
 import type { QuickActionKey } from "./quick-actions"
 
 export type NavKey =
-  "overview" | "subscriptions" | "customers" | "plans" | "settings" | "activity"
+  | "overview"
+  | "subscriptions"
+  | "customers"
+  | "plans"
+  | "settings"
+  | "logs"
+  | "activity"
 
 export type NavGroupKey = "hosting" | "server"
 
@@ -92,6 +99,12 @@ export const navigation: NavSection[] = [
   {
     items: [
       {
+        key: "logs",
+        path: "/settings/logs",
+        icon: ScrollTextIcon,
+        roles: ["staff"],
+      },
+      {
         key: "activity",
         path: "/activity",
         icon: HistoryIcon,
@@ -104,6 +117,7 @@ export const navigation: NavSection[] = [
 /**
  * The navigation a role gets: no foreign pages and no empty groups. An admin's action log lives
  * under Tools & Settings; staff, who have no settings, and customers get it as a page of its own.
+ * Staff get the log search the same way (an admin finds it under Tools & Settings).
  */
 export function navigationFor(role: Role | undefined): NavSection[] {
   return navigation

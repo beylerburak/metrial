@@ -230,6 +230,7 @@ const STAFF_TOOLS: &[&str] = &[
     "server_overview",
     "server_status",
     "system_version",
+    "logs_search",
     "attention_list",
     // Threshold alerts go to the server-wide notification channels.
     "monitor_list",

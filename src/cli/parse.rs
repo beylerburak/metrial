@@ -26,6 +26,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial upgrade --rollback
        metrial mcp                                   MCP server on stdin/stdout
        metrial logs tail|follow <domain> [--kind access|error|php-error|php-slow|node] [--lines N] [--filter text] [--status 404]
+       metrial logs search [--site d] [--status 5xx] [--kind access|error] [--method GET] [--path p] [--range 1h|6h|24h|7d] [--limit 200] [--before cursor] [text...]
        metrial stats show <subscription> [--domain domain] [--days 1|7|30]
        metrial stats resources <subscription>
        metrial uptime show <domain>

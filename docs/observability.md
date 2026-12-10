@@ -15,6 +15,59 @@ PHP sources belong to the shared subscription pool. Node reads only the domain's
 Deployment logs remain under the existing deployment API/UI.
 Deployment logs remain under the existing deployment API/UI.
 
+### Search across all sites (admin and staff)
+
+`metrial logs search [--site d] [--status 5xx] [--kind access|error] [--method GET] [--path p]
+[--range 1h|6h|24h|7d] [--limit 200] [--before <cursor>] [--json] [text...]` searches the nginx
+access and error logs of **every** site at once; **Tools & Settings > System > Logs**
+(`/settings/logs`, staff have it in their sidebar) is the same search with a histogram. HTTP
+`GET /api/logs/search`, MCP `logs_search` (admin and staff; customers get 403 and see no tool).
+Read-only: nothing is written to the action log.
+
+The query is free text plus tokens, in one string (`q`; the CLI flags build the same tokens):
+
+| Token | Meaning |
+|---|---|
+| `site:example.com` | that domain and its subdomains |
+| `status:5xx`, `status:404`, `status:404,500` | access lines by status class or exact status (error lines have no status) |
+| `kind:access` / `kind:error` | only one of the two logs |
+| `method:POST`, `path:/wp-login` | request method; substring of the request path |
+| other words | every word must occur in the raw line, case-insensitively; `"two words"` is a phrase |
+
+A token with no value yet (`site:`) filters nothing; unknown `key:` words are plain text.
+`range` is `1h`, `6h`, `24h` (default) or `7d`; `from`/`to` (RFC 3339, at most 8 days apart,
+API and CLI) replace it with an explicit window, which is how the UI narrows to one histogram
+bar. `limit` is 1-1000 (default 200).
+
+The answer: `lines` (newest first: `time`, `site`, `subscription_id`, `kind`, `status`,
+`method`, `path`, `ip`, `bytes`, `ua`, `message` and `level` for error lines, `raw`), `histogram`
+(about 60 buckets over the window: `start`, `s2xx` (with 1xx), `s3xx`, `s4xx`, `s5xx`, `error`),
+`bucket_seconds`, `from`/`to`, `scanned_bytes`, `files`, `truncated` and `next_before`. `ip` and
+`path` are as the log has them, like the per-domain log view (the query string only when the
+domain's access log mode keeps it); nothing is masked.
+
+**Bounded scan.** Each site's `access.log` and `error.log` is read backwards from its end in
+windows of 512 KiB through one helper request (`logs.chunk`, read as the subscription's user like
+every other log read), always the file whose unread part is newest, so the sites interleave by
+time. A file is left when it reaches the start of the window or of the file; at most 256 MB are
+read in all and for at most 20 seconds, and at most two searches scan at once (the others wait),
+so a live view or several open tabs cannot keep the helper and the disks busy. Matching is plain
+substring comparison (no regular expressions), the query is at most 512 characters and 16 words,
+and a page is at most 1000 lines. `truncated` says why the answer is not everything: `limit` (more
+lines match than `limit`: pass `next_before` as `before` for the next older page), `scan_limit`
+(the byte budget ran out) or `time_limit` (the time ran out); with the last two the oldest lines
+of every site are the ones missing. The histogram counts **every**
+matching line in the scanned part of the window, not only the returned ones, so it is complete
+unless `truncated` is `scan_limit` or `time_limit`. Paging with `before` is stable within one second (the cursor
+is time, source and file offset).
+
+Only the live `access.log` and `error.log` are searched: rotated files (`*.1`, `*.gz`) are not
+read by any log reader of the panel. With daily rotation a `7d` range therefore reaches back to
+the last rotation. Error log lines carry no time zone; they are read in the server's local zone
+(`TZ`) and shown in UTC like every other time. Unparseable lines (a malformed access line, an
+error log continuation line) are skipped. Live view in the UI polls this same search every
+3 seconds (every two search durations when a search takes longer than 1.5 seconds).
+
 ### Query strings in access logs
 
 Query strings can hold tokens, email addresses and reset codes, and nginx's `combined` format
@@ -208,6 +261,7 @@ attention item for admins and staff (header status pill, Overview, the subscript
 | --- | --- |
 | `GET /api/domains/{id}/logs` | `logs_tail` |
 | `GET /api/domains/{id}/logs/follow` (SSE `lines` events) | `logs_follow` (bounded polling, reuse returned `cursor`) |
+| `GET /api/logs/search?q=&range=&limit=&before=&from=&to=` (admin, staff) | `logs_search` (`query`, `range`, `limit`, `before`) |
 | `GET /api/subscriptions/{id}/stats?days=7&domain=<id>` | `stats_show` |
 | `GET /api/subscriptions/{id}/resources` | `stats_resources` |
 | `GET /api/domains/{id}/uptime` | `uptime_show` |

@@ -53,6 +53,7 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/logs/search", get(observability::search))
         .route("/domains/{id}/logs", get(observability::logs))
         .route("/domains/{id}/logs/follow", get(observability::follow))
         .route(

@@ -665,7 +665,7 @@ from them. See [backups](backups.md), [destinations and snapshots](backup-destin
 ### Observability
 
 Subscription traffic/resource charts, per-domain logs with live follow, and optional HTTP(S)
-uptime checks are available in the subscription's Observability tab. CLI: `metrial logs tail|follow`, `metrial stats show|resources`, `metrial uptime show|set` (all support `--json`).
+uptime checks are available in the subscription's Observability tab. CLI: `metrial logs tail|follow`, `metrial logs search` (admin and staff: every site at once, see [observability.md](observability.md#search-across-all-sites-admin-and-staff)), `metrial stats show|resources`, `metrial uptime show|set` (all support `--json`).
 
 Threshold alerts (admin and staff): `metrial monitor list <sub>`, `metrial monitor add <sub> --metric
 cpu_percent|memory_percent|disk_percent|http_5xx_percent|uptime_down_minutes --above 5 --for 10

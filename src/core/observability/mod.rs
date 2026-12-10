@@ -1,9 +1,11 @@
 //! Subscription observability: the adapters share these scoped operations.
+mod search;
 mod traffic;
 mod uptime;
 mod worker;
 use super::{Actor, Core, CoreError, CoreResult, access, blocking};
 pub use crate::hosting::observability::LogQuery;
+pub use search::{Kind as SearchKind, Line as SearchLine, Search, SearchInput, search};
 use serde::Serialize;
 pub use traffic::{Hour, stats};
 pub use uptime::{UptimeConfig, UptimeView, configure, uptime};

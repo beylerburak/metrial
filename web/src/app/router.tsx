@@ -21,6 +21,7 @@ import { DashboardPage } from "@/features/dashboard"
 import { BuildsSettingsPage } from "@/features/builds"
 import { DatabaseServersPage } from "@/features/databases"
 import { DoctorPage } from "@/features/doctor"
+import { LogsPage } from "@/features/logs"
 import { FileEditorPage, SubscriptionFilesPage } from "@/features/files"
 import { DnsProvidersPage } from "@/features/dns-providers"
 import { CloudflarePage } from "@/features/cloudflare"
@@ -90,6 +91,12 @@ function appRoutes(locale: Locale): RouteObject[] {
                   path: "plans",
                   element: <PlansPage />,
                   handle: page("plans"),
+                },
+                {
+                  // Staff have no Tools & Settings: the log search is in their sidebar.
+                  path: "settings/logs",
+                  element: <LogsPage />,
+                  handle: page("logs"),
                 },
               ],
             },

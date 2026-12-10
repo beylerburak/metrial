@@ -1,7 +1,7 @@
 use super::args::Args;
 use crate::core::{
     Actor, Core, CoreResult, domains,
-    observability::{self as obs, LogQuery, UptimeConfig},
+    observability::{self as obs, LogQuery, SearchInput, UptimeConfig},
     subscriptions,
 };
 #[derive(Debug, PartialEq)]
@@ -11,6 +11,7 @@ pub enum ObsOp {
     Resources(String),
     Uptime(String),
     Configure(String, UptimeConfig),
+    Search(SearchInput),
 }
 pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<ObsOp, String> {
     Ok(match (noun, verb) {
@@ -24,6 +25,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<ObsOp, String> {
             },
             verb == "follow",
         ),
+        ("logs", "search") => ObsOp::Search(parse_search(a)?),
         ("stats", "show") => ObsOp::Stats(
             a.required("subscription")?,
             a.value("domain")?,
@@ -51,6 +53,88 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<ObsOp, String> {
         _ => return Err(format!("unknown command '{noun} {verb}'")),
     })
 }
+/// `metrial logs search`: the flags become the same tokens the search box takes.
+fn parse_search(a: &mut Args) -> Result<SearchInput, String> {
+    let mut q = Vec::new();
+    for (flag, token) in [
+        ("site", "site"),
+        ("status", "status"),
+        ("kind", "kind"),
+        ("method", "method"),
+        ("path", "path"),
+    ] {
+        if let Some(v) = a.value(flag)? {
+            q.push(format!("{token}:{}", quote(&v)?));
+        }
+    }
+    while let Some(word) = a.next() {
+        q.push(quote(&word)?);
+    }
+    let time = |s: Option<String>, flag: &str| {
+        s.map(|s| {
+            chrono::DateTime::parse_from_rfc3339(&s)
+                .map(|t| t.with_timezone(&chrono::Utc))
+                .map_err(|_| format!("--{flag} must be an RFC 3339 time"))
+        })
+        .transpose()
+    };
+    Ok(SearchInput {
+        q: Some(q.join(" ")),
+        range: a.value("range")?,
+        limit: a.number("limit")?,
+        before: a.value("before")?,
+        from: time(a.value("from")?, "from")?,
+        to: time(a.value("to")?, "to")?,
+    })
+}
+/// The query has no escape for a double quote, so a value holding one cannot be sent.
+fn quote(s: &str) -> Result<String, String> {
+    if s.contains('"') {
+        return Err("search values cannot contain a double quote".into());
+    }
+    Ok(if s.is_empty() || s.contains(char::is_whitespace) {
+        format!("\"{s}\"")
+    } else {
+        s.to_string()
+    })
+}
+fn search_line(l: &obs::SearchLine) -> String {
+    let time = l.time.format("%Y-%m-%d %H:%M:%S");
+    match l.kind {
+        obs::SearchKind::Access => format!(
+            "{time} {} {} {} {}",
+            l.site,
+            l.status.map_or("-".into(), |s| s.to_string()),
+            l.method.as_deref().unwrap_or("-"),
+            l.path.as_deref().unwrap_or("-")
+        ),
+        obs::SearchKind::Error => format!(
+            "{time} {} error {}",
+            l.site,
+            l.message.as_deref().unwrap_or(&l.raw)
+        ),
+    }
+}
+fn search_text(r: &obs::Search) -> String {
+    let mut out: String = r.lines.iter().map(|l| search_line(l) + "\n").collect();
+    out.push_str(&format!(
+        "# {} lines, scanned {:.1} MB in {} files\n",
+        r.lines.len(),
+        r.scanned_bytes as f64 / 1_048_576.0,
+        r.files
+    ));
+    match r.truncated {
+        Some("limit") => out.push_str(&format!(
+            "# more lines match: --before {}\n",
+            r.next_before.as_deref().unwrap_or("")
+        )),
+        Some(_) => out.push_str(
+            "# the scan limit (size or time) was reached before the start of the range\n",
+        ),
+        None => {}
+    }
+    out
+}
 pub async fn run(core: &Core, op: ObsOp, json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
@@ -68,6 +152,10 @@ pub async fn run(core: &Core, op: ObsOp, json: bool) -> CoreResult<()> {
                 }
                 tokio::select! {_=tokio::signal::ctrl_c()=>break,_=tokio::time::sleep(std::time::Duration::from_secs(1))=>{}}
             }
+        }
+        ObsOp::Search(input) => {
+            let found = obs::search(core, actor, input).await?;
+            super::run::show(json, &found, search_text);
         }
         ObsOp::Stats(key, domain, days) => {
             let id = subscriptions::resolve(core, &key).await?;
@@ -119,5 +207,37 @@ mod tests {
             ObsOp::Logs(_, _, false)
         ));
         a.finish().unwrap();
+    }
+
+    #[test]
+    fn search_flags_become_tokens() {
+        let raw: Vec<String> = [
+            "--site",
+            "a.test",
+            "--status",
+            "5xx",
+            "--range",
+            "6h",
+            "--limit",
+            "50",
+            "slow",
+            "two words",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut a = Args::parse(&raw).unwrap();
+        let ObsOp::Search(i) = parse("logs", "search", &mut a).unwrap() else {
+            panic!("not a search")
+        };
+        a.finish().unwrap();
+        assert_eq!(
+            i.q.as_deref(),
+            Some("site:a.test status:5xx slow \"two words\"")
+        );
+        assert_eq!((i.range.as_deref(), i.limit), (Some("6h"), Some(50)));
+        let mut a = Args::parse(&["--from".into(), "yesterday".into()]).unwrap();
+        assert!(parse("logs", "search", &mut a).is_err());
+        let mut a = Args::parse(&["say \"hi\"".into()]).unwrap();
+        assert!(parse("logs", "search", &mut a).is_err());
     }
 }
