@@ -322,6 +322,9 @@ macro_rules! site {
     };
 }
 
+mod links;
+pub(crate) use links::envs;
+
 async fn site(conn: &mut PgConnection, domain_id: i64) -> CoreResult<Site> {
     sqlx::query_as::<_, Site>(concat!(site!(), " WHERE d.id = $1"))
         .bind(domain_id)

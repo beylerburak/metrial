@@ -3,6 +3,7 @@
 //! subscriptions) and no customer actor ever reaches it.
 
 mod expiry;
+pub mod health;
 mod lifecycle;
 mod tags;
 pub mod term;
@@ -51,6 +52,14 @@ pub struct Subscription {
     pub container_tier: Option<String>,
     /// The tier that applies: the subscription's, else the plan's.
     pub container_tier_effective: String,
+}
+
+/// A row of the subscriptions list: the subscription and how many attention items it has.
+#[derive(Debug, Serialize)]
+pub struct SubscriptionRow {
+    #[serde(flatten)]
+    pub subscription: Subscription,
+    pub attention: crate::core::server::attention::Counts,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

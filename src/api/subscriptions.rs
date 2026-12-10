@@ -1,25 +1,47 @@
 use axum::{
     Extension, Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use serde::Deserialize;
 
 use crate::core::{
     Actor, Core,
+    sitemap::{self, SiteMap},
     subscriptions::{
         self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges,
-        SubscriptionDetail,
+        SubscriptionDetail, SubscriptionRow, health::Health,
     },
 };
 use crate::error::ApiResult;
 
+#[derive(Deserialize)]
+pub struct ListQuery {
+    /// `1`/`true`: only subscriptions with attention items.
+    #[serde(default)]
+    attention: Option<String>,
+}
+
+/// `GET /api/subscriptions[?attention=1]`: each row carries `attention: {critical, warning}`.
 pub async fn list(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
-) -> ApiResult<Json<Vec<Subscription>>> {
+    Query(query): Query<ListQuery>,
+) -> ApiResult<Json<Vec<SubscriptionRow>>> {
+    let only = matches!(query.attention.as_deref(), Some("1" | "true"));
     Ok(Json(
-        crate::core::scoped::subscriptions(&core, &actor).await?,
+        crate::core::scoped::subscriptions(&core, &actor, only).await?,
+    ))
+}
+
+/// `GET /api/subscriptions/{id}/health`
+pub async fn health(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Health>> {
+    Ok(Json(
+        subscriptions::health::health(&core, &actor, id).await?,
     ))
 }
 
@@ -28,6 +50,15 @@ pub async fn get(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<SubscriptionDetail>> {
     Ok(Json(subscriptions::get(&core, id).await?))
+}
+
+/// `GET /subscriptions/:id/map`: how the subscription is wired (read-only graph).
+pub async fn map(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<SiteMap>> {
+    Ok(Json(sitemap::map(&core, &actor, id).await?))
 }
 
 pub async fn create(

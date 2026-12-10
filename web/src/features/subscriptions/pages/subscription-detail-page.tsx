@@ -34,17 +34,20 @@ import {
   gitDeployMessages,
 } from "@/features/git-deploy"
 import { MailSection, mailMessages } from "@/features/mail"
+import { SiteMapSection } from "@/features/site-map"
 import { StacksSection } from "@/features/stacks"
 import { PhpSection, phpMessages } from "@/features/php"
 import { Page } from "@/components/shared/page"
 import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
+import { usePlainHotkey } from "@/hooks/use-plain-hotkey"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMessages } from "@/i18n"
 
 import { SubscriptionContainerTier } from "../components/subscription-container-tier"
 import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
 import { SubscriptionActions } from "../components/subscription-actions"
+import { SubscriptionHealthSection } from "../components/subscription-health"
 import { SubscriptionHosting } from "../components/subscription-hosting"
 import { SubscriptionMeta } from "../components/subscription-meta"
 import { SubscriptionStatusBadge } from "../components/subscription-status-badge"
@@ -91,6 +94,12 @@ export function SubscriptionDetailPage() {
   const [editing, setEditing] = useState(false)
   const openTab = (next: string) =>
     setSearch(next === "overview" ? {} : { tab: next }, { replace: true })
+  // `1`..`9` open the n-th tab; every tab is visible to every role that reaches this page.
+  usePlainHotkey(["1", "2", "3", "4", "5", "6", "7", "8", "9"], (event) => {
+    const next = TABS[Number(event.key) - 1]
+    if (!subscription || !next) return false
+    openTab(next)
+  })
   const icon = { className: "size-[18px]", strokeWidth: 1.5 }
 
   return (
@@ -191,10 +200,16 @@ export function SubscriptionDetailPage() {
                       ) : undefined
                     }
                   />
+                  <SubscriptionHealthSection id={subscription.id} />
                   <SubscriptionSummary
                     subscription={subscription}
                     onEdit={() => setEditing(true)}
                     onOpenTab={openTab}
+                  />
+                  <SiteMapSection
+                    subscriptionId={subscription.id}
+                    home={home}
+                    suspended={suspended}
                   />
                   <SubscriptionHosting subscription={subscription} />
                   <SubscriptionContainerTier subscription={subscription} />

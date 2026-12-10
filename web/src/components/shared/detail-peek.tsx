@@ -1,6 +1,11 @@
 import type { LucideIcon } from "lucide-react"
 import { XIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import {
+  createElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 
 import { IconTile } from "@/components/shared/icon-tile"
 import {
@@ -15,7 +20,8 @@ import { commonMessages, useMessages } from "@/i18n"
 type DetailPeekProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  icon: LucideIcon
+  /** A lucide icon component, or a ready element (a technology logo). */
+  icon: LucideIcon | ReactElement
   title: string
   description: string
   /** Buttons next to the title (e.g. refresh). */
@@ -27,7 +33,7 @@ type DetailPeekProps = {
 export function DetailPeek({
   open,
   onOpenChange,
-  icon: Icon,
+  icon,
   title,
   description,
   actions,
@@ -43,7 +49,7 @@ export function DetailPeek({
       >
         <div className="flex items-center gap-3 px-6 pt-6 pr-14">
           <IconTile size="sm">
-            <Icon />
+            {isValidElement(icon) ? icon : createElement(icon as LucideIcon)}
           </IconTile>
           <div className="flex min-w-0 flex-1 flex-col">
             <SheetTitle className="truncate text-lg leading-6 font-semibold tracking-tight">

@@ -6,6 +6,7 @@ import type {
   Subscription,
   SubscriptionChanges,
   SubscriptionDetail,
+  SubscriptionHealth,
   SubscriptionStatusAction,
 } from "./types"
 
@@ -13,6 +14,15 @@ export const subscriptionsQueryKey = ["subscriptions"] as const
 
 export const subscriptionQueryKey = (id: number) =>
   [...subscriptionsQueryKey, id] as const
+
+export const subscriptionHealthQueryKey = (id: number) =>
+  [...subscriptionQueryKey(id), "health"] as const
+
+export function fetchSubscriptionHealth(
+  id: number
+): Promise<SubscriptionHealth> {
+  return apiRequest<SubscriptionHealth>(`/subscriptions/${id}/health`)
+}
 
 export function fetchSubscriptions(): Promise<Subscription[]> {
   return apiRequest<Subscription[]>("/subscriptions")

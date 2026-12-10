@@ -5,7 +5,7 @@ use axum::{
 
 use crate::core::{
     Core,
-    server::{self, Health, Overview, SearchHit, SearchQuery},
+    server::{self, Health, Overview, SearchHit, SearchQuery, attention::AttentionList},
 };
 use crate::error::ApiResult;
 
@@ -17,6 +17,17 @@ pub async fn status(State(core): State<Core>) -> ApiResult<Json<Health>> {
 /// `GET /api/server/overview`
 pub async fn overview(State(core): State<Core>) -> ApiResult<Json<Overview>> {
     Ok(Json(server::overview(&core).await?))
+}
+
+/// `GET /api/attention`: what needs looking at across the server (admin and staff).
+pub async fn attention(
+    State(core): State<Core>,
+    axum::Extension(actor): axum::Extension<crate::core::Actor>,
+) -> ApiResult<Json<AttentionList>> {
+    crate::core::access::require_operator(&actor)?;
+    Ok(Json(AttentionList::new(
+        server::attention::for_actor(&core, &actor, None).await?,
+    )))
 }
 
 /// `GET /api/search?q=shop&limit=5`

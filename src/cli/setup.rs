@@ -11,6 +11,7 @@ use crate::core::{
 #[derive(Debug, PartialEq)]
 pub enum SetupOp {
     Status,
+    Checklist,
     PublicIp {
         ipv4: Option<String>,
         ipv6: Option<String>,
@@ -54,6 +55,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<SetupOp, Str
     Some((|| {
         Ok(match verb {
             "status" => SetupOp::Status,
+            "checklist" => SetupOp::Checklist,
             "public-ip" => {
                 let (mut ipv4, mut ipv6) = (a.value("ipv4")?, a.value("ipv6")?);
                 while let Some(ip) = a.next() {
@@ -167,10 +169,32 @@ fn status_text(s: &SetupStatus) -> String {
     format!("{}wizard: {state}\n", t.render())
 }
 
+/// One line per step: ✓ done, ✗ to do, ? unknown, with the web route that fixes it.
+fn checklist_text(c: &setup::Checklist) -> String {
+    let mut out = String::new();
+    for s in &c.steps {
+        let mark = match s.done {
+            Some(true) => "✓",
+            Some(false) => "✗",
+            None => "?",
+        };
+        out.push_str(&format!("{mark} {:<22} {}\n", s.id, s.detail));
+        if s.done != Some(true) {
+            out.push_str(&format!("  {:<22} fix: {}\n", "", s.fix));
+        }
+    }
+    out
+}
+
 pub async fn run(core: &Core, op: SetupOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
         SetupOp::Status => show(as_json, &setup::status(core).await?, status_text),
+        SetupOp::Checklist => show(
+            as_json,
+            &setup::checklist(core, actor).await?,
+            checklist_text,
+        ),
         SetupOp::PublicIp { ipv4, ipv6 } => show(
             as_json,
             &setup::set_public_ip(core, actor, PublicIp { ipv4, ipv6 }).await?,
@@ -301,6 +325,7 @@ mod tests {
     #[test]
     fn parses() {
         assert_eq!(op("setup status"), Ok(SetupOp::Status));
+        assert_eq!(op("setup checklist"), Ok(SetupOp::Checklist));
         assert_eq!(
             op("setup public-ip 5.6.7.8 2a01:4f8::1"),
             Ok(SetupOp::PublicIp {

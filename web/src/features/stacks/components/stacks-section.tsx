@@ -1,5 +1,6 @@
 import { GlobeIcon, LayersIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 
 import {
   DataView,
@@ -28,7 +29,12 @@ export function StacksSection({ subscriptionId }: { subscriptionId: number }) {
   const query = useStacks(subscriptionId)
   const runtimes = useApps(subscriptionId)
   const [creating, setCreating] = useState(false)
-  const [openId, setOpenId] = useState<number | null>(null)
+  // `?stack=<id>` (from the site map) opens that stack's peek.
+  const [search] = useSearchParams()
+  const [openId, setOpenId] = useState<number | null>(() => {
+    const id = Number(search.get("stack"))
+    return id > 0 ? id : null
+  })
   const stacks = query.data ?? []
   const current = stacks.find((s) => s.id === openId)
 

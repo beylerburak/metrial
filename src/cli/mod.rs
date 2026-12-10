@@ -31,6 +31,7 @@ mod security;
 mod server;
 mod setup;
 mod site;
+mod sitemap;
 mod stacks;
 mod terminal;
 mod upgrade;

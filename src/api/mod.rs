@@ -60,6 +60,7 @@ pub fn router() -> Router<AppState> {
             get(observability::uptime).put(observability::configure),
         )
         .route("/subscriptions/{id}/stats", get(observability::stats))
+        .route("/subscriptions/{id}/map", get(subscriptions::map))
         .route(
             "/subscriptions/{id}/resources",
             get(observability::resources),
@@ -185,6 +186,7 @@ pub fn router() -> Router<AppState> {
                 .patch(subscriptions::update)
                 .delete(subscriptions::remove),
         )
+        .route("/subscriptions/{id}/health", get(subscriptions::health))
         .route("/subscriptions/{id}/suspend", post(subscriptions::suspend))
         .route("/subscriptions/{id}/resume", post(subscriptions::resume))
         .route("/subscriptions/{id}/tags", put(subscriptions::set_tags))
@@ -382,6 +384,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings/smtp-test", post(settings::smtp_test))
         .route("/settings/network", get(settings::network))
         .route("/setup", get(setup::status))
+        .route("/setup/checklist", get(setup::checklist))
         .route("/setup/public-ip", post(setup::public_ip))
         .route("/setup/detect-ip", post(setup::detect_ip))
         .route("/setup/panel-host", post(setup::panel_host))
@@ -426,6 +429,7 @@ pub fn router() -> Router<AppState> {
         .route("/team", get(users::team).post(users::team_create))
         .route("/server/status", get(server::status))
         .route("/server/overview", get(server::overview))
+        .route("/attention", get(server::attention))
         .route("/search", get(server::search))
         .route(
             "/customers/{id}/users",

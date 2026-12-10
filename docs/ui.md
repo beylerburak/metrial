@@ -269,8 +269,28 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
   to its page) › page title (`text-foreground`) with a 20px `text-subtle` chevron. `Page` sets
   the second crumb from its `title` (or `crumb`); `usePageCrumb()` from `@/lib/page-crumb` for
   pages without `Page`.
-- Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): "Search ⌘K", "Help";
-  for admins a 32px outline bell with an 8px `#007AFF` unread dot.
+- Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): for admins and staff
+  the **status pill** first, then "Search ⌘K", "Help"; for admins a 32px outline bell with an 8px
+  `#007AFF` unread dot.
+- **Status pill** (`workspace/components/status-pill.tsx`): same height as Search/Help. A
+  `CircleCheck` in `text-status-good` + "All good", or a `CircleAlert` in `text-status-warning`
+  + "N issues" (warnings only), `text-error` when any item is critical: the icon carries the
+  state, never a dot. Click opens a solid `bg-popover` popover (`w-96`, no blur) listing up to 8
+  items (severity icon, kind text, muted domain; two-line rule) that link to
+  `/subscriptions/<id>?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
+  (`useAttention`).
+
+### Keyboard shortcuts
+
+- Single-key shortcuts use `usePlainHotkey` (`web/src/hooks/use-plain-hotkey.ts`): it ignores
+  the key while focus is in an input, textarea, select or contenteditable, with Ctrl/Meta/Alt
+  held, and while a dialog, sheet or menu is open. Never bind a bare key any other way.
+- `/` focuses the list search: the DataView search input carries `data-hotkey-search`; a page
+  with its own search field adds the same attribute. `?` opens the shortcuts dialog (also in
+  Help → Keyboard shortcuts), mounted once in the app shell. `1`–`9` switch the n-th visible
+  subscription tab. `⌘K` and `⌘B` stay with the shell.
+- A new shortcut is listed in `ShortcutsDialog` (en + tr in the workspace `messages.ts`); key
+  caps use the shared `Shortcut` (`components/shared/shortcut.tsx`).
 
 ## Page patterns (`web/src/components/shared/`)
 
@@ -425,6 +445,13 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 Key facts at the top of a detail page: one `rounded-xl` bordered container, cells side by side
 with dividers, label `text-xs uppercase text-secondary`, value `text-sm`.
 
+**Health strip** (subscription Overview, under `TermNotice`): Status, Certificate, Last backup,
+Uptime, Disk, PHP. A value that is not fine shows an icon next to its tone (`text-status-warning`
+for "Expires in 9 days", "Never", "Self-signed", disk from 90%; `text-error` for "Failed",
+"Expired", site down, disk full), muted for "None" and "Not monitored". Directly under it, only
+when non-empty, the shared "Needs attention" list (`AttentionList` from `features/attention`,
+`scoped`), each row opening its tab of this subscription. The dashboard uses the same component.
+
 ### Metadata grid (`metadata-grid.tsx`)
 
 Read-only overview of a record (subscription Overview, customer details): `MetadataSection` with
@@ -444,7 +471,12 @@ Used by Overview:
   collapsible footer row (32px icon tile, semibold title, `CountChip`, Show/Hide chevron).
 - `GetStarted` (a whole page: big light title, `text-md` lead, outline action), `Steps`/`Step`
   (24px round markers, check when done) and `StatusBar` (pinging dot, 13px muted text, link).
-  Overview shows it while there are no subscriptions ("Skip to dashboard" is remembered). `DashboardTile` also takes `label`/`hint`; `TileToggle` is the "Linear | Log"
+  Overview shows it while there are no subscriptions ("Skip to dashboard" is remembered).
+  "Finish setting up" (admin only) is a `DashboardTile` after the key figures: progress text in
+  the head, a ghost `xs` "Hide" (stored per user and set of undone steps), a thin progress bar,
+  then one row per step (`flex items-center gap-3`, 8px apart): 24px marker (check when done,
+  muted `CircleHelp` when unknown), title and a one-line muted hint, and an outline `sm` button
+  on the right of an undone step; a done step is a single struck-through line. `DashboardTile` also takes `label`/`hint`; `TileToggle` is the "Linear | Log"
   switch. Pass a grid as `DashboardBackdrop` `className` to lay tiles out (subscription Monitoring).
 
 ### Empty state (`empty-state.tsx`)
@@ -465,6 +497,27 @@ pane (file manager + editor). Inside: `PaneBar` (`min-h-11 px-3 border-b`), `Pan
 text-subtle` header with a hairline), `PaneFooter` (`px-3 py-2 border-t`, primary `sm` on the
 right), `PaneEmpty` (muted centred line), `CommandChip` (read-only mono command + 20px copy).
 Hairlines are `border-gray-alpha-100`. Used by Terminal, Monitoring › Logs, File manager, editor and Tools & Settings › Logs (list left, detail right).
+
+### Flow map (`flow-map/`)
+
+`FlowMap` draws a read-only wiring diagram (React Flow, `@xyflow/react`): entry points on the top
+row (`rank: "top"`), data on the bottom row (`rank: "bottom"`), everything else layered by the
+longest path between them; unconnected cards stand in a column on the right. The layout is
+computed (`layoutFlow`), never dragged or saved, so a map always opens tidy. Cards are 224px:
+a 32px tile with a `TechLogo` (Devicon colour logos, `assets/logos`) or an 18px lucide icon,
+title `text-sm font-medium`, one muted subtitle line, a status line (tone colour + icon, never a
+dot; meta such as memory on the right in `text-secondary`) and optional strip rows under the card
+(volumes, aliases). Lines are orthogonal, 1.25px gray-alpha, solid for routes, dashed for
+"uses", dotted for "depends"/"belongs to"; long lines run through free channels and separate
+lanes, never behind a card. Hovering a card highlights its lines and dims the rest; clicking a
+card selects it (`selectedId`: foreground border and ring, its lines stay lit, it is panned into
+view) and details open inside the view, never by navigating away; clicking the empty canvas
+clears it (`onPaneClick`). Full screen covers the whole window (no margins, no zoom animation):
+a `h-14` top bar with the icon tile, title, muted subtitle and a close button, then the canvas and,
+when `fullscreenAside` is set, a docked 400px panel on the right. The viewport fits the graph once
+and when its bounds change, keeps zoom and centre when the pane resizes, and survives data
+refreshes. Nothing else animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
+control cluster bottom-left. Used by the subscription Overview (Site map) and the stack peek.
 
 ### Checkbox option (`checkbox-option.tsx`)
 
@@ -491,10 +544,12 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 | Settings rows | `SettingsRows`: title + value + one action per row; destructive row at the end | Tools & Settings › General, Outgoing email, Mail server, Security check; customer and subscription Overview facts |
 | Tabbed detail page | Page with underlined tabs, each tab its own route | Subscription detail, Customer detail |
 | Dashboard tiles | KPI tiles + charts | Overview, subscription Monitoring |
+| Health strip + attention list | Summary strip of status, certificate, backup, uptime, disk, PHP; "Needs attention" rows | Subscription Overview; the list also on the dashboard |
 | Filterable log | DataView with filters | Action log, customer Activity |
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |
 | Tool panes | Two-pane tool with a result pane | Terminal, File manager, Logs (result list left, selected line right) |
+| Flow map | Read-only wiring diagram of cards and lines | Subscription Overview › Site map, stack peek |
 | Get started | Greeting + cards of next steps | Overview on a fresh server |
 
 Rules for pages:

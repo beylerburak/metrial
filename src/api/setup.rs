@@ -14,6 +14,14 @@ use crate::core::{
 };
 use crate::error::ApiResult;
 
+/// `GET /api/setup/checklist`: what is still open on a running server (read-only).
+pub async fn checklist(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+) -> ApiResult<Json<setup::Checklist>> {
+    Ok(Json(setup::checklist(&core, &actor).await?))
+}
+
 pub async fn status(State(core): State<Core>) -> ApiResult<Json<SetupStatus>> {
     Ok(Json(setup::status(&core).await?))
 }

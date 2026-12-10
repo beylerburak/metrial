@@ -15,30 +15,34 @@ import { SectionHeader } from "@/components/shared/section-card"
 import { Badge } from "@/components/ui/badge"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
-import { dashboardMessages } from "../messages"
-import type { Attention, Overview } from "../types"
+import { attentionPath } from "../lib"
+import { attentionMessages } from "../messages"
+import type { Attention } from "../types"
 
-/** Where an item is fixed (`/activity` is the action log for admins and staff alike). */
-function attentionPath(a: Attention): string {
-  if (a.kind === "subscription.provision_failed") {
-    return "/activity?action=subscription.create"
-  }
-  if (a.subscription_id === null) return "/activity"
-  if (a.kind.startsWith("certificate.")) {
-    return `/subscriptions/${a.subscription_id}?tab=domains`
-  }
-  if (a.kind === "backup.failed") {
-    return `/subscriptions/${a.subscription_id}?tab=backups`
-  }
-  return `/subscriptions/${a.subscription_id}`
+type AttentionListProps = {
+  /** The items; while undefined the `query` shows loading and error states. */
+  items?: Attention[]
+  query?: UseQueryResult<unknown>
+  /** On one subscription's page every item is about that subscription. */
+  scoped?: boolean
+  /** Render nothing unless there is something to show (a subscription's Overview). */
+  hideWhenEmpty?: boolean
+  id?: string
 }
 
-/** "Needs attention": open problems as a toolbar-less DataView, each row linking to its fix. */
-export function AttentionList({ query }: { query: UseQueryResult<Overview> }) {
-  const t = useMessages(dashboardMessages)
+/**
+ * "Needs attention": open problems as a toolbar-less DataView, each row linking to its fix.
+ * One component for the dashboard (whole server) and a subscription's Overview (`scoped`).
+ */
+export function AttentionList({
+  items,
+  query,
+  scoped = false,
+  hideWhenEmpty = false,
+  id = "attention",
+}: AttentionListProps) {
+  const t = useMessages(attentionMessages)
   const localize = useLocalizedPath()
-  const a = t.attention
-  const items = query.data?.attention
 
   const columns: DataViewColumn<Attention>[] = [
     {
@@ -51,8 +55,18 @@ export function AttentionList({ query }: { query: UseQueryResult<Overview> }) {
           icon={
             item.severity === "critical" ? OctagonAlertIcon : TriangleAlertIcon
           }
-          title={a.kinds[item.kind]?.(item.days_left) ?? a.other}
-          subtitle={item.error ? `${item.label} · ${item.error}` : item.label}
+          title={t.kinds[item.kind]?.(item) ?? t.other}
+          subtitle={[
+            item.label,
+            !scoped &&
+            item.subscription_domain &&
+            item.subscription_domain !== item.label
+              ? item.subscription_domain
+              : null,
+            item.error,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         />
       ),
     },
@@ -65,7 +79,7 @@ export function AttentionList({ query }: { query: UseQueryResult<Overview> }) {
           variant={item.severity === "critical" ? "destructive" : "warning"}
           size="sm"
         >
-          {item.severity === "critical" ? a.critical : a.warning}
+          {item.severity === "critical" ? t.critical : t.warning}
         </Badge>
       ),
     },
@@ -84,13 +98,15 @@ export function AttentionList({ query }: { query: UseQueryResult<Overview> }) {
     },
   ]
 
+  if (hideWhenEmpty && !(items && items.length > 0)) return null
+
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <SectionHeader title={a.title} description={a.description} />
+      <SectionHeader title={t.title} description={t.description} />
       <DataView
-        id="attention"
+        id={id}
         query={
-          items ? undefined : (query as unknown as UseQueryResult<Attention[]>)
+          items ? undefined : (query as UseQueryResult<Attention[]> | undefined)
         }
         rows={items}
         columns={columns}
@@ -101,12 +117,12 @@ export function AttentionList({ query }: { query: UseQueryResult<Overview> }) {
         }
         rowHref={(item) => localize(attentionPath(item))}
         rowLabel={(item) =>
-          `${item.label}: ${a.kinds[item.kind]?.(item.days_left) ?? a.other}`
+          `${item.label}: ${t.kinds[item.kind]?.(item) ?? t.other}`
         }
         empty={{
           icon: <CircleCheckIcon />,
-          title: a.allClear,
-          description: a.allClearHint,
+          title: t.allClear,
+          description: t.allClearHint,
         }}
       />
     </section>

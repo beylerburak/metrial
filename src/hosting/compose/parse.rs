@@ -57,6 +57,8 @@ pub struct ServiceInfo {
     pub image: String,
     /// Container ports from `ports` and `expose` (candidates for a route).
     pub ports: Vec<u16>,
+    /// Named volumes the service mounts (as declared under `volumes:`), sorted.
+    pub volumes: Vec<String>,
     pub depends_on: Vec<String>,
     pub healthcheck: bool,
     pub memory_mb: Option<u64>,
@@ -775,6 +777,7 @@ impl Translator<'_> {
             name: name.to_string(),
             image: String::new(),
             ports: Vec::new(),
+            volumes: Vec::new(),
             depends_on: Vec::new(),
             healthcheck: false,
             memory_mb: None,
@@ -811,7 +814,7 @@ impl Translator<'_> {
                         s.env_files.push(host_path(input, &f, &at("env_file"))?);
                     }
                 }
-                "volumes" => self.volumes(name, v, volumes, &mut s)?,
+                "volumes" => self.volumes(name, v, volumes, &mut s, &mut info.volumes)?,
                 "tmpfs" => {
                     for t in strings(v, &at(k))? {
                         if t.contains(':') {
@@ -1079,6 +1082,8 @@ impl Translator<'_> {
         info.memory_mb = s.limits.memory_mb;
         info.ports.sort_unstable();
         info.ports.dedup();
+        info.volumes.sort();
+        info.volumes.dedup();
         let pull = match (build, &image_name) {
             (Some((context, dockerfile, args, target)), _) => {
                 info.image = format!("build {}", context.display());
@@ -1246,6 +1251,7 @@ impl Translator<'_> {
         v: &Value,
         named: &BTreeMap<String, PathBuf>,
         s: &mut Service,
+        names: &mut Vec<String>,
     ) -> R<()> {
         let Value::Array(list) = v else {
             return Err(format!("service {name}: volumes must be a list"));
@@ -1338,6 +1344,9 @@ impl Translator<'_> {
                 "bind" => host_path(self.input, &source, &format!("service {name}: bind mount"))?,
                 other => return Err(format!("service {name}: volume type {other} is not supported")),
             };
+            if kind_ == "volume" {
+                names.push(source.clone());
+            }
             s.mounts.push(Mount {
                 source: host,
                 target: target(&tgt, &format!("service {name}: volume"))?,

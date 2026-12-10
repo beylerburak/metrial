@@ -40,10 +40,11 @@ API errors answer `{"error": "<English text>", "code": "<stable code>", "field"?
 ```sh
 metrial server status                      # host, load, memory, disks, services, panel version + RSS
 metrial server overview                    # counts and what needs attention (the dashboard)
+metrial attention [--json]                 # what needs looking at across the server (severity, kind, target, detail)
 metrial search <term> [--limit 5]          # subscriptions, customers and domains
 metrial doctor [--json]                    # production readiness checks (no database needed to run)
 metrial settings get <key> [--stored] [--json]
-metrial setup status|public-ip|detect-ip|panel-host|db-ui-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
+metrial setup status|checklist|public-ip|detect-ip|panel-host|db-ui-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
                                            # first-run server setup ([install.md#first-run-setup](install.md#first-run-setup))
 ```
 
@@ -192,7 +193,9 @@ metrial plan update <id|name> [--name ..] [--php ..] [same limit flags] | remove
 metrial customer list | show <id|email> | remove <id|email> --yes
 metrial customer create <name> --email <email> [--phone ..] [--company ..] [--notes ..]
 metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--company ..] [--notes ..]   # "" clears
-metrial subscription list | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
+metrial subscription list [--attention] | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
+metrial subscription map <sub> [--json]   # how the site is wired: domains, routes, apps/processes/services, databases, mail, cron (read-only)
+metrial subscription health <sub> [--json]   # is it OK?: status, certificate, last backup, uptime, disk, PHP, what needs attention
 metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]   # no --customer: the platform owner's own
 metrial subscription update <sub> [--plan ..] [--customer <id|email|none>] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]   # none: move to the platform
 metrial subscription check-expiry          # what the server's expiry job does every 5 minutes
@@ -207,6 +210,7 @@ metrial subscription tag <sub> --tags client-a,client-b   # groups for the subsc
 | `GET /api/customers/:id` | The customer (`name`, `email`, `phone`, `company`, `notes`) plus `subscriptions`. |
 | `PUT /api/customers/:id` / `DELETE /api/customers/:id` | Replace the customer (empty optional fields become `null`) / delete it (`409` while it has subscriptions). |
 | `PATCH /api/subscriptions/:id` | Any of `plan_id`, `customer_id`, `starts_at`, `ends_at` (`null` = no end). A live site switches to the new plan's PHP version; extending a subscription suspended because it expired serves it again; an end date in the past expires it at once. Logged as `subscription.update`. |
+| `GET /api/subscriptions/:id/map` | The site map (read-only, no action-log entry): `{subscription_id, nodes, edges}`. A node (`id`, `kind` domain/redirect/app/process/service/database/mail/cron, `name`, `ref_id`, `runtime`, `tech`, `version`, `image`, `ports`, `status`, `memory_mb`, `https`, `redirect`, `suspended`, `volumes`, `stack`, `count`) has a stable id (`domain:<id>`, `app:<domain id>`, `process:<domain id>:<name>`, `service:<stack id>:<name>`, `database:<id>`, `mail:<domain id>`, `cron`). An edge (`from`, `to`, `kind` route/uses/depends/alias/redirect/mail, `path` for routes, `via`) says what proves a `uses`/`depends` link (variable names, `wp-config.php`, `.env`, `depends_on`); `via` is always empty for customers. Customers can read their own subscriptions. MCP: `subscription_map`. |
 | `GET /api/notifications?unread=&limit=` | `{"items": [...], "unread": n}`, newest first (limit default 20, max 100). |
 | `POST /api/notifications/:id/read`, `POST /api/notifications/read` | Mark one / all read. |
 

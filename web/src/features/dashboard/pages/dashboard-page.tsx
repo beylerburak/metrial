@@ -6,12 +6,13 @@ import { DashboardBackdrop } from "@/components/shared/dashboard-tile"
 import { Page } from "@/components/shared/page"
 import { Button } from "@/components/ui/button"
 import { RecentActivity } from "@/features/activity"
+import { AttentionList } from "@/features/attention"
 import { useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
-import { AttentionList } from "../components/attention-list"
 import { GetStartedView } from "../components/get-started-view"
 import { KpiTiles } from "../components/kpi-tiles"
+import { SetupChecklistTile } from "../components/setup-checklist-tile"
 import { ServerHealthCard } from "../components/server-health-card"
 import { SubscriptionsTile } from "../components/subscriptions-tile"
 import { useOverview } from "../hooks/use-dashboard"
@@ -79,12 +80,13 @@ export function DashboardPage() {
     >
       <DashboardBackdrop>
         <KpiTiles overview={overview.data} />
+        <SetupChecklistTile />
         <div className="grid grid-cols-1 gap-2 @4xl/main:grid-cols-2">
           <ServerHealthCard />
           <SubscriptionsTile overview={overview.data} />
         </div>
       </DashboardBackdrop>
-      <AttentionList query={overview} />
+      <AttentionList items={overview.data?.attention} query={overview} />
       <RecentActivity
         title={t.activity.title}
         actions={

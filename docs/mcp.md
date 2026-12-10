@@ -26,12 +26,33 @@ metrial token list                      # names, key hint, scope, created, last 
 metrial token revoke mcp-agent --yes
 ```
 
+## Health and attention
+
+`subscription_health` (`subscription`; customer tokens on their own subscriptions) returns the
+subscription's status, main-domain certificate state, last backup, 7-day uptime, disk use, PHP
+version and attention items. `attention_list` (admin and staff tokens) returns what needs looking
+at across the server: `{items, counts}`, each item with `kind`, `severity` (`critical|warning`),
+`label`, `subscription_id`, `subscription_domain`, `domain` and `tab`. `subscription_list`
+rows carry `attention: {critical, warning}` and take `attention: true` to keep only those with
+items. All read-only.
+
 ## Command line client
 
 ```sh
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls subscription=acme.test path=/
 ```
+
+## Site map
+
+`subscription_map` (read-only, `subscription` = id or domain; customer tokens can use it on their own
+subscriptions) returns the graph of how a subscription is wired: `nodes` (domains, redirects, apps,
+processes, compose services, databases, mail, cron) and `edges` (`route` with its path, `uses`,
+`depends`, `alias`, `redirect`, `mail`). A `uses` edge between a part of the site and a database
+(or a stack service) is detected from `wp-config.php`, `.env` and the variables of the app or
+service; `via` names the proof (variable names, `wp-config.php`, `.env`, `depends_on`) and is empty
+for customer tokens. Variable values are never returned. Writes nothing. See
+[cli.md](cli.md) for the JSON shape.
 
 ## App and build environment
 
@@ -55,6 +76,101 @@ The admin-only `settings_get` tool takes `key` and optional `stored: true`, mirr
 `metrial settings get <key> [--stored]`. It returns `{key, value, source}`. With `stored: true`
 only a database override has a value. Secret values are always null. Use `settings_show` for
 the full settings view.
+
+## Connecting an agent
+
+In the web UI, **Settings > API tokens > Connect an agent** (also offered right after you create a token) shows these snippets with a copy button, plus a short setup prompt you can paste into any agent. Create a token first (see [Tokens](#tokens)) and use its value for `<token>`; `https://panel.example.com` is your panel's public URL.
+
+**Claude Code** ([docs](https://code.claude.com/docs/en/mcp)):
+
+```sh
+claude mcp add --transport http metrial https://panel.example.com/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+**Cursor**, `~/.cursor/mcp.json` or `.cursor/mcp.json` in a project ([docs](https://docs.grok.com/build/agents-window/mcp), the page Cursor's docs redirect to):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "url": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**VS Code**, `.vscode/mcp.json` ([docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). The `inputs` entry makes VS Code ask for the token once and store it, so it never sits in a file you might commit:
+
+```json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "metrial-token",
+      "description": "metrial API token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "metrial": {
+      "type": "http",
+      "url": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:metrial-token}" }
+    }
+  }
+}
+```
+
+**Codex CLI**, `~/.codex/config.toml` ([docs](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), formerly developers.openai.com/codex/mcp). Codex reads the bearer token from an environment variable, not from the file:
+
+```toml
+[mcp_servers.metrial]
+url = "https://panel.example.com/mcp"
+bearer_token_env_var = "METRIAL_TOKEN"
+```
+
+```sh
+export METRIAL_TOKEN=<token>   # in your shell profile
+```
+
+**Gemini CLI**, `~/.gemini/settings.json` ([docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)). `httpUrl` is the Streamable HTTP endpoint (`url` would mean SSE):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "httpUrl": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Windsurf**, `~/.codeium/windsurf/mcp_config.json` ([docs](https://docs.devin.ai/windsurf/plugins/cascade/mcp)):
+
+```json
+{
+  "mcpServers": {
+    "metrial": {
+      "serverUrl": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+All of these send the Bearer header natively; no bridge such as `mcp-remote` is needed. Once connected, ask the agent to list the tools and run `doctor`. Destructive tools still need `"confirm": true`, so a well-behaved agent asks you first.
+
+## Setup checklist
+
+The admin-only, read-only `setup_checklist` tool returns `{steps: [{id, done, detail, fix}]}`
+for the safety basics of a running server (`offsite_backup`, `backup_plan`,
+`notification_channel`, `admin_2fa`, `panel_https`, `security_check`), mirroring
+`metrial setup checklist` and `GET /api/setup/checklist`. `done` is `true`, `false` or `null`
+(unknown: `admin_2fa` is unknown for API tokens and the shell, which are no panel login).
+`fix` is the web route that fixes the step.
 
 ## Example: Claude Code
 
