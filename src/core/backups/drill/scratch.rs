@@ -77,14 +77,27 @@ pub(super) async fn restore(
     dump: &Dump,
     stage: &Path,
 ) -> CoreResult<(u64, Option<String>)> {
-    let file = tokio::fs::File::open(stage.join(format!("db-{}.sql", dump.id)))
-        .await
-        .map_err(|_| {
-            CoreError::conflict(format!(
-                "the dump of {} is missing from the backup",
-                dump.name
-            ))
-        })?;
+    let missing = || {
+        CoreError::conflict(format!(
+            "the dump of {} is missing from the backup",
+            dump.name
+        ))
+    };
+    let mut path = stage.join(format!("db-{}.sql", dump.id));
+    if !path.is_file() {
+        return Err(missing());
+    }
+    if dump.engine == Engine::Mysql {
+        // Views, triggers and routines name their owner; see `sql.rs`.
+        let copy = stage.join(format!("db-{}.import.sql", dump.id));
+        let (from, to) = (path, copy.clone());
+        crate::core::blocking("prepare dump", move || {
+            super::super::low_priority(move || super::sql::strip_definers_file(&from, &to))
+        })
+        .await?;
+        path = copy;
+    }
+    let file = tokio::fs::File::open(&path).await.map_err(|_| missing())?;
     let (guard, password) = Scratch::create(databases::service(core).await?, dump.engine).await?;
     let result = async {
         databases::import_drill(

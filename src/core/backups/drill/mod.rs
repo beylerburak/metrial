@@ -6,6 +6,7 @@
 mod check;
 mod job;
 mod scratch;
+mod sql;
 mod status;
 
 use super::*;
@@ -262,7 +263,25 @@ fn clean(text: &str, hosts: &[String]) -> String {
     for host in hosts.iter().filter(|h| !h.is_empty()) {
         out = out.replace(host.as_str(), "the database server");
     }
-    let lines: Vec<&str> = out.lines().take(4).collect();
+    // A client echoes the statement it choked on around its `ERROR` line: keep the first line
+    // (what was being restored) and the error lines.
+    let kept: Vec<&str> = out
+        .lines()
+        .map(|l| l.trim_end_matches('-').trim_end())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let errors: Vec<&str> = kept
+        .iter()
+        .skip(1)
+        .copied()
+        .filter(|l| l.contains("ERROR"))
+        .take(3)
+        .collect();
+    let lines: Vec<&str> = if errors.is_empty() {
+        kept.into_iter().take(4).collect()
+    } else {
+        kept.into_iter().take(1).chain(errors).collect()
+    };
     lines.join("\n").chars().take(600).collect()
 }
 
@@ -393,6 +412,13 @@ mod tests {
         let long = "x".repeat(2000);
         assert_eq!(clean(&long, &[]).chars().count(), 600);
         assert_eq!(clean("a\nb\nc\nd\ne\nf", &[]), "a\nb\nc\nd");
+        assert_eq!(
+            clean(
+                "restoring m1_shop failed: import failed: --------------\nCREATE VIEW x\n--------------\n\nERROR 1227 (42000) at line 9: Access denied\n",
+                &[]
+            ),
+            "restoring m1_shop failed: import failed:\nERROR 1227 (42000) at line 9: Access denied"
+        );
     }
 
     #[test]
