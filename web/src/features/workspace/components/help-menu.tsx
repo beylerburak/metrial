@@ -1,4 +1,4 @@
-import { PanelLeftIcon, SearchIcon } from "lucide-react"
+import { KeyboardIcon, PanelLeftIcon, SearchIcon } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -7,28 +7,20 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Kbd } from "@/components/ui/kbd"
+import { Shortcut } from "@/components/shared/shortcut"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useMessages } from "@/i18n"
 
 import { useCommandMenu } from "../context/command-menu-context"
+import { useShortcutsDialog } from "../context/shortcuts-context"
 import { workspaceMessages } from "../messages"
 import { HeaderButton } from "./header-button"
-
-function Shortcut({ keys }: { keys: string[] }) {
-  return (
-    <span className="ml-auto flex gap-0.5">
-      {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
-    </span>
-  )
-}
 
 export function HelpMenu() {
   const { header } = useMessages(workspaceMessages)
   const commandMenu = useCommandMenu()
   const { toggleSidebar } = useSidebar()
+  const shortcutsDialog = useShortcutsDialog()
 
   return (
     <DropdownMenu>
@@ -58,6 +50,14 @@ export function HelpMenu() {
           <PanelLeftIcon />
           {header.shortcutSidebar}
           <Shortcut keys={["⌘", "B"]} />
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="h-8 rounded-lg px-3"
+          onSelect={shortcutsDialog.open}
+        >
+          <KeyboardIcon />
+          {header.shortcutsAll}
+          <Shortcut keys={["?"]} />
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -272,6 +272,18 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
 - Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): "Search ⌘K", "Help";
   for admins a 32px outline bell with an 8px `#007AFF` unread dot.
 
+### Keyboard shortcuts
+
+- Single-key shortcuts use `usePlainHotkey` (`web/src/hooks/use-plain-hotkey.ts`): it ignores
+  the key while focus is in an input, textarea, select or contenteditable, with Ctrl/Meta/Alt
+  held, and while a dialog, sheet or menu is open. Never bind a bare key any other way.
+- `/` focuses the list search: the DataView search input carries `data-hotkey-search`; a page
+  with its own search field adds the same attribute. `?` opens the shortcuts dialog (also in
+  Help → Keyboard shortcuts), mounted once in the app shell. `1`–`9` switch the n-th visible
+  subscription tab. `⌘K` and `⌘B` stay with the shell.
+- A new shortcut is listed in `ShortcutsDialog` (en + tr in the workspace `messages.ts`); key
+  caps use the shared `Shortcut` (`components/shared/shortcut.tsx`).
+
 ## Page patterns (`web/src/components/shared/`)
 
 ### Page (`page.tsx`)

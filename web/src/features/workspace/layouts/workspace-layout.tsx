@@ -9,6 +9,7 @@ import { AppSidebar } from "../components/app-sidebar"
 import { SiteHeader } from "../components/site-header"
 import { CommandMenuProvider } from "../context/command-menu-context"
 import { PageCrumbProvider } from "@/lib/page-crumb"
+import { ShortcutsProvider } from "../context/shortcuts-context"
 import { useDocumentTitle } from "../hooks/use-document-title"
 
 /** Older name of the header height, still used by full-height pages (file manager, editor). */
@@ -26,19 +27,21 @@ export function WorkspaceLayout() {
   return (
     <SidebarProvider style={layoutVars}>
       <CommandMenuProvider>
-        <PageCrumbProvider>
-          <SetupGate />
-          <AppSidebar />
-          <SidebarInset>
-            <div className="sticky top-0 z-30">
-              <ImpersonationBanner />
-              <SiteHeader />
-            </div>
-            <div className="@container/main flex flex-1 flex-col">
-              <Outlet />
-            </div>
-          </SidebarInset>
-        </PageCrumbProvider>
+        <ShortcutsProvider>
+          <PageCrumbProvider>
+            <SetupGate />
+            <AppSidebar />
+            <SidebarInset>
+              <div className="sticky top-0 z-30">
+                <ImpersonationBanner />
+                <SiteHeader />
+              </div>
+              <div className="@container/main flex flex-1 flex-col">
+                <Outlet />
+              </div>
+            </SidebarInset>
+          </PageCrumbProvider>
+        </ShortcutsProvider>
       </CommandMenuProvider>
     </SidebarProvider>
   )
