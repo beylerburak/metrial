@@ -35,10 +35,6 @@ export const dashboardMessages = defineMessages({
           title: "Serve the panel over https",
           hint: "Give the panel a host name with a valid certificate.",
         },
-        mail_dns: {
-          title: "Mail server name",
-          hint: "Check the mail server name's DNS under Server setup.",
-        },
         security_check: {
           title: "Security check",
           hint: "The security score is below good. Work through the open items.",
@@ -211,10 +207,6 @@ export const dashboardMessages = defineMessages({
         panel_https: {
           title: "Paneli https ile sun",
           hint: "Panele geçerli sertifikalı bir alan adı ver.",
-        },
-        mail_dns: {
-          title: "Mail sunucusu adı",
-          hint: "Mail sunucusu adının DNS kaydını Sunucu kurulumu'ndan kontrol et.",
         },
         security_check: {
           title: "Güvenlik kontrolü",

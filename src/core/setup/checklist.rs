@@ -17,7 +17,6 @@ pub const STEP_IDS: &[&str] = &[
     "notification_channel",
     "admin_2fa",
     "panel_https",
-    "mail_dns",
     "security_check",
 ];
 
@@ -136,12 +135,6 @@ pub fn derive(i: &Inputs) -> Checklist {
         ),
         step("panel_https", Some(panel.0), panel.1, "/settings/setup"),
         step(
-            "mail_dns",
-            None,
-            "Checked live in Server setup (needs DNS lookups).",
-            "/settings/setup",
-        ),
-        step(
             "security_check",
             i.security_score.map(|s| s >= GOOD_SCORE),
             match i.security_score {
@@ -226,7 +219,6 @@ mod tests {
             assert_eq!(done(&c, id), Some(false), "{id}");
         }
         assert_eq!(done(&c, "admin_2fa"), None);
-        assert_eq!(done(&c, "mail_dns"), None);
         assert_eq!(done(&c, "security_check"), None);
     }
 
@@ -242,7 +234,7 @@ mod tests {
             now: 1_000,
             security_score: Some(80),
         });
-        for id in STEP_IDS.iter().filter(|id| **id != "mail_dns") {
+        for id in STEP_IDS.iter() {
             assert_eq!(done(&c, id), Some(true), "{id}");
         }
     }

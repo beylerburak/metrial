@@ -1,11 +1,12 @@
+import { CheckIcon, ChevronRightIcon, CircleHelpIcon } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
 import { DashboardTile } from "@/components/shared/dashboard-tile"
-import { Step, Steps } from "@/components/shared/get-started"
 import { Button } from "@/components/ui/button"
 import { useCurrentUser, useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
+import { cn } from "@/lib/utils"
 
 import { useSetupChecklist } from "../hooks/use-dashboard"
 import { dashboardMessages } from "../messages"
@@ -26,6 +27,7 @@ function readHidden(userId: number): string | null {
 /**
  * "Finish setting up": the safety basics of a running server from its real state, shown to the
  * admin while at least one step is not done (unknown steps are listed muted and not counted).
+ * One row per step: marker, title with a one-line hint, and the fix button on the right.
  */
 export function SetupChecklistTile() {
   const t = useMessages(dashboardMessages).checklist
@@ -80,28 +82,52 @@ export function SetupChecklistTile() {
           style={{ width: `${Math.max(percent, percent > 0 ? 2 : 0)}%` }}
         />
       </div>
-      <Steps className="gap-y-4 pt-5">
+      <ul className="mt-4 flex flex-col gap-2">
         {steps.map((s) => {
           const text = t.steps[s.id]
           if (!text) return null
+          const isDone = s.done === true
+          const Marker = isDone
+            ? CheckIcon
+            : s.done === null
+              ? CircleHelpIcon
+              : ChevronRightIcon
           return (
-            <Step
-              key={s.id}
-              title={text.title}
-              description={s.done === true ? undefined : text.hint}
-              done={s.done === true}
-              unknown={s.done === null}
-              action={
-                s.done === false ? (
-                  <Button asChild variant="outline" size="sm">
-                    <Link to={localize(s.fix)}>{t.fix}</Link>
-                  </Button>
-                ) : undefined
-              }
-            />
+            <li key={s.id} className="flex items-center gap-3">
+              <span
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full border",
+                  isDone
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-gray-alpha-200 bg-gray-alpha-100 text-secondary"
+                )}
+              >
+                <Marker aria-hidden strokeWidth={1.5} className="size-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={cn(
+                    "text-sm font-medium",
+                    isDone ? "text-secondary line-through" : "text-foreground"
+                  )}
+                >
+                  {text.title}
+                </p>
+                {isDone ? null : (
+                  <p className="truncate text-[13px] text-secondary">
+                    {text.hint}
+                  </p>
+                )}
+              </div>
+              {s.done === false ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link to={localize(s.fix)}>{t.fix}</Link>
+                </Button>
+              ) : null}
+            </li>
           )
         })}
-      </Steps>
+      </ul>
     </DashboardTile>
   )
 }

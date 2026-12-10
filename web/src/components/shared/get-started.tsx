@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronRightIcon, CircleHelpIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { usePageCrumb } from "@/lib/page-crumb"
@@ -51,21 +51,9 @@ export function GetStarted({
 }
 
 /** Numbered steps (`grid-cols-[24px_1fr]`), the onboarding list. */
-export function Steps({
-  children,
-  className,
-}: {
-  children: ReactNode
-  /** Replaces the page spacing (`gap-y-7 pt-7`), e.g. for a list inside a tile. */
-  className?: string
-}) {
+export function Steps({ children }: { children: ReactNode }) {
   return (
-    <ol
-      className={cn(
-        "grid grid-cols-[24px_1fr] gap-x-4 text-sm leading-normal",
-        className ?? "gap-y-7 pt-7"
-      )}
-    >
+    <ol className="grid grid-cols-[24px_1fr] gap-x-4 gap-y-7 pt-7 text-sm leading-normal">
       {children}
     </ol>
   )
@@ -79,17 +67,14 @@ export function Step({
   title,
   description,
   done = false,
-  unknown = false,
   action,
 }: {
   title: ReactNode
   description?: ReactNode
   done?: boolean
-  /** Not known (nothing to tell): a muted question mark. */
-  unknown?: boolean
   action?: ReactNode
 }) {
-  const Marker = done ? CheckIcon : unknown ? CircleHelpIcon : ChevronRightIcon
+  const Marker = done ? CheckIcon : ChevronRightIcon
   return (
     <li className="contents">
       <span

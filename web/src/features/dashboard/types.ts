@@ -4,7 +4,6 @@ export type ChecklistStepId =
   | "notification_channel"
   | "admin_2fa"
   | "panel_https"
-  | "mail_dns"
   | "security_check"
 
 export type ChecklistStep = {
