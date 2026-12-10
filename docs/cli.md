@@ -43,7 +43,7 @@ metrial server overview                    # counts and what needs attention (th
 metrial search <term> [--limit 5]          # subscriptions, customers and domains
 metrial doctor [--json]                    # production readiness checks (no database needed to run)
 metrial settings get <key> [--stored] [--json]
-metrial setup status|public-ip|detect-ip|panel-host|db-ui-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
+metrial setup status|checklist|public-ip|detect-ip|panel-host|db-ui-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
                                            # first-run server setup ([install.md#first-run-setup](install.md#first-run-setup))
 ```
 

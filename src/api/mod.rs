@@ -382,6 +382,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings/smtp-test", post(settings::smtp_test))
         .route("/settings/network", get(settings::network))
         .route("/setup", get(setup::status))
+        .route("/setup/checklist", get(setup::checklist))
         .route("/setup/public-ip", post(setup::public_ip))
         .route("/setup/detect-ip", post(setup::detect_ip))
         .route("/setup/panel-host", post(setup::panel_host))

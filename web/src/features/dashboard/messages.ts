@@ -9,6 +9,38 @@ export const dashboardMessages = defineMessages({
     pageDescription:
       "Server status, what needs attention and the latest actions.",
     newSubscription: "New subscription",
+    checklist: {
+      title: "Finish setting up",
+      progress: (done: number, total: number) => `${done} of ${total} done`,
+      hide: "Hide",
+      fix: "Fix",
+      steps: {
+        offsite_backup: {
+          title: "Back up off this server",
+          hint: "Backups only live on this server's disk. Add an S3 or Google Drive destination.",
+        },
+        backup_plan: {
+          title: "Schedule backups",
+          hint: "No backup plan runs yet. Create one so backups happen on their own.",
+        },
+        notification_channel: {
+          title: "Get alerts",
+          hint: "Nobody is told when something fails. Add an email, webhook or Telegram channel.",
+        },
+        admin_2fa: {
+          title: "Two-factor sign-in",
+          hint: "Turn on two-factor sign-in for your admin account.",
+        },
+        panel_https: {
+          title: "Serve the panel over https",
+          hint: "Give the panel a host name with a valid certificate.",
+        },
+        security_check: {
+          title: "Security check",
+          hint: "The security score is below good. Work through the open items.",
+        },
+      } as Record<string, { title: string; hint: string }>,
+    },
     kpi: {
       label: "Key figures",
       active: "Active subscriptions",
@@ -148,6 +180,40 @@ export const dashboardMessages = defineMessages({
     title: "Genel bakış",
     pageDescription: "Sunucunun durumu, dikkat gerektirenler ve son işlemler.",
     newSubscription: "Yeni abonelik",
+    checklist: {
+      title: "Kurulumu tamamla",
+      // Accusative suffix by the number's last vowel (bir'i, iki'si, üç'ü, ...); at most 7 steps.
+      progress: (done: number, total: number) =>
+        `${total} adımdan ${done}'${["ı", "i", "si", "ü", "ü", "i", "sı", "si"][done] ?? "i"} tamam`,
+      hide: "Gizle",
+      fix: "Düzelt",
+      steps: {
+        offsite_backup: {
+          title: "Bu sunucunun dışına yedekle",
+          hint: "Yedekler yalnızca bu sunucunun diskinde duruyor. Bir S3 veya Google Drive hedefi ekle.",
+        },
+        backup_plan: {
+          title: "Yedekleri zamanla",
+          hint: "Çalışan bir yedek planı yok. Yedekler kendiliğinden alınsın diye bir plan oluştur.",
+        },
+        notification_channel: {
+          title: "Uyarı al",
+          hint: "Bir şey bozulduğunda kimseye haber gitmiyor. E-posta, webhook veya Telegram kanalı ekle.",
+        },
+        admin_2fa: {
+          title: "İki adımlı giriş",
+          hint: "Yönetici hesabın için iki adımlı girişi aç.",
+        },
+        panel_https: {
+          title: "Paneli https ile sun",
+          hint: "Panele geçerli sertifikalı bir alan adı ver.",
+        },
+        security_check: {
+          title: "Güvenlik kontrolü",
+          hint: "Güvenlik puanı iyi seviyenin altında. Açık maddeleri gider.",
+        },
+      } as Record<string, { title: string; hint: string }>,
+    },
     kpi: {
       label: "Temel göstergeler",
       active: "Aktif abonelik",
