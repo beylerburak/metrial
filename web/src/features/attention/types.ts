@@ -12,6 +12,7 @@ export type AttentionKind =
   | "uptime.down"
   | "backup.stale"
   | "dns.not_here"
+  | "monitor.firing"
 
 export type Severity = "critical" | "warning"
 
@@ -39,6 +40,22 @@ export type Attention = {
   /** Disk use against the plan limit (`disk.near_quota`). */
   percent: number | null
   error: string | null
+  /** The alert that fires (`monitor.firing`). */
+  monitor: MonitorFacts | null
+}
+
+/** A firing threshold alert: its rule and the value that made it fire. */
+export type MonitorFacts = {
+  metric:
+    | "cpu_percent"
+    | "memory_percent"
+    | "disk_percent"
+    | "http_5xx_percent"
+    | "uptime_down_minutes"
+    | (string & {})
+  threshold: number
+  duration_minutes: number
+  value: number | null
 }
 
 export type AttentionCounts = { critical: number; warning: number }

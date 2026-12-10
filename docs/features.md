@@ -90,8 +90,12 @@ attention items (`src/core/server/attention.rs`).
     `partial`, `mismatch` or `missing`. `domains.dns_state` is written by the DNS check (UI, CLI,
     MCP, the hourly self-signed pass) and by an hourly pass over all served domains; no lookup
     happens when attention is read. Proxied (`cloudflare`) and unconfigured are fine.
-  The new kinds only look at active subscriptions. Threshold monitors and backup restore tests
-  append their own sources in `collect_with_certificates`.
+  - `monitor.firing`: a threshold alert firing now (`monitor`: `metric`, `threshold`,
+    `duration_minutes`, `value`); critical for `http_5xx_percent` and `uptime_down_minutes`
+    (visitors feel it), warning for CPU, memory and disk. Admins and staff only: customers do
+    not see alerts. Tab `observability`.
+  The new kinds only look at active subscriptions. Backup restore tests append their own source
+  in `collect_with_certificates`.
 - Scope: customers see only their own subscriptions' items (never platform-owned ones, never
   failed provisioning), staff and admins everything.
 - **Subscription health** (`GET /api/subscriptions/{id}/health`, `metrial subscription health

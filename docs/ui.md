@@ -5,6 +5,9 @@ primitives, one app shell and a handful of page patterns. `web/src/components/ui
 `web/src/components/shared/` implement it; features compose those and never style their own
 buttons, inputs, menus or tables.
 
+Nothing that distracts: no library credits, "powered by" lines, decorative links or badges in the
+UI. Credits that a licence asks for belong in the repository (README, `LICENSE`), not on screen.
+
 Live gallery: **`/design-system`** (admin, not in the sidebar) renders every primitive and pattern
 in both themes. Check it before building something new, and add new shared patterns to it.
 
@@ -517,7 +520,8 @@ a `h-14` top bar with the icon tile, title, muted subtitle and a close button, t
 when `fullscreenAside` is set, a docked 400px panel on the right. The viewport fits the graph once
 and when its bounds change, keeps zoom and centre when the pane resizes, and survives data
 refreshes. Nothing else animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
-control cluster bottom-left. Used by the subscription Overview (Site map) and the stack peek.
+control cluster bottom-left. No library attribution or links on the canvas
+(`proOptions.hideAttribution`). Used by the subscription Overview (Site map) and the stack peek.
 
 ### Checkbox option (`checkbox-option.tsx`)
 

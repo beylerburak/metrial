@@ -304,6 +304,7 @@ function Canvas({
           panOnDrag
           minZoom={0.1}
           maxZoom={1.5}
+          proOptions={{ hideAttribution: true }}
           onPaneClick={
             onPaneClick
               ? (e) => {

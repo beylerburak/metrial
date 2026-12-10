@@ -177,10 +177,12 @@ How the duration is met:
   hour `duration` minutes ago until now); fewer than 20 requests is `no_data`.
 - **Uptime:** down for more than the threshold *and* at least the duration (`--above 2 --for 10`
   fires after 10 minutes of downtime). The latest result must be at most 5 minutes old.
-- **Disk:** there is no stored history and walking a home every minute is too heavy, so the
-  panel measures it at most every 14 minutes per subscription (only those with a disk monitor)
-  and fires when the measurements stay above the threshold for the duration (the second
-  measurement for 15 minutes).
+- **Disk:** there is no stored history and walking a home every minute is too heavy. The
+  evaluator reads the stored measurement (`subscriptions.disk_used_bytes`, see
+  [features](features.md#health-and-attention)); a measurement older than 14 minutes is refreshed
+  after the run, outside its transaction, five homes per run, and one older than 28 minutes is no
+  observation. It fires when the measurements stay above the threshold for the duration (the
+  second measurement for 15 minutes).
 
 A background job evaluates every enabled monitor of every active subscription once a minute, with
 one query per metric for all monitors (not per domain). Suspended subscriptions are skipped. States:
@@ -195,8 +197,10 @@ server runs) skips instead of overlapping (advisory lock).
 CLI: `metrial monitor list <sub>`, `add`, `update <id> [--above ..] [--for ..] [--enabled on|off]`,
 `remove <id> --yes`, `evaluate` (runs the evaluator once and lists what is firing). Writes are
 recorded as `monitor.create|update|remove` (enabling and disabling are `update`). The UI is the
-Alerts view of the subscription's Monitoring tab. `core::monitors::firing(core, subscription)`
-returns the monitors firing now (`subscription_id`, `domain`, `label`, `since`) for dashboards.
+Alerts view of the subscription's Monitoring tab. `core::monitors::firing(core, subscriptions)`
+returns the monitors firing now (`subscription_id`, `domain`, `label`, `since`, `metric`,
+`threshold`, `duration_minutes`, `last_value`); every firing alert is also a `monitor.firing`
+attention item for admins and staff (header status pill, Overview, the subscription's health).
 
 ## HTTP / MCP
 

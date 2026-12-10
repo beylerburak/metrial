@@ -97,6 +97,10 @@ pub struct Firing {
     /// `shop.example.com: 5xx 12% (above 5%) for 10 min`.
     pub label: String,
     pub since: DateTime<Utc>,
+    pub metric: &'static str,
+    pub threshold: f64,
+    pub duration_minutes: i32,
+    pub last_value: Option<f64>,
 }
 
 /// The monitors of a subscription, oldest first.
@@ -272,19 +276,19 @@ struct FiringRow {
     firing_since: DateTime<Utc>,
 }
 
-/// The monitors firing now, newest alert first: of one subscription, or of all. Suspended
+/// The monitors firing now, newest alert first: of these subscriptions, or of all. Suspended
 /// subscriptions are left out (their monitors are not evaluated, so their state is frozen).
-pub async fn firing(core: &Core, subscription: Option<i64>) -> CoreResult<Vec<Firing>> {
+pub async fn firing(core: &Core, subscriptions: Option<&[i64]>) -> CoreResult<Vec<Firing>> {
     let rows: Vec<FiringRow> = sqlx::query_as(
         "SELECT m.subscription_id, s.domain, m.metric, m.threshold, m.duration_minutes,
                 m.last_value, m.firing_since
          FROM monitors m JOIN subscriptions s ON s.id = m.subscription_id
          WHERE m.enabled AND m.state = 'firing' AND m.firing_since IS NOT NULL
            AND s.status = 'active'
-           AND ($1::bigint IS NULL OR m.subscription_id = $1)
+           AND ($1::bigint[] IS NULL OR m.subscription_id = ANY($1))
          ORDER BY m.firing_since DESC, m.id",
     )
-    .bind(subscription)
+    .bind(subscriptions)
     .fetch_all(&core.db)
     .await?;
     Ok(rows
@@ -300,6 +304,10 @@ pub async fn firing(core: &Core, subscription: Option<i64>) -> CoreResult<Vec<Fi
                 label: eval::firing_label(&r.domain, rule, r.last_value),
                 domain: r.domain,
                 since: r.firing_since,
+                metric: rule.metric.as_str(),
+                threshold: rule.threshold,
+                duration_minutes: rule.duration_minutes,
+                last_value: r.last_value,
             })
         })
         .collect())
