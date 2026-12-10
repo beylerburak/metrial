@@ -122,7 +122,11 @@ function AlertsSection({ subscriptionId }: { subscriptionId: number }) {
       width: "max-content",
       hideBelow: "sm",
       cell: (monitor) => (
-        <MutedCell mono>{value(monitor) ?? t.noValue}</MutedCell>
+        <MutedCell mono>
+          {monitor.enabled && monitor.state !== "no_data"
+            ? (value(monitor) ?? t.noValue)
+            : t.noValue}
+        </MutedCell>
       ),
       sortValue: (monitor) => monitor.last_value,
     },

@@ -9,6 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Threshold alerts per subscription ("monitors"): `metrial monitor list|add|update|remove|evaluate`
+  (API `/api/subscriptions/{id}/monitors` and `/api/monitors/{id}`, MCP `monitor_*`, Alerts view of
+  the Monitoring tab; admin and staff only, migration 0059). CPU, memory or disk use as a share of
+  the plan, the 5xx share of requests, or the main domain's downtime above a threshold for 5-60
+  minutes raises one `monitor.firing` notification (and `monitor.resolved` when back), delivered
+  through the notification channels. Evaluated every minute from data the panel already collects.
 - Per-domain access log privacy: `metrial domain set <domain> --access-log-query full|strip|off`
   (API `PATCH /api/domains/:id` `access_log_query`, MCP `domain_set`, UI Access log in the SSL
   panel, migration 0057). `strip` logs the path without the query string through a server-wide

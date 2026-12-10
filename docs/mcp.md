@@ -56,6 +56,14 @@ The admin-only `settings_get` tool takes `key` and optional `stored: true`, mirr
 only a database override has a value. Secret values are always null. Use `settings_show` for
 the full settings view.
 
+## Threshold alerts
+
+Admin and staff tokens (never customer tokens): `monitor_list` (a subscription's alerts with state,
+last value and `firing_since`), `monitor_create` (`subscription`, `metric`, `threshold`,
+`duration_minutes`, optional `enabled`), `monitor_update` (`id`, any of `threshold`,
+`duration_minutes`, `enabled`) and `monitor_remove` (`id`, `confirm: true`). Alerts notify the
+notification channels; see [observability.md](observability.md#alerts) for the metrics and rules.
+
 ## Example: Claude Code
 
 Any MCP client can use either transport. For Claude Code:

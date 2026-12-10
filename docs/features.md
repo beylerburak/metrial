@@ -37,6 +37,7 @@ and [architecture.md](architecture.md).
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Threshold alerts of a subscription (monitors) | yes | yes | no |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |
@@ -120,6 +121,10 @@ and [architecture.md](architecture.md).
   self-signed replacement), explaining Always Use HTTPS / redirect rule / Full (strict) / WAF
   failures.
 - Expiry and renew failures feed the notifications panel.
+- Threshold alerts per subscription (admin and staff): CPU, memory, disk, 5xx share or main-domain
+  downtime above a threshold for 5-60 minutes raises a `monitor.firing` notification (and
+  `monitor.resolved` when back) through the notification channels; evaluated every minute from
+  data the panel already collects. UI: Monitoring › Alerts; see [observability.md](observability.md#alerts).
 
 ## Databases
 
