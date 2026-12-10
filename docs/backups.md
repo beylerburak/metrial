@@ -174,6 +174,7 @@ databases**; the live site, its files and its databases are never touched.
 - **Attention.** `backup.drill_failed` (critical, the latest finished test failed) and
   `backup.untested` (warning, no passed test for 14 days; counted from the first backup when
   there never was one). Only subscriptions with a finished backup, and only active ones.
+  Admins and staff only: customers cannot start a test, so these are not in their attention.
 - **Who.** Admins and staff start a test; customers read the results of their own subscriptions.
   UI: the **Restore test** section and the **Restore test** column of the subscription's Backups
   tab (state with icon and colour, date, what was checked).

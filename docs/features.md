@@ -94,7 +94,8 @@ attention items (`src/core/server/attention.rs`).
   - `backup.drill_failed`: critical, the latest finished restore test of the subscription failed
     (`error` says why). `backup.untested`: warning, no restore test passed for 14 days (`at` is
     the last passed test; none: counted from the first backup). Only subscriptions with a
-    finished backup; one item per subscription.
+    finished backup; one item per subscription. Admins and staff only (customers cannot start
+    a test; their Backups tab shows the result).
   - `monitor.firing`: a threshold alert firing now (`monitor`: `metric`, `threshold`,
     `duration_minutes`, `value`); critical for `http_5xx_percent` and `uptime_down_minutes`
     (visitors feel it), warning for CPU, memory and disk. Admins and staff only: customers do

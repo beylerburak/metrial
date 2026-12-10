@@ -32,7 +32,8 @@ pub const DISK_WARNING_PERCENT: i64 = 90;
 /// `certificate.expiring`, `certificate.expired`, `certificate.renew_failed`,
 /// `deployment.failed`, `subscription.provision_failed`, `subscription.suspended`,
 /// `backup.failed`, `disk.near_quota`, `uptime.down`, `backup.stale`, `dns.not_here`,
-/// `backup.drill_failed`, `backup.untested`, `monitor.firing` (admins and staff only).
+/// `backup.drill_failed`, `backup.untested`, `monitor.firing` (the last three for admins and
+/// staff only).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Attention {
     pub kind: &'static str,
@@ -306,7 +307,7 @@ pub fn uptime_is_down(enabled: bool, up: Option<bool>) -> bool {
 pub struct Scope {
     /// `None`: every subscription, and server-level items (failed provisioning).
     subscriptions: Option<Vec<i64>>,
-    /// A customer's view: operator-only sources (threshold alerts) are left out.
+    /// A customer's view: operator-only sources (threshold alerts, restore tests) are left out.
     customer: bool,
 }
 
@@ -791,8 +792,12 @@ async fn backups_stale(
 /// Active subscriptions whose latest restore test failed (`backup.drill_failed`), or whose
 /// backups no restore test has passed for [`backups::DrillFinding`]'s limit (`backup.untested`,
 /// 14 days, counted from the first backup when they were never tested). A subscription without a
-/// finished backup has nothing to test and is not listed. One item per subscription.
+/// finished backup has nothing to test and is not listed. One item per subscription. Admins and
+/// staff only: customers cannot run a restore test (their Backups tab shows the result).
 async fn restore_tests(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
+    if scope.customer {
+        return Ok(());
+    }
     let active: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, domain FROM subscriptions
          WHERE status = 'active' AND ($1::bigint[] IS NULL OR id = ANY($1))
@@ -1171,10 +1176,29 @@ mod tests {
         .execute(&core.db)
         .await
         .unwrap();
+        // And a failed restore test after a succeeded backup: also not for its customer.
+        sqlx::query(
+            "INSERT INTO backups (subscription_id, domain, status) VALUES ($1, 'x', 'succeeded')",
+        )
+        .bind(subs[0])
+        .execute(&core.db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO backup_drills (subscription_id, status, finished_at, error)
+             VALUES ($1, 'failed', now(), 'boom')",
+        )
+        .bind(subs[0])
+        .execute(&core.db)
+        .await
+        .unwrap();
         let alerts = |items: &[Attention]| {
             items
                 .iter()
-                .filter(|a| a.kind == "monitor.firing" && a.subscription_id == Some(subs[0]))
+                .filter(|a| {
+                    matches!(a.kind, "monitor.firing" | "backup.drill_failed")
+                        && a.subscription_id == Some(subs[0])
+                })
                 .count()
         };
         let ids_of = |items: &[Attention]| -> Vec<i64> {
@@ -1207,19 +1231,24 @@ mod tests {
         for s in &subs {
             assert!(ids_of(&all).contains(s), "{s}");
         }
-        assert_eq!(alerts(&all), 1);
+        assert_eq!(alerts(&all), 2);
         let counts = counts_by_subscription(&core, &Scope::of(subs.clone()))
             .await
             .unwrap();
-        // The disk warning and the CPU alert.
+        // The disk warning, the CPU alert and the failed restore test.
         assert_eq!(
             counts[&subs[0]],
             Counts {
-                critical: 0,
+                critical: 1,
                 warning: 2
             }
         );
-        // Clean up what this test made.
+        // Clean up what this test made (backup rows outlive their subscription).
+        sqlx::query("DELETE FROM backups WHERE subscription_id = ANY($1)")
+            .bind(&subs)
+            .execute(&core.db)
+            .await
+            .unwrap();
         sqlx::query("DELETE FROM subscriptions WHERE id = ANY($1)")
             .bind(&subs)
             .execute(&core.db)
