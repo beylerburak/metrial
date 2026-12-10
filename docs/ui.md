@@ -220,9 +220,10 @@ label-left / control-right rows (`flex justify-between`, select `w-[180px]`).
 - Tooltip: `rounded-lg bg-foreground text-background text-xs font-medium px-[0.625em]
   py-[0.375em] max-w-xs`, 8px offset, 11×5 arrow, zoom-in 75% over 200ms.
 - Toast (sonner): a glass toast: dark frosted surface (`--toast-surface`), 13px
-  medium title, 12.5px description, a 7px status dot with halo (success green, info blue,
-  warning amber, error red), close × on hover, footer action buttons. Call `toast.success()`,
-  `toast.error()`, `toast()` as before. Bottom-right; moves left while a side peek is open.
+  medium title, 12.5px description, a 16px status icon in the status colour (1.5 stroke;
+  success check-circle green, info blue, warning triangle amber, error octagon red; never
+  a dot), close × on hover, footer action buttons. Call `toast.success()`, `toast.error()`,
+  `toast()` as before. Bottom-right; moves left while a side peek is open.
 - Command (⌘K): borderless `h-11` search row, menu-style items and group headings, in a
   `rounded-3xl` dialog.
 

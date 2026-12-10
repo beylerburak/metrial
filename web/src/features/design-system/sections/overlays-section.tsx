@@ -175,6 +175,8 @@ export function OverlaysSection() {
       duration: Infinity,
     })
     toast.error("Could not reach the server", { duration: Infinity })
+    toast.warning("Disk is almost full", { duration: Infinity })
+    toast.info("Backups run at 03:00", { duration: Infinity })
     toast("Deployment queued", {
       duration: Infinity,
       action: { label: "View log", onClick: () => {} },
@@ -374,6 +376,13 @@ export function OverlaysSection() {
           onClick={() => toast.info("Backups run at 03:00")}
         >
           Info
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => toast.warning("Disk is almost full")}
+        >
+          Warning
         </Button>
         <Button
           variant="outline"
