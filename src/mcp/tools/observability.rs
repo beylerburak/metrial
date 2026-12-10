@@ -22,6 +22,19 @@ pub fn all() -> Vec<Tool> {
         .optional("lines", integer("1-1000"))
         .optional("filter", string("Text"))
         .optional("status", integer("HTTP status")),
+        Tool::new(
+            "logs_search",
+            Kind::Read,
+            "Search the web server logs of every site (admin and staff). Newest first; the \
+             histogram counts every match in the scanned part of the range.",
+        )
+        .optional(
+            "query",
+            string("Free text and tokens: site:example.com status:5xx|404 kind:access|error method:GET path:/x"),
+        )
+        .optional("range", string("1h, 6h, 24h (default), 7d"))
+        .optional("limit", integer("1-1000, default 200"))
+        .optional("before", string("next_before of the previous result: older lines")),
         Tool::new("stats_show", Kind::Read, "Hourly traffic.")
             .param("subscription", subscription())
             .optional("domain", domain())
@@ -47,6 +60,14 @@ struct Logs {
     filter: Option<String>,
     status: Option<u16>,
     cursor: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    query: Option<String>,
+    range: Option<String>,
+    limit: Option<usize>,
+    before: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,6 +110,22 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                     status: a.status,
                 },
                 a.cursor,
+            )
+            .await?)
+        }
+        "logs_search" => {
+            let a: Search = parse(args)?;
+            out(obs::search(
+                core,
+                actor,
+                obs::SearchInput {
+                    q: a.query,
+                    range: a.range,
+                    limit: a.limit,
+                    before: a.before,
+                    from: None,
+                    to: None,
+                },
             )
             .await?)
         }

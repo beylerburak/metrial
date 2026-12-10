@@ -165,6 +165,8 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),
+    // Search the web server logs of every site (core: `require_operator`).
+    ("GET", "/logs/search", Own),
 ];
 
 fn matches(pattern: &str, path: &str) -> bool {
@@ -611,6 +613,7 @@ pub(crate) mod tests {
             "POST /customers/{id}/users",
             "POST /customers/{id}/impersonate",
             "POST /domains/{id}/mail/disable",
+            "GET /logs/search",
             "GET /php/versions",
             "GET /plans",
             "POST /subscriptions",

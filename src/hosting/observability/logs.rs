@@ -160,6 +160,89 @@ pub fn batch_limited(mut file: File, inode: &str, position: u64, limit: u64) -> 
         lines,
     })
 }
+/// One window of a log file read backwards: complete lines only, see [`chunk_back`].
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct Chunk {
+    pub inode: String,
+    /// Offset where the window ends (the file's end, or the caller's `end`).
+    pub end: u64,
+    /// Offset of the first complete line of the window; the next window ends here. `0`: the
+    /// start of the file was reached.
+    pub start: u64,
+    /// `(offset of the line, line without its newline)`, oldest first.
+    pub lines: Vec<(u64, String)>,
+}
+/// The complete lines in the `limit` bytes before `end` (`None`: the end of the file, whose
+/// unterminated last line is still being written and is left out). A line cut by the window
+/// start is left to the next, earlier window. `inode` names the file the caller has been reading:
+/// another file answers with no lines and `start` 0, so a rotation ends that scan.
+pub fn chunk_back(
+    mut file: File,
+    inode: Option<&str>,
+    end: Option<u64>,
+    limit: u64,
+) -> io::Result<Chunk> {
+    let meta = file.metadata()?;
+    let identity = format!("{}:{}", meta.dev(), meta.ino());
+    if inode.is_some_and(|i| i != identity) {
+        return Ok(Chunk {
+            inode: identity,
+            end: 0,
+            start: 0,
+            lines: vec![],
+        });
+    }
+    let end = end.unwrap_or(meta.len()).min(meta.len());
+    let from = end.saturating_sub(limit.max(1));
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(end - from).read_to_end(&mut bytes)?;
+    let mut lo = 0;
+    if from > 0 {
+        match bytes.iter().position(|b| *b == b'\n') {
+            Some(i) => lo = i + 1,
+            // One line longer than the window: step back and try again with an earlier end.
+            None => {
+                return Ok(Chunk {
+                    inode: identity,
+                    end,
+                    start: from,
+                    lines: vec![],
+                });
+            }
+        }
+    }
+    let hi = if bytes.last() == Some(&b'\n') {
+        bytes.len()
+    } else {
+        bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1)
+    };
+    if from > 0 && lo >= hi {
+        // Only the end of a line: no complete line here, and the window must still move back.
+        return Ok(Chunk {
+            inode: identity,
+            end,
+            start: from,
+            lines: vec![],
+        });
+    }
+    let mut lines = Vec::new();
+    let mut offset = from + lo as u64;
+    if lo < hi {
+        for raw in bytes[lo..hi].split(|b| *b == b'\n') {
+            if !raw.is_empty() {
+                lines.push((offset, String::from_utf8_lossy(raw).into_owned()));
+            }
+            offset += raw.len() as u64 + 1;
+        }
+    }
+    Ok(Chunk {
+        inode: identity,
+        end,
+        start: from + lo as u64,
+        lines,
+    })
+}
 /// File log reads use the subscription identity, on the file engine's dedicated thread.
 pub fn as_log_user<T: Send, F: FnOnce() -> io::Result<T> + Send>(
     cfg: &HostingConfig,
