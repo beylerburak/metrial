@@ -231,6 +231,11 @@ const STAFF_TOOLS: &[&str] = &[
     "server_status",
     "system_version",
     "attention_list",
+    // Threshold alerts go to the server-wide notification channels.
+    "monitor_list",
+    "monitor_create",
+    "monitor_update",
+    "monitor_remove",
 ];
 
 /// Customer tools that stay with admins: backup destinations (and Google OAuth).

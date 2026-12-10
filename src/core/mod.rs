@@ -31,6 +31,7 @@ pub mod fold;
 pub mod git;
 pub mod import;
 pub mod mail;
+pub mod monitors;
 pub mod network;
 pub mod notifications;
 pub mod observability;

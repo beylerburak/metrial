@@ -221,8 +221,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_smtp_port: "Enter a port number, like 587.",
     invalid_smtp_from:
       "Enter a sender address (name@example.com or Name <name@example.com>).",
-    smtp_not_configured:
-      "Outbound mail is not configured yet (SMTP settings).",
+    smtp_not_configured: "Outbound mail is not configured yet (SMTP settings).",
     mail_not_sent: withParams(
       ["error"],
       (p) => `The mail was not sent: ${p.error}`
@@ -266,6 +265,20 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "A backup or restore is running for this subscription; wait for it to finish.",
     app_stopped: "The site's app is stopped; start it first.",
     processes_need_node: "Processes need the Node.js runtime on this domain.",
+    monitor_metric: "Choose what to watch.",
+    monitor_threshold_percent: "Enter a percentage between 0 and 100.",
+    monitor_threshold_minutes: "Enter a number of minutes between 1 and 10080.",
+    monitor_duration: "Choose 5, 10, 15, 30 or 60 minutes.",
+    monitor_duration_resolution: withParams(
+      ["minutes"],
+      (p) =>
+        `This metric is only measured every ${p.minutes} minutes or so, so the duration must be at least ${p.minutes} minutes.`
+    ),
+    monitor_plan_unlimited: withParams(
+      ["what"],
+      (p) =>
+        `This plan has unlimited ${p.what}, so there is no percentage to watch.`
+    ),
     internal: "Something went wrong on the server.",
   },
   tr: {
@@ -451,8 +464,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_panel_host: "panel.example.com gibi tam bir alan adı gir.",
     panel_host_taken: withParams(
       ["host"],
-      (p) =>
-        `${p.host} bir müşterinin alan adı. Panel için ayrı bir ad seç.`
+      (p) => `${p.host} bir müşterinin alan adı. Panel için ayrı bir ad seç.`
     ),
     public_ip_required: "Bir IPv4 ya da IPv6 adresi gir.",
     ip_echo_failed: withParams(
@@ -488,7 +500,8 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "Paket güvenilir (trusted) olamaz: bunu yönetici platforma ait aboneliklerde tek tek ayarlar.",
     alias_docroot: "Takma ad her zaman ana alan adının belge kökünü sunar.",
     redirect_docroot: "Yönlendirmenin belge kökü olmaz.",
-    redirect_url_not_allowed: "Yönlendirme adresini yalnız yönlendirmeler alır.",
+    redirect_url_not_allowed:
+      "Yönlendirme adresini yalnız yönlendirmeler alır.",
     main_domain_remove: "Ana alan adı aboneliğiyle birlikte silinir.",
     www_too_long: "www adı çok uzun olur.",
     invalid_ssh_key: "Bu geçerli bir SSH açık anahtarı değil.",
@@ -514,7 +527,22 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     backup_busy:
       "Bu abonelik için bir yedekleme ya da geri yükleme sürüyor; bitmesini bekle.",
     app_stopped: "Sitenin uygulaması durmuş; önce başlat.",
-    processes_need_node: "Süreçler bu alan adında Node.js çalışma ortamı ister.",
+    processes_need_node:
+      "Süreçler bu alan adında Node.js çalışma ortamı ister.",
+    monitor_metric: "İzlenecek şeyi seç.",
+    monitor_threshold_percent: "0 ile 100 arasında bir yüzde gir.",
+    monitor_threshold_minutes: "1 ile 10080 arasında bir dakika sayısı gir.",
+    monitor_duration: "5, 10, 15, 30 veya 60 dakikayı seç.",
+    monitor_duration_resolution: withParams(
+      ["minutes"],
+      (p) =>
+        `Bu ölçüm yalnızca yaklaşık ${p.minutes} dakikada bir yapılır; süre en az ${p.minutes} dakika olmalı.`
+    ),
+    monitor_plan_unlimited: withParams(
+      ["what"],
+      (p) =>
+        `Bu planda ${p.what === "CPU" ? "CPU" : p.what === "memory" ? "bellek" : "disk"} sınırsız; izlenecek bir yüzde yok.`
+    ),
     internal: "Sunucu hatası oluştu.",
   },
 })

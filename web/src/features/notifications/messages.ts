@@ -11,6 +11,8 @@ export const notificationsMessages = defineMessages({
     kinds: {
       uptimeDown: (label: string) => `${label} is down`,
       uptimeRecovered: (label: string) => `${label} recovered`,
+      monitorFiring: (label: string) => `Alert: ${label}`,
+      monitorResolved: (label: string) => `Alert resolved: ${label}`,
       expiring: (label: string, days: number | undefined) =>
         days === 0
           ? `${label} ends today`
@@ -45,6 +47,8 @@ export const notificationsMessages = defineMessages({
     kinds: {
       uptimeDown: (label: string) => `${label} erişilemiyor`,
       uptimeRecovered: (label: string) => `${label} yeniden erişilebilir`,
+      monitorFiring: (label: string) => `Alarm: ${label}`,
+      monitorResolved: (label: string) => `Alarm sona erdi: ${label}`,
       expiring: (label: string, days: number | undefined) =>
         days === 0
           ? `${label} bugün bitiyor`
