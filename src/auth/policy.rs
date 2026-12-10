@@ -628,6 +628,7 @@ pub(crate) mod tests {
             "PUT /subscriptions/{id}/container-tier",
             "POST /subscriptions/{id}/resume",
             "POST /subscriptions/{id}/suspend",
+            "POST /subscriptions/{id}/backups/drill",
             "PUT /subscriptions/{id}/tags",
             "GET /server/overview",
             "GET /server/status",
