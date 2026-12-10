@@ -22,6 +22,16 @@ and [architecture.md](architecture.md).
   `customer: null`); the move is an owner change in the action log. The Plesk importer maps
   admin-owned subscriptions to no customer.
 - Notifications: expiring (7 days), expired, failed deployment, failed provisioning.
+- **Site map.** A read-only graph of how one subscription is wired: domains and redirects
+  (runtime, PHP version, https), the app, extra processes or compose services each route reaches
+  (`/` and path prefixes), the databases each part uses, `depends_on` between services, aliases,
+  mail per domain and cron. A link to a database is read from the settings: `wp-config.php` and
+  `.env` of a PHP site's document root (read as the subscription user, 256 KiB at most), the
+  variables of an app, process or stack service (a value that names the database, or
+  `db`/`redis` style host names inside a stack). Variable values never leave core; admins and
+  staff see the names that proved a link (`via`), customers see the link only. No action-log
+  entry. `metrial subscription map <sub> [--json]`, `GET /api/subscriptions/:id/map`, MCP
+  `subscription_map`; customers can use all three on their own subscriptions.
 
 ## Logins and roles
 

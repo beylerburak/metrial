@@ -37,6 +37,7 @@ use Arg::*;
 const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
     ("subscription_list", &[]),
     ("subscription_show", &[("subscription", Subscription)]),
+    ("subscription_map", &[("subscription", Subscription)]),
     ("action_list", &[("subscription", Subscription)]),
     ("search", &[]),
     ("git_list", &[("subscription", Subscription)]),

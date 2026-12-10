@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ErrorLog } from "@/features/apps"
 import { TierNeedBadge } from "@/features/container-tiers"
+import { StackMap } from "@/features/site-map"
 import { useMessages } from "@/i18n"
 
 import { useStackMutations } from "../hooks/use-stacks"
@@ -136,6 +137,7 @@ export function StackPeek({ stack, open, onOpenChange }: StackPeekProps) {
           ))}
         </TabsList>
         <TabsContent value="overview" className="flex flex-col gap-8 pt-6">
+          <StackMap subscriptionId={stack.subscription_id} stackId={stack.id} />
           <SectionCard
             title={t.services.title}
             description={t.services.description}

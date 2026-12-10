@@ -34,6 +34,7 @@ import {
   gitDeployMessages,
 } from "@/features/git-deploy"
 import { MailSection, mailMessages } from "@/features/mail"
+import { SiteMapSection } from "@/features/site-map"
 import { StacksSection } from "@/features/stacks"
 import { PhpSection, phpMessages } from "@/features/php"
 import { Page } from "@/components/shared/page"
@@ -196,6 +197,7 @@ export function SubscriptionDetailPage() {
                     onEdit={() => setEditing(true)}
                     onOpenTab={openTab}
                   />
+                  <SiteMapSection subscriptionId={subscription.id} />
                   <SubscriptionHosting subscription={subscription} />
                   <SubscriptionContainerTier subscription={subscription} />
                   <SubscriptionActivitySection

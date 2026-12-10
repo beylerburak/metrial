@@ -59,6 +59,7 @@ pub fn router() -> Router<AppState> {
             get(observability::uptime).put(observability::configure),
         )
         .route("/subscriptions/{id}/stats", get(observability::stats))
+        .route("/subscriptions/{id}/map", get(subscriptions::map))
         .route(
             "/subscriptions/{id}/resources",
             get(observability::resources),

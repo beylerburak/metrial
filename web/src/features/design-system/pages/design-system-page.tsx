@@ -3,6 +3,7 @@ import { Page } from "@/components/shared/page"
 import { ControlsSection } from "../sections/controls-section"
 import { DashboardSection } from "../sections/dashboard-section"
 import { DataViewSection } from "../sections/data-view-section"
+import { FlowMapSection } from "../sections/flow-map-section"
 import { OverlaysSection } from "../sections/overlays-section"
 import { PatternsSection } from "../sections/patterns-section"
 import { ToolPatternsSection } from "../sections/tool-patterns-section"
@@ -25,6 +26,7 @@ export function DesignSystemPage() {
         <DashboardSection />
         <DataViewSection />
         <ToolPatternsSection />
+        <FlowMapSection />
       </div>
     </Page>
   )

@@ -33,6 +33,17 @@ METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls subscription=acme.test path=/
 ```
 
+## Site map
+
+`subscription_map` (read-only, `subscription` = id or domain; customer tokens can use it on their own
+subscriptions) returns the graph of how a subscription is wired: `nodes` (domains, redirects, apps,
+processes, compose services, databases, mail, cron) and `edges` (`route` with its path, `uses`,
+`depends`, `alias`, `redirect`, `mail`). A `uses` edge between a part of the site and a database
+(or a stack service) is detected from `wp-config.php`, `.env` and the variables of the app or
+service; `via` names the proof (variable names, `wp-config.php`, `.env`, `depends_on`) and is empty
+for customer tokens. Variable values are never returned. Writes nothing. See
+[cli.md](cli.md) for the JSON shape.
+
 ## App and build environment
 
 `app_env_list`, `app_env_set` and `app_env_unset` take `domain` (ID or name). They target the

@@ -68,6 +68,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial customer remove <id|email> --yes           refused while they have subscriptions
        metrial subscription list
        metrial subscription show <id|domain>
+       metrial subscription map <id|domain>             how the site is wired: domains, apps, databases
        metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
                                    without --customer it is the platform owner's own
@@ -443,6 +444,7 @@ pub enum Op {
     CustomerRemove(String),
     SubscriptionList,
     SubscriptionShow(String),
+    SubscriptionMap(String),
     SubscriptionCreate {
         domain: String,
         /// `None`: the platform owner's own.
@@ -663,6 +665,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         }
         ("subscription", "list") => Op::SubscriptionList,
         ("subscription", "show") => Op::SubscriptionShow(a.required("subscription")?),
+        ("subscription", "map") => Op::SubscriptionMap(a.required("subscription")?),
         ("subscription", "create") => Op::SubscriptionCreate {
             domain: a.required("domain")?,
             customer: a.value("customer")?,
@@ -925,6 +928,10 @@ mod tests {
         assert_eq!(
             op("subscription show 4").0,
             Op::SubscriptionShow("4".into())
+        );
+        assert_eq!(
+            op("--json subscription map a.test"),
+            (Op::SubscriptionMap("a.test".into()), true)
         );
     }
 

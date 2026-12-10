@@ -373,3 +373,34 @@
     left: var(--offset-left);
   }
 }
+
+/* Flow map (components/shared/flow-map): React Flow theming through tokens. */
+.react-flow {
+  --xy-background-color-default: transparent;
+  --xy-node-border-radius-default: 0;
+}
+.flow-edge {
+  --flow-edge: var(--gray-alpha-400);
+  transition: opacity 150ms ease;
+}
+.flow-edge[data-active] {
+  --flow-edge: var(--foreground);
+}
+.flow-edge .flow-edge-path {
+  fill: none;
+  stroke: var(--flow-edge);
+  stroke-width: 1.25px;
+  transition: stroke 150ms ease;
+}
+.flow-edge .flow-edge-arrow {
+  fill: var(--flow-edge);
+  stroke: none;
+}
+.react-flow__node {
+  cursor: default;
+}
+
+/* Logos drawn in dark ink (mysql, mariadb, php, ...) stay readable in the dark theme. */
+.dark .logo-lift {
+  filter: brightness(2.2) saturate(1.1);
+}

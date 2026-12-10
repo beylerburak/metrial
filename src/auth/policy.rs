@@ -61,6 +61,7 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     // One subscription and what belongs to it.
     ("GET", "/subscriptions/{id}/stats", Subscription),
     ("GET", "/subscriptions/{id}/resources", Subscription),
+    ("GET", "/subscriptions/{id}/map", Subscription),
     ("GET", "/subscriptions/{id}", Subscription),
     ("GET", "/subscriptions/{id}/git", Subscription),
     ("GET", "/subscriptions/{id}/deployments", Subscription),

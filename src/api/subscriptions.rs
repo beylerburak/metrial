@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use crate::core::{
     Actor, Core,
+    sitemap::{self, SiteMap},
     subscriptions::{
         self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges,
         SubscriptionDetail,
@@ -28,6 +29,15 @@ pub async fn get(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<SubscriptionDetail>> {
     Ok(Json(subscriptions::get(&core, id).await?))
+}
+
+/// `GET /subscriptions/:id/map`: how the subscription is wired (read-only graph).
+pub async fn map(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<SiteMap>> {
+    Ok(Json(sitemap::map(&core, &actor, id).await?))
 }
 
 pub async fn create(

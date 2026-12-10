@@ -106,6 +106,14 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
         Op::SubscriptionList => show(as_json, &subscriptions::list(core).await?, |s| {
             subscription_table(s)
         }),
+        Op::SubscriptionMap(key) => {
+            let id = subscriptions::resolve(core, &key).await?;
+            show(
+                as_json,
+                &crate::core::sitemap::map(core, actor, id).await?,
+                super::sitemap::text,
+            );
+        }
         Op::SubscriptionShow(key) => {
             let id = subscriptions::resolve(core, &key).await?;
             let detail = subscriptions::get(core, id).await?;

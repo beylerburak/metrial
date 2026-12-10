@@ -466,6 +466,21 @@ text-subtle` header with a hairline), `PaneFooter` (`px-3 py-2 border-t`, primar
 right), `PaneEmpty` (muted centred line), `CommandChip` (read-only mono command + 20px copy).
 Hairlines are `border-gray-alpha-100`. Used by Terminal, Monitoring › Logs, File manager, editor.
 
+### Flow map (`flow-map/`)
+
+`FlowMap` draws a read-only wiring diagram (React Flow, `@xyflow/react`): entry points on the top
+row (`rank: "top"`), data on the bottom row (`rank: "bottom"`), everything else layered by the
+longest path between them; unconnected cards stand in a column on the right. The layout is
+computed (`layoutFlow`), never dragged or saved, so a map always opens tidy. Cards are 224px:
+a 32px tile with a `TechLogo` (Devicon colour logos, `assets/logos`) or an 18px lucide icon,
+title `text-sm font-medium`, one muted subtitle line, a status line (tone colour + icon, never a
+dot; meta such as memory on the right in `text-secondary`) and optional strip rows under the card
+(volumes, aliases). Lines are orthogonal, 1.25px gray-alpha, solid for routes, dashed for
+"uses", dotted for "depends"/"belongs to"; long lines run through free channels and separate
+lanes, never behind a card. Hovering a card highlights its lines and dims the rest; nothing
+animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
+control cluster bottom-left. Used by the subscription Overview (Site map) and the stack peek.
+
 ### Checkbox option (`checkbox-option.tsx`)
 
 The whole row (checkbox, title, muted description) is
@@ -495,6 +510,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |
 | Tool panes | Two-pane tool with a result pane | Terminal, File manager |
+| Flow map | Read-only wiring diagram of cards and lines | Subscription Overview › Site map, stack peek |
 | Get started | Greeting + cards of next steps | Overview on a fresh server |
 
 Rules for pages:

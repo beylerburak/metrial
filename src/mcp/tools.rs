@@ -22,6 +22,7 @@ mod rewrite;
 mod security;
 mod server;
 mod setup;
+mod sitemap;
 mod stacks;
 
 use serde::{Deserialize, de::DeserializeOwned};
@@ -141,6 +142,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(rewrite::all());
     tools.extend(apps::all());
     tools.extend(stacks::all());
+    tools.extend(sitemap::tools());
     tools.extend(observability::all());
     for (name, kind) in [
         ("terminal_info", Kind::Read),
@@ -589,6 +591,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             let a: SubArgs = parse(args)?;
             out(subscriptions::get(core, sub(core, &a.subscription).await?).await?)
         }
+        "subscription_map" => sitemap::dispatch(core, actor, args).await,
         "subscription_create" => {
             let a: CreateSubArgs = parse(args)?;
             let input = NewSubscription {
