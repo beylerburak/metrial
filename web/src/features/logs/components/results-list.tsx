@@ -1,3 +1,5 @@
+import { useMemo } from "react"
+
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { useLocale, useMessages } from "@/i18n"
@@ -7,9 +9,18 @@ import { logsMessages } from "../messages"
 import type { LogLine } from "../types"
 import { StatusBadge } from "./status-badge"
 
-/** Identity of a line in the list (lines have no id: the file's own text is unique enough). */
-export function lineKey(line: LogLine): string {
-  return `${line.time}|${line.site}|${line.kind}|${line.raw}`
+/**
+ * Identities of the lines in the list. Lines have no id and the same request can be logged
+ * twice in one second, so a repeat of an earlier line gets a counter.
+ */
+export function lineKeys(lines: LogLine[]): string[] {
+  const seen = new Map<string, number>()
+  return lines.map((line) => {
+    const base = `${line.time}|${line.site}|${line.kind}|${line.raw}`
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return n === 0 ? base : `${base}#${n}`
+  })
 }
 
 /** One line per entry: time, status, method and path (the message of an error log line), site. */
@@ -33,6 +44,7 @@ export function ResultsList({
 }) {
   const t = useMessages(logsMessages)
   const locale = useLocale()
+  const keys = useMemo(() => lineKeys(lines), [lines])
   const time = (iso: string) => {
     const d = new Date(iso)
     const clock = d.toLocaleTimeString(locale, {
@@ -48,8 +60,8 @@ export function ResultsList({
 
   return (
     <ul className="m-0 flex list-none flex-col p-0" aria-label={t.results}>
-      {lines.map((line) => {
-        const key = lineKey(line)
+      {lines.map((line, i) => {
+        const key = keys[i]
         const isSelected = key === selected
         return (
           <li key={key} className="border-b border-gray-alpha-100">

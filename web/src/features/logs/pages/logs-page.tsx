@@ -23,7 +23,7 @@ import { useErrorMessage } from "@/lib/use-error-message"
 import { searchLogs } from "../api"
 import { Histogram } from "../components/histogram"
 import { LineDetail } from "../components/line-detail"
-import { ResultsList, lineKey } from "../components/results-list"
+import { ResultsList, lineKeys } from "../components/results-list"
 import { SearchBox } from "../components/search-box"
 import { useLogSearch } from "../hooks/use-log-search"
 import { logsMessages } from "../messages"
@@ -145,7 +145,8 @@ export function LogsPage() {
     [subscriptions.data, lines]
   )
 
-  const selectedLine = lines.find((l) => lineKey(l) === selected) ?? null
+  const keys = useMemo(() => lineKeys(lines), [lines])
+  const selectedLine = selected ? (lines[keys.indexOf(selected)] ?? null) : null
   const timeLabel = (d: Date) =>
     d.toLocaleString(locale, {
       month: "short",
@@ -231,7 +232,7 @@ export function LogsPage() {
           />
         ) : null}
         {badRequest ? (
-          <p role="alert" className="m-0 text-sm text-red-600">
+          <p role="alert" className="m-0 text-sm text-error">
             {errorMessage(search.error)}
           </p>
         ) : null}
@@ -318,7 +319,8 @@ export function LogsPage() {
                 {data.truncated === "limit" && !live
                   ? ` · ${t.truncatedLimit}`
                   : null}
-                {data.truncated === "scan_limit"
+                {data.truncated === "scan_limit" ||
+                data.truncated === "time_limit"
                   ? ` · ${t.truncatedScan}`
                   : null}
               </p>

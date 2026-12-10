@@ -60,6 +60,7 @@ export function SearchBox({
           </InputGroupAddon>
           <InputGroupInput
             ref={input}
+            data-hotkey-search
             role="combobox"
             aria-label={t.searchLabel}
             aria-expanded={open}

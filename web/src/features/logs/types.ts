@@ -37,8 +37,11 @@ export type LogSearch = {
   to: string
   scanned_bytes: number
   files: number
-  /** `limit`: more lines match (ask again with `before`); `scan_limit`: the byte budget ran out. */
-  truncated: "limit" | "scan_limit" | null
+  /**
+   * `limit`: more lines match (ask again with `before`); `scan_limit`, `time_limit`: the byte
+   * budget or the time ran out before the start of the window.
+   */
+  truncated: "limit" | "scan_limit" | "time_limit" | null
   next_before: string | null
 }
 
