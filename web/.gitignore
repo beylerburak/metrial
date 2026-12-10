@@ -1,5 +1,7 @@
 # Logs
 logs
+# The log search feature (web/src/features/logs) is source, not a log directory.
+!src/features/logs
 *.log
 npm-debug.log*
 yarn-debug.log*

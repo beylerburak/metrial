@@ -13,6 +13,7 @@ import {
   KeyRoundIcon,
   ListChecksIcon,
   MailIcon,
+  ScrollTextIcon,
   SendIcon,
   ServerCogIcon,
   ShieldCheckIcon,
@@ -40,6 +41,7 @@ export type SettingsPageKey =
   | "ipBans"
   | "services"
   | "diagnostics"
+  | "logs"
   | "activity"
 
 /**
@@ -73,5 +75,6 @@ export const settingsPages: {
   { key: "ipBans", path: "/settings/ip-bans", icon: BanIcon },
   { key: "services", path: "/settings/services", icon: ServerCogIcon },
   { key: "diagnostics", path: "/settings/diagnostics", icon: StethoscopeIcon },
+  { key: "logs", path: "/settings/logs", icon: ScrollTextIcon },
   { key: "activity", path: "/settings/activity", icon: HistoryIcon },
 ]
