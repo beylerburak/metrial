@@ -14,7 +14,7 @@ metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror t
 
 ## Tokens
 
-HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call. A token created with `--user` (or by the login itself under `/api/account/tokens`) acts with that login's role: an admin login's token is an admin token, a staff login's token reaches every subscription with the customer tools plus a short allowlist (customers, plan list, subscription create/update/suspend/resume/tag/container tier, mail off, SSL renew, build queue, PHP versions, server overview and status); `tools/list` shows it only those. A token of a disabled or deleted login is rejected. See [Logins, roles and access](cli.md#logins-roles-and-access).
+HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call. A token created with `--user` (or by the login itself under `/api/account/tokens`) acts with that login's role: an admin login's token is an admin token, a staff login's token reaches every subscription with the customer tools plus a short allowlist (customers, plan list, subscription create/update/suspend/resume/tag/container tier, mail off, SSL renew, build queue, PHP versions, server overview and status, `logs_search`); `tools/list` shows it only those. A token of a disabled or deleted login is rejected. See [Logins, roles and access](cli.md#logins-roles-and-access).
 
 ```sh
 metrial token create mcp-agent          # prints the token once; only its SHA-256 and its last 4 characters (shown as ••••••abcd) are stored
@@ -182,6 +182,14 @@ for the safety basics of a running server (`offsite_backup`, `backup_plan`,
 `metrial setup checklist` and `GET /api/setup/checklist`. `done` is `true`, `false` or `null`
 (unknown: `admin_2fa` is unknown for API tokens and the shell, which are no panel login).
 `fix` is the web route that fixes the step.
+
+## Threshold alerts
+
+Admin and staff tokens (never customer tokens): `monitor_list` (a subscription's alerts with state,
+last value and `firing_since`), `monitor_create` (`subscription`, `metric`, `threshold`,
+`duration_minutes`, optional `enabled`), `monitor_update` (`id`, any of `threshold`,
+`duration_minutes`, `enabled`) and `monitor_remove` (`id`, `confirm: true`). Alerts notify the
+notification channels; see [observability.md](observability.md#alerts) for the metrics and rules.
 
 ## Example: Claude Code
 

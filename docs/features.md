@@ -46,8 +46,10 @@ and [architecture.md](architecture.md).
 | Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Log search across every site (`/settings/logs`, `metrial logs search`, `logs_search`) | yes | yes | no |
 | Server attention (`/attention`, header status pill), a subscription's health (`/subscriptions/{id}/health`) | all | all | health of own subscriptions; no server attention |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Threshold alerts of a subscription (monitors) | yes | yes | no |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |
@@ -93,8 +95,12 @@ attention items (`src/core/server/attention.rs`).
     (`error` says why). `backup.untested`: warning, no restore test passed for 14 days (`at` is
     the last passed test; none: counted from the first backup). Only subscriptions with a
     finished backup; one item per subscription.
-  The new kinds only look at active subscriptions. Threshold monitors append their own source in
-  `collect_with_certificates`.
+  - `monitor.firing`: a threshold alert firing now (`monitor`: `metric`, `threshold`,
+    `duration_minutes`, `value`); critical for `http_5xx_percent` and `uptime_down_minutes`
+    (visitors feel it), warning for CPU, memory and disk. Admins and staff only: customers do
+    not see alerts. Tab `observability`.
+  The new kinds only look at active subscriptions. Threshold alerts and backup restore tests
+  append their own sources in `collect_with_certificates`.
 - Scope: customers see only their own subscriptions' items (never platform-owned ones, never
   failed provisioning), staff and admins everything.
 - **Subscription health** (`GET /api/subscriptions/{id}/health`, `metrial subscription health
@@ -177,6 +183,10 @@ attention items (`src/core/server/attention.rs`).
   self-signed replacement), explaining Always Use HTTPS / redirect rule / Full (strict) / WAF
   failures.
 - Expiry and renew failures feed the notifications panel.
+- Threshold alerts per subscription (admin and staff): CPU, memory, disk, 5xx share or main-domain
+  downtime above a threshold for 5-60 minutes raises a `monitor.firing` notification (and
+  `monitor.resolved` when back) through the notification channels; evaluated every minute from
+  data the panel already collects. UI: Monitoring › Alerts; see [observability.md](observability.md#alerts).
 
 ## Databases
 
@@ -205,6 +215,15 @@ attention items (`src/core/server/attention.rs`).
 
 - Every write (who, as whom, what, target, result) in one table; filter per subscription.
 - Admins see everything; customers see the entries of their own subscriptions.
+
+## Log search
+
+- One search over the web server logs (access and error) of every site: free text plus
+  `site:`, `status:`, `kind:`, `method:` and `path:` tokens, a range of 1 hour to 7 days, a
+  histogram by status class, live mode and export. Admins and staff only; customers read their own
+  site's logs in its Monitoring tab. UI Tools & Settings > System > Logs (`/settings/logs`; staff have it
+  in their sidebar), CLI `metrial logs search`, MCP `logs_search`. Read-only, bounded (256 MB
+  scanned per search). See [observability.md](observability.md#search-across-all-sites-admin-and-staff).
 
 ## SFTP, SSH and terminal
 

@@ -1,4 +1,5 @@
 import {
+  BellRingIcon,
   ChartLineIcon,
   CpuIcon,
   HeartPulseIcon,
@@ -15,16 +16,19 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useIsOperator } from "@/features/auth"
 import { useDomains } from "@/features/domains"
 import { useMessages } from "@/i18n"
 
+import { alertsMessages } from "../alerts-messages"
 import { observabilityMessages } from "../messages"
+import { Alerts } from "./alerts"
 import { LogViewer } from "./log-viewer"
 import { Resources, Traffic } from "./traffic"
 import { UptimePanel } from "./uptime"
 
 const ALL = "all"
-type View = "traffic" | "resources" | "logs" | "uptime"
+type View = "traffic" | "resources" | "logs" | "uptime" | "alerts"
 
 /**
  * Monitoring tab of the subscription page, a toolbar (view
@@ -34,6 +38,9 @@ type View = "traffic" | "resources" | "logs" | "uptime"
  */
 export function Observability({ subscriptionId }: { subscriptionId: number }) {
   const t = useMessages(observabilityMessages)
+  const alerts = useMessages(alertsMessages)
+  // Alerts go to the server-wide channels: for admins and staff only.
+  const operator = useIsOperator()
   const domains = useDomains(subscriptionId)
   const [view, setView] = useState<View>("traffic")
   const [selected, setSelected] = useState<number | typeof ALL>(ALL)
@@ -44,7 +51,7 @@ export function Observability({ subscriptionId }: { subscriptionId: number }) {
   const withAll = view === "traffic"
 
   const picker =
-    view === "resources" ? null : (
+    view === "resources" || view === "alerts" ? null : (
       <Select
         value={withAll ? String(selected) : perDomain ? String(perDomain) : ""}
         onValueChange={(v) => setSelected(v === ALL ? ALL : Number(v))}
@@ -87,6 +94,12 @@ export function Observability({ subscriptionId }: { subscriptionId: number }) {
             <HeartPulseIcon strokeWidth={1.5} />
             {t.uptime}
           </TabsTrigger>
+          {operator ? (
+            <TabsTrigger value="alerts">
+              <BellRingIcon strokeWidth={1.5} />
+              {alerts.tab}
+            </TabsTrigger>
+          ) : null}
         </TabsList>
         <div className="flex flex-wrap items-center gap-2">
           {picker}
@@ -121,6 +134,11 @@ export function Observability({ subscriptionId }: { subscriptionId: number }) {
       <TabsContent value="uptime">
         {perDomain ? <UptimePanel key={perDomain} domain={perDomain} /> : null}
       </TabsContent>
+      {operator ? (
+        <TabsContent value="alerts">
+          <Alerts subscriptionId={subscriptionId} />
+        </TabsContent>
+      ) : null}
     </Tabs>
   )
 }

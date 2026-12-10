@@ -7,11 +7,59 @@ const plural = (n: number, one: string, many: string) =>
 
 type Kinds = Record<string, (a: Attention) => string>
 
+const metricNames = {
+  en: {
+    cpu_percent: "CPU",
+    memory_percent: "Memory",
+    disk_percent: "Disk",
+    http_5xx_percent: "5xx",
+    uptime_down_minutes: "Downtime",
+  } as Record<string, string>,
+  tr: {
+    cpu_percent: "CPU",
+    memory_percent: "Bellek",
+    disk_percent: "Disk",
+    http_5xx_percent: "5xx",
+    uptime_down_minutes: "Kesinti",
+  } as Record<string, string>,
+}
+
+const round = (n: number) => Math.round(n * 10) / 10
+
+/** `Alert: CPU 93% (above 80%)`, `Alert: down for 12 min (limit 5 min)`. */
+function alertEn(a: Attention): string {
+  const m = a.monitor
+  if (!m) return "Alert is firing"
+  if (m.metric === "uptime_down_minutes") {
+    return m.value === null
+      ? `Alert: down for ${m.threshold}+ min`
+      : `Alert: down for ${round(m.value)} min (limit ${m.threshold} min)`
+  }
+  const name = metricNames.en[m.metric] ?? m.metric
+  return m.value === null
+    ? `Alert: ${name} above ${m.threshold}% for ${m.duration_minutes} min`
+    : `Alert: ${name} ${round(m.value)}% (above ${m.threshold}%)`
+}
+
+function alertTr(a: Attention): string {
+  const m = a.monitor
+  if (!m) return "Alarm tetiklendi"
+  if (m.metric === "uptime_down_minutes") {
+    return m.value === null
+      ? `Alarm: ${m.threshold}+ dk kesinti`
+      : `Alarm: ${round(m.value)} dk kesinti (sınır ${m.threshold} dk)`
+  }
+  const name = metricNames.tr[m.metric] ?? m.metric
+  return m.value === null
+    ? `Alarm: ${name} ${m.duration_minutes} dk boyunca %${m.threshold} üstünde`
+    : `Alarm: ${name} %${round(m.value)} (sınır %${m.threshold})`
+}
+
 export const attentionMessages = defineMessages({
   en: {
     title: "Needs attention",
     description:
-      "Terms, certificates, backups, deployments, disk, uptime and DNS",
+      "Terms, certificates, backups, deployments, disk, uptime, DNS and alerts",
     allClear: "All clear",
     allClearHint: "Nothing needs your attention right now.",
     critical: "Critical",
@@ -46,13 +94,14 @@ export const attentionMessages = defineMessages({
       "backup.drill_failed": () => "Last restore test failed",
       "backup.untested": (a) =>
         a.at ? "No passed restore test lately" : "Backups never restore-tested",
+      "monitor.firing": alertEn,
     } as Kinds,
     other: "Needs a look",
   },
   tr: {
     title: "İlgilenilmesi gerekenler",
     description:
-      "Süreler, sertifikalar, yedekler, dağıtımlar, disk, erişilebilirlik ve DNS",
+      "Süreler, sertifikalar, yedekler, dağıtımlar, disk, erişilebilirlik, DNS ve alarmlar",
     allClear: "Her şey yolunda",
     allClearHint: "Şu an ilgilenmen gereken bir şey yok.",
     critical: "Kritik",
@@ -89,6 +138,7 @@ export const attentionMessages = defineMessages({
         a.at
           ? "Yakın zamanda başarılı geri yükleme testi yok"
           : "Yedekler hiç geri yükleme testinden geçmedi",
+      "monitor.firing": alertTr,
     } as Kinds,
     other: "Göz atılmalı",
   },

@@ -12,7 +12,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::Serialize;
 
 use crate::core::{
-    Actor, Core, CoreResult, access, backups, domains, notifications,
+    Actor, Core, CoreResult, access, backups, domains, monitors, notifications,
     subscriptions::term::{self, EXPIRY_WARNING_DAYS},
     today,
 };
@@ -32,7 +32,7 @@ pub const DISK_WARNING_PERCENT: i64 = 90;
 /// `certificate.expiring`, `certificate.expired`, `certificate.renew_failed`,
 /// `deployment.failed`, `subscription.provision_failed`, `subscription.suspended`,
 /// `backup.failed`, `disk.near_quota`, `uptime.down`, `backup.stale`, `dns.not_here`,
-/// `backup.drill_failed`, `backup.untested`.
+/// `backup.drill_failed`, `backup.untested`, `monitor.firing` (admins and staff only).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Attention {
     pub kind: &'static str,
@@ -57,6 +57,19 @@ pub struct Attention {
     /// Disk use against the plan limit, in percent (`disk.near_quota`).
     pub percent: Option<i64>,
     pub error: Option<String>,
+    /// The alert that fires (`monitor.firing`).
+    pub monitor: Option<MonitorFacts>,
+}
+
+/// A firing threshold alert: its rule and the value that made it fire.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MonitorFacts {
+    /// `cpu_percent`, `memory_percent`, `disk_percent`, `http_5xx_percent` or
+    /// `uptime_down_minutes`.
+    pub metric: &'static str,
+    pub threshold: f64,
+    pub duration_minutes: i32,
+    pub value: Option<f64>,
 }
 
 impl Attention {
@@ -76,6 +89,7 @@ impl Attention {
             days_left: None,
             percent: None,
             error: None,
+            monitor: None,
         }
     }
 
@@ -157,6 +171,30 @@ impl Attention {
             "backups",
         );
         a.at = last;
+        a
+    }
+
+    /// A firing threshold alert. Visitors already feel 5xx and downtime (critical); CPU,
+    /// memory and disk are warnings.
+    fn monitor_firing(f: monitors::Firing) -> Self {
+        let severity = match f.metric {
+            "http_5xx_percent" | "uptime_down_minutes" => "critical",
+            _ => "warning",
+        };
+        let mut a = Self::of_subscription(
+            "monitor.firing",
+            severity,
+            f.subscription_id,
+            f.domain,
+            "observability",
+        );
+        a.at = Some(f.since);
+        a.monitor = Some(MonitorFacts {
+            metric: f.metric,
+            threshold: f.threshold,
+            duration_minutes: f.duration_minutes,
+            value: f.last_value,
+        });
         a
     }
 
@@ -268,6 +306,8 @@ pub fn uptime_is_down(enabled: bool, up: Option<bool>) -> bool {
 pub struct Scope {
     /// `None`: every subscription, and server-level items (failed provisioning).
     subscriptions: Option<Vec<i64>>,
+    /// A customer's view: operator-only sources (threshold alerts) are left out.
+    customer: bool,
 }
 
 impl Scope {
@@ -276,10 +316,19 @@ impl Scope {
         Self::default()
     }
 
-    /// Exactly these subscriptions.
+    /// Exactly these subscriptions, as an admin or staff sees them.
     pub fn of(ids: Vec<i64>) -> Self {
         Self {
             subscriptions: Some(ids),
+            customer: false,
+        }
+    }
+
+    /// Exactly these subscriptions, as their customer sees them.
+    fn of_customer(ids: Vec<i64>) -> Self {
+        Self {
+            subscriptions: Some(ids),
+            customer: true,
         }
     }
 
@@ -290,8 +339,10 @@ impl Scope {
         match (visible, only) {
             (None, None) => Self::all(),
             (None, Some(id)) => Self::of(vec![id]),
-            (Some(ids), None) => Self::of(ids),
-            (Some(ids), Some(id)) => Self::of(ids.into_iter().filter(|i| *i == id).collect()),
+            (Some(ids), None) => Self::of_customer(ids),
+            (Some(ids), Some(id)) => {
+                Self::of_customer(ids.into_iter().filter(|i| *i == id).collect())
+            }
         }
     }
 
@@ -425,8 +476,8 @@ pub(super) async fn collect_with_certificates(
     backups_stale(core, scope, &failed, &mut out).await?;
     dns(core, scope, &mut out).await?;
     restore_tests(core, scope, &mut out).await?;
-    // Extra sources are appended here, each as `source(core, scope, &mut out)`: threshold
-    // monitors and backup restore tests are built on other branches. An item sets
+    monitors(core, scope, &mut out).await?;
+    // Extra sources are appended here, each as `source(core, scope, &mut out)`. An item sets
     // `subscription_id` (so the scope, the subscriptions list and the per-subscription view
     // pick it up) and a `tab`.
     // Stable: within a severity the sources keep their order.
@@ -821,6 +872,18 @@ async fn dns(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult
     Ok(())
 }
 
+/// Threshold alerts firing now, for admins and staff (customers do not see alerts: they go to
+/// the server's notification channels).
+async fn monitors(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
+    if scope.customer {
+        return Ok(());
+    }
+    for f in monitors::firing(core, scope.ids()).await? {
+        out.push(Attention::monitor_firing(f));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -964,11 +1027,52 @@ mod tests {
         // A customer with subscriptions 1 and 2: asking for all is those two, asking for
         // 2 is just that one, asking for somebody else's (7) is empty.
         let own = || Some(vec![1, 2]);
-        assert_eq!(Scope::for_visible(own(), None), Scope::of(vec![1, 2]));
-        assert_eq!(Scope::for_visible(own(), Some(2)), Scope::of(vec![2]));
-        assert_eq!(Scope::for_visible(own(), Some(7)), Scope::of(vec![]));
+        assert_eq!(
+            Scope::for_visible(own(), None),
+            Scope::of_customer(vec![1, 2])
+        );
+        assert_eq!(
+            Scope::for_visible(own(), Some(2)),
+            Scope::of_customer(vec![2])
+        );
+        assert_eq!(
+            Scope::for_visible(own(), Some(7)),
+            Scope::of_customer(vec![])
+        );
         let customerless = Scope::for_visible(Some(vec![]), None);
         assert!(!customerless.allows(1));
+        // Their view leaves out operator-only sources (threshold alerts).
+        assert!(Scope::for_visible(own(), None).customer);
+        assert!(!Scope::for_visible(None, Some(1)).customer);
+        assert!(!Scope::all().customer);
+    }
+
+    #[test]
+    fn firing_alerts_are_critical_only_when_visitors_feel_them() {
+        let firing = |metric| monitors::Firing {
+            subscription_id: 3,
+            domain: "a.test".into(),
+            label: String::new(),
+            since: Utc::now(),
+            metric,
+            threshold: 80.0,
+            duration_minutes: 10,
+            last_value: Some(91.5),
+        };
+        for (metric, severity) in [
+            ("http_5xx_percent", "critical"),
+            ("uptime_down_minutes", "critical"),
+            ("cpu_percent", "warning"),
+            ("memory_percent", "warning"),
+            ("disk_percent", "warning"),
+        ] {
+            let a = Attention::monitor_firing(firing(metric));
+            assert_eq!(
+                (a.kind, a.severity, a.tab, a.subscription_id),
+                ("monitor.firing", severity, "observability", Some(3))
+            );
+            assert_eq!(a.monitor.as_ref().map(|m| m.value), Some(Some(91.5)));
+        }
     }
 
     #[test]
@@ -1057,6 +1161,22 @@ mod tests {
                 .unwrap(),
             );
         }
+        // A firing CPU alert on the first: admins and staff see it, its customer does not.
+        sqlx::query(
+            "INSERT INTO monitors (subscription_id, metric, threshold, duration_minutes, state,
+                                   firing_since, last_value)
+             VALUES ($1, 'cpu_percent', 80, 10, 'firing', now(), 93)",
+        )
+        .bind(subs[0])
+        .execute(&core.db)
+        .await
+        .unwrap();
+        let alerts = |items: &[Attention]| {
+            items
+                .iter()
+                .filter(|a| a.kind == "monitor.firing" && a.subscription_id == Some(subs[0]))
+                .count()
+        };
         let ids_of = |items: &[Attention]| -> Vec<i64> {
             items
                 .iter()
@@ -1072,6 +1192,7 @@ mod tests {
         };
         let mine = for_actor(&core, &customer, None).await.unwrap();
         assert_eq!(ids_of(&mine), vec![subs[0]]);
+        assert_eq!(alerts(&mine), 0);
         // Another customer's subscription and the platform-owned one are NotFound.
         assert!(for_actor(&core, &customer, Some(subs[1])).await.is_err());
         assert!(for_actor(&core, &customer, Some(subs[2])).await.is_err());
@@ -1086,14 +1207,16 @@ mod tests {
         for s in &subs {
             assert!(ids_of(&all).contains(s), "{s}");
         }
+        assert_eq!(alerts(&all), 1);
         let counts = counts_by_subscription(&core, &Scope::of(subs.clone()))
             .await
             .unwrap();
+        // The disk warning and the CPU alert.
         assert_eq!(
             counts[&subs[0]],
             Counts {
                 critical: 0,
-                warning: 1
+                warning: 2
             }
         );
         // Clean up what this test made.

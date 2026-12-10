@@ -15,8 +15,13 @@ import {
 } from "../api"
 import { channelsMessages } from "../messages"
 
-export function useChannels() {
-  return useQuery({ queryKey: channelsQueryKey, queryFn: fetchChannels })
+/** `enabled: false` for logins that may not read the channels (they are admin-only). */
+export function useChannels(enabled = true) {
+  return useQuery({
+    queryKey: channelsQueryKey,
+    queryFn: fetchChannels,
+    enabled,
+  })
 }
 
 export function useCreateChannel() {

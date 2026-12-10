@@ -169,9 +169,14 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/php/versions", Own),
     // Restore tests of a subscription's backups: starting one.
     ("POST", "/subscriptions/{id}/backups/drill", Subscription),
+    // Threshold alerts: they go to the server-wide notification channels, so not for customers.
+    ("*", "/subscriptions/{id}/monitors", Subscription),
+    ("*", "/monitors/{id}", Own),
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),
+    // Search the web server logs of every site (core: `require_operator`).
+    ("GET", "/logs/search", Own),
     // What needs attention across the server (core refuses customers).
     ("GET", "/attention", Own),
 ];
@@ -621,6 +626,7 @@ pub(crate) mod tests {
             "POST /customers/{id}/users",
             "POST /customers/{id}/impersonate",
             "POST /domains/{id}/mail/disable",
+            "GET /logs/search",
             "GET /php/versions",
             "GET /plans",
             "POST /subscriptions",
@@ -633,6 +639,10 @@ pub(crate) mod tests {
             "GET /server/overview",
             "GET /server/status",
             "GET /attention",
+            "GET /subscriptions/{id}/monitors",
+            "POST /subscriptions/{id}/monitors",
+            "PATCH /monitors/{id}",
+            "DELETE /monitors/{id}",
             "POST /users/{id}/disable",
             "POST /users/{id}/enable",
             "POST /users/{id}/password",

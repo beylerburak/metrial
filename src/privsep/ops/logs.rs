@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{Ctx, Done, Request, no_fds};
 use crate::{
     hosting::{
-        observability::{self as obs, Batch, LogQuery},
+        observability::{self as obs, Batch, Chunk, LogQuery},
         valid_php_version,
     },
     privsep::{Fault, Host, account},
@@ -54,6 +54,16 @@ pub enum Req {
         kind: String,
         inode: String,
         position: u64,
+    },
+    /// The complete lines of the window before `end` (`None`: the file's end), newest window
+    /// first: the panel's log search scans files backwards.
+    Chunk {
+        main: String,
+        domain: String,
+        user: String,
+        kind: String,
+        inode: Option<String>,
+        end: Option<u64>,
     },
     /// Create the domain's folders and log files in the root-owned log tree (nothing in the home).
     Prepare {
@@ -155,10 +165,7 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
         } => {
             check_file_request(ctx, &main, &domain, &user)?;
             check_kind(&kind)?;
-            // An inode is `<dev>:<ino>`; the value is only compared, never used as a path.
-            if inode.len() > 64 || !inode.bytes().all(|b| b.is_ascii_digit() || b == b':') {
-                return Err(Fault::refused("inode", &inode));
-            }
+            check_inode(&inode)?;
             let found: Found = obs::as_log_user(cfg, &main, &user, || {
                 match obs::log_file(cfg, &main, &domain, &kind) {
                     Ok(f) => obs::batch_limited(f, &inode, position, CHUNK_BYTES as u64).map(Some),
@@ -166,6 +173,34 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
                     Err(e) => Err(e),
                 }
             })?;
+            Done::value(&found)
+        }
+        Req::Chunk {
+            main,
+            domain,
+            user,
+            kind,
+            inode,
+            end,
+        } => {
+            check_file_request(ctx, &main, &domain, &user)?;
+            // The search reads what nginx writes; the PHP logs have their own viewers.
+            if !["access", "error"].contains(&kind.as_str()) {
+                return Err(Fault::refused("log kind", &kind));
+            }
+            if let Some(inode) = &inode {
+                check_inode(inode)?;
+            }
+            let found: Option<Chunk> =
+                obs::as_log_user(cfg, &main, &user, || {
+                    match obs::log_file(cfg, &main, &domain, &kind) {
+                        Ok(f) => {
+                            obs::chunk_back(f, inode.as_deref(), end, CHUNK_BYTES as u64).map(Some)
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                        Err(e) => Err(e),
+                    }
+                })?;
             Done::value(&found)
         }
         Req::Prepare { main, domain, user } => {
@@ -231,6 +266,14 @@ fn check_file_request(ctx: &Ctx, main: &str, domain: &str, user: &str) -> Result
     Ok(())
 }
 
+/// An inode is `<dev>:<ino>`; the value is only compared, never used as a path.
+fn check_inode(inode: &str) -> Result<(), Fault> {
+    if inode.len() > 64 || !inode.bytes().all(|b| b.is_ascii_digit() || b == b':') {
+        return Err(Fault::refused("inode", inode));
+    }
+    Ok(())
+}
+
 fn check_kind(kind: &str) -> Result<(), Fault> {
     if KINDS.contains(&kind) {
         Ok(())
@@ -286,6 +329,27 @@ impl Host {
             domain: domain.into(),
             user: user.into(),
             query: query.clone(),
+        }))
+    }
+
+    /// The window of complete lines before `end` (`None`: the file's end) of an nginx log;
+    /// `None` when the log does not exist yet.
+    pub fn logs_chunk(
+        &self,
+        main: &str,
+        domain: &str,
+        user: &str,
+        kind: &str,
+        inode: Option<&str>,
+        end: Option<u64>,
+    ) -> Result<Option<Chunk>, Fault> {
+        self.call(Request::Logs(Req::Chunk {
+            main: main.into(),
+            domain: domain.into(),
+            user: user.into(),
+            kind: kind.into(),
+            inode: inode.map(str::to_owned),
+            end,
         }))
     }
 
@@ -652,6 +716,53 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn chunk_requests_are_checked_and_read_backwards() {
+        let tmp = tempfile::tempdir().unwrap();
+        site(tmp.path());
+        let ctx = ctx(tmp.path());
+        let chunk = |main: &str, user: &str, kind: &str, inode: Option<&str>| Req::Chunk {
+            main: main.into(),
+            domain: "a.test".into(),
+            user: user.into(),
+            kind: kind.into(),
+            inode: inode.map(str::to_owned),
+            end: None,
+        };
+        for bad in ["a.test;id", "../x", ""] {
+            assert_refused(&ctx, chunk(bad, "m1", "access", None));
+        }
+        for bad in ["root", "m1;id", "m0", "../m1"] {
+            assert_refused(&ctx, chunk("a.test", bad, "access", None));
+        }
+        for kind in ["php-slow", "php-error", "node", "../../etc/shadow", ""] {
+            assert_refused(&ctx, chunk("a.test", "m1", kind, None));
+        }
+        for inode in ["a:b", "1:2\n", "../1", &"1".repeat(65)] {
+            assert_refused(&ctx, chunk("a.test", "m1", "access", Some(inode)));
+        }
+        let host = Host::Local(std::sync::Arc::new(ctx));
+        let got = host
+            .logs_chunk("a.test", "a.test", "m1", "access", None, None)
+            .unwrap()
+            .unwrap();
+        let lines: Vec<_> = got.lines.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(lines, ["one", "two error", "three"]);
+        assert_eq!((got.start, got.end), (0, 20));
+        // A missing log is `None`, not an error.
+        assert!(
+            host.logs_chunk("a.test", "a.test", "m1", "error", None, None)
+                .unwrap()
+                .is_none()
+        );
+        // Another inode ends the scan without lines.
+        let other = host
+            .logs_chunk("a.test", "a.test", "m1", "access", Some("1:1"), None)
+            .unwrap()
+            .unwrap();
+        assert!(other.lines.is_empty() && other.start == 0);
     }
 
     #[test]

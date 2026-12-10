@@ -22,6 +22,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   action, with a result column per backup. Attention gets `backup.drill_failed` (critical) and
   `backup.untested` (warning, no passed test for 14 days). New full archives carry a zstd frame
   checksum, so damage is noticed when they are read; older archives still read.
+- Threshold alerts per subscription ("monitors"): `metrial monitor list|add|update|remove|evaluate`
+  (API `/api/subscriptions/{id}/monitors` and `/api/monitors/{id}`, MCP `monitor_*`, Alerts view of
+  the Monitoring tab; admin and staff only, migration 0059). CPU, memory or disk use as a share of
+  the plan, the 5xx share of requests, or the main domain's downtime above a threshold for 5-60
+  minutes raises one `monitor.firing` notification (and `monitor.resolved` when back), delivered
+  through the notification channels. Evaluated every minute from data the panel already collects.
+  A firing alert is also a `monitor.firing` attention item for admins and staff (status pill,
+  Overview, subscription health).
 - Per-domain access log privacy: `metrial domain set <domain> --access-log-query full|strip|off`
   (API `PATCH /api/domains/:id` `access_log_query`, MCP `domain_set`, UI Access log in the SSL
   panel, migration 0057). `strip` logs the path without the query string through a server-wide
@@ -76,6 +84,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `PATCH /api/databases/:id` or the MCP tool `database_update` (action `database.update`); it is
   applied on create and restore and by the startup enforcement on both engines, which no longer
   resets it to a fixed 20. Customers cannot change it.
+
+### Changed
+
+- The flow map (Site map, stack peek) no longer shows React Flow's attribution link.
 
 ### Fixed
 

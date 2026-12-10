@@ -2,6 +2,7 @@
 export const ACTION_GROUPS = [
   { key: "observability", actions: ["initialize"] },
   { key: "uptime", actions: ["configure"] },
+  { key: "monitor", actions: ["create", "update", "remove"] },
   { key: "firewall", actions: ["apply", "confirm", "rollback"] },
   { key: "ban", actions: ["add", "remove", "configure", "automatic"] },
   {

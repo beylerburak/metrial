@@ -13,6 +13,7 @@ import {
   KeyRoundIcon,
   ListChecksIcon,
   MailIcon,
+  ScrollTextIcon,
   SendIcon,
   ServerCogIcon,
   ShieldCheckIcon,
@@ -43,6 +44,7 @@ export type HubEntryKey =
   | "ipBans"
   | "services"
   | "diagnostics"
+  | "logs"
   | "activity"
 
 export type HubEntry = {
@@ -119,6 +121,7 @@ export const hubGroups: { key: HubGroupKey; entries: HubEntry[] }[] = [
         path: "/settings/diagnostics",
         icon: StethoscopeIcon,
       },
+      { key: "logs", path: "/settings/logs", icon: ScrollTextIcon },
       { key: "activity", path: "/settings/activity", icon: HistoryIcon },
     ],
   },

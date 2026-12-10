@@ -26,6 +26,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial upgrade --rollback
        metrial mcp                                   MCP server on stdin/stdout
        metrial logs tail|follow <domain> [--kind access|error|php-error|php-slow|node] [--lines N] [--filter text] [--status 404]
+       metrial logs search [--site d] [--status 5xx] [--kind access|error] [--method GET] [--path p] [--range 1h|6h|24h|7d] [--limit 200] [--before cursor] [text...]
        metrial stats show <subscription> [--domain domain] [--days 1|7|30]
        metrial stats resources <subscription>
        metrial uptime show <domain>
@@ -269,6 +270,12 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial cron runs <id> [--limit 20]           exit code, duration and output tail
        metrial cron remove <id> --yes
        metrial cron preview \"<schedule>\"            describe a schedule without saving
+       metrial monitor list <subscription>           threshold alerts: state, last value
+       metrial monitor add <subscription> --metric cpu_percent|memory_percent|disk_percent|
+                        http_5xx_percent|uptime_down_minutes --above 5 --for 10 [--enabled on|off]
+       metrial monitor update <id> [--above ..] [--for ..] [--enabled on|off]
+       metrial monitor remove <id> --yes
+       metrial monitor evaluate                      run the evaluator once (admin)
        metrial app list <subscription>
        metrial app show <domain>
        metrial app set <domain> [--runtime static|php|node|container] [--command \"npm start\"]
@@ -515,6 +522,7 @@ pub enum Op {
     /// `mail ...`, `mailbox ...` and `mail-alias ...`.
     Mail(MailOp),
     Cron(CronOp),
+    Monitor(super::monitors::MonitorOp),
     App(AppOp),
     Stack(super::stacks::StackOp),
     Observability(super::observability::ObsOp),
@@ -815,6 +823,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("backup-plan", verb) => Op::BackupPlan(super::backup_plans::parse(verb, a)?),
         (noun @ ("mail" | "mailbox" | "mail-alias"), verb) => Op::Mail(mail::parse(noun, verb, a)?),
         ("cron", verb) => Op::Cron(cron::parse(verb, a)?),
+        ("monitor", verb) => Op::Monitor(super::monitors::parse(verb, a)?),
         (noun @ ("logs" | "stats" | "uptime"), verb) => {
             Op::Observability(super::observability::parse(noun, verb, a)?)
         }

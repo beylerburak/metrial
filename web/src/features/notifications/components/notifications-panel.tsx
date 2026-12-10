@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import {
   BellIcon,
+  BellRingIcon,
   CalendarClockIcon,
   CalendarXIcon,
   CheckCheckIcon,
@@ -36,6 +37,18 @@ function useCopy() {
           icon: ServerCrashIcon,
           title: t.kinds.uptimeDown(n.label),
           danger: true,
+        }
+      case "monitor.firing":
+        return {
+          icon: BellRingIcon,
+          title: t.kinds.monitorFiring(n.label),
+          danger: true,
+        }
+      case "monitor.resolved":
+        return {
+          icon: BellIcon,
+          title: t.kinds.monitorResolved(n.label),
+          danger: false,
         }
       case "uptime.recovered":
         return {

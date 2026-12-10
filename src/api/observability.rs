@@ -13,6 +13,14 @@ use axum::{
 use futures_util::stream;
 use serde::Deserialize;
 use std::convert::Infallible;
+/// Search the web server logs of every site (admin and staff).
+pub async fn search(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Query(q): Query<obs::SearchInput>,
+) -> ApiResult<Json<obs::Search>> {
+    Ok(Json(obs::search(&core, &actor, q).await?))
+}
 pub async fn logs(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,

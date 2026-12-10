@@ -47,6 +47,7 @@ export const activityMessages = defineMessages({
     groups: {
       observability: "Observability",
       uptime: "Uptime",
+      monitor: "Alert",
       subscription: "Subscription",
       plan: "Plan",
       customer: "Customer",
@@ -92,6 +93,9 @@ export const activityMessages = defineMessages({
     actions: {
       "observability.initialize": "Updated logging configuration",
       "uptime.configure": "Changed uptime checks",
+      "monitor.create": "Added alert",
+      "monitor.update": "Changed alert",
+      "monitor.remove": "Deleted alert",
       "firewall.apply": "Applied firewall policy",
       "firewall.confirm": "Confirmed firewall policy",
       "firewall.rollback": "Restored firewall policy",
@@ -359,6 +363,7 @@ export const activityMessages = defineMessages({
     groups: {
       observability: "İzleme",
       uptime: "Erişilebilirlik",
+      monitor: "Alarm",
       subscription: "Abonelik",
       plan: "Paket",
       customer: "Müşteri",
@@ -404,6 +409,9 @@ export const activityMessages = defineMessages({
     actions: {
       "observability.initialize": "Günlük yapılandırması güncellendi",
       "uptime.configure": "Erişilebilirlik kontrolü değiştirildi",
+      "monitor.create": "Alarm ekledi",
+      "monitor.update": "Alarmı değiştirdi",
+      "monitor.remove": "Alarmı sildi",
       "firewall.apply": "Güvenlik duvarı uygulandı",
       "firewall.confirm": "Güvenlik duvarı onaylandı",
       "firewall.rollback": "Güvenlik duvarı geri alındı",

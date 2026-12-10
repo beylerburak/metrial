@@ -88,6 +88,10 @@ export const settingsMessages = defineMessages({
           title: "Diagnostics",
           description: "Checks that this server is set up correctly",
         },
+        logs: {
+          title: "Logs",
+          description: "Search the web server logs of every site.",
+        },
         activity: {
           title: "Action log",
           description: "Everything changed through the panel, CLI and MCP",
@@ -362,6 +366,10 @@ export const settingsMessages = defineMessages({
           title: "Tanılama",
           description: "Bu sunucunun doğru kurulduğunu denetler",
         },
+        logs: {
+          title: "Loglar",
+          description: "Tüm sitelerin web sunucusu loglarında ara.",
+        },
         activity: {
           title: "İşlem günlüğü",
           description: "Panel, CLI ve MCP ile yapılan tüm değişiklikler",
@@ -408,7 +416,8 @@ export const settingsMessages = defineMessages({
       },
       build_concurrency_subscription: {
         label: "Abonelik başına aynı anda derleme",
-        description: "Bir aboneliğin aynı anda çalıştırabileceği derleme sayısı.",
+        description:
+          "Bir aboneliğin aynı anda çalıştırabileceği derleme sayısı.",
       },
       build_memory_reserve_mb: {
         label: "Boş tutulan bellek (MB)",
