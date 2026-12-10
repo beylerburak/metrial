@@ -27,9 +27,12 @@ import {
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 
+import { drillMessages } from "../drill-messages"
+import type { Drill } from "../drill-types"
 import { useFormatSize } from "../lib/use-format-size"
 import { backupsMessages } from "../messages"
 import type { Backup } from "../types"
+import { DrillBadge } from "./drill-badge"
 
 function StatusBadge({ backup }: { backup: Backup }) {
   const t = useMessages(backupsMessages)
@@ -83,6 +86,11 @@ type Props = {
   query: UseQueryResult<Backup[]>
   /** The list is one subscription's: its domain column is redundant. */
   hideDomain?: boolean
+  /**
+   * The subscription's restore tests, newest first: adds a column with the result of the test
+   * of each backup (only on one subscription's list).
+   */
+  drills?: Drill[]
   /** Shown in the empty state (create the first backup). */
   emptyAction?: ReactNode
   onRestore: (backup: Backup) => void
@@ -93,14 +101,18 @@ type Props = {
 export function BackupsTable({
   query,
   hideDomain,
+  drills,
   emptyAction,
   onRestore,
   onRemove,
   onRecoveryKey,
 }: Props) {
   const t = useMessages(backupsMessages)
+  const tDrill = useMessages(drillMessages)
   const { formatDateTime } = useFormatters()
   const formatSize = useFormatSize()
+  /** The newest test of a backup (a running one counts). */
+  const drillOf = (b: Backup) => drills?.find((d) => d.backup_id === b.id)
 
   const columns: DataViewColumn<Backup>[] = [
     {
@@ -162,6 +174,35 @@ export function BackupsTable({
       sortValue: (b) => b.status,
       cell: (b) => <StatusBadge backup={b} />,
     },
+    ...(drills
+      ? [
+          {
+            id: "restoreTest",
+            header: tDrill.columns.restoreTest,
+            width: "max-content",
+            hideBelow: "md" as const,
+            sortValue: (b: Backup) => drillOf(b)?.status ?? "",
+            cell: (b: Backup) => {
+              const d = drillOf(b)
+              if (!d) return <MutedCell>—</MutedCell>
+              const badge = <DrillBadge status={d.status} />
+              if (d.status === "running" || !d.finished_at) return badge
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">{badge}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {d.status === "failed" && d.error
+                      ? d.error
+                      : formatDateTime(d.finished_at)}
+                  </TooltipContent>
+                </Tooltip>
+              )
+            },
+          },
+        ]
+      : []),
     {
       id: "destination",
       header: t.columns.destination,

@@ -16,6 +16,7 @@ import {
   useRecoveryKey,
   useRemoveBackup,
 } from "../hooks/use-backups"
+import { useDrills } from "../hooks/use-drills"
 import { backupsMessages } from "../messages"
 import type { Backup, RecoveryKey, Restored } from "../types"
 import { BackupsTable } from "./backups-table"
@@ -24,6 +25,7 @@ import { DestinationsSection } from "./destinations-section"
 import { RecoveryKeyDialog } from "./recovery-key-dialog"
 import { QuotaUsage } from "./quota-usage"
 import { RestorePeek } from "./restore-peek"
+import { RestoreTestSection } from "./restore-test-section"
 
 /** Restore points: quota, archives with a row menu, restore peek. Used on the page and the tab. */
 export function BackupsSection({
@@ -35,6 +37,7 @@ export function BackupsSection({
   const errorMessage = useErrorMessage()
   const backups = useBackups(subscriptionId)
   const quota = useBackupQuota(subscriptionId)
+  const drills = useDrills(subscriptionId)
   const remove = useRemoveBackup()
   const isOperator = useIsOperator()
   const recovery = useRecoveryKey()
@@ -99,6 +102,7 @@ export function BackupsSection({
       <BackupsTable
         query={backups}
         hideDomain={!!subscriptionId}
+        drills={subscriptionId ? drills.data : undefined}
         emptyAction={
           subscriptionId ? (
             <CreateBackupAction subscriptionId={subscriptionId} />
@@ -118,6 +122,12 @@ export function BackupsSection({
         }}
       />
       {quota.data ? <QuotaUsage quota={quota.data} /> : null}
+      {subscriptionId && !isFirstRun && backups.data ? (
+        <RestoreTestSection
+          subscriptionId={subscriptionId}
+          backups={backups.data}
+        />
+      ) : null}
       <RestorePeek
         backup={restoring}
         onClose={() => setRestoring(null)}

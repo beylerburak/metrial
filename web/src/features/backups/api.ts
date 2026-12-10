@@ -17,6 +17,7 @@ import type {
   Schedule,
   SubscriptionOption,
 } from "./types"
+import type { Drill } from "./drill-types"
 import type { Plan, PlanInput, Run, RunDetail } from "./plan-types"
 export const listBackups = (id?: number) =>
   apiRequest<Backup[]>(`/backups${id ? `?subscription_id=${id}` : ""}`)
@@ -45,6 +46,12 @@ export const restoreBackup = (body: {
   clone_domain: string | null
   passwords: Record<string, string>
 }) => apiRequest<Restored>("/backups/restore", { method: "POST", body })
+export const listDrills = (subscriptionId: number) =>
+  apiRequest<Drill[]>(`/subscriptions/${subscriptionId}/backups/drills`)
+export const startDrill = (subscriptionId: number) =>
+  apiRequest<Drill>(`/subscriptions/${subscriptionId}/backups/drill`, {
+    method: "POST",
+  })
 export const getRecoveryKey = (id: number) =>
   apiRequest<RecoveryKey>(`/backups/${id}/recovery-key`, { method: "POST" })
 

@@ -43,6 +43,9 @@ export const attentionMessages = defineMessages({
       "backup.stale": (a) =>
         a.at ? "No backup in the last 7 days" : "Never backed up",
       "dns.not_here": () => "DNS does not point to this server",
+      "backup.drill_failed": () => "Last restore test failed",
+      "backup.untested": (a) =>
+        a.at ? "No passed restore test lately" : "Backups never restore-tested",
     } as Kinds,
     other: "Needs a look",
   },
@@ -81,6 +84,11 @@ export const attentionMessages = defineMessages({
       "backup.stale": (a) =>
         a.at ? "Son 7 günde yedek alınmadı" : "Hiç yedek alınmadı",
       "dns.not_here": () => "DNS bu sunucuyu göstermiyor",
+      "backup.drill_failed": () => "Son geri yükleme testi başarısız",
+      "backup.untested": (a) =>
+        a.at
+          ? "Yakın zamanda başarılı geri yükleme testi yok"
+          : "Yedekler hiç geri yükleme testinden geçmedi",
     } as Kinds,
     other: "Göz atılmalı",
   },
