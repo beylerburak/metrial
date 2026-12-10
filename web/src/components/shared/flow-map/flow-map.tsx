@@ -440,6 +440,13 @@ export function FlowMap({
                 e.preventDefault()
                 ;(e.currentTarget as HTMLElement).focus()
               }}
+              onEscapeKeyDown={(e) => {
+                // With a card open, Escape closes its panel first; the next one the window.
+                if (hasAside && onPaneClick) {
+                  e.preventDefault()
+                  onPaneClick()
+                }
+              }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
                 frameRef.current

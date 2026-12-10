@@ -16,11 +16,14 @@ import { cn } from "@/lib/utils"
  */
 export function PrimaryCell({
   icon,
+  iconClassName,
   title,
   subtitle,
   className,
 }: {
   icon?: ReactNode | LucideIcon
+  /** Icon colour when it carries meaning (a severity); muted by default. */
+  iconClassName?: string
   title: ReactNode
   subtitle?: ReactNode
   className?: string
@@ -32,7 +35,7 @@ export function PrimaryCell({
       <Icon
         aria-hidden
         strokeWidth={1.5}
-        className="size-[18px] shrink-0 text-secondary"
+        className={cn("size-[18px] shrink-0 text-secondary", iconClassName)}
       />
     )
   }

@@ -55,6 +55,9 @@ export function AttentionList({
           icon={
             item.severity === "critical" ? OctagonAlertIcon : TriangleAlertIcon
           }
+          iconClassName={
+            item.severity === "critical" ? "text-error" : "text-status-warning"
+          }
           title={t.kinds[item.kind]?.(item) ?? t.other}
           subtitle={[
             item.label,
