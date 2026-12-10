@@ -99,10 +99,10 @@ pub fn parse_query(q: &str) -> Result<Filter, String> {
         match key.as_str() {
             "site" => f.site = Some(value.to_lowercase()),
             "status" => {
-                f.status = value
-                    .split(',')
-                    .map(StatusSpec::parse)
-                    .collect::<Result<_, _>>()?;
+                // `status:404 status:5xx` means either.
+                for spec in value.split(',') {
+                    f.status.push(StatusSpec::parse(spec)?);
+                }
             }
             "kind" => {
                 f.kind = Some(match value.to_ascii_lowercase().as_str() {
@@ -206,6 +206,9 @@ mod tests {
         ] {
             assert!(parse_query(bad).is_err(), "{bad}");
         }
+        // Repeated tokens add up.
+        let f = parse_query("status:404 status:5xx").unwrap();
+        assert_eq!(f.status, [StatusSpec::Exact(404), StatusSpec::Class(5)]);
         assert!(StatusSpec::Class(4).matches(404));
         assert!(!StatusSpec::Class(4).matches(500));
         assert!(StatusSpec::Exact(404).matches(404));

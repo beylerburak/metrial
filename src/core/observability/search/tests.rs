@@ -233,6 +233,22 @@ fn a_spent_budget_costs_the_oldest_lines_of_every_site() {
 }
 
 #[test]
+fn a_spent_clock_stops_the_scan_and_says_so() {
+    let f = two_sites();
+    let filter = Filter::default();
+    let mut p = plan(&filter, 1000);
+    p.deadline = Some(std::time::Instant::now());
+    let (o, calls) = f.run(&p);
+    assert_eq!((calls, o.scanned_bytes), (0, 0));
+    assert_eq!(o.truncated, Some("time_limit"));
+    assert!(o.lines.is_empty());
+    // A deadline far away changes nothing.
+    p.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs(3600));
+    let (o, _) = f.run(&p);
+    assert_eq!((o.truncated, o.lines.len()), (None, 82));
+}
+
+#[test]
 fn missing_and_unreadable_files() {
     let f = two_sites();
     let filter = Filter::default();

@@ -8,6 +8,11 @@ mod scan;
 use super::{Actor, Core, CoreError, CoreResult, access, blocking};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::{
+    sync::{Arc, LazyLock},
+    time::{Duration, Instant},
+};
+use tokio::sync::Semaphore;
 
 pub use buckets::{Bucket, Buckets, Range};
 pub use line::Kind;
@@ -23,6 +28,13 @@ pub const MAX_LIMIT: usize = 1000;
 pub const DEFAULT_LIMIT: usize = 200;
 /// Most bytes of log files one search reads, all sites together.
 pub const SCAN_BUDGET: u64 = 256 * 1024 * 1024;
+/// Longest one search keeps reading (wall clock); the lines found so far are returned.
+pub const SCAN_TIME: Duration = Duration::from_secs(20);
+/// Searches that scan at once: a live view or a few open tabs must not keep the helper and the
+/// disks busy with one scan each; the others wait for a slot.
+const CONCURRENT_SCANS: usize = 2;
+static SLOTS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(CONCURRENT_SCANS)));
 /// Longest explicit window (`from`/`to`) accepted.
 const MAX_WINDOW: i64 = 8 * 24 * 3600;
 
@@ -74,7 +86,8 @@ pub struct Search {
     pub scanned_bytes: u64,
     pub files: usize,
     /// Why the answer is not everything: `limit` (more matching lines than `limit`: ask again with
-    /// `before`) or `scan_limit` (the byte budget ran out before the window's start).
+    /// `before`), `scan_limit` (the byte budget ran out before the window's start) or
+    /// `time_limit` (the time did).
     pub truncated: Option<&'static str>,
     pub next_before: Option<String>,
 }
@@ -141,10 +154,18 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
     }
     let files = sources.len();
     let host = core.host();
+    let permit = SLOTS
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| CoreError::Internal(e.to_string()))?;
     let outcome = blocking("search logs", move || {
+        // Held until the scan ends, even if the request that asked for it was dropped.
+        let _slot = permit;
         let mut plan = Plan::new(&filter, grid, limit);
         plan.upper = upper;
         plan.after = after;
+        plan.deadline = Some(Instant::now() + SCAN_TIME);
         scan(&sources, &plan, &chrono::Local, |s, inode, end| {
             host.logs_chunk(&s.main, &s.site, &s.user, s.kind.as_str(), inode, end)
                 .map_err(std::io::Error::from)

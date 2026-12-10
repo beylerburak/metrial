@@ -50,11 +50,15 @@ domain's access log mode keeps it); nothing is masked.
 windows of 512 KiB through one helper request (`logs.chunk`, read as the subscription's user like
 every other log read), always the file whose unread part is newest, so the sites interleave by
 time. A file is left when it reaches the start of the window or of the file; at most 256 MB are
-read in all. `truncated` says why the answer is not everything: `limit` (more lines match than
-`limit`: pass `next_before` as `before` for the next older page) or `scan_limit` (the byte budget
-ran out; the oldest lines of every site are the ones missing). The histogram counts **every**
+read in all and for at most 20 seconds, and at most two searches scan at once (the others wait),
+so a live view or several open tabs cannot keep the helper and the disks busy. Matching is plain
+substring comparison (no regular expressions), the query is at most 512 characters and 16 words,
+and a page is at most 1000 lines. `truncated` says why the answer is not everything: `limit` (more
+lines match than `limit`: pass `next_before` as `before` for the next older page), `scan_limit`
+(the byte budget ran out) or `time_limit` (the time ran out); with the last two the oldest lines
+of every site are the ones missing. The histogram counts **every**
 matching line in the scanned part of the window, not only the returned ones, so it is complete
-unless `truncated` is `scan_limit`. Paging with `before` is stable within one second (the cursor
+unless `truncated` is `scan_limit` or `time_limit`. Paging with `before` is stable within one second (the cursor
 is time, source and file offset).
 
 Only the live `access.log` and `error.log` are searched: rotated files (`*.1`, `*.gz`) are not
@@ -62,7 +66,7 @@ read by any log reader of the panel. With daily rotation a `7d` range therefore 
 the last rotation. Error log lines carry no time zone; they are read in the server's local zone
 (`TZ`) and shown in UTC like every other time. Unparseable lines (a malformed access line, an
 error log continuation line) are skipped. Live view in the UI polls this same search every
-3 seconds.
+3 seconds (every two search durations when a search takes longer than 1.5 seconds).
 
 ### Query strings in access logs
 

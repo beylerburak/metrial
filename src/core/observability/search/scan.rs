@@ -8,7 +8,7 @@ use super::{
 };
 use crate::hosting::observability::Chunk;
 use chrono::TimeZone;
-use std::{cmp::Reverse, collections::BinaryHeap, io};
+use std::{cmp::Reverse, collections::BinaryHeap, io, time::Instant};
 
 /// One log file of one site.
 #[derive(Debug, Clone)]
@@ -58,6 +58,8 @@ pub struct Plan<'a> {
     pub after: Option<Cursor>,
     /// Most bytes to read, all files together.
     pub budget: u64,
+    /// When to stop reading, whatever is left (`None`: no wall-clock limit).
+    pub deadline: Option<Instant>,
 }
 impl<'a> Plan<'a> {
     pub fn new(filter: &'a Filter, grid: Buckets, limit: usize) -> Self {
@@ -68,6 +70,7 @@ impl<'a> Plan<'a> {
             limit,
             after: None,
             budget: SCAN_BUDGET,
+            deadline: None,
         }
     }
 }
@@ -139,6 +142,7 @@ pub fn scan<Tz: TimeZone>(
         .collect();
     let mut scanned = 0u64;
     let mut budget_hit = false;
+    let mut time_hit = false;
     let mut reads = 0usize;
     let mut first_error: Option<io::Error> = None;
 
@@ -153,6 +157,10 @@ pub fn scan<Tz: TimeZone>(
         let Some(i) = next else { break };
         if scanned >= plan.budget {
             budget_hit = true;
+            break;
+        }
+        if plan.deadline.is_some_and(|d| Instant::now() >= d) {
+            time_hit = true;
             break;
         }
         let src = &sources[i];
@@ -241,6 +249,8 @@ pub fn scan<Tz: TimeZone>(
         .flatten();
     let truncated = if budget_hit {
         Some("scan_limit")
+    } else if time_hit {
+        Some("time_limit")
     } else if more {
         Some("limit")
     } else {

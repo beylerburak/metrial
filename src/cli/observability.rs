@@ -64,11 +64,11 @@ fn parse_search(a: &mut Args) -> Result<SearchInput, String> {
         ("path", "path"),
     ] {
         if let Some(v) = a.value(flag)? {
-            q.push(format!("{token}:{}", quote(&v)));
+            q.push(format!("{token}:{}", quote(&v)?));
         }
     }
     while let Some(word) = a.next() {
-        q.push(quote(&word));
+        q.push(quote(&word)?);
     }
     let time = |s: Option<String>, flag: &str| {
         s.map(|s| {
@@ -87,12 +87,16 @@ fn parse_search(a: &mut Args) -> Result<SearchInput, String> {
         to: time(a.value("to")?, "to")?,
     })
 }
-fn quote(s: &str) -> String {
-    if s.contains(char::is_whitespace) {
+/// The query has no escape for a double quote, so a value holding one cannot be sent.
+fn quote(s: &str) -> Result<String, String> {
+    if s.contains('"') {
+        return Err("search values cannot contain a double quote".into());
+    }
+    Ok(if s.is_empty() || s.contains(char::is_whitespace) {
         format!("\"{s}\"")
     } else {
         s.to_string()
-    }
+    })
 }
 fn search_line(l: &obs::SearchLine) -> String {
     let time = l.time.format("%Y-%m-%d %H:%M:%S");
@@ -124,7 +128,9 @@ fn search_text(r: &obs::Search) -> String {
             "# more lines match: --before {}\n",
             r.next_before.as_deref().unwrap_or("")
         )),
-        Some(_) => out.push_str("# the scan limit was reached before the start of the range\n"),
+        Some(_) => out.push_str(
+            "# the scan limit (size or time) was reached before the start of the range\n",
+        ),
         None => {}
     }
     out
@@ -230,6 +236,8 @@ mod tests {
         );
         assert_eq!((i.range.as_deref(), i.limit), (Some("6h"), Some(50)));
         let mut a = Args::parse(&["--from".into(), "yesterday".into()]).unwrap();
+        assert!(parse("logs", "search", &mut a).is_err());
+        let mut a = Args::parse(&["say \"hi\"".into()]).unwrap();
         assert!(parse("logs", "search", &mut a).is_err());
     }
 }
