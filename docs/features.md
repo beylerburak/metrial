@@ -215,3 +215,11 @@ and [architecture.md](architecture.md).
   port 25 on request), Let's Encrypt contact, plan defaults, optionally the first customer, and a
   summary with `metrial doctor`. `install.sh` passes what it knows (`setup bootstrap`) so those
   steps show as done. See [install.md](install.md#first-run-setup).
+- **Finish setting up** (admin only): once the server runs, Overview lists the safety basics
+  still open, from stored state only (no DNS or other outbound calls): a backup destination off
+  this server, an enabled backup plan, an enabled notification channel, two-factor sign-in of the
+  signed-in admin, the panel served over https with a valid certificate, the mail server name
+  (unknown: it needs live DNS, see Server setup) and the security score (good from 80). Each
+  step is done, not done or unknown, with a hint and the page that fixes it. `metrial setup
+  checklist [--json]`, MCP `setup_checklist`, `GET /api/setup/checklist`; read-only. The tile can
+  be hidden; it returns when another step becomes undone.

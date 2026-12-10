@@ -1,3 +1,23 @@
+export type ChecklistStepId =
+  | "offsite_backup"
+  | "backup_plan"
+  | "notification_channel"
+  | "admin_2fa"
+  | "panel_https"
+  | "mail_dns"
+  | "security_check"
+
+export type ChecklistStep = {
+  id: ChecklistStepId
+  /** null = unknown (nothing stored to tell). */
+  done: boolean | null
+  detail: string
+  /** The web route that fixes it. */
+  fix: string
+}
+
+export type SetupChecklist = { steps: ChecklistStep[] }
+
 export type AttentionKind =
   | "subscription.expiring"
   | "subscription.expired"

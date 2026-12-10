@@ -424,6 +424,7 @@ mod tests {
             "settings_get",
             "settings_set",
             "setup_status",
+            "setup_checklist",
             "import_run",
             "service_action",
             "service_list",

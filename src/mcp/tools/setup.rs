@@ -14,6 +14,7 @@ pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
         Tool::new("setup_status", Read, "First-run server setup: each step (public_address, panel_address, mail_host, acme_email, defaults, customer) with done/todo/skipped/unavailable and its live check: public address and whether it is public or behind NAT, the panel host with its DNS and certificate, the mail server name with forward DNS, reverse DNS (PTR) of the public IP and whether the panel certificate covers it, the Let's Encrypt contact, plans and customers. Makes no outbound calls."),
+        Tool::new("setup_checklist", Read, "The \"Finish setting up\" checklist from stored state only (no network calls): offsite_backup, backup_plan, notification_channel, admin_2fa (unknown for API tokens and the shell), panel_https, mail_dns (unknown: see setup_status for the live check) and security_check. Each step has done (true, false or null = unknown), a detail and the web route that fixes it."),
         Tool::new("setup_public_ip", Write, "Save the server's public IPv4 and/or IPv6 (an empty string removes the saved one; a private address is accepted for a server behind NAT).")
             .optional("ipv4", string("IPv4 address, or \"\" to clear."))
             .optional("ipv6", string("IPv6 address, or \"\" to clear.")),
@@ -71,6 +72,10 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             parse::<NoArgs>(args)?;
             crate::core::access::require_admin(actor)?;
             out(setup::status(core).await?)
+        }
+        "setup_checklist" => {
+            parse::<NoArgs>(args)?;
+            out(setup::checklist(core, actor).await?)
         }
         "setup_public_ip" => {
             out(setup::set_public_ip(core, actor, parse::<PublicIp>(args)?).await?)

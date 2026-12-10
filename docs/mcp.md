@@ -56,6 +56,15 @@ The admin-only `settings_get` tool takes `key` and optional `stored: true`, mirr
 only a database override has a value. Secret values are always null. Use `settings_show` for
 the full settings view.
 
+## Setup checklist
+
+The admin-only, read-only `setup_checklist` tool returns `{steps: [{id, done, detail, fix}]}`
+for the safety basics of a running server (`offsite_backup`, `backup_plan`,
+`notification_channel`, `admin_2fa`, `panel_https`, `mail_dns`, `security_check`), mirroring
+`metrial setup checklist` and `GET /api/setup/checklist`. `done` is `true`, `false` or `null`
+(unknown: `admin_2fa` is unknown for API tokens and the shell, which are no panel login).
+`fix` is the web route that fixes the step.
+
 ## Example: Claude Code
 
 Any MCP client can use either transport. For Claude Code:

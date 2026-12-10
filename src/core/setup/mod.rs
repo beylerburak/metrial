@@ -11,6 +11,7 @@
 //! only on request ([`probe`]).
 
 mod actions;
+pub mod checklist;
 pub mod checks;
 pub mod db_ui;
 pub mod probe;
@@ -29,6 +30,7 @@ pub use actions::{
     renew_panel_certificate, reopen, set_acme_email, set_db_ui_host, set_mail_host, set_panel_host,
     set_public_ip, skip, smtp_check, sync_mail_name, unskip,
 };
+pub use checklist::{Checklist, checklist};
 use checks::{AddressState, DnsState, PtrState};
 
 /// The default IP echo service (both families, plain-text answer).

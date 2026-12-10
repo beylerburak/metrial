@@ -444,7 +444,11 @@ Used by Overview:
   collapsible footer row (32px icon tile, semibold title, `CountChip`, Show/Hide chevron).
 - `GetStarted` (a whole page: big light title, `text-md` lead, outline action), `Steps`/`Step`
   (24px round markers, check when done) and `StatusBar` (pinging dot, 13px muted text, link).
-  Overview shows it while there are no subscriptions ("Skip to dashboard" is remembered). `DashboardTile` also takes `label`/`hint`; `TileToggle` is the "Linear | Log"
+  Overview shows it while there are no subscriptions ("Skip to dashboard" is remembered).
+  `Steps` takes a `className` for tight lists in a tile and `Step` an `unknown` marker (muted
+  `CircleHelp`). "Finish setting up" (admin only) is a `DashboardTile` after the key figures:
+  progress text in the head, a ghost `xs` "Hide" (stored per user and set of undone steps), a
+  thin progress bar, then `Steps` with a hint and an outline `sm` button on each undone step. `DashboardTile` also takes `label`/`hint`; `TileToggle` is the "Linear | Log"
   switch. Pass a grid as `DashboardBackdrop` `className` to lay tiles out (subscription Monitoring).
 
 ### Empty state (`empty-state.tsx`)
