@@ -1,22 +1,19 @@
-import { FlowMap, type FlowMapProps } from "@/components/shared/flow-map"
 import { QueryError } from "@/components/shared/query-error"
 import { Skeleton } from "@/components/ui/skeleton"
 import { commonMessages, useMessages } from "@/i18n"
 
-import type { useSiteMap } from "../hooks/use-site-map"
+import type { ReactNode } from "react"
 
-type Props = Pick<
-  FlowMapProps,
-  "nodes" | "edges" | "maxPerRow" | "expandLabel" | "fullscreenTitle"
-> & { ariaLabel: string }
+import type { useSiteMap } from "../hooks/use-site-map"
+import type { SiteMap } from "../types"
 
 /** Loading, error and map states shared by the Overview map and the stack map. */
 export function MapBody({
   query,
-  build,
+  children,
 }: {
   query: ReturnType<typeof useSiteMap>
-  build: (map: NonNullable<typeof query.data>) => Props | null
+  children: (map: SiteMap) => ReactNode
 }) {
   const { loading } = useMessages(commonMessages)
   if (query.isPending) {
@@ -36,6 +33,5 @@ export function MapBody({
       />
     )
   }
-  const props = build(query.data)
-  return props ? <FlowMap {...props} /> : null
+  return children(query.data)
 }

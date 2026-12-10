@@ -477,8 +477,14 @@ title `text-sm font-medium`, one muted subtitle line, a status line (tone colour
 dot; meta such as memory on the right in `text-secondary`) and optional strip rows under the card
 (volumes, aliases). Lines are orthogonal, 1.25px gray-alpha, solid for routes, dashed for
 "uses", dotted for "depends"/"belongs to"; long lines run through free channels and separate
-lanes, never behind a card. Hovering a card highlights its lines and dims the rest; nothing
-animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
+lanes, never behind a card. Hovering a card highlights its lines and dims the rest; clicking a
+card selects it (`selectedId`: foreground border and ring, its lines stay lit, it is panned into
+view) and details open inside the view, never by navigating away; clicking the empty canvas
+clears it (`onPaneClick`). Full screen covers the whole window (no margins, no zoom animation):
+a `h-14` top bar with the icon tile, title, muted subtitle and a close button, then the canvas and,
+when `fullscreenAside` is set, a docked 400px panel on the right. The viewport fits the graph once
+and when its bounds change, keeps zoom and centre when the pane resizes, and survives data
+refreshes. Nothing else animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
 control cluster bottom-left. Used by the subscription Overview (Site map) and the stack peek.
 
 ### Checkbox option (`checkbox-option.tsx`)

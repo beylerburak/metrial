@@ -197,7 +197,11 @@ export function SubscriptionDetailPage() {
                     onEdit={() => setEditing(true)}
                     onOpenTab={openTab}
                   />
-                  <SiteMapSection subscriptionId={subscription.id} />
+                  <SiteMapSection
+                    subscriptionId={subscription.id}
+                    home={home}
+                    suspended={suspended}
+                  />
                   <SubscriptionHosting subscription={subscription} />
                   <SubscriptionContainerTier subscription={subscription} />
                   <SubscriptionActivitySection

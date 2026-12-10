@@ -1,3 +1,4 @@
+import { useState } from "react"
 import {
   CornerUpRightIcon,
   DatabaseIcon,
@@ -18,7 +19,7 @@ import { GallerySection } from "./gallery-section"
 
 const lucide = "size-[18px] text-secondary"
 
-const nodes: FlowNode[] = [
+const baseNodes: FlowNode[] = [
   {
     id: "d-shop",
     title: "shop.example.com",
@@ -27,7 +28,6 @@ const nodes: FlowNode[] = [
     status: { tone: "success", label: "Active", icon: LockIcon },
     meta: "HTTPS",
     rank: "top",
-    onSelect: () => {},
   },
   {
     id: "d-api",
@@ -37,7 +37,6 @@ const nodes: FlowNode[] = [
     status: { tone: "success", label: "Active", icon: LockIcon },
     meta: "HTTPS",
     rank: "top",
-    onSelect: () => {},
   },
   {
     id: "d-old",
@@ -148,6 +147,13 @@ const edges: FlowEdge[] = [
 ]
 
 export function FlowMapSection() {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const nodes = baseNodes.map((node) => ({
+    ...node,
+    onSelect: () => setSelectedId(node.id),
+  }))
+  const selected = baseNodes.find((n) => n.id === selectedId)
+
   return (
     <GallerySection id="flow-map" title="Flow map">
       <FlowMap
@@ -156,6 +162,21 @@ export function FlowMapSection() {
         ariaLabel="How the subscription is wired"
         expandLabel="Expand"
         fullscreenTitle="Subscription map"
+        fullscreenSubtitle="Click a card to see its details"
+        selectedId={selectedId}
+        onPaneClick={() => setSelectedId(null)}
+        fullscreenAside={
+          selected && (
+            <div className="p-6">
+              <div className="text-lg font-medium">{selected.title}</div>
+              {selected.subtitle && (
+                <div className="mt-1 text-sm text-secondary">
+                  {selected.subtitle}
+                </div>
+              )}
+            </div>
+          )
+        }
       />
     </GallerySection>
   )

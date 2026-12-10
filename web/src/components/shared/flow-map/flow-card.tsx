@@ -48,7 +48,8 @@ const HANDLE_CLASS =
 
 export function FlowCard({ data }: NodeProps<FlowCardNode>) {
   const { node, inCount, outCount } = data
-  const { setHovered } = useContext(FlowHoverContext)
+  const { setHovered, selected } = useContext(FlowHoverContext)
+  const isSelected = selected === node.id
   const { status, meta, footer } = node
   const StatusIcon = status ? (status.icon ?? TONE_ICON[status.tone]) : null
   const MetaIcon = node.metaIcon
@@ -82,13 +83,17 @@ export function FlowCard({ data }: NodeProps<FlowCardNode>) {
       ))}
       <div
         role={selectable ? "button" : undefined}
+        aria-pressed={selectable ? isSelected : undefined}
         tabIndex={selectable ? 0 : undefined}
         onClick={node.onSelect}
         onKeyDown={selectable ? onKeyDown : undefined}
         className={cn(
-          "pointer-events-auto overflow-hidden rounded-xl border border-gray-alpha-200 bg-background text-left shadow-natural-xs",
-          selectable &&
-            "cursor-pointer focus-ring transition-colors hover:border-gray-alpha-400"
+          "pointer-events-auto overflow-hidden rounded-xl border bg-background text-left shadow-natural-xs",
+          isSelected
+            ? "border-foreground ring-1 ring-foreground"
+            : "border-gray-alpha-200",
+          selectable && "cursor-pointer focus-ring transition-colors",
+          selectable && !isSelected && "hover:border-gray-alpha-400"
         )}
       >
         <div

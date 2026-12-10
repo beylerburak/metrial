@@ -1,28 +1,33 @@
 import "@xyflow/react/dist/base.css"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Background,
   BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  useUpdateNodeInternals,
+  useOptionsStore,
   useViewportStore,
   type NodeTypes,
   type EdgeTypes,
 } from "@xyflow/react"
-import { ExpandIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react"
+import {
+  ExpandIcon,
+  MaximizeIcon,
+  MinusIcon,
+  PlusIcon,
+  ShrinkIcon,
+  WorkflowIcon,
+  XIcon,
+} from "lucide-react"
+import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogPortal } from "@/components/ui/dialog"
+import { IconTile } from "@/components/shared/icon-tile"
 import {
   Tooltip,
   TooltipContent,
@@ -37,6 +42,7 @@ import { FlowHoverContext } from "./hover-context"
 import { layoutFlow, validEdges } from "./layout"
 import { flowMapMessages } from "./messages"
 import type { FlowEdge, FlowNode } from "./types"
+import { recentre, revealRect } from "./viewport"
 
 const nodeTypes: NodeTypes = { card: FlowCard }
 const edgeTypes: EdgeTypes = { line: FlowLine }
@@ -45,6 +51,11 @@ const FIT_PAD = { top: 32, right: 32, bottom: 48, left: 32 }
 const MAX_FIT_ZOOM = 1
 const MIN_HEIGHT = 240
 const MAX_HEIGHT = 640
+/** Margin kept around a card that is panned into view. */
+const REVEAL_MARGIN = 24
+const REVEAL_MS = 200
+/** After a selection change, a pane resize within this window (the aside opening) re-reveals. */
+const REVEAL_WINDOW_MS = 500
 
 export type FlowMapProps = {
   nodes: FlowNode[]
@@ -57,6 +68,17 @@ export type FlowMapProps = {
   expandLabel?: string
   /** Title of the full-screen dialog. */
   fullscreenTitle?: string
+  /** Muted second line under the title in the full-screen top bar. */
+  fullscreenSubtitle?: string
+  /** Docked right panel in full screen (400px); shown when non-null. */
+  fullscreenAside?: React.ReactNode
+  /** The selected card: highlighted, its lines stay lit, and it is panned into view. */
+  selectedId?: string | null
+  /** Click on the empty canvas (clear the selection here). */
+  onPaneClick?: () => void
+  /** Controlled full-screen state; the component manages it itself when undefined. */
+  fullscreen?: boolean
+  onFullscreenChange?: (open: boolean) => void
 }
 
 function ControlButton({
@@ -64,12 +86,13 @@ function ControlButton({
   className,
   onClick,
   children,
+  ...rest
 }: {
   label: string
   className?: string
   onClick: () => void
   children: React.ReactNode
-}) {
+} & Record<`data-${string}`, string | undefined>) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -80,6 +103,7 @@ function ControlButton({
           aria-label={label}
           className={className}
           onClick={onClick}
+          {...rest}
         >
           {children}
         </Button>
@@ -93,21 +117,25 @@ function Canvas({
   nodes,
   edges,
   maxPerRow,
-  onExpand,
+  selectedId = null,
+  onPaneClick,
   expandLabel,
-  remeasureKey,
-}: Pick<FlowMapProps, "nodes" | "edges" | "maxPerRow" | "expandLabel"> & {
-  onExpand?: () => void
-  /** Bump to re-measure the card handles (after an enclosing CSS animation ends). */
-  remeasureKey?: number
+  fullscreen = false,
+  onToggleFullscreen,
+}: Pick<
+  FlowMapProps,
+  "nodes" | "edges" | "maxPerRow" | "selectedId" | "onPaneClick" | "expandLabel"
+> & {
+  fullscreen?: boolean
+  onToggleFullscreen?: () => void
 }) {
   const t = useMessages(flowMapMessages)
-  const { zoomIn, zoomOut, setViewport } = useReactFlow()
-  const updateNodeInternals = useUpdateNodeInternals()
+  const { zoomIn, zoomOut, setViewport, getViewport } = useReactFlow()
   const [hovered, setHovered] = useState<string | null>(null)
   // The measured pane size; 0 until the container has been laid out.
   const paneW = useViewportStore((s) => s.width)
   const paneH = useViewportStore((s) => s.height)
+  const ready = useOptionsStore((s) => s.panZoom !== null)
 
   const { rfNodes, rfEdges, bounds } = useMemo(() => {
     const valid = validEdges(nodes, edges)
@@ -148,12 +176,6 @@ function Canvas({
     return { rfNodes, rfEdges, bounds }
   }, [nodes, edges, maxPerRow])
 
-  // React Flow measures the handles in screen pixels divided by the zoom; the dialog's
-  // zoom-in animation scales them while that happens, so measure again once it ended.
-  useEffect(() => {
-    if (remeasureKey) updateNodeInternals(nodes.map((n) => n.id))
-  }, [remeasureKey, nodes, updateNodeInternals])
-
   // Our own fit instead of `fitView`: it needs the measured pane size (unknown on the
   // first frames, 0 while a dialog is opening) and the routed lines count as content.
   const { x: bx, y: by, width: bw, height: bh } = bounds
@@ -178,10 +200,88 @@ function Canvas({
     [paneW, paneH, bx, by, bw, bh, setViewport]
   )
 
-  // Refit when the layout extent or the pane size changes (data refreshes, dialog open).
-  useEffect(() => fit(0), [fit])
+  // The viewport follows the graph's shape, not its data: fit on the first measured pane
+  // and when the layout bounds change; keep zoom and the centre point when only the pane
+  // resizes (an aside opening); reveal a newly selected card that is out of view. Status
+  // refreshes change neither, so user zoom and pan survive them.
+  const nodesRef = useRef(rfNodes)
+  useEffect(() => {
+    nodesRef.current = rfNodes
+  }, [rfNodes])
+  const seen = useRef<{
+    w: number
+    h: number
+    key: string
+    sel: string | null
+    selAt: number
+  } | null>(null)
+  const boundsKey = `${bx}|${by}|${bw}|${bh}`
+  useEffect(() => {
+    if (!ready || paneW <= 0 || paneH <= 0 || bw <= 0 || bh <= 0) return
+    const prev = seen.current
+    const now = Date.now()
+    const selChanged = prev !== null && prev.sel !== selectedId
+    seen.current = {
+      w: paneW,
+      h: paneH,
+      key: boundsKey,
+      sel: selectedId,
+      selAt: selChanged ? now : (prev?.selAt ?? 0),
+    }
+    if (!prev || prev.key !== boundsKey) {
+      fit(0)
+      return
+    }
+    let vp = getViewport()
+    let moved = false
+    let animate = false
+    if (prev.w !== paneW || prev.h !== paneH) {
+      vp = recentre(
+        vp,
+        { width: prev.w, height: prev.h },
+        { width: paneW, height: paneH }
+      )
+      moved = true
+    }
+    const node = selectedId
+      ? nodesRef.current.find((n) => n.id === selectedId)
+      : undefined
+    if (node && (selChanged || now - seen.current.selAt < REVEAL_WINDOW_MS)) {
+      const next = revealRect(
+        vp,
+        {
+          x: node.position.x,
+          y: node.position.y,
+          width: node.width ?? CARD_W,
+          height: node.height ?? 0,
+        },
+        { width: paneW, height: paneH },
+        REVEAL_MARGIN
+      )
+      if (next) {
+        vp = next
+        moved = true
+        animate = true
+      }
+    }
+    if (moved) void setViewport(vp, { duration: animate ? REVEAL_MS : 0 })
+  }, [
+    ready,
+    paneW,
+    paneH,
+    boundsKey,
+    bw,
+    bh,
+    selectedId,
+    fit,
+    getViewport,
+    setViewport,
+  ])
 
-  const hover = useMemo(() => ({ hovered, setHovered }), [hovered])
+  const hover = useMemo(
+    () => ({ hovered, setHovered, selected: selectedId }),
+    [hovered, selectedId]
+  )
 
   return (
     <FlowHoverContext.Provider value={hover}>
@@ -204,6 +304,15 @@ function Canvas({
           panOnDrag
           minZoom={0.1}
           maxZoom={1.5}
+          onPaneClick={
+            onPaneClick
+              ? (e) => {
+                  // A click on a card is the card's own; only the empty canvas counts.
+                  if ((e.target as Element).closest(".react-flow__node")) return
+                  onPaneClick()
+                }
+              : undefined
+          }
         >
           <Background
             variant={BackgroundVariant.Dots}
@@ -236,9 +345,17 @@ function Canvas({
               <MaximizeIcon strokeWidth={1.5} />
             </ControlButton>
           </div>
-          {onExpand && expandLabel && (
-            <ControlButton label={expandLabel} onClick={onExpand}>
-              <ExpandIcon strokeWidth={1.5} />
+          {onToggleFullscreen && (fullscreen || expandLabel) && (
+            <ControlButton
+              label={fullscreen ? t.exitFullscreen : (expandLabel ?? "")}
+              onClick={onToggleFullscreen}
+              data-flow-expand={fullscreen ? undefined : ""}
+            >
+              {fullscreen ? (
+                <ShrinkIcon strokeWidth={1.5} />
+              ) : (
+                <ExpandIcon strokeWidth={1.5} />
+              )}
             </ControlButton>
           )}
         </div>
@@ -250,6 +367,7 @@ function Canvas({
 /**
  * A calm, read-only flow diagram of how a subscription is wired (docs/ui.md, "Flow map").
  * Entry points on top, services in the middle, data at the bottom, orthogonal connectors.
+ * Full screen covers the whole window (top bar, optional docked panel on the right).
  */
 export function FlowMap({
   nodes,
@@ -259,9 +377,22 @@ export function FlowMap({
   maxPerRow = 4,
   expandLabel,
   fullscreenTitle,
+  fullscreenSubtitle,
+  fullscreenAside,
+  selectedId,
+  onPaneClick,
+  fullscreen,
+  onFullscreenChange,
 }: FlowMapProps) {
-  const [open, setOpen] = useState(false)
-  const [settled, setSettled] = useState(0)
+  const t = useMessages(flowMapMessages)
+  const [innerOpen, setInnerOpen] = useState(false)
+  const controlled = fullscreen !== undefined
+  const open = controlled ? fullscreen : innerOpen
+  const setOpen = (next: boolean) => {
+    if (!controlled) setInnerOpen(next)
+    onFullscreenChange?.(next)
+  }
+  const frameRef = useRef<HTMLDivElement>(null)
   const height = useMemo(() => {
     const { bounds } = layoutFlow(nodes, edges, { maxPerRow })
     return Math.min(
@@ -269,10 +400,12 @@ export function FlowMap({
       Math.max(MIN_HEIGHT, bounds.height + CANVAS_PAD * 2)
     )
   }, [nodes, edges, maxPerRow])
+  const hasAside = fullscreenAside !== null && fullscreenAside !== undefined
 
   return (
     <>
       <div
+        ref={frameRef}
         role="group"
         aria-label={ariaLabel}
         className={cn(
@@ -286,36 +419,93 @@ export function FlowMap({
             nodes={nodes}
             edges={edges}
             maxPerRow={maxPerRow}
+            selectedId={selectedId}
+            onPaneClick={onPaneClick}
             expandLabel={expandLabel}
-            onExpand={expandLabel ? () => setOpen(true) : undefined}
+            onToggleFullscreen={
+              expandLabel || controlled ? () => setOpen(true) : undefined
+            }
           />
         </ReactFlowProvider>
       </div>
-      {expandLabel && (
+      {(expandLabel || controlled) && (
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            className="h-[86vh] w-[92vw] max-w-none grid-rows-[auto_1fr] sm:max-w-none"
-            aria-describedby={undefined}
-            onAnimationEnd={() => setSettled((n) => n + 1)}
-          >
-            <DialogHeader>
-              <DialogTitle>{fullscreenTitle ?? ariaLabel}</DialogTitle>
-            </DialogHeader>
-            <div
-              role="group"
-              aria-label={ariaLabel}
-              className="relative min-h-0 overflow-hidden rounded-xl border border-gray-alpha-150 bg-gray-alpha-50"
+          <DialogPortal>
+            <DialogPrimitive.Content
+              aria-describedby={undefined}
+              className="fixed inset-0 z-50 flex flex-col bg-background text-sm text-foreground outline-none data-[state=open]:animate-in data-[state=open]:duration-[120ms] data-[state=open]:fade-in-0"
+              onOpenAutoFocus={(e) => {
+                // Focus the window itself, not the close button (it would show its tooltip).
+                e.preventDefault()
+                ;(e.currentTarget as HTMLElement).focus()
+              }}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault()
+                frameRef.current
+                  ?.querySelector<HTMLElement>("[data-flow-expand]")
+                  ?.focus()
+              }}
             >
-              <ReactFlowProvider>
-                <Canvas
-                  nodes={nodes}
-                  edges={edges}
-                  maxPerRow={maxPerRow}
-                  remeasureKey={settled}
-                />
-              </ReactFlowProvider>
-            </div>
-          </DialogContent>
+              <TooltipProvider delayDuration={300}>
+                <div className="flex h-14 shrink-0 items-center gap-3 border-b border-gray-alpha-150 px-4">
+                  <IconTile size="sm">
+                    <WorkflowIcon aria-hidden />
+                  </IconTile>
+                  <div className="min-w-0">
+                    <DialogPrimitive.Title className="truncate text-md leading-5 font-medium">
+                      {fullscreenTitle ?? ariaLabel}
+                    </DialogPrimitive.Title>
+                    {fullscreenSubtitle && (
+                      <div className="truncate text-[13px] leading-4 text-secondary">
+                        {fullscreenSubtitle}
+                      </div>
+                    )}
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DialogPrimitive.Close asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="ml-auto"
+                          aria-label={t.closeFullscreen}
+                        >
+                          <XIcon strokeWidth={1.5} />
+                        </Button>
+                      </DialogPrimitive.Close>
+                    </TooltipTrigger>
+                    <TooltipContent>{t.closeFullscreen}</TooltipContent>
+                  </Tooltip>
+                </div>
+              </TooltipProvider>
+              <div className="flex min-h-0 flex-1">
+                <div
+                  role="group"
+                  aria-label={ariaLabel}
+                  className="relative min-w-0 flex-1 overflow-hidden bg-gray-alpha-50"
+                >
+                  <ReactFlowProvider>
+                    <Canvas
+                      nodes={nodes}
+                      edges={edges}
+                      maxPerRow={maxPerRow}
+                      selectedId={selectedId}
+                      onPaneClick={onPaneClick}
+                      expandLabel={expandLabel}
+                      fullscreen
+                      onToggleFullscreen={() => setOpen(false)}
+                    />
+                  </ReactFlowProvider>
+                </div>
+                {hasAside && (
+                  <aside className="w-[400px] shrink-0 overflow-y-auto border-l border-gray-alpha-150 bg-background">
+                    {fullscreenAside}
+                  </aside>
+                )}
+              </div>
+            </DialogPrimitive.Content>
+          </DialogPortal>
         </Dialog>
       )}
     </>

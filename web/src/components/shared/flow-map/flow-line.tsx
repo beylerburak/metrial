@@ -40,7 +40,7 @@ export function FlowLine({
   targetY,
   data,
 }: EdgeProps<FlowLineEdge>) {
-  const { hovered } = useContext(FlowHoverContext)
+  const { hovered, selected } = useContext(FlowHoverContext)
   const route = data?.route
   const y1 = route?.y1 ?? (sourceY + targetY) / 2
   const y2 = route?.y2 ?? y1
@@ -63,8 +63,12 @@ export function FlowLine({
   const labelX = targetX
   const labelY = targetY - LABEL_OFFSET
   const variant = data?.variant ?? "solid"
-  const active = hovered !== null && (hovered === source || hovered === target)
-  const dimmed = hovered !== null && !active
+  const touches = (id: string | null) =>
+    id !== null && (id === source || id === target)
+  const hoverActive = touches(hovered)
+  // A selection keeps its lines lit; only hovering dims the others.
+  const active = hoverActive || touches(selected)
+  const dimmed = hovered !== null && !hoverActive
   const markerId = `flow-arrow-${id}`
 
   return (

@@ -1,7 +1,11 @@
 import { createContext } from "react"
 
-/** Id of the hovered node, so its edges can light up and the others dim. */
+/**
+ * Id of the hovered node (its edges light up and the others dim) and of the selected
+ * node (its edges stay lit; nothing dims for a selection).
+ */
 export const FlowHoverContext = createContext<{
   hovered: string | null
   setHovered: (id: string | null) => void
-}>({ hovered: null, setHovered: () => {} })
+  selected: string | null
+}>({ hovered: null, setHovered: () => {}, selected: null })

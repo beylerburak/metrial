@@ -1,3 +1,4 @@
+import { FlowMap } from "@/components/shared/flow-map"
 import { SectionCard } from "@/components/shared/section-card"
 import { appsMessages } from "@/features/apps"
 import { useMessages } from "@/i18n"
@@ -21,9 +22,8 @@ export function StackMap({
 
   return (
     <SectionCard title={t.stackTitle} as="div" variant="bare">
-      <MapBody
-        query={query}
-        build={(map) => {
+      <MapBody query={query}>
+        {(map) => {
           const services = new Set(
             map.nodes
               .filter((n) => n.kind === "service" && n.stack?.id === stackId)
@@ -43,15 +43,17 @@ export function StackMap({
             edges: map.edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
           }
           const name = map.nodes.find((n) => services.has(n.id))?.stack?.name
-          return {
-            ...toFlow(sub, { t, apps }),
-            ariaLabel: t.ariaLabel(name ?? t.stackTitle),
-            maxPerRow: 2,
-            expandLabel: t.expand,
-            fullscreenTitle: name ?? t.stackTitle,
-          }
+          return (
+            <FlowMap
+              {...toFlow(sub, { t, apps })}
+              ariaLabel={t.ariaLabel(name ?? t.stackTitle)}
+              maxPerRow={2}
+              expandLabel={t.expand}
+              fullscreenTitle={name ?? t.stackTitle}
+            />
+          )
         }}
-      />
+      </MapBody>
     </SectionCard>
   )
 }
