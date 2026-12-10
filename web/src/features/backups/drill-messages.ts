@@ -47,7 +47,7 @@ export const drillMessages = defineMessages({
   en: {
     title: "Restore test",
     description:
-      "A backup is only trusted once it has been restored. A test reads the latest backup completely and restores its databases into throwaway databases; the live site is never touched.",
+      "A backup is only trusted once it has been restored. A test restores its databases into throwaway ones; the live site is never touched.",
     test: "Test restore",
     started: "Restore test started",
     columns: { restoreTest: "Restore test" },
@@ -76,7 +76,7 @@ export const drillMessages = defineMessages({
   tr: {
     title: "Geri yükleme testi",
     description:
-      "Bir yedeğe, geri yüklenene kadar güvenilmez. Test, son yedeği baştan sona okur ve veritabanlarını geçici veritabanlarına geri yükler; canlı siteye dokunulmaz.",
+      "Bir yedeğe, geri yüklenene kadar güvenilmez. Test, veritabanlarını geçici veritabanlarına geri yükler; canlı siteye dokunulmaz.",
     test: "Geri yüklemeyi test et",
     started: "Geri yükleme testi başladı",
     columns: { restoreTest: "Geri yükleme testi" },
