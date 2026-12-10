@@ -290,6 +290,10 @@ export function layoutFlow(
     connected.add(e.from)
     connected.add(e.to)
   }
+  // Pinned cards belong to the graph even without lines: an unused domain still stands with
+  // the entry points on top, an unused database with the data at the bottom. Only unpinned,
+  // unconnected cards (cron) go to the side column.
+  for (const n of nodes) if (n.rank) connected.add(n.id)
   const isolated = nodes.filter((n) => !connected.has(n.id)).map((n) => n.id)
 
   // Rows of ids, top to bottom.

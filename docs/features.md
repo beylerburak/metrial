@@ -28,7 +28,7 @@ and [architecture.md](architecture.md).
   mail per domain and cron. A link to a database is read from the settings: `wp-config.php` and
   `.env` of a PHP site's document root (read as the subscription user, 256 KiB at most), the
   variables of an app, process or stack service (a value that names the database, or
-  `db`/`redis` style host names inside a stack). Variable values never leave core; admins and
+  a service host name inside a stack: `postgres://u:p@db:5432/app`, `redis:6379`, or `REDIS_HOST=redis` for a variable named like a host). Variable values never leave core; admins and
   staff see the names that proved a link (`via`), customers see the link only. No action-log
   entry. `metrial subscription map <sub> [--json]`, `GET /api/subscriptions/:id/map`, MCP
   `subscription_map`; customers can use all three on their own subscriptions.

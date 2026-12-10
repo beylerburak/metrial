@@ -399,6 +399,15 @@
 .react-flow__node {
   cursor: default;
 }
+/* React Flow's attribution (MIT, kept as its authors ask): quiet, in the bottom-right corner. */
+.react-flow__attribution {
+  background: transparent;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+.react-flow__attribution a {
+  color: var(--subtle);
+}
 
 /* Logos drawn in dark ink (mysql, mariadb, php, ...) stay readable in the dark theme. */
 .dark .logo-lift {
