@@ -175,6 +175,7 @@ const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
     ("backup_quota", &[("subscription_id", Subscription)]),
     ("backup_schedule_set", &[]),
     ("backup_prune", &[("subscription_id", Subscription)]),
+    ("backup_drill_list", &[("subscription_id", Subscription)]),
     ("backup_destination_list", &[]),
     ("backup_destination_create", &[]),
     ("backup_destination_connect_google", &[]),
@@ -228,6 +229,7 @@ const STAFF_TOOLS: &[&str] = &[
     "server_overview",
     "server_status",
     "system_version",
+    "backup_drill",
 ];
 
 /// Customer tools that stay with admins: backup destinations (and Google OAuth).

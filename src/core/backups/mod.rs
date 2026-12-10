@@ -1,6 +1,7 @@
 //! Subscription archives. Files are read/restored through the capability file engine.
 mod archive;
 pub mod destinations;
+mod drill;
 pub mod oauth;
 pub mod repo;
 mod restore;
@@ -15,6 +16,13 @@ use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, files, s
 use crate::hosting::files::Limits;
 use crate::privsep::ops::files::FilesOp;
 use chrono::{DateTime, Utc};
+// `DrillStatus`, `drill_status`, `needs_attention`, the sweep and the stale limit are for the
+// overview and the caller; no caller in this crate uses them yet.
+#[allow(unused_imports)]
+pub use drill::{
+    BackupDrill, DEFAULT_LIMIT as DRILL_LIMIT, DrillStatus, STALE_AFTER_DAYS as DRILL_STALE_DAYS,
+    drill_status, drills, get_drill, needs_attention, start_drill, sweep_drill_databases,
+};
 pub use incremental::{Collected, RecoveryKey, collect, offline, recovery_key};
 pub use quota::{Quota, quota};
 pub use restore::Restored;
@@ -146,7 +154,7 @@ fn internal(e: impl std::fmt::Display) -> CoreError {
     CoreError::Internal(e.to_string())
 }
 // Cross-process locks serialize archive changes and restore per subscription.
-async fn lock(core: &Core, id: i64) -> CoreResult<sqlx::Transaction<'_, sqlx::Postgres>> {
+async fn lock(core: &Core, id: i64) -> CoreResult<sqlx::Transaction<'static, sqlx::Postgres>> {
     let mut tx = core.db.begin().await?;
     let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(1313,$1::integer)")
         .bind(i32::try_from(id).map_err(|_| CoreError::invalid("subscription id out of range"))?)

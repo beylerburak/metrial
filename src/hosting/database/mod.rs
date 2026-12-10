@@ -3,6 +3,7 @@
 //! checked against the owner prefix before any SQL is built.
 
 mod config;
+pub mod drill;
 mod dump;
 mod extensions;
 mod hashes;

@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Ctx, Done, Request, want_fds};
 use crate::{
-    hosting::database::{DatabaseConfig, DbError, Engine, ImportSpec, import_client, spawn_import},
+    hosting::database::{
+        DatabaseConfig, DbError, Engine, ImportSpec, drill, import_client, spawn_import,
+    },
     privsep::{Answer, Fault, Host, Kind, account, session::Held, session::Session},
 };
 
@@ -46,12 +48,40 @@ impl std::fmt::Debug for Import {
     }
 }
 
+/// A restore test's import: the database and its account are the scratch database of
+/// `hosting::database::drill` (exact name pattern; account and database share the name), the
+/// client still runs as the subscription's Linux user.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct DrillImport {
+    pub engine: Engine,
+    /// The subscription's Linux user (`m<id>`) the client runs as.
+    pub user: String,
+    pub database: String,
+    pub password: String,
+    pub host: String,
+    pub port: u16,
+}
+
+impl std::fmt::Debug for DrillImport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never the password.
+        write!(
+            f,
+            "DrillImport({:?} {}@{}:{})",
+            self.engine, self.database, self.host, self.port
+        )
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Req {
     /// Runs the SQL of the one descriptor against the database as its own user. Answers with the
     /// client's error output (one descriptor) and a session; the exit code is the result.
     Import(Import),
+    /// The same for the scratch database of a restore test.
+    DrillImport(DrillImport),
 }
 
 pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
@@ -61,7 +91,53 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             let sql = fds.pop().expect("one descriptor");
             start(&ctx.hosting, &DatabaseConfig::from_env(), &import, sql)
         }
+        Req::DrillImport(import) => {
+            let mut fds = want_fds(fds, 1)?;
+            let sql = fds.pop().expect("one descriptor");
+            start_drill(&ctx.hosting, &DatabaseConfig::from_env(), &import, sql)
+        }
     }
+}
+
+/// Only the exact scratch name pattern is accepted; the names are then valid owned names of the
+/// scratch owner, and the client runs as the subscription's user like any import.
+fn start_drill(
+    hosting: &crate::hosting::HostingConfig,
+    cfg: &DatabaseConfig,
+    import: &DrillImport,
+    sql: OwnedFd,
+) -> Result<Done, Fault> {
+    drill::check_name(&import.database)
+        .map_err(|_| Fault::refused("drill database", &import.database))?;
+    launch(
+        hosting,
+        cfg,
+        &Target {
+            engine: import.engine,
+            user: &import.user,
+            names_owner: drill::OWNER,
+            database: &import.database,
+            db_user: &import.database,
+            password: &import.password,
+            host: &import.host,
+            port: import.port,
+        },
+        sql,
+    )
+}
+
+/// What one import client runs against.
+struct Target<'a> {
+    engine: Engine,
+    /// The Linux user the client runs as.
+    user: &'a str,
+    /// The owner the database and account names must belong to.
+    names_owner: &'a str,
+    database: &'a str,
+    db_user: &'a str,
+    password: &'a str,
+    host: &'a str,
+    port: u16,
 }
 
 /// Validates everything, then starts the client. `cfg` only names the client programs.
@@ -71,11 +147,34 @@ fn start(
     import: &Import,
     sql: OwnedFd,
 ) -> Result<Done, Fault> {
+    launch(
+        hosting,
+        cfg,
+        &Target {
+            engine: import.engine,
+            user: &import.user,
+            names_owner: &import.user,
+            database: &import.database,
+            db_user: &import.db_user,
+            password: &import.password,
+            host: &import.host,
+            port: import.port,
+        },
+        sql,
+    )
+}
+
+fn launch(
+    hosting: &crate::hosting::HostingConfig,
+    cfg: &DatabaseConfig,
+    t: &Target<'_>,
+    sql: OwnedFd,
+) -> Result<Done, Fault> {
     // The account must be a panel-managed customer (in development only the name is checked).
-    let account = account::customer(hosting, &import.user)?;
-    if import.password.is_empty()
-        || import.password.len() > MAX_PASSWORD
-        || import.password.contains(['\0', '\n', '\r'])
+    let account = account::customer(hosting, t.user)?;
+    if t.password.is_empty()
+        || t.password.len() > MAX_PASSWORD
+        || t.password.contains(['\0', '\n', '\r'])
     {
         return Err(Fault::refused(
             "database password",
@@ -85,13 +184,13 @@ fn start(
     let command = import_client(
         cfg,
         &ImportSpec {
-            engine: import.engine,
-            owner: &import.user,
-            database: &import.database,
-            db_user: &import.db_user,
-            password: &import.password,
-            host: &import.host,
-            port: import.port,
+            engine: t.engine,
+            owner: t.names_owner,
+            database: t.database,
+            db_user: t.db_user,
+            password: t.password,
+            host: t.host,
+            port: t.port,
         },
     )
     .map_err(|e| match e {
@@ -143,7 +242,20 @@ impl Host {
         import: Import,
         sql: BorrowedFd<'_>,
     ) -> Result<ImportClient, Fault> {
-        let answer: Answer<()> = self.call_with(Request::Database(Req::Import(import)), &[sql])?;
+        self.import_call(Request::Database(Req::Import(import)), sql)
+    }
+
+    /// Starts the import into the scratch database of a restore test.
+    pub fn database_drill_import(
+        &self,
+        import: DrillImport,
+        sql: BorrowedFd<'_>,
+    ) -> Result<ImportClient, Fault> {
+        self.import_call(Request::Database(Req::DrillImport(import)), sql)
+    }
+
+    fn import_call(&self, request: Request, sql: BorrowedFd<'_>) -> Result<ImportClient, Fault> {
+        let answer: Answer<()> = self.call_with(request, &[sql])?;
         let mut fds = answer.fds;
         match (fds.pop(), fds.is_empty(), answer.session) {
             (Some(stderr), true, Some(session)) => Ok(ImportClient { stderr, session }),
@@ -407,5 +519,120 @@ mod tests {
         assert_eq!(c.env[0].0, "PGPASSWORD");
         assert!(c.args.contains(&"ON_ERROR_STOP=1".to_string()));
         assert!(!c.args.iter().any(|a| a.contains("s3cret")));
+    }
+
+    const DRILL_DB: &str = "mt_drill_6b49d200_deadbeef";
+
+    fn drill() -> DrillImport {
+        DrillImport {
+            engine: Engine::Mysql,
+            user: "m1".into(),
+            database: DRILL_DB.into(),
+            password: "s3cret".into(),
+            host: "127.0.0.1".into(),
+            port: 3306,
+        }
+    }
+
+    fn drill_refused(import: DrillImport) {
+        match dispatch(
+            &ctx(),
+            Request::Database(Req::DrillImport(import)),
+            vec![input()],
+        ) {
+            Err(f) => assert_eq!(f.kind, Kind::Refused, "{f}"),
+            Ok(_) => panic!("accepted"),
+        }
+    }
+
+    #[test]
+    fn drill_imports_only_into_scratch_names_as_a_customer() {
+        let mut cases: Vec<DrillImport> = Vec::new();
+        for db in [
+            "m1_shop",
+            "m1_drill_6b49d200_deadbeef",
+            "mt_shop",
+            "mt_tmp_6b49d200_deadbeef",
+            "mysql",
+            "postgres",
+            "mt_drill_",
+            "mt_drill_6b49d200",
+            "mt_drill_6b49d200_deadbeef;DROP",
+            "mt_drill_6b49d200_DEADBEEF",
+            "mt_drill_6b49d200_deadbeef\n",
+            "MT_DRILL_6b49d200_deadbeef",
+            "",
+        ] {
+            cases.push(DrillImport {
+                database: db.into(),
+                ..drill()
+            });
+        }
+        for user in ["root", "m1;id", "m0", "m", "", "mt", "www-data", "../m1"] {
+            cases.push(DrillImport {
+                user: user.into(),
+                ..drill()
+            });
+        }
+        for password in [String::new(), "a\nb".into(), "a\0b".into(), "x".repeat(129)] {
+            cases.push(DrillImport {
+                password,
+                ..drill()
+            });
+        }
+        for host in ["", "a b", "-x", "--defaults-file=/etc/shadow", "h;id"] {
+            cases.push(DrillImport {
+                host: host.into(),
+                ..drill()
+            });
+        }
+        cases.push(DrillImport { port: 0, ..drill() });
+        for case in cases {
+            drill_refused(case);
+        }
+        // The plain import still refuses a scratch name (it is no owned name of the customer),
+        // and a drill request needs exactly one descriptor.
+        refused(Import {
+            database: DRILL_DB.into(),
+            db_user: DRILL_DB.into(),
+            ..good()
+        });
+        for fds in [vec![], vec![input(), input()]] {
+            let err = dispatch(&ctx(), Request::Database(Req::DrillImport(drill())), fds)
+                .err()
+                .unwrap();
+            assert_eq!(err.kind, Kind::Refused);
+        }
+    }
+
+    #[test]
+    fn drill_client_logs_in_as_the_scratch_account_and_hides_the_password() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = DatabaseConfig {
+            mysql_cli: fake_client(tmp.path(), 0),
+            ..DatabaseConfig::default()
+        };
+        let done = start_drill(&HostingConfig::dev(), &cfg, &drill(), input()).unwrap();
+        let mut stderr = std::fs::File::from(done.fds.into_iter().next().unwrap());
+        let mut message = String::new();
+        stderr.read_to_string(&mut message).unwrap();
+        assert_eq!(Session::Local(done.held.unwrap()).wait().unwrap(), Some(0));
+        let args = fs::read_to_string(tmp.path().join("args")).unwrap();
+        assert_eq!(
+            args.trim(),
+            format!(
+                "-h 127.0.0.1 -P 3306 -u {DRILL_DB} --default-character-set=utf8mb4 -- {DRILL_DB}"
+            )
+        );
+        assert!(!args.contains("s3cret"));
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("env")).unwrap().trim(),
+            "s3cret"
+        );
+        let req = Request::Database(Req::DrillImport(drill()));
+        assert!(!format!("{req:?}").contains("s3cret"));
+        assert_eq!(req.name(), "database.drill_import");
+        let bad = r#"{"database":{"drill_import":{"engine":"mysql","user":"m1","database":"x","db_user":"m1_a","password":"x","host":"h","port":3306}}}"#;
+        assert!(serde_json::from_str::<Request>(bad).is_err());
     }
 }

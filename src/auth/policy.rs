@@ -86,6 +86,9 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/backups/{id}/download", Backup),
     ("POST", "/backups/{id}/recovery-key", Backup),
     ("POST", "/subscriptions/{id}/backup-prune", Subscription),
+    // Restore tests: customers read the results of their own subscriptions (starting one is
+    // for admins and staff).
+    ("GET", "/subscriptions/{id}/backups/drills", Subscription),
     ("GET", "/backup-destinations", Own),
     ("POST", "/backup-destinations", Own),
     ("GET", "/backup-destinations/google", Own),
@@ -162,6 +165,8 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     // Builds of every site and the PHP versions list.
     ("GET", "/builds", Own),
     ("GET", "/php/versions", Own),
+    // Restore tests of a subscription's backups: starting one.
+    ("POST", "/subscriptions/{id}/backups/drill", Subscription),
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),

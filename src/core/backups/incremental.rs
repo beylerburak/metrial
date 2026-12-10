@@ -431,7 +431,7 @@ pub(super) async fn remember_location(
         .execute(&core.db).await;
 }
 
-async fn repo_of(core: &Core, b: &Backup) -> CoreResult<(Repo, String)> {
+pub(super) async fn repo_of(core: &Core, b: &Backup) -> CoreResult<(Repo, String)> {
     let dest_id = b
         .destination_id
         .ok_or_else(|| CoreError::conflict("the destination of this backup was removed"))?;

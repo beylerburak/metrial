@@ -29,6 +29,10 @@ pub enum BackupOp {
     Schedule(i64, Option<Schedule>),
     Targets,
     Quota(String),
+    /// Restore test of a subscription's latest backup (waits for the result).
+    Drill(String),
+    /// The restore tests of a subscription.
+    Drills(String),
 }
 pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
     let id = |a: &mut Args| {
@@ -40,6 +44,8 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
         "list" => BackupOp::List(a.value("subscription")?),
         "targets" => BackupOp::Targets,
         "quota" => BackupOp::Quota(a.required("subscription")?),
+        "drill" => BackupOp::Drill(a.required("subscription")?),
+        "drills" => BackupOp::Drills(a.required("subscription")?),
         "create" => BackupOp::Create(
             a.required("subscription")?,
             Create {
@@ -274,6 +280,43 @@ pub async fn repo_offline(raw: &[String]) -> Result<(), String> {
         _ => Err("usage: metrial backup-repo snapshots|extract <repository folder> --password-file <file> [--snapshot <id>|latest] [--output <new folder>]".into()),
     }
 }
+/// "1,204 chunks, 3,410 files, m1_shop: 12 tables" or the error of a failed test.
+fn drill_detail(d: &backups::BackupDrill) -> String {
+    if let Some(e) = &d.error {
+        return e.replace('\n', " ");
+    }
+    let c = &d.checked;
+    let mut parts = Vec::new();
+    if let Some(n) = c["chunks"].as_u64() {
+        parts.push(format!("{n} chunks"));
+    }
+    if let Some(n) = c["files"].as_u64() {
+        parts.push(format!("{n} files"));
+    }
+    if let Some(n) = c["mail_messages"].as_u64() {
+        parts.push(format!("{n} messages"));
+    }
+    for db in c["databases"].as_array().into_iter().flatten() {
+        parts.push(format!(
+            "{} ({}): {} tables",
+            db["name"].as_str().unwrap_or("?"),
+            db["engine"].as_str().unwrap_or("?"),
+            db["tables"]
+        ));
+    }
+    parts.join(", ")
+}
+
+fn drill_line(d: &backups::BackupDrill) -> String {
+    format!(
+        "restore test {} of backup {}: {} ({})",
+        d.id,
+        d.backup_id.map(|b| b.to_string()).unwrap_or_default(),
+        d.status,
+        drill_detail(d)
+    )
+}
+
 pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     let value = match op {
@@ -296,6 +339,42 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
                     q.used_bytes / (1024 * 1024),
                     limit(q.max_mb, " MB"),
                 )
+            });
+            return Ok(());
+        }
+        BackupOp::Drill(key) => {
+            let id = subscriptions::resolve(core, &key).await?;
+            let started = backups::start_drill(core, actor, id).await?;
+            // The test runs in the background of this process: wait for it.
+            core.wait_background().await;
+            let done = backups::get_drill(core, started.id).await?;
+            show(as_json, &done, |d| format!("{}\n", drill_line(d)));
+            if done.status != "ok" {
+                return Err(CoreError::conflict(format!(
+                    "restore test failed: {}",
+                    done.error.unwrap_or_default()
+                )));
+            }
+            return Ok(());
+        }
+        BackupOp::Drills(key) => {
+            let id = subscriptions::resolve(core, &key).await?;
+            let rows = backups::drills(core, id, backups::DRILL_LIMIT).await?;
+            show(as_json, &rows, |rows| {
+                let mut table = super::output::Table::new(&[
+                    "ID", "BACKUP", "STATUS", "STARTED", "FINISHED", "RESULT",
+                ]);
+                for d in rows {
+                    table.row(vec![
+                        d.id.to_string(),
+                        d.backup_id.map(|b| b.to_string()).unwrap_or_default(),
+                        d.status.clone(),
+                        d.started_at.to_rfc3339(),
+                        d.finished_at.map(|t| t.to_rfc3339()).unwrap_or_default(),
+                        drill_detail(d),
+                    ]);
+                }
+                table.render()
             });
             return Ok(());
         }
@@ -421,6 +500,21 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drill_verbs() {
+        let mut a = Args::parse(&["a.test".into()]).unwrap();
+        assert_eq!(
+            parse("drill", &mut a).unwrap(),
+            BackupOp::Drill("a.test".into())
+        );
+        a.finish().unwrap();
+        let mut a = Args::parse(&["7".into()]).unwrap();
+        assert_eq!(
+            parse("drills", &mut a).unwrap(),
+            BackupOp::Drills("7".into())
+        );
+        assert!(parse("drill", &mut Args::parse(&[]).unwrap()).is_err());
+    }
     #[test]
     fn confirmation_and_flags() {
         let mut a = Args::parse(&["42".into()]).unwrap();

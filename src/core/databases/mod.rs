@@ -20,6 +20,7 @@ pub use servers::{
     clear as clear_server, config as servers_config, enforce_connection_limits,
     list as list_servers, service, set as set_server, test as test_server,
 };
+pub(crate) use transfer::import_drill;
 pub use transfer::{ImportDatabase, MAX_IMPORT_BYTES, export, export_sql, import};
 
 use std::collections::HashMap;
