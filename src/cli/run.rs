@@ -250,6 +250,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
         Op::Backup(op) => super::backups::run(core, op, as_json).await?,
         Op::BackupPlan(op) => return super::backup_plans::run(core, op, as_json).await,
         Op::Cron(op) => super::cron::run(core, op, as_json).await?,
+        Op::Monitor(op) => super::monitors::run(core, op, as_json).await?,
         Op::Mail(op) => super::mail::run(core, op, as_json).await?,
         Op::App(op) => super::apps::run(core, op, as_json).await?,
         Op::Stack(op) => super::stacks::run(core, op, as_json).await?,

@@ -19,6 +19,7 @@ mod import;
 mod mail;
 mod mail_migration;
 mod mail_spam;
+mod monitors;
 mod observability;
 mod output;
 mod panel_vhost;

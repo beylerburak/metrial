@@ -42,6 +42,8 @@ impl Payload {
             "ssl.renew_failed" | "certificate.renew_failed" => "Certificate renewal failed",
             "backup.failed" => "Backup failed",
             "backup_plan.failed" => "Server backup failed",
+            "monitor.firing" => "Alert firing",
+            "monitor.resolved" => "Alert resolved",
             other => other,
         }
         .to_string()

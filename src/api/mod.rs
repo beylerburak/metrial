@@ -24,6 +24,7 @@ mod mail;
 mod mail_migration;
 mod mail_relays;
 mod mail_spam;
+mod monitors;
 mod notifications;
 mod observability;
 mod php;
@@ -320,6 +321,14 @@ pub fn router() -> Router<AppState> {
         .route("/cron/{id}/disable", post(cron::disable))
         .route("/cron/{id}/run", post(cron::run))
         .route("/cron/{id}/runs", get(cron::runs))
+        .route(
+            "/subscriptions/{id}/monitors",
+            get(monitors::list).post(monitors::create),
+        )
+        .route(
+            "/monitors/{id}",
+            axum::routing::patch(monitors::update).delete(monitors::remove),
+        )
         .route("/subscriptions/{id}/apps", get(apps::list))
         .route("/domains/{id}/app", get(apps::get).put(apps::set))
         .route(

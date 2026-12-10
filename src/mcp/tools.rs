@@ -17,6 +17,7 @@ mod import;
 mod mail;
 mod mail_migration;
 mod mail_spam;
+mod monitors;
 mod observability;
 mod rewrite;
 mod security;
@@ -142,6 +143,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(apps::all());
     tools.extend(stacks::all());
     tools.extend(observability::all());
+    tools.extend(monitors::all());
     for (name, kind) in [
         ("terminal_info", Kind::Read),
         ("access_info", Kind::Read),
@@ -759,6 +761,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         {
             observability::dispatch(core, actor, name, args).await
         }
+        _ if name.starts_with("monitor_") => monitors::dispatch(core, actor, name, args).await,
         _ if name.starts_with("app_") => apps::dispatch(core, actor, name, args).await,
         _ if name.starts_with("mail_host_")
             || name.starts_with("mail_source_")

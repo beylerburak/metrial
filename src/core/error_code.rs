@@ -570,6 +570,41 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
         "mail_kind_unsupported",
         None,
     ),
+    // Threshold alerts (monitors).
+    (
+        Prefix("monitor metric must be"),
+        "monitor_metric",
+        Some("metric"),
+    ),
+    (
+        Prefix("monitor threshold must be a percentage"),
+        "monitor_threshold_percent",
+        Some("threshold"),
+    ),
+    (
+        Prefix("monitor threshold must be between 1"),
+        "monitor_threshold_minutes",
+        Some("threshold"),
+    ),
+    (
+        Prefix("monitor duration must be 5"),
+        "monitor_duration",
+        Some("duration_minutes"),
+    ),
+    (
+        Template(
+            "monitor duration must be at least {minutes} minutes for this metric: its data is not finer than that",
+        ),
+        "monitor_duration_resolution",
+        Some("duration_minutes"),
+    ),
+    (
+        Template(
+            "monitor needs a plan limit: the plan has unlimited {what}, so there is no percentage to watch",
+        ),
+        "monitor_plan_unlimited",
+        Some("metric"),
+    ),
 ];
 
 /// The same for `Conflict` errors.
@@ -924,6 +959,50 @@ mod tests {
         ] {
             assert_eq!(CoreError::invalid(msg).code().code, want, "{msg}");
         }
+    }
+
+    #[test]
+    fn monitor_codes() {
+        for (msg, want, field) in [
+            (
+                "monitor metric must be cpu_percent, memory_percent, disk_percent, http_5xx_percent or uptime_down_minutes",
+                "monitor_metric",
+                "metric",
+            ),
+            (
+                "monitor threshold must be a percentage between 0 and 100",
+                "monitor_threshold_percent",
+                "threshold",
+            ),
+            (
+                "monitor threshold must be between 1 and 10080 minutes",
+                "monitor_threshold_minutes",
+                "threshold",
+            ),
+            (
+                "monitor duration must be 5, 10, 15, 30 or 60 minutes",
+                "monitor_duration",
+                "duration_minutes",
+            ),
+            (
+                "monitor duration must be at least 15 minutes for this metric: its data is not finer than that",
+                "monitor_duration_resolution",
+                "duration_minutes",
+            ),
+            (
+                "monitor needs a plan limit: the plan has unlimited CPU, so there is no percentage to watch",
+                "monitor_plan_unlimited",
+                "metric",
+            ),
+        ] {
+            let c = CoreError::invalid(msg).code();
+            assert_eq!((c.code.as_str(), c.field), (want, Some(field)), "{msg}");
+        }
+        let c = CoreError::invalid(
+            "monitor duration must be at least 15 minutes for this metric: its data is not finer than that",
+        )
+        .code();
+        assert_eq!(c.params["minutes"], "15");
     }
 
     #[test]

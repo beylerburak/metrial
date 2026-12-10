@@ -266,6 +266,7 @@ async fn serve(core: Core) {
     core::subscriptions::spawn_expiry_ticker(&core);
     core::backups::spawn_ticker(&core);
     core::observability::spawn_ticker(&core);
+    core::monitors::spawn_ticker(&core);
     core::channels::spawn_retry_ticker(&core);
     // Temporary database web UI accounts: dropped when they expire, also those left over from
     // before a restart.

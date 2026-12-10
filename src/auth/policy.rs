@@ -162,6 +162,9 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     // Builds of every site and the PHP versions list.
     ("GET", "/builds", Own),
     ("GET", "/php/versions", Own),
+    // Threshold alerts: they go to the server-wide notification channels, so not for customers.
+    ("*", "/subscriptions/{id}/monitors", Subscription),
+    ("*", "/monitors/{id}", Own),
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),
@@ -621,6 +624,10 @@ pub(crate) mod tests {
             "PUT /subscriptions/{id}/tags",
             "GET /server/overview",
             "GET /server/status",
+            "GET /subscriptions/{id}/monitors",
+            "POST /subscriptions/{id}/monitors",
+            "PATCH /monitors/{id}",
+            "DELETE /monitors/{id}",
             "POST /users/{id}/disable",
             "POST /users/{id}/enable",
             "POST /users/{id}/password",
