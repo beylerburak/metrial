@@ -36,6 +36,7 @@ and [architecture.md](architecture.md).
 | Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Log search across every site (`/settings/logs`, `metrial logs search`, `logs_search`) | yes | yes | no |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
@@ -148,6 +149,15 @@ and [architecture.md](architecture.md).
 
 - Every write (who, as whom, what, target, result) in one table; filter per subscription.
 - Admins see everything; customers see the entries of their own subscriptions.
+
+## Log search
+
+- One search over the web server logs (access and error) of every site: free text plus
+  `site:`, `status:`, `kind:`, `method:` and `path:` tokens, a range of 1 hour to 7 days, a
+  histogram by status class, live mode and export. Admins and staff only; customers read their own
+  site's logs in its Monitoring tab. UI Tools & Settings > System > Logs (`/settings/logs`; staff have it
+  in their sidebar), CLI `metrial logs search`, MCP `logs_search`. Read-only, bounded (256 MB
+  scanned per search). See [observability.md](observability.md#search-across-all-sites-admin-and-staff).
 
 ## SFTP, SSH and terminal
 

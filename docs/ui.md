@@ -464,7 +464,7 @@ pane (file manager + editor). Inside: `PaneBar` (`min-h-11 px-3 border-b`), `Pan
 (scrolls), `PaneRow` (label left, value right, `min-h-7`), `PaneGroup` (uppercase `text-xm
 text-subtle` header with a hairline), `PaneFooter` (`px-3 py-2 border-t`, primary `sm` on the
 right), `PaneEmpty` (muted centred line), `CommandChip` (read-only mono command + 20px copy).
-Hairlines are `border-gray-alpha-100`. Used by Terminal, Monitoring › Logs, File manager, editor.
+Hairlines are `border-gray-alpha-100`. Used by Terminal, Monitoring › Logs, File manager, editor and Tools & Settings › Logs (list left, detail right).
 
 ### Checkbox option (`checkbox-option.tsx`)
 
@@ -494,7 +494,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 | Filterable log | DataView with filters | Action log, customer Activity |
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |
-| Tool panes | Two-pane tool with a result pane | Terminal, File manager |
+| Tool panes | Two-pane tool with a result pane | Terminal, File manager, Logs (result list left, selected line right) |
 | Get started | Greeting + cards of next steps | Overview on a fresh server |
 
 Rules for pages:
@@ -550,7 +550,13 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
 | Security | Brute-force protection (settings, active bans) | `/settings/ip-bans` |
 | System | Services | `/settings/services` |
 | System | Diagnostics | `/settings/diagnostics` |
+| System | Logs (search the web server logs of every site) | `/settings/logs` |
 | System | Action log | `/settings/activity` |
+
+Staff have no Tools & Settings: like the action log, **Logs** is an entry of their own sidebar (same
+route, `/settings/logs`). The page is a toolbar (search with token suggestions, range segmented
+control, Live switch, Export), a stacked histogram (status classes in the chart/status hues, a
+bar narrows the window) and Tool panes; status is always a badge with an icon.
 
 ### Page rules
 
