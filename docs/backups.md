@@ -130,6 +130,54 @@ cross-engine point-in-time snapshots. PostgreSQL dumps use `--clean --if-exists 
 absent from a dump are not dropped. Concurrent backup operations are serialized per
 subscription using database advisory locks; this does not stop application writes.
 
+## Restore tests
+
+A backup is only trusted once it has been restored. A restore test (a "drill") takes a
+subscription's latest backup, reads all of it and restores its database dumps into **throwaway
+databases**; the live site, its files and its databases are never touched.
+
+- **Which backup.** The newest finished backup on an off-site destination (S3, Google Drive) when
+  there is one, else the newest finished backup. A local folder counts as off-site never: it may
+  fail together with the server.
+- **What is read.** An incremental snapshot: every tree and every data block is read, decrypted
+  and checked against its id, and each file's size is checked. A full archive: the whole
+  `.tar.zst` is decompressed (zstd verifies the frame checksum that archives made since restore
+  tests exist carry; older archives have none and read as before), `home.tar` and the mailbox
+  archives are read as tar files, and the manifest and every expected dump must be there. Files
+  and mail are read, not extracted.
+- **What is restored.** Each database dump goes into a database named
+  `mt_drill_<expiry>_<random>` on the same server as the customer's, with an account of the same
+  name that has rights on that database only (owner `mt`: customer names are `m<id>_...`, so a
+  scratch name never collides with a live database). The import client runs as the subscription's
+  Linux user, like any import, never as root. MariaDB/MySQL `DEFINER=` clauses are removed from a
+  scratch copy of the dump (restoring them needs SUPER); the backup itself is not changed.
+  Tables and rows (an exact `COUNT(*)` per table) are counted and the database is dropped again.
+- **Always cleaned up.** The scratch database and account are dropped when the test ends, on a
+  failed restore and on the 5 hour time limit. The expiry is part of the name, so what a crash
+  leaves behind is dropped by a sweep (at startup and every 30 minutes) once it has passed (6
+  hours after creation); only names of exactly this form are ever created, counted or dropped.
+- **Result.** One row per test in `backup_drills`: `running`, `ok` or `failed`, the backup tested,
+  and what was checked (`chunks`, `files`, `bytes`, `mail_messages`, `databases: [{name, engine,
+  tables, rows}]`) or the error (without the scratch name and database host names). A test is
+  one `backup.drill` action-log entry. A `running` test left by a dead process is removed at
+  startup and by the next test of that subscription.
+- **Limits.** A test holds the subscription's backup lock, so no backup, restore or retention
+  runs next to it; starting one while any of them works is a `409`. At most two tests run at a
+  time on a server (a third is a `409`). The staged dumps may take at most half of the free disk
+  space above a 1 GiB reserve (a test does not start with less than 256 MiB beyond the reserve);
+  larger dumps fail the test with a clear message instead of filling the disk. The size limit of
+  uploaded imports does not apply.
+- **Weekly job.** The backup ticker tests one subscription at a time, low priority: a
+  subscription with finished backups that has no passed test for 7 days (or a failed one for 24
+  hours, never one for which a test is running). A subscription whose own backup schedule starts
+  within the next 90 minutes waits.
+- **Attention.** `backup.drill_failed` (critical, the latest finished test failed) and
+  `backup.untested` (warning, no passed test for 14 days; counted from the first backup when
+  there never was one). Only subscriptions with a finished backup, and only active ones.
+- **Who.** Admins and staff start a test; customers read the results of their own subscriptions.
+  UI: the **Restore test** section and the **Restore test** column of the subscription's Backups
+  tab (state with icon and colour, date, what was checked).
+
 ## Surfaces
 
 ```
@@ -147,11 +195,14 @@ metrial backup restore <id> <destination subscription> --yes [--mode files|full|
     [--safety-snapshot true]
 metrial backup remove <id> --yes [--force]
 metrial backup schedule <scope> [--settings '<Schedule JSON>']
+metrial backup drill <subscription>     # restore test of the latest backup; waits for the result
+metrial backup drills <subscription>    # the restore tests, newest first
 ```
 
 MCP: `backup_targets`, `backup_list`, `backup_create`, `backup_download` (authenticated HTTP
 URL), `backup_restore`, `backup_remove`, `backup_schedule`, `backup_schedule_set`,
-`backup_prune`, and the `backup_destination_*` tools.
+`backup_prune`, `backup_drill` (starts a restore test, returns the running record; admin and staff),
+`backup_drill_list`, and the `backup_destination_*` tools.
 `backup remove --force` (API `DELETE /api/backups/<id>?force=true`, MCP `force: true`, and
 "Remove record anyway" in the web dialog after a failed delete) forgets a backup whose remote
 data is gone or unreachable (moved folder, permission denied): it still tries the remote delete,
@@ -170,6 +221,8 @@ destination or clone domain. HTTP restore uses `confirm: "destination.domain"`.
 | `GET /api/backups/:id/download` | Stream attachment with nosniff (`.tar.zst` archive, `.tar.gz` snapshot) |
 | `POST /api/backups/:id/recovery-key` | Snapshot repository location and password |
 | `POST /api/subscriptions/:id/backup-prune` | `{destination_id?}`: free unreferenced snapshot data |
+| `POST /api/subscriptions/:id/backups/drill` | Start a restore test (admin, staff); returns the `running` record |
+| `GET /api/subscriptions/:id/backups/drills?limit=` | Restore tests of the subscription, newest first (customers too) |
 | `DELETE /api/backups/:id` | `{confirm: true}` |
 | `GET /api/backup-targets` | Configured targets and connectivity |
 | `GET /api/subscriptions/:id/backup-quota` | `{used_count, used_bytes, max_count, max_mb}` |

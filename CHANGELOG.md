@@ -9,6 +9,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Backup restore tests: `metrial backup drill <subscription>` (waits) and `metrial backup drills
+  <subscription>`, API `POST /api/subscriptions/:id/backups/drill` (admin, staff) and `GET
+  /api/subscriptions/:id/backups/drills`, MCP `backup_drill` and `backup_drill_list`, action
+  `backup.drill`, migration 0060. A test reads the whole latest backup (an off-site one when
+  there is one: every block decrypted and checked, or the archive read to its end), restores its
+  database dumps into throwaway databases (own `mt_drill_<expiry>_<random>` name and account,
+  import client as the subscription user, always dropped, swept after expiry), counts tables and
+  rows and records pass or fail. A weekly job tests every subscription with backups; at most two
+  tests run at once and the staged dumps are limited by the free disk space. The subscription's
+  Backups tab shows the last test (passed, failed, running), what it checked and a "Test restore"
+  action, with a result column per backup. Attention gets `backup.drill_failed` (critical) and
+  `backup.untested` (warning, no passed test for 14 days). New full archives carry a zstd frame
+  checksum, so damage is noticed when they are read; older archives still read.
 - Threshold alerts per subscription ("monitors"): `metrial monitor list|add|update|remove|evaluate`
   (API `/api/subscriptions/{id}/monitors` and `/api/monitors/{id}`, MCP `monitor_*`, Alerts view of
   the Monitoring tab; admin and staff only, migration 0059). CPU, memory or disk use as a share of

@@ -12,7 +12,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::Serialize;
 
 use crate::core::{
-    Actor, Core, CoreResult, access, domains, monitors, notifications,
+    Actor, Core, CoreResult, access, backups, domains, monitors, notifications,
     subscriptions::term::{self, EXPIRY_WARNING_DAYS},
     today,
 };
@@ -32,7 +32,7 @@ pub const DISK_WARNING_PERCENT: i64 = 90;
 /// `certificate.expiring`, `certificate.expired`, `certificate.renew_failed`,
 /// `deployment.failed`, `subscription.provision_failed`, `subscription.suspended`,
 /// `backup.failed`, `disk.near_quota`, `uptime.down`, `backup.stale`, `dns.not_here`,
-/// `monitor.firing` (admins and staff only).
+/// `backup.drill_failed`, `backup.untested`, `monitor.firing` (admins and staff only).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Attention {
     pub kind: &'static str,
@@ -138,6 +138,39 @@ impl Attention {
             "backups",
         );
         a.at = at;
+        a
+    }
+
+    /// A subscription whose latest restore test failed (`error` is why, for the backups tab).
+    fn drill_failed(
+        subscription_id: i64,
+        domain: String,
+        at: Option<DateTime<Utc>>,
+        error: Option<String>,
+    ) -> Self {
+        let mut a = Self::of_subscription(
+            "backup.drill_failed",
+            "critical",
+            subscription_id,
+            domain,
+            "backups",
+        );
+        a.at = at;
+        a.error = error;
+        a
+    }
+
+    /// A subscription whose backups were not restore-tested for `STALE_AFTER_DAYS` days: `last`
+    /// is the last passed test, `None` when they never were.
+    fn drill_untested(subscription_id: i64, domain: String, last: Option<DateTime<Utc>>) -> Self {
+        let mut a = Self::of_subscription(
+            "backup.untested",
+            "warning",
+            subscription_id,
+            domain,
+            "backups",
+        );
+        a.at = last;
         a
     }
 
@@ -442,9 +475,9 @@ pub(super) async fn collect_with_certificates(
         .collect();
     backups_stale(core, scope, &failed, &mut out).await?;
     dns(core, scope, &mut out).await?;
+    restore_tests(core, scope, &mut out).await?;
     monitors(core, scope, &mut out).await?;
-    // Extra sources are appended here, each as `source(core, scope, &mut out)`: backup
-    // restore tests are built on another branch. An item sets
+    // Extra sources are appended here, each as `source(core, scope, &mut out)`. An item sets
     // `subscription_id` (so the scope, the subscriptions list and the per-subscription view
     // pick it up) and a `tab`.
     // Stable: within a severity the sources keep their order.
@@ -755,6 +788,46 @@ async fn backups_stale(
     Ok(())
 }
 
+/// Active subscriptions whose latest restore test failed (`backup.drill_failed`), or whose
+/// backups no restore test has passed for [`backups::DrillFinding`]'s limit (`backup.untested`,
+/// 14 days, counted from the first backup when they were never tested). A subscription without a
+/// finished backup has nothing to test and is not listed. One item per subscription.
+async fn restore_tests(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
+    let active: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, domain FROM subscriptions
+         WHERE status = 'active' AND ($1::bigint[] IS NULL OR id = ANY($1))
+         ORDER BY id",
+    )
+    .bind(scope.ids())
+    .fetch_all(&core.db)
+    .await?;
+    let ids: Vec<i64> = active.iter().map(|(id, _)| *id).collect();
+    let statuses: HashMap<i64, backups::DrillStatus> = backups::drill_status(core, Some(&ids))
+        .await?
+        .into_iter()
+        .map(|s| (s.subscription_id, s))
+        .collect();
+    let now = Utc::now();
+    for (id, domain) in active {
+        let Some(status) = statuses.get(&id) else {
+            continue;
+        };
+        match backups::drill_finding(status, now) {
+            Some(backups::DrillFinding::Failed) => out.push(Attention::drill_failed(
+                id,
+                domain,
+                status.last_finished_at,
+                status.last_error.clone(),
+            )),
+            Some(backups::DrillFinding::Untested { last }) => {
+                out.push(Attention::drill_untested(id, domain, last))
+            }
+            None => {}
+        }
+    }
+    Ok(())
+}
+
 type DnsRow = (
     i64,
     String,
@@ -829,6 +902,31 @@ mod tests {
         assert_eq!(a.subscription_id, Some(3));
         assert_eq!(a.label, "shop.example");
         assert_eq!(a.tab, "backups");
+    }
+
+    #[test]
+    fn a_failed_restore_test_is_critical_and_carries_its_error() {
+        let at = ago(1);
+        let a = Attention::drill_failed(3, "shop.example".into(), Some(at), Some("boom".into()));
+        assert_eq!(a.kind, "backup.drill_failed");
+        assert_eq!(a.severity, "critical");
+        assert_eq!(a.subscription_id, Some(3));
+        assert_eq!(a.subscription_domain.as_deref(), Some("shop.example"));
+        assert_eq!(a.tab, "backups");
+        assert_eq!(a.at, Some(at));
+        assert_eq!(a.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn untested_backups_are_a_warning_with_the_last_pass() {
+        let a = Attention::drill_untested(3, "shop.example".into(), None);
+        assert_eq!(a.kind, "backup.untested");
+        assert_eq!(a.severity, "warning");
+        assert_eq!(a.tab, "backups");
+        assert_eq!(a.at, None);
+        let last = ago(20);
+        let a = Attention::drill_untested(3, "shop.example".into(), Some(last));
+        assert_eq!(a.at, Some(last));
     }
 
     #[test]

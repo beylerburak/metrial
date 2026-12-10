@@ -36,6 +36,17 @@ at across the server: `{items, counts}`, each item with `kind`, `severity` (`cri
 rows carry `attention: {critical, warning}` and take `attention: true` to keep only those with
 items. All read-only.
 
+## Restore tests
+
+`backup_drill` (`subscription_id`; admin and staff) starts a restore test of the subscription's
+latest backup and returns the `running` record at once; the test restores the backup's databases
+into throwaway databases and runs in the background. Poll `backup_drill_list` (`subscription_id`,
+`limit`; customer tokens on their own subscriptions) for the result: `status` (`running`, `ok`,
+`failed`), the backup tested, what was checked (`chunks`, `files`, `mail_messages`, `databases`
+with `tables` and `rows`) and the `error` of a failed one. A failed test also shows up in
+`attention_list` as `backup.drill_failed`, and backups no test passed for 14 days as
+`backup.untested`. See [backups](backups.md#restore-tests).
+
 ## Command line client
 
 ```sh

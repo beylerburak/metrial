@@ -135,3 +135,29 @@ pub async fn prune(
         backups::collect(&core, &actor, id, p.destination_id).await?,
     ))
 }
+
+/// Starts a restore test of the subscription's latest backup; returns the running record.
+pub async fn drill(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<backups::BackupDrill>> {
+    Ok(Json(backups::start_drill(&core, &actor, id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct DrillLimit {
+    limit: Option<i64>,
+}
+/// The restore tests of a subscription, newest first.
+pub async fn drills(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Query(q): Query<DrillLimit>,
+) -> ApiResult<Json<Vec<backups::BackupDrill>>> {
+    crate::core::access::subscription(&core, &actor, id).await?;
+    Ok(Json(
+        backups::drills(&core, id, q.limit.unwrap_or(backups::DRILL_LIMIT)).await?,
+    ))
+}

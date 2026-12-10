@@ -119,6 +119,8 @@ pub fn router() -> Router<AppState> {
         .route("/backups/{id}/download", get(backups::download))
         .route("/backups/{id}/recovery-key", post(backups::recovery_key))
         .route("/subscriptions/{id}/backup-prune", post(backups::prune))
+        .route("/subscriptions/{id}/backups/drill", post(backups::drill))
+        .route("/subscriptions/{id}/backups/drills", get(backups::drills))
         .route(
             "/backup-destinations",
             get(backup_destinations::list).post(backup_destinations::create),

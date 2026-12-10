@@ -424,6 +424,7 @@ pub fn spawn_ticker(core: &Core) {
             eprintln!("backup destinations: {e}");
         }
         super::plans::recover_interrupted(&core).await;
+        super::drill::recover(&core).await;
         let ids: Vec<i64> =
             sqlx::query_scalar("SELECT subscription_id FROM backups WHERE status='running'")
                 .fetch_all(&core.db)
@@ -451,6 +452,7 @@ pub fn spawn_ticker(core: &Core) {
             if let Err(e) = super::plans::spawn_ticker_work(&core).await {
                 eprintln!("backup plans: {e}");
             }
+            super::drill::tick(&core).await;
         }
     });
 }

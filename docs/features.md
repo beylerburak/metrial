@@ -78,7 +78,7 @@ attention items (`src/core/server/attention.rs`).
   `tab` hint (`overview`, `domains`, `deploy`, `backups`, `observability`) and a few
   numbers (`days_left`, `percent`, `at`). Kinds: `subscription.expiring|expired|suspended|
   provision_failed`, `certificate.expiring|expired|renew_failed`, `deployment.failed`,
-  `backup.failed`, and
+  `backup.failed`, `backup.drill_failed`, `backup.untested`, and
   - `disk.near_quota`: warning from 90% of the plan's disk limit, critical at 100%; limit `0`
     (unlimited) never. Reads the last measured size (`subscriptions.disk_used_bytes`), written by
     the file manager's usage call and an hourly pass (ten subscriptions per pass, at most every 6
@@ -91,12 +91,16 @@ attention items (`src/core/server/attention.rs`).
     `partial`, `mismatch` or `missing`. `domains.dns_state` is written by the DNS check (UI, CLI,
     MCP, the hourly self-signed pass) and by an hourly pass over all served domains; no lookup
     happens when attention is read. Proxied (`cloudflare`) and unconfigured are fine.
+  - `backup.drill_failed`: critical, the latest finished restore test of the subscription failed
+    (`error` says why). `backup.untested`: warning, no restore test passed for 14 days (`at` is
+    the last passed test; none: counted from the first backup). Only subscriptions with a
+    finished backup; one item per subscription.
   - `monitor.firing`: a threshold alert firing now (`monitor`: `metric`, `threshold`,
     `duration_minutes`, `value`); critical for `http_5xx_percent` and `uptime_down_minutes`
     (visitors feel it), warning for CPU, memory and disk. Admins and staff only: customers do
     not see alerts. Tab `observability`.
-  The new kinds only look at active subscriptions. Backup restore tests append their own source
-  in `collect_with_certificates`.
+  The new kinds only look at active subscriptions. Threshold alerts and backup restore tests
+  append their own sources in `collect_with_certificates`.
 - Scope: customers see only their own subscriptions' items (never platform-owned ones, never
   failed provisioning), staff and admins everything.
 - **Subscription health** (`GET /api/subscriptions/{id}/health`, `metrial subscription health

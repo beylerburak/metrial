@@ -3,6 +3,9 @@
 //! checked against the owner prefix before any SQL is built.
 
 mod config;
+pub mod drill;
+#[cfg(test)]
+mod drill_tests;
 mod dump;
 mod extensions;
 mod hashes;

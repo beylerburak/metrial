@@ -9,7 +9,7 @@ use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 use crate::hosting::database::{DatabaseService, DbError, Dump, Engine, address_of};
 use crate::privsep::{
     Host, Kind,
-    ops::database::{Import, ImportClient},
+    ops::database::{DrillImport, Import, ImportClient},
 };
 
 /// Largest SQL file accepted by an import (adapters enforce it while streaming).
@@ -134,6 +134,54 @@ async fn run_import<R: AsyncRead + Unpin>(
     get(core, input.id).await
 }
 
+/// Runs the SQL from `sql` against the scratch database of a restore test, as its own account
+/// (the client runs as the subscription's Linux user `sys_user`). No `databases` row is
+/// involved and nothing is logged here: the drill records one `backup.drill` entry.
+pub(crate) async fn import_drill<R: AsyncRead + Unpin>(
+    core: &Core,
+    sys_user: &str,
+    engine: Engine,
+    name: &str,
+    password: String,
+    sql: R,
+) -> CoreResult<()> {
+    crate::hosting::database::drill::check_name(name).map_err(db_error)?;
+    let cfg = super::servers::config(core).await?;
+    let address = cfg
+        .admin_url(engine)
+        .and_then(|url| address_of(engine, url))
+        .ok_or_else(|| db_error(DbError::Disabled(engine)))?;
+    let args = DrillImport {
+        engine,
+        user: sys_user.to_string(),
+        database: name.to_string(),
+        password,
+        host: address.host,
+        port: address.port,
+    };
+    let mut extensions = if engine == Engine::Postgres {
+        Some(Extensions {
+            svc: super::service(core).await?,
+            owner: crate::hosting::database::drill::OWNER.to_string(),
+            db: name.to_string(),
+            enabled: Vec::new(),
+        })
+    } else {
+        None
+    };
+    let host = core.host();
+    stream_with(
+        move |fd| host.database_drill_import(args, fd),
+        sql,
+        extensions.as_mut(),
+    )
+    .await
+    .map_err(|e| match e {
+        DbError::Client(msg) => CoreError::invalid(format!("import failed: {}", short(&msg))),
+        other => db_error(other),
+    })
+}
+
 /// Where a PostgreSQL import enables allowlisted extensions (see `import_filter`).
 struct Extensions {
     svc: DatabaseService,
@@ -184,6 +232,17 @@ async fn feed<R: AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin>(
 async fn stream_import<R: AsyncRead + Unpin>(
     host: Host,
     args: Import,
+    sql: R,
+    extensions: Option<&mut Extensions>,
+) -> Result<(), DbError> {
+    stream_with(move |fd| host.database_import(args, fd), sql, extensions).await
+}
+
+/// [`stream_import`] for any request that starts the client (`start` gets the read end).
+async fn stream_with<R: AsyncRead + Unpin>(
+    start: impl FnOnce(std::os::fd::BorrowedFd<'_>) -> Result<ImportClient, crate::privsep::Fault>
+    + Send
+    + 'static,
     mut sql: R,
     extensions: Option<&mut Extensions>,
 ) -> Result<(), DbError> {
@@ -192,7 +251,7 @@ async fn stream_import<R: AsyncRead + Unpin>(
     let (read, write) = new_pipe()?;
     let client = tokio::task::spawn_blocking(move || {
         // The read end is the helper's from here on: ours closes when this returns.
-        host.database_import(args, read.as_fd())
+        start(read.as_fd())
     })
     .await
     .map_err(|e| DbError::Client(e.to_string()))?

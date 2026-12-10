@@ -12,6 +12,8 @@ export type AttentionKind =
   | "uptime.down"
   | "backup.stale"
   | "dns.not_here"
+  | "backup.drill_failed"
+  | "backup.untested"
   | "monitor.firing"
 
 export type Severity = "critical" | "warning"

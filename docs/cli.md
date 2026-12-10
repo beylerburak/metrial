@@ -658,7 +658,11 @@ recovery (`metrial backup-repo extract`) are shared by HTTP, `metrial backup …
 subscription (or all but some, or only some, with per-subscription content) and the panel itself
 on one schedule (every N hours, times of day, daily, weekly, monthly) with run history;
 `metrial restore-panel` and `metrial backup-plan recover` rebuild a dead server on a fresh install
-from them. See [backups](backups.md), [destinations and snapshots](backup-destinations.md),
+from them. **Restore tests** (`metrial backup drill <subscription>`, `metrial backup drills
+<subscription>`, MCP `backup_drill` and `backup_drill_list`, the Backups tab) restore a backup's
+databases into throwaway databases, count tables and rows and record pass or fail; a weekly job
+runs them and a failed or missing test shows up in the attention list. See [backups](backups.md),
+[destinations and snapshots](backup-destinations.md),
 [backup plans and disaster recovery](backup-plans.md) and
 [the Google OAuth client and folder picker](backups-google-drive.md).
 
