@@ -9,6 +9,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Backup restore tests: `metrial backup drill <subscription>` (waits) and `metrial backup drills
+  <subscription>`, API `POST /api/subscriptions/:id/backups/drill` (admin, staff) and `GET
+  /api/subscriptions/:id/backups/drills`, MCP `backup_drill` and `backup_drill_list`, action
+  `backup.drill`, migration 0060. A test reads the whole latest backup (an off-site one when
+  there is one: every block decrypted and checked, or the archive read to its end), restores its
+  database dumps into throwaway databases (own `mt_drill_<expiry>_<random>` name and account,
+  import client as the subscription user, always dropped, swept after expiry), counts tables and
+  rows and records pass or fail. A weekly job tests every subscription with backups; at most two
+  tests run at once and the staged dumps are limited by the free disk space. The subscription's
+  Backups tab shows the last test (passed, failed, running), what it checked and a "Test restore"
+  action, with a result column per backup. Attention gets `backup.drill_failed` (critical) and
+  `backup.untested` (warning, no passed test for 14 days). New full archives carry a zstd frame
+  checksum, so damage is noticed when they are read; older archives still read.
 - Per-domain access log privacy: `metrial domain set <domain> --access-log-query full|strip|off`
   (API `PATCH /api/domains/:id` `access_log_query`, MCP `domain_set`, UI Access log in the SSL
   panel, migration 0057). `strip` logs the path without the query string through a server-wide
