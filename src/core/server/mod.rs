@@ -1,6 +1,7 @@
 //! The server as a whole: health (`server status`), the dashboard overview (`server overview`)
 //! and search across subscriptions, customers and domains. All reads: no actor, no log entry.
 
+pub mod attention;
 mod overview;
 mod search;
 pub mod upgrade;

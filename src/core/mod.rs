@@ -45,6 +45,7 @@ pub mod sessions;
 pub mod settings;
 pub mod setup;
 pub mod shell_access;
+pub mod sitemap;
 mod slice;
 pub mod stacks;
 pub mod subscriptions;

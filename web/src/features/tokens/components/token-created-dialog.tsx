@@ -1,4 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react"
+import { useState } from "react"
 
 import { Callout } from "@/components/shared/callout"
 import { Button } from "@/components/ui/button"
@@ -16,6 +17,7 @@ import { usePanelUrl } from "../hooks/use-panel-url"
 import { mcpSnippet, remoteSnippet } from "../lib/mcp-snippet"
 import { tokensMessages } from "../messages"
 import type { CreatedToken } from "../types"
+import { ConnectionDetailsDialog } from "./connection-details"
 import { Snippet } from "./snippet"
 
 /** Shows a new token once, with ready-to-paste setup commands. Closed while null. */
@@ -26,9 +28,12 @@ export function TokenCreatedDialog({
   token: CreatedToken | null
   onClose: () => void
 }) {
-  const t = useMessages(tokensMessages).shown
+  const all = useMessages(tokensMessages)
+  const t = all.shown
+  const setup = all.setup
   const panelUrl = usePanelUrl()
   const secret = token?.token ?? ""
+  const [connecting, setConnecting] = useState(false)
 
   return (
     <Dialog open={token !== null} onOpenChange={(open) => !open && onClose()}>
@@ -65,11 +70,23 @@ export function TokenCreatedDialog({
           />
         </div>
         <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConnecting(true)}
+          >
+            {setup.connect}
+          </Button>
           <Button type="button" onClick={onClose}>
             {t.done}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ConnectionDetailsDialog
+        open={connecting && token !== null}
+        onOpenChange={setConnecting}
+        token={secret}
+      />
     </Dialog>
   )
 }

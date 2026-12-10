@@ -4,7 +4,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useIsAdmin } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 
 import { workspaceMessages } from "../messages"
@@ -12,6 +12,7 @@ import { HeaderBreadcrumb } from "./header-breadcrumb"
 import { HeaderSearch } from "./header-search"
 import { HelpMenu } from "./help-menu"
 import { NotificationsButton } from "./notifications-button"
+import { StatusPill } from "./status-pill"
 
 /**
  * App header: 50px, frosted background, three-column grid. Left: sidebar toggle and
@@ -19,6 +20,7 @@ import { NotificationsButton } from "./notifications-button"
  */
 export function SiteHeader() {
   const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
   const { header } = useMessages(workspaceMessages)
 
   return (
@@ -40,6 +42,7 @@ export function SiteHeader() {
         <div className="hstack justify-end">
           <div className="hstack items-center gap-2">
             <div className="hidden gap-2 sm:contents">
+              {isOperator ? <StatusPill /> : null}
               <HeaderSearch />
               <HelpMenu />
             </div>

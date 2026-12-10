@@ -1048,3 +1048,44 @@ fn services_require_the_pod_infra() {
         "{w}"
     );
 }
+
+#[test]
+fn services_list_their_named_volumes() {
+    let t = run(
+        "
+services:
+  db:
+    image: postgres:17
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - backups:/backups
+      - ./init:/docker-entrypoint-initdb.d
+  web:
+    image: nginx
+    volumes:
+      - backups:/backups:ro
+      - type: volume
+        source: backups
+        target: /again
+  plain:
+    image: redis
+volumes:
+  pgdata:
+  backups:
+",
+        &[],
+    )
+    .unwrap();
+    let vols = |name: &str| {
+        t.services
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap()
+            .volumes
+            .clone()
+    };
+    // Sorted, deduplicated, named volumes only (a bind mount is not one).
+    assert_eq!(vols("db"), ["backups", "pgdata"]);
+    assert_eq!(vols("web"), ["backups"]);
+    assert!(vols("plain").is_empty());
+}

@@ -1,3 +1,5 @@
+import type { Attention, AttentionCounts } from "@/features/attention"
+
 export type SubscriptionStatus = "active" | "suspended"
 
 export type SuspendReason = "manual" | "expired"
@@ -28,6 +30,8 @@ export type Subscription = {
   container_tier: string | null
   /** The tier that applies: the subscription's, else the plan's. */
   container_tier_effective: string
+  /** Open attention items by worst severity; only on the subscriptions list. */
+  attention?: AttentionCounts
 }
 
 /** `PUT /subscriptions/:id/container-tier`; `plan` clears the subscription's own tier. */
@@ -60,3 +64,36 @@ export type SubscriptionDetail = Subscription & {
 }
 
 export type SubscriptionStatusAction = "suspend" | "resume"
+
+/** `GET /subscriptions/:id/health`: "is it OK?" in one read. */
+export type SubscriptionHealth = {
+  status: SubscriptionStatus
+  suspend_reason: SuspendReason | null
+  certificate: {
+    state: "valid" | "expiring" | "expired" | "selfsigned" | "none"
+    days_left: number | null
+    /** The main domain the certificate is for. */
+    domain: string
+  }
+  last_backup: {
+    at: string
+    status: "succeeded" | "failed" | "running"
+  } | null
+  /** Only while an uptime check of the main domain is enabled. */
+  uptime: {
+    percent_7d: number | null
+    up: boolean | null
+    checked_at: string | null
+  } | null
+  disk: {
+    /** Null until the home was measured once. */
+    used_bytes: number | null
+    /** Null = unlimited plan. */
+    limit_bytes: number | null
+    percent: number | null
+    checked_at: string | null
+  }
+  /** Null while PHP is off. */
+  php_version: string | null
+  attention: Attention[]
+}

@@ -93,7 +93,10 @@ export function DomainsSection({
   const [search] = useSearchParams()
   const [panel, setPanel] = useState<Panel | null>(() => {
     const gitId = Number(search.get("git"))
-    return gitId > 0 ? { kind: "git", id: gitId } : null
+    if (gitId > 0) return { kind: "git", id: gitId }
+    // `?runtime=<domain id>` (from the site map) opens that site's runtime panel.
+    const runtimeId = Number(search.get("runtime"))
+    return runtimeId > 0 ? { kind: "runtime", id: runtimeId } : null
   })
   // Remounts the runtime form each time it opens, so it starts from the saved values.
   const [generation, setGeneration] = useState(0)

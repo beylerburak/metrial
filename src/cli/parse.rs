@@ -66,8 +66,10 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--company ..]
                                [--notes ..]               an empty value clears phone/company/notes
        metrial customer remove <id|email> --yes           refused while they have subscriptions
-       metrial subscription list
+       metrial subscription list [--attention]       --attention: only those with something to look at
+       metrial subscription health <id|domain>       status, certificate, backup, uptime, disk, PHP, attention
        metrial subscription show <id|domain>
+       metrial subscription map <id|domain>             how the site is wired: domains, apps, databases
        metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
                                    without --customer it is the platform owner's own
@@ -352,6 +354,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial service test <service>                nginx -t / php-fpm -t
        metrial server status                         host, load, memory, disks, services
        metrial server overview                       counts and what needs attention
+       metrial attention                             what needs looking at across the server
        metrial search <term> [--limit 5]             subscriptions, customers, domains
        metrial user list [--customer <id|email>]
        metrial user add <email> --name <name> [--customer <id|email> | --role admin|staff] [--password-stdin|--invite]
@@ -441,8 +444,13 @@ pub enum Op {
         changes: CustomerChanges,
     },
     CustomerRemove(String),
-    SubscriptionList,
+    SubscriptionList {
+        /// Only subscriptions with attention items.
+        attention: bool,
+    },
+    SubscriptionHealth(String),
     SubscriptionShow(String),
+    SubscriptionMap(String),
     SubscriptionCreate {
         domain: String,
         /// `None`: the platform owner's own.
@@ -586,6 +594,10 @@ fn date(a: &mut Args, flag: &str) -> Result<Option<NaiveDate>, String> {
 
 fn parse_op(a: &mut Args) -> Result<Op, String> {
     let noun = a.required("noun")?;
+    // The one command without a verb.
+    if noun == "attention" {
+        return Ok(Op::Server(server::ServerOp::Attention));
+    }
     let verb = a.required("verb")?;
     if let Some(op) = super::domains::parse(&noun, &verb, a) {
         return op.map(Op::Domain);
@@ -661,8 +673,12 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             confirmed(a, "customer remove")?;
             Op::CustomerRemove(key)
         }
-        ("subscription", "list") => Op::SubscriptionList,
+        ("subscription", "list") => Op::SubscriptionList {
+            attention: a.switch("attention")?,
+        },
+        ("subscription", "health") => Op::SubscriptionHealth(a.required("subscription")?),
         ("subscription", "show") => Op::SubscriptionShow(a.required("subscription")?),
+        ("subscription", "map") => Op::SubscriptionMap(a.required("subscription")?),
         ("subscription", "create") => Op::SubscriptionCreate {
             domain: a.required("domain")?,
             customer: a.value("customer")?,
@@ -863,7 +879,30 @@ mod tests {
     fn json_anywhere() {
         assert_eq!(op("plan list"), (Op::PlanList, false));
         assert_eq!(op("plan list --json"), (Op::PlanList, true));
-        assert_eq!(op("--json subscription list"), (Op::SubscriptionList, true));
+        assert_eq!(
+            op("--json subscription list"),
+            (Op::SubscriptionList { attention: false }, true)
+        );
+    }
+
+    #[test]
+    fn health_and_attention_commands() {
+        assert_eq!(
+            op("subscription list --attention"),
+            (Op::SubscriptionList { attention: true }, false)
+        );
+        assert_eq!(
+            op("subscription health a.test --json"),
+            (Op::SubscriptionHealth("a.test".into()), true)
+        );
+        assert_eq!(
+            op("attention"),
+            (Op::Server(server::ServerOp::Attention), false)
+        );
+        assert_eq!(
+            op("--json attention"),
+            (Op::Server(server::ServerOp::Attention), true)
+        );
     }
 
     #[test]
@@ -925,6 +964,10 @@ mod tests {
         assert_eq!(
             op("subscription show 4").0,
             Op::SubscriptionShow("4".into())
+        );
+        assert_eq!(
+            op("--json subscription map a.test"),
+            (Op::SubscriptionMap("a.test".into()), true)
         );
     }
 

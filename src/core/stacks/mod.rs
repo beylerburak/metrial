@@ -4,8 +4,10 @@
 //! Domains are routed to a service port by nginx. Server effects go through `core.host().stack_*`
 //! (helper area `stacks`).
 
+mod links;
 mod manage;
 
+pub(crate) use links::service_envs;
 pub use manage::{
     NewStack, StackChange, StackExpose, StackSource, create, down, expose, pull, rebuild, remove,
     restart, unexpose, up, update,

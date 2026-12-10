@@ -190,6 +190,12 @@ pub async fn check_dns(core: &Core, id: i64) -> CoreResult<DnsCheck> {
     } else {
         overall(&records, behind)
     };
+    // Stored for the "is it OK?" views, which never look anything up themselves.
+    sqlx::query("UPDATE domains SET dns_state = $2, dns_checked_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(status)
+        .execute(&core.db)
+        .await?;
     Ok(DnsCheck {
         domain: d.name,
         status,
