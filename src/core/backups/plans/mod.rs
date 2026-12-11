@@ -1,6 +1,6 @@
 //! Server backup plans (admin): one schedule that backs up many subscriptions and the panel
 //! itself to one destination, with retention and run history. docs/backup-plans.md
-mod due;
+pub mod due;
 mod run;
 #[cfg(test)]
 mod tests;

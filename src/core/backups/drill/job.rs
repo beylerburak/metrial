@@ -62,6 +62,39 @@ async fn backup_soon(core: &Core, subscription_id: i64, now: DateTime<Utc>) -> b
     (0..=3).any(|k| due_slot(&s, now + Duration::minutes(30 * k)).is_some())
 }
 
+/// Whether a server backup plan runs now or starts within the next [`PLAN_QUIET_MINUTES`]. A
+/// plan covers many subscriptions and an item that finds a test holding its lock is lost for the
+/// night, so no test starts in that window, whichever subscriptions the plan covers.
+async fn plan_soon(core: &Core, now: DateTime<Utc>) -> bool {
+    let running: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM backup_plan_runs WHERE status = 'running')",
+    )
+    .fetch_one(&core.db)
+    .await
+    .unwrap_or(true);
+    if running {
+        return true;
+    }
+    let Ok(plans) = super::super::plans::list(core).await else {
+        return true;
+    };
+    plan_starts_within(&plans, now, Duration::minutes(PLAN_QUIET_MINUTES))
+}
+
+/// Minutes before a plan run in which no restore test starts (a test of a large site can take
+/// most of an hour).
+const PLAN_QUIET_MINUTES: i64 = 120;
+
+fn plan_starts_within(
+    plans: &[super::super::plans::Plan],
+    now: DateTime<Utc>,
+    window: Duration,
+) -> bool {
+    plans
+        .iter()
+        .any(|p| super::super::plans::due::starts_within(p, now, window))
+}
+
 /// Called every minute by the backup ticker; never waits for a test.
 pub(in super::super) async fn tick(core: &Core) {
     if TICKS.fetch_add(1, Ordering::SeqCst) % SWEEP_EVERY == SWEEP_EVERY - 1 {
@@ -88,6 +121,9 @@ async fn next(core: &Core) -> CoreResult<()> {
         .into_iter()
         .filter(|s| due(s, now))
         .collect();
+    if plan_soon(core, now).await {
+        return Ok(());
+    }
     // Never tested first, then the longest ago.
     due_now.sort_by_key(|s| (s.last_finished_at, s.subscription_id));
     for s in due_now {

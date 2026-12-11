@@ -279,3 +279,22 @@ fn subscription_selection_and_overrides() {
     p.subscriptions = "none".into();
     assert!(targets(&p, &subs).is_empty());
 }
+
+#[test]
+fn starts_within_covers_the_quiet_window_before_a_run() {
+    use super::due::starts_within;
+    use chrono::TimeZone;
+    let p = plan("daily"); // 02:15 UTC
+    let at = |h, m| Utc.with_ymd_and_hms(2026, 12, 11, h, m, 0).unwrap();
+    let two_hours = chrono::Duration::minutes(120);
+    assert!(starts_within(&p, at(0, 30), two_hours));
+    assert!(
+        starts_within(&p, at(2, 40), two_hours),
+        "inside the running slot"
+    );
+    assert!(!starts_within(&p, at(23, 0), two_hours));
+    assert!(!starts_within(&p, at(4, 0), two_hours));
+    let mut off = plan("daily");
+    off.enabled = false;
+    assert!(!starts_within(&off, at(1, 0), two_hours));
+}

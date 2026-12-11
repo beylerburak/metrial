@@ -336,7 +336,7 @@ async fn item_done(core: &Core, item: i64, result: &CoreResult<Backup>) {
 }
 
 /// A per-subscription backup lock held by another run (a customer's own schedule, a manual
-/// backup): waited for, up to about ten minutes.
+/// backup, a restore test): waited for, up to about an hour.
 async fn with_lock_retry<F, Fut>(mut f: F) -> CoreResult<Backup>
 where
     F: FnMut() -> Fut,
@@ -346,7 +346,7 @@ where
     loop {
         match f().await {
             Err(CoreError::Conflict(m))
-                if m.starts_with("a backup operation is active") && tries < 20 =>
+                if m.starts_with("a backup operation is active") && tries < 120 =>
             {
                 tries += 1;
                 tokio::time::sleep(std::time::Duration::from_secs(30)).await;

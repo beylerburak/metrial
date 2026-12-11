@@ -173,7 +173,8 @@ databases**; the live site, its files and its databases are never touched.
 - **Weekly job.** The backup ticker tests one subscription at a time, low priority: a
   subscription with finished backups that has no passed test for 7 days (or a failed one for 24
   hours, never one for which a test is running). A subscription whose own backup schedule starts
-  within the next 90 minutes waits.
+  within the next 90 minutes waits, and no test starts while a backup plan runs or within the two
+  hours before one starts (a plan item that finds a test holding its lock waits up to an hour).
 - **Attention.** `backup.drill_failed` (critical, the latest finished test failed) and
   `backup.untested` (warning, no passed test for 14 days; counted from the first backup when
   there never was one). Only subscriptions with a finished backup, and only active ones.

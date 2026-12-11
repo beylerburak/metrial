@@ -62,3 +62,8 @@ pub fn next_run(p: &Plan, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     }
     None
 }
+
+/// Whether an enabled plan is in a due slot now or starts within `window`.
+pub fn starts_within(p: &Plan, now: DateTime<Utc>, window: Duration) -> bool {
+    p.enabled && (due_slot(p, now).is_some() || next_run(p, now).is_some_and(|t| t - now <= window))
+}
