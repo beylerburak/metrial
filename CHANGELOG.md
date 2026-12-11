@@ -9,6 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Restore test overview for admins and staff: which subscriptions' backups are proven
+  restorable, without opening each one. API `GET /api/backups/drills` (staff route, customers get
+  `403`), `metrial backup drills --all [--status failed|untested|passed]` (DOMAIN, STATE, TESTED, CHECKED), MCP
+  `backup_drill_overview`, and a **Restore tests** section on Tools & Settings › Backups: failed
+  first, then untested, then passed, with a state filter, the plans or own schedule that cover
+  each subscription, what the last test checked, and a "Test now" row action. The plans table
+  gets a **Restore tests** column (N failed, N untested, All passed). A subscription whose backups
+  were never tested counts as untested here from its first backup; the attention item
+  `backup.untested` still waits for 14 days.
 - Backup restore tests: `metrial backup drill <subscription>` (waits) and `metrial backup drills
   <subscription>`, API `POST /api/subscriptions/:id/backups/drill` (admin, staff) and `GET
   /api/subscriptions/:id/backups/drills`, MCP `backup_drill` and `backup_drill_list`, action

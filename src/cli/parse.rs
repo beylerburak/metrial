@@ -31,7 +31,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial stats resources <subscription>
        metrial uptime show <domain>
        metrial uptime set <domain> --enabled on|off [--https on|off] [--status 200] [--timeout-ms 5000]
-       metrial backup list|create|restore|download|remove|drill|drills|schedule|targets|quota|recovery-key|prune (see docs/backups.md)
+       metrial backup list|create|restore|download|remove|drill|drills [--all [--status failed|untested|passed]]|schedule|targets|quota|recovery-key|prune (see docs/backups.md)
        metrial backup-destination list|show|add|update|remove|test|connect-google (see docs/backup-destinations.md)
        metrial backup-repo snapshots|extract <repository folder> --password-file <file> [--output <new folder>]
        metrial backup-plan list|show|add|update|remove|enable|disable|run|runs|run-show|recover (see docs/backup-plans.md)

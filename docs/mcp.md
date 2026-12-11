@@ -45,7 +45,13 @@ into throwaway databases and runs in the background. Poll `backup_drill_list` (`
 `failed`), the backup tested, what was checked (`chunks`, `files`, `mail_messages`, `databases`
 with `tables` and `rows`) and the `error` of a failed one. A failed test also shows up in
 `attention_list` as `backup.drill_failed`, and backups no test passed for 14 days as
-`backup.untested`. See [backups](backups.md#restore-tests).
+`backup.untested`.
+
+`backup_drill_overview` (no arguments; admin and staff, read only) lists the restore test state of
+every active subscription that has a finished backup, worst first: `state` (`failed`, `untested`,
+`ok`), `last_status`, `last_finished_at`, `checked`, `error`, `running`, `plans` (the enabled
+backup plans, `id` and `name`, that cover it) and `own_schedule`. See
+[backups](backups.md#restore-tests).
 
 ## Command line client
 

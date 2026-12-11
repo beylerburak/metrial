@@ -2,6 +2,7 @@ import { Page } from "@/components/shared/page"
 import { useMessages } from "@/i18n"
 
 import { DestinationsSection } from "../components/destinations-section"
+import { DrillOverviewSection } from "../components/drill-overview-section"
 import { GoogleClientSection } from "../components/google-client-section"
 import { PlansSection } from "../components/plans-section"
 import { backupsMessages } from "../messages"
@@ -17,6 +18,7 @@ export function BackupStoragePage() {
   return (
     <Page title={p.title} description={p.description}>
       <PlansSection />
+      <DrillOverviewSection />
       <DestinationsSection />
       <GoogleClientSection />
     </Page>

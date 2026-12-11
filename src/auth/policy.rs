@@ -169,6 +169,8 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/php/versions", Own),
     // Restore tests of a subscription's backups: starting one.
     ("POST", "/subscriptions/{id}/backups/drill", Subscription),
+    // ... and the overview of every subscription's (core refuses customers).
+    ("GET", "/backups/drills", Own),
     // Threshold alerts: they go to the server-wide notification channels, so not for customers.
     ("*", "/subscriptions/{id}/monitors", Subscription),
     ("*", "/monitors/{id}", Own),
@@ -635,6 +637,7 @@ pub(crate) mod tests {
             "POST /subscriptions/{id}/resume",
             "POST /subscriptions/{id}/suspend",
             "POST /subscriptions/{id}/backups/drill",
+            "GET /backups/drills",
             "PUT /subscriptions/{id}/tags",
             "GET /server/overview",
             "GET /server/status",

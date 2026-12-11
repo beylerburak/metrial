@@ -36,6 +36,7 @@ const SWITCHES: &[&str] = &[
     "value-stdin",
     "rollback",
     "attention",
+    "all",
 ];
 
 #[derive(Debug, Default)]

@@ -161,3 +161,11 @@ pub async fn drills(
         backups::drills(&core, id, q.limit.unwrap_or(backups::DRILL_LIMIT)).await?,
     ))
 }
+
+/// The restore tests of every active subscription with a backup, worst first (admin and staff).
+pub async fn drill_overview(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+) -> ApiResult<Json<Vec<backups::DrillOverview>>> {
+    Ok(Json(backups::drill_overview(&core, &actor).await?))
+}

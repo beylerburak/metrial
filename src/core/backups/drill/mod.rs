@@ -5,6 +5,7 @@
 //! or the customer's databases. docs/backups.md
 mod check;
 mod job;
+mod overview;
 mod scratch;
 mod space;
 mod sql;
@@ -17,6 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 pub(super) use job::{recover, tick};
+pub use overview::{DrillOverview, drill_overview};
 pub use scratch::sweep as sweep_drill_databases;
 pub use status::{DrillStatus, Finding, drill_status, finding};
 

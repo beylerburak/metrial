@@ -17,8 +17,8 @@ use crate::hosting::files::Limits;
 use crate::privsep::ops::files::FilesOp;
 use chrono::{DateTime, Utc};
 pub use drill::{
-    BackupDrill, DEFAULT_LIMIT as DRILL_LIMIT, DrillStatus, Finding as DrillFinding, drill_status,
-    drills, finding as drill_finding, get_drill, start_drill,
+    BackupDrill, DEFAULT_LIMIT as DRILL_LIMIT, DrillOverview, DrillStatus, Finding as DrillFinding,
+    drill_overview, drill_status, drills, finding as drill_finding, get_drill, start_drill,
 };
 pub use incremental::{Collected, RecoveryKey, collect, offline, recovery_key};
 pub use quota::{Quota, quota};

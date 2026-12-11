@@ -113,6 +113,7 @@ pub fn router() -> Router<AppState> {
         .route("/subscriptions/{id}/terminal", get(access::terminal))
         .route("/backups", get(backups::list).post(backups::create))
         .route("/backups/restore", post(backups::restore))
+        .route("/backups/drills", get(backups::drill_overview))
         .route("/subscriptions/{id}/backup-quota", get(backups::quota))
         .route("/backup-targets", get(backups::targets))
         .route("/backups/{id}", delete(backups::remove))
