@@ -56,6 +56,7 @@ export const drillMessages = defineMessages({
       ok: "Passed",
       failed: "Failed",
       untested: "Not tested",
+      stale: "Outdated",
     },
     rows: {
       last: "Last test",
@@ -118,6 +119,7 @@ export const drillMessages = defineMessages({
       ok: "Başarılı",
       failed: "Başarısız",
       untested: "Test edilmedi",
+      stale: "Eskimiş",
     },
     rows: {
       last: "Son test",

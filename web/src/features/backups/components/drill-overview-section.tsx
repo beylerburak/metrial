@@ -65,7 +65,17 @@ export function DrillOverviewSection() {
       header: o.columns.lastTest,
       width: "max-content",
       sortValue: (r) => r.state,
-      cell: (r) => <DrillBadge status={r.running ? "running" : r.state} />,
+      cell: (r) => (
+        <DrillBadge
+          status={
+            r.running
+              ? "running"
+              : r.state === "untested" && r.last_status === "ok"
+                ? "stale"
+                : r.state
+          }
+        />
+      ),
     },
     {
       id: "tested",
