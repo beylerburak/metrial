@@ -130,9 +130,14 @@ fn overall(records: &[RecordCheck], behind_cloudflare: bool) -> &'static str {
         return "cloudflare";
     }
     let count = |s: &str| records.iter().filter(|r| r.status == s).count();
-    // A record on Cloudflare while another name is not: not this server either.
-    let elsewhere = count("mismatch") + count("cloudflare");
-    match (count("ok"), elsewhere, count("missing")) {
+    // Some names through Cloudflare, the others straight here (a proxied apex with a direct
+    // `www.`): every name reaches this server.
+    if count("cloudflare") > 0 && count("mismatch") == 0 && count("missing") == 0 {
+        return "cloudflare";
+    }
+    // A name on Cloudflare reaches this server through it.
+    let reach = count("ok") + count("cloudflare");
+    match (reach, count("mismatch"), count("missing")) {
         (_, 0, 0) => "ok",
         (_, m, _) if m > 0 => "mismatch",
         (0, 0, _) => "missing",
@@ -259,6 +264,15 @@ mod tests {
         assert_eq!(overall(&[rc("missing")], false), "missing");
         assert_eq!(overall(&[rc("ok"), rc("mismatch")], false), "mismatch");
         assert_eq!(overall(&[rc("cloudflare")], true), "cloudflare");
+        assert_eq!(overall(&[rc("cloudflare"), rc("ok")], false), "cloudflare");
+        assert_eq!(
+            overall(&[rc("cloudflare"), rc("mismatch")], false),
+            "mismatch"
+        );
+        assert_eq!(
+            overall(&[rc("cloudflare"), rc("missing")], false),
+            "partial"
+        );
     }
 
     #[test]
