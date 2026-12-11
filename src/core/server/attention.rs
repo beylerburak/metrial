@@ -545,7 +545,8 @@ async fn certificates(
         let days = (c.expires_at - now).num_days();
         let (kind, severity) = match (&c.last_renewal_error, c.expires_at <= now) {
             (_, true) => ("certificate.expired", "critical"),
-            (Some(_), false) => ("certificate.renew_failed", "critical"),
+            // A failure only counts while the panel is meant to renew it.
+            (Some(_), false) if c.auto_renew => ("certificate.renew_failed", "critical"),
             (None, false) if days <= CERT_WARNING_DAYS => ("certificate.expiring", "warning"),
             _ => continue,
         };

@@ -130,8 +130,9 @@ pub struct ReplaceReport {
 /// entry; a failed Let's Encrypt attempt keeps the self-signed certificate and its error.
 pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport> {
     crate::core::access::require_admin(actor)?;
-    let rows: Vec<(i64, String, chrono::DateTime<Utc>, String)> = sqlx::query_as(
-        "SELECT c.domain_id, d.name, c.expires_at, d.acme_challenge FROM certificates c
+    let rows: Vec<(i64, String, chrono::DateTime<Utc>, String, bool)> = sqlx::query_as(
+        "SELECT c.domain_id, d.name, c.expires_at, d.acme_challenge, c.auto_renew
+         FROM certificates c
          JOIN domains d ON d.id = c.domain_id
          WHERE c.source = 'selfsigned' ORDER BY d.name",
     )
@@ -141,7 +142,25 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
         checked: rows.len(),
         ..Default::default()
     };
-    for (id, name, expires_at, challenge) in rows {
+    for (id, name, expires_at, challenge, auto_renew) in rows {
+        // Automatic renewal off (a mail-only domain, a site served elsewhere): the self-signed
+        // certificate is only kept fresh, Let's Encrypt is never asked.
+        if !auto_renew {
+            if expires_at - Utc::now() < chrono::Duration::days(RENEW_BELOW_DAYS) {
+                let mut log = Entry::new("ssl.self_signed");
+                log.set_target("domain", id);
+                log.label(&name);
+                let result = async {
+                    let _guard = TLS.lock().await;
+                    install_generated(core, id, None).await
+                }
+                .await;
+                if log.finish(core, actor, result).await.is_ok() {
+                    report.regenerated.push(name);
+                }
+            }
+            continue;
+        }
         let dns = check_dns(core, id).await.ok();
         // A dns-01 domain needs no DNS pointing here: its order never reaches the server.
         let mut points_here =

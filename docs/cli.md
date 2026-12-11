@@ -374,7 +374,7 @@ A subscription has its main domain plus additional **domains**, **subdomains** (
 | `POST /api/import/sources/:id/plan`, `POST /api/import/sources/:id/runs` | Plan one `{key, options?}`; start runs `{keys, options?}` (answers `[{key, run, error}]`). |
 | `GET /api/import/runs[?source_id=]`, `GET /api/import/runs/:id`, `POST /api/import/runs/:id/cancel`, `POST /api/import/runs/:id/resume` | Runs with steps, logs and the cutover checklist. |
 | `PUT /api/domains/:id/ssl` | Upload `{private_key, certificate}` (PEM). |
-| `PATCH /api/domains/:id/ssl` | `{force_https?, hsts?, http3?, auto_renew?}`. |
+| `PATCH /api/domains/:id/ssl` | `{force_https?, hsts?, http3?, auto_renew?}`. With `auto_renew` off a temporary self-signed certificate is only regenerated, never replaced by Let's Encrypt, and a stored renewal error raises no attention item (mail-only domains, sites served elsewhere). |
 | `DELETE /api/domains/:id/ssl` | Remove the certificate, `{"confirm": "<name>"}`. |
 | `GET /api/certificates` | All certificates, soonest expiry first. |
 
