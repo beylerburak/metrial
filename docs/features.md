@@ -89,9 +89,10 @@ attention items (`src/core/server/attention.rs`).
     enabled backup plan and has no succeeded backup for 7 days (never: once the subscription is
     older than 7 days). Not listed when `backup.failed` already is.
   - `dns.not_here`: warning, a served (non-redirect) domain whose last DNS check found it
-    `partial`, `mismatch` or `missing`. `domains.dns_state` is written by the DNS check (UI, CLI,
+    `partial` or `mismatch` (a name pointing elsewhere). `domains.dns_state` is written by the DNS check (UI, CLI,
     MCP, the hourly self-signed pass) and by an hourly pass over all served domains; no lookup
-    happens when attention is read. Proxied (`cloudflare`) and unconfigured are fine.
+    happens when attention is read. Proxied (`cloudflare`, also an apex through Cloudflare with
+    a direct `www.`), unconfigured and `missing` (no web record: mail-only domains) are fine.
   - `backup.drill_failed`: critical, the latest finished restore test of the subscription failed
     (`error` says why). `backup.untested`: warning, no restore test passed for 14 days (`at` is
     the last passed test; none: counted from the first backup). Only subscriptions with a

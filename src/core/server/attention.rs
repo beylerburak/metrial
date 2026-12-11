@@ -292,7 +292,8 @@ pub fn backup_is_stale(
 /// `cloudflare` (proxied), `unconfigured` (the panel does not know its address) and "never
 /// checked" are not a finding.
 pub fn dns_is_off(state: Option<&str>) -> bool {
-    matches!(state, Some("partial" | "mismatch" | "missing"))
+    // `missing` (no web record at all) is a choice: mail-only domains, a holder of other sites.
+    matches!(state, Some("partial" | "mismatch"))
 }
 
 /// An enabled uptime check whose latest result is down.
@@ -850,7 +851,7 @@ async fn dns(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult
         "SELECT d.id, d.name, d.subscription_id, s.domain, d.dns_state, d.dns_checked_at
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
          WHERE d.kind <> 'redirect' AND s.status = 'active'
-           AND d.dns_state IN ('partial', 'mismatch', 'missing')
+           AND d.dns_state IN ('partial', 'mismatch')
            AND ($1::bigint[] IS NULL OR s.id = ANY($1))
          ORDER BY s.id, d.id",
     )
@@ -997,10 +998,10 @@ mod tests {
 
     #[test]
     fn only_a_wrong_dns_state_is_a_finding() {
-        for s in ["partial", "mismatch", "missing"] {
+        for s in ["partial", "mismatch"] {
             assert!(dns_is_off(Some(s)), "{s}");
         }
-        for s in ["ok", "cloudflare", "unconfigured", ""] {
+        for s in ["ok", "cloudflare", "unconfigured", "missing", ""] {
             assert!(!dns_is_off(Some(s)), "{s}");
         }
         assert!(!dns_is_off(None));
