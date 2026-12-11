@@ -235,7 +235,7 @@ A server is its host and port (case-insensitive; `localhost`, `127.0.0.1` and `:
 | Env | Meaning |
 |---|---|
 | `METRIAL_MYSQL_ADMIN_URL` | fallback when no MariaDB/MySQL server is set in the panel, e.g. `mysql://root:pw@127.0.0.1:3306/` |
-| `METRIAL_MYSQL_USER_HOST` | host part of created accounts (default `localhost`) |
+| `METRIAL_MYSQL_USER_HOST` | host part of created accounts (default `localhost`). The panel's own accounts (temporary dump/import logins, restore test databases) are made for the address the server sees the panel at when that is not `localhost` (MariaDB in a container, on another machine); customers' accounts keep this setting |
 | `METRIAL_PG_ADMIN_URL` | fallback when no PostgreSQL server is set in the panel, e.g. `postgres://postgres:pw@127.0.0.1:5432/postgres` |
 | `METRIAL_MYSQLDUMP`, `METRIAL_MYSQL_CLI`, `METRIAL_PG_DUMP`, `METRIAL_PSQL` | client programs (default: on `PATH`) |
 

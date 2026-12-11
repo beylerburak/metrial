@@ -261,14 +261,10 @@ async fn stream_with<R: AsyncRead + Unpin>(
     })?;
     let ImportClient { stderr, session } = client;
     let errors = tokio::spawn(async move {
-        let Ok(mut pipe) = pipe::Receiver::from_file(std::fs::File::from(stderr)) else {
-            return String::new();
-        };
-        let mut head = Vec::new();
-        let _ = (&mut pipe).take(64 * 1024).read_to_end(&mut head).await;
-        // Keep draining so the client never blocks on a full pipe.
-        let _ = tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await;
-        String::from_utf8_lossy(&head).into_owned()
+        match pipe::Receiver::from_file(std::fs::File::from(stderr)) {
+            Ok(pipe) => read_errors(pipe).await,
+            Err(_) => String::new(),
+        }
     });
     let mut sender = pipe::Sender::from_file(std::fs::File::from(write))?;
     let copied = feed(&mut sql, &mut sender, extensions).await;
@@ -296,6 +292,45 @@ async fn stream_with<R: AsyncRead + Unpin>(
     }
 }
 
+/// How much of a client's error output is kept: its start and its end; what lies between is
+/// dropped (the cause of a failure is at the end, behind the statement some clients echo).
+const ERROR_HEAD: usize = 16 * 1024;
+const ERROR_TAIL: usize = 48 * 1024;
+
+/// Reads a client's error output to its end (so the client never blocks on a full pipe) and
+/// keeps its first [`ERROR_HEAD`] and last [`ERROR_TAIL`] bytes. MariaDB's client echoes the
+/// statement it failed on, which can be megabytes of `INSERT` data, before its `ERROR` line.
+async fn read_errors<R: AsyncRead + Unpin>(mut input: R) -> String {
+    let mut head = Vec::new();
+    let _ = (&mut input)
+        .take(ERROR_HEAD as u64)
+        .read_to_end(&mut head)
+        .await;
+    let mut tail: Vec<u8> = Vec::new();
+    let mut dropped = false;
+    let mut chunk = vec![0u8; 16 * 1024];
+    while let Ok(n) = input.read(&mut chunk).await {
+        if n == 0 {
+            break;
+        }
+        tail.extend_from_slice(&chunk[..n]);
+        if tail.len() > 2 * ERROR_TAIL {
+            tail.drain(..tail.len() - ERROR_TAIL);
+            dropped = true;
+        }
+    }
+    if tail.len() > ERROR_TAIL {
+        tail.drain(..tail.len() - ERROR_TAIL);
+        dropped = true;
+    }
+    let mut text = String::from_utf8_lossy(&head).into_owned();
+    if dropped {
+        text.push('\n');
+    }
+    text.push_str(&String::from_utf8_lossy(&tail));
+    text
+}
+
 /// An anonymous pipe, close-on-exec on both ends.
 fn new_pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
     use std::os::fd::FromRawFd;
@@ -313,9 +348,23 @@ fn new_pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
     })
 }
 
-/// First lines of a client error, enough to show the cause.
+/// A MariaDB/MySQL client's error line (`ERROR 1064 (42000) at line 7: ...`).
+fn is_mysql_error(line: &str) -> bool {
+    line.strip_prefix("ERROR ")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// First lines of a client error, enough to show the cause. MariaDB's client prints a warning
+/// about its own options and echoes the statement it failed on before the `ERROR` line: the
+/// excerpt starts at that line when there is one.
 fn short(msg: &str) -> String {
-    let text: String = msg.lines().take(5).collect::<Vec<_>>().join("\n");
+    let from = msg.lines().position(is_mysql_error).unwrap_or(0);
+    let text: String = msg
+        .lines()
+        .skip(from)
+        .take(5)
+        .collect::<Vec<_>>()
+        .join("\n");
     text.chars().take(600).collect()
 }
 
@@ -352,6 +401,52 @@ mod tests {
             host: "127.0.0.1".into(),
             port: 3306,
         }
+    }
+
+    /// What MariaDB's client writes for a statement it cannot run: a warning about its options,
+    /// the statement, then the error.
+    fn mariadb_failure(statement: &str) -> String {
+        format!(
+            "WARNING: option --ssl-verify-server-cert is disabled\n--------------\n{statement}\n\
+             --------------\n\nERROR 1064 (42000) at line 246: You have an error in your SQL \
+             syntax; near 'SYNTAX (\n  `id` int(11) NOT NULL' at line 1\n"
+        )
+    }
+
+    #[test]
+    fn the_excerpt_of_a_client_error_starts_at_its_error_line() {
+        let msg = mariadb_failure("CREATE TABLE t BOGUS SYNTAX (\n  `id` int(11) NOT NULL,\n  x");
+        let text = short(&msg);
+        assert!(text.starts_with("ERROR 1064 (42000) at line 246"), "{text}");
+        assert!(!text.contains("CREATE TABLE") && !text.contains("WARNING"));
+        // Other clients' messages are cut as before.
+        let psql = "psql:/tmp/x.sql:3: ERROR:  relation \"t\" does not exist\nLINE 1: SELECT\n";
+        assert_eq!(short(psql), psql.trim_end());
+        assert_eq!(short("runuser: no such file"), "runuser: no such file");
+        let many = (1..=9).map(|i| format!("line {i}\n")).collect::<String>();
+        assert_eq!(short(&many).lines().count(), 5);
+        assert!(!is_mysql_error("ERROR: 1064"));
+        assert!(!is_mysql_error("ERROR in the data"));
+        assert!(is_mysql_error("ERROR 2002 (HY000): Can't connect"));
+    }
+
+    #[tokio::test]
+    async fn the_error_output_keeps_its_end_behind_a_huge_statement() {
+        // Small output is kept whole.
+        let small = mariadb_failure("CREATE TABLE t (a int)");
+        assert_eq!(read_errors(small.as_bytes()).await, small);
+        // A statement of megabytes (an `INSERT`) is echoed before the error: the start and the
+        // end are kept, the middle is not.
+        let big = mariadb_failure(&format!(
+            "INSERT INTO t VALUES {}",
+            "(1,'xxxxxxxx'),".repeat(400_000)
+        ));
+        assert!(big.len() > 5_000_000);
+        let kept = read_errors(big.as_bytes()).await;
+        assert!(kept.len() <= ERROR_HEAD + ERROR_TAIL + 1, "{}", kept.len());
+        assert!(kept.starts_with("WARNING: option"));
+        let text = short(&kept);
+        assert!(text.starts_with("ERROR 1064 (42000) at line 246"), "{text}");
     }
 
     /// Points the helper's `mysql` at a script that stores its input and then marks completion.
