@@ -279,6 +279,29 @@ async fn server_hosts(core: &Core) -> Vec<String> {
         .collect()
 }
 
+/// Replaces the host of every `'user'@'host'` account in `text` (a server names the address it
+/// saw the panel connect from, which is an internal one).
+fn hide_account_hosts(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("@'") {
+        let after = &rest[at + 2..];
+        match after.find('\'') {
+            Some(end) if !after[..end].contains('\n') => {
+                out.push_str(&rest[..at]);
+                out.push_str("@'the database server'");
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..at + 2]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Error text for the stored result (customers read it): at most a few lines, with the name of
 /// the scratch database and the database servers' host names left out.
 fn clean(text: &str, hosts: &[String]) -> String {
@@ -306,6 +329,7 @@ fn clean(text: &str, hosts: &[String]) -> String {
     for host in hosts.iter().filter(|h| !h.is_empty()) {
         out = out.replace(host.as_str(), "the database server");
     }
+    let out = hide_account_hosts(&out);
     // A client echoes the statement it choked on around its `ERROR` line: keep the first line
     // (what was being restored) and the error lines.
     let kept: Vec<&str> = out
@@ -456,6 +480,16 @@ mod tests {
         assert!(!cleaned.contains("mt_drill_"), "{cleaned}");
         assert!(!cleaned.contains("internal.example"), "{cleaned}");
         assert!(cleaned.contains("the test database"), "{cleaned}");
+        // The address the server saw the panel at is not shown either.
+        let seen = clean(
+            "Access denied for user 'x'@'172.17.0.1' (using password: YES)",
+            &[],
+        );
+        assert_eq!(
+            seen,
+            "Access denied for user 'x'@'the database server' (using password: YES)"
+        );
+        assert_eq!(clean("mail me@'x", &[]), "mail me@'x");
         // Something that only starts like a scratch name stays.
         assert_eq!(
             clean("mt_drill_x and mt_drill_", &[]),

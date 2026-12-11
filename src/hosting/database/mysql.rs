@@ -30,6 +30,26 @@ enum TempRights {
     Dump,
 }
 
+/// `` `user`@'host' ``; the host passed [`valid_user_host`] (or is the configured one).
+fn account_at(name: &str, host: &str) -> String {
+    format!("{}@'{host}'", quote_mysql(name))
+}
+
+/// Which host an account of the panel's own is made for: the configured `localhost` follows
+/// the address the server sees the panel at (`seen`, the host part of `USER()`) when that is
+/// a valid host of another name; anything else configured stays as it is.
+fn panel_host_for(configured: &str, seen: &str) -> String {
+    if configured == "localhost"
+        && seen != "localhost"
+        && valid_user_host(seen)
+        && !seen.contains('%')
+    {
+        seen.to_string()
+    } else {
+        configured.to_string()
+    }
+}
+
 /// Account host: `localhost`, an IP, or a `%` pattern. It is inlined into SQL as a literal.
 fn valid_user_host(h: &str) -> bool {
     !h.is_empty()
@@ -69,10 +89,10 @@ impl MysqlEngine {
         format!("WITH MAX_USER_CONNECTIONS {connection_limit}")
     }
 
-    fn create_user_sql(&self, name: &str, password: &str, connection_limit: u32) -> String {
+    fn create_user_sql(host: &str, name: &str, password: &str, connection_limit: u32) -> String {
         format!(
             "CREATE USER {} IDENTIFIED BY '{password}' {}",
-            self.account(name),
+            account_at(name, host),
             Self::limit_clause(connection_limit)
         )
     }
@@ -124,7 +144,36 @@ impl MysqlEngine {
     }
 
     fn account(&self, name: &str) -> String {
-        format!("{}@'{}'", quote_mysql(name), self.user_host)
+        account_at(name, &self.user_host)
+    }
+
+    /// The host part for the panel's own accounts (temporary logins, restore test databases):
+    /// the configured one, except that `localhost` becomes the host the server sees the panel
+    /// connect from when that is another one (a server reached over TCP, in a container or on
+    /// another machine, never matches an account made for `localhost`). Never wider than the
+    /// one address. Customers' own accounts keep the configured host.
+    async fn panel_host(&self, conn: &mut MySqlConnection) -> Result<String, DbError> {
+        let seen: String =
+            sqlx::query_scalar("SELECT CAST(SUBSTRING_INDEX(USER(), '@', -1) AS CHAR)")
+                .fetch_one(&mut *conn)
+                .await?;
+        Ok(panel_host_for(&self.user_host, &seen))
+    }
+
+    /// Drops the account `user` whatever its host is (a name made by the panel is unique), and
+    /// ends its connections (`DROP USER` leaves open ones running).
+    async fn drop_everywhere(conn: &mut MySqlConnection, user: &str) -> Result<(), DbError> {
+        let hosts: Vec<String> =
+            sqlx::query_scalar("SELECT CAST(Host AS CHAR) FROM mysql.user WHERE User = ?")
+                .bind(user)
+                .fetch_all(&mut *conn)
+                .await?;
+        for host in hosts.iter().filter(|h| valid_user_host(h)) {
+            super::raw_sql(&format!("DROP USER IF EXISTS {}", account_at(user, host)))
+                .execute(&mut *conn)
+                .await?;
+        }
+        Self::kill_connections(conn, user).await
     }
 
     async fn exists(conn: &mut MySqlConnection, name: &str) -> Result<bool, DbError> {
@@ -154,6 +203,7 @@ impl MysqlEngine {
                 "--single-transaction",
                 "--routines",
                 "--triggers",
+                "--events",
                 "--no-tablespaces",
                 "--default-character-set=utf8mb4",
                 "--",
@@ -173,27 +223,27 @@ impl MysqlEngine {
         temp::adminer_server(&self.admin.host, self.admin.port.unwrap_or(3306))
     }
 
-    fn create_temp_user_sql(&self, user: &str, password: &str) -> String {
+    fn create_temp_user_sql(&self, host: &str, user: &str, password: &str) -> String {
         format!(
             "CREATE USER {} IDENTIFIED BY '{password}' WITH MAX_USER_CONNECTIONS {}",
-            self.account(user),
+            account_at(user, host),
             temp::MAX_TEMP_CONNECTIONS
         )
     }
 
     /// Same rights on the one database as the customer's own account.
-    fn grant_temp_sql(&self, user: &str, db: &str) -> String {
+    fn grant_temp_sql(&self, host: &str, user: &str, db: &str) -> String {
         format!(
             "GRANT ALL PRIVILEGES ON {}.* TO {}",
             quote_mysql(&escape_like(db)),
-            self.account(user)
+            account_at(user, host)
         )
     }
 
     /// What a dump needs on the one database and nothing else (no write, no DDL, no grants):
     /// read the data, views, triggers, events, and lock tables, plus the right to see stored
     /// routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL; a dump never calls them).
-    fn grant_dump_sql(&self, user: &str, db: &str, mariadb: bool) -> String {
+    fn grant_dump_sql(&self, host: &str, user: &str, db: &str, mariadb: bool) -> String {
         let routines = if mariadb {
             "SHOW CREATE ROUTINE"
         } else {
@@ -202,7 +252,7 @@ impl MysqlEngine {
         format!(
             "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, {routines} ON {}.* TO {}",
             quote_mysql(&escape_like(db)),
-            self.account(user)
+            account_at(user, host)
         )
     }
 
@@ -237,21 +287,22 @@ impl MysqlEngine {
         if dbs == 0 {
             return Err(DbError::NotFound(db.into()));
         }
-        super::raw_sql(&self.create_temp_user_sql(&user, &password))
+        let host = self.panel_host(&mut conn).await?;
+        super::raw_sql(&self.create_temp_user_sql(&host, &user, &password))
             .execute(&mut conn)
             .await?;
         let grant = match rights {
-            TempRights::Full => self.grant_temp_sql(&user, db),
+            TempRights::Full => self.grant_temp_sql(&host, &user, db),
             TempRights::Dump => {
                 let version: String = sqlx::query_scalar("SELECT CAST(VERSION() AS CHAR)")
                     .fetch_one(&mut conn)
                     .await?;
                 let mariadb = version.to_ascii_lowercase().contains("mariadb");
-                self.grant_dump_sql(&user, db, mariadb)
+                self.grant_dump_sql(&host, &user, db, mariadb)
             }
         };
         if let Err(e) = super::raw_sql(&grant).execute(&mut conn).await {
-            let _ = super::raw_sql(&format!("DROP USER IF EXISTS {}", self.account(&user)))
+            let _ = super::raw_sql(&format!("DROP USER IF EXISTS {}", account_at(&user, &host)))
                 .execute(&mut conn)
                 .await;
             return Err(e.into());
@@ -270,22 +321,96 @@ impl MysqlEngine {
     pub async fn drop_temp(&self, user: &str) -> Result<(), DbError> {
         temp::check_name(user)?;
         let mut conn = self.connect().await?;
-        super::raw_sql(&format!("DROP USER IF EXISTS {}", self.account(user)))
-            .execute(&mut conn)
-            .await?;
+        Self::drop_everywhere(&mut conn, user).await
+    }
+
+    /// Ends every connection of the account `user` (`DROP USER` leaves open ones running).
+    async fn kill_connections(conn: &mut MySqlConnection, user: &str) -> Result<(), DbError> {
         let ids: Vec<u64> = sqlx::query_scalar(
             "SELECT CAST(id AS UNSIGNED) FROM information_schema.processlist WHERE user = ?",
         )
         .bind(user)
-        .fetch_all(&mut conn)
+        .fetch_all(&mut *conn)
         .await?;
         for id in ids {
             // The connection may have ended meanwhile.
             let _ = super::raw_sql(&format!("KILL {id}"))
-                .execute(&mut conn)
+                .execute(&mut *conn)
                 .await;
         }
         Ok(())
+    }
+
+    /// Ends the connections of a restore test's scratch account, so a client still importing
+    /// into an abandoned scratch database stops instead of holding its tables (and blocking
+    /// the `DROP DATABASE` that follows). Only names made by `drill::new_name` are accepted.
+    pub(super) async fn kill_drill_connections(&self, user: &str) -> Result<(), DbError> {
+        super::drill::check_name(user)?;
+        let mut conn = self.connect().await?;
+        Self::kill_connections(&mut conn, user).await
+    }
+
+    /// A database with its account (rights on that database only). The account's host is the
+    /// configured one, or the panel's own (see [`Self::panel_host`]) for a restore test's
+    /// scratch database.
+    pub(super) async fn create_for(
+        &self,
+        owner: &str,
+        suffix: &str,
+        connection_limit: u32,
+        panel: bool,
+    ) -> Result<CreatedDatabase, DbError> {
+        let db = name::full_name(owner, suffix)?;
+        let password = name::generate_password();
+        let mut conn = self.connect().await?;
+        if Self::exists(&mut conn, &db).await? {
+            return Err(DbError::AlreadyExists(db));
+        }
+        let host = if panel {
+            self.panel_host(&mut conn).await?
+        } else {
+            self.user_host.clone()
+        };
+        let q = quote_mysql(&db);
+        let account = account_at(&db, &host);
+        super::raw_sql(&format!(
+            "CREATE DATABASE {q} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        ))
+        .execute(&mut conn)
+        .await?;
+        let setup = async {
+            super::raw_sql(&Self::create_user_sql(
+                &host,
+                &db,
+                &password,
+                connection_limit,
+            ))
+            .execute(&mut conn)
+            .await?;
+            // `_` is a wildcard in GRANT database names; escape it so only this database matches.
+            let grant_db = quote_mysql(&escape_like(&db));
+            super::raw_sql(&format!(
+                "GRANT ALL PRIVILEGES ON {grant_db}.* TO {account}"
+            ))
+            .execute(&mut conn)
+            .await?;
+            Ok::<(), sqlx::Error>(())
+        };
+        if let Err(e) = setup.await {
+            let _ = super::raw_sql(&format!("DROP USER IF EXISTS {account}"))
+                .execute(&mut conn)
+                .await;
+            let _ = super::raw_sql(&format!("DROP DATABASE IF EXISTS {q}"))
+                .execute(&mut conn)
+                .await;
+            return Err(e.into());
+        }
+        Ok(CreatedDatabase {
+            engine: Engine::Mysql,
+            user: db.clone(),
+            name: db,
+            password,
+        })
     }
 
     /// Every temporary account on the server (expired or not).
@@ -389,47 +514,8 @@ impl DatabaseEngine for MysqlEngine {
         suffix: &str,
         connection_limit: u32,
     ) -> Result<CreatedDatabase, DbError> {
-        let db = name::full_name(owner, suffix)?;
-        let password = name::generate_password();
-        let mut conn = self.connect().await?;
-        if Self::exists(&mut conn, &db).await? {
-            return Err(DbError::AlreadyExists(db));
-        }
-        let q = quote_mysql(&db);
-        let account = self.account(&db);
-        super::raw_sql(&format!(
-            "CREATE DATABASE {q} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-        ))
-        .execute(&mut conn)
-        .await?;
-        let setup = async {
-            super::raw_sql(&self.create_user_sql(&db, &password, connection_limit))
-                .execute(&mut conn)
-                .await?;
-            // `_` is a wildcard in GRANT database names; escape it so only this database matches.
-            let grant_db = quote_mysql(&escape_like(&db));
-            super::raw_sql(&format!(
-                "GRANT ALL PRIVILEGES ON {grant_db}.* TO {account}"
-            ))
-            .execute(&mut conn)
-            .await?;
-            Ok::<(), sqlx::Error>(())
-        };
-        if let Err(e) = setup.await {
-            let _ = super::raw_sql(&format!("DROP USER IF EXISTS {account}"))
-                .execute(&mut conn)
-                .await;
-            let _ = super::raw_sql(&format!("DROP DATABASE IF EXISTS {q}"))
-                .execute(&mut conn)
-                .await;
-            return Err(e.into());
-        }
-        Ok(CreatedDatabase {
-            engine: Engine::Mysql,
-            user: db.clone(),
-            name: db,
-            password,
-        })
+        self.create_for(owner, suffix, connection_limit, false)
+            .await
     }
 
     async fn set_connection_limit(
@@ -503,10 +589,7 @@ impl DatabaseEngine for MysqlEngine {
         super::raw_sql(&format!("DROP DATABASE IF EXISTS {}", quote_mysql(db)))
             .execute(&mut conn)
             .await?;
-        super::raw_sql(&format!("DROP USER IF EXISTS {}", self.account(db)))
-            .execute(&mut conn)
-            .await?;
-        Ok(())
+        Self::drop_everywhere(&mut conn, db).await
     }
 
     async fn dump_session(&self, owner: &str, db: &str) -> Result<DumpSession, DbError> {
@@ -583,7 +666,7 @@ mod tests {
     #[test]
     fn accounts_are_created_with_the_connection_limit() {
         assert_eq!(
-            engine().create_user_sql("m1_a", "pw", 20),
+            MysqlEngine::create_user_sql("localhost", "m1_a", "pw", 20),
             "CREATE USER `m1_a`@'localhost' IDENTIFIED BY 'pw' WITH MAX_USER_CONNECTIONS 20"
         );
     }
@@ -591,7 +674,7 @@ mod tests {
     #[test]
     fn the_connection_limit_is_the_given_one() {
         assert_eq!(
-            engine().create_user_sql("m1_a", "pw", 40),
+            MysqlEngine::create_user_sql("localhost", "m1_a", "pw", 40),
             "CREATE USER `m1_a`@'localhost' IDENTIFIED BY 'pw' WITH MAX_USER_CONNECTIONS 40"
         );
         assert_eq!(
@@ -614,17 +697,46 @@ mod tests {
     }
 
     #[test]
+    fn the_panels_accounts_follow_the_address_the_server_sees() {
+        // On the server itself nothing changes.
+        assert_eq!(panel_host_for("localhost", "localhost"), "localhost");
+        // Over TCP (a container, another machine) the account is made for that one address.
+        assert_eq!(panel_host_for("localhost", "172.17.0.1"), "172.17.0.1");
+        assert_eq!(panel_host_for("localhost", "::1"), "::1");
+        assert_eq!(
+            panel_host_for("localhost", "web-1.example.net"),
+            "web-1.example.net"
+        );
+        // A host the operator configured stays.
+        assert_eq!(panel_host_for("%", "172.17.0.1"), "%");
+        assert_eq!(panel_host_for("10.0.0.%", "172.17.0.1"), "10.0.0.%");
+        // Never a wildcard or a value that is not a host.
+        assert_eq!(panel_host_for("localhost", "%"), "localhost");
+        assert_eq!(panel_host_for("localhost", ""), "localhost");
+        assert_eq!(panel_host_for("localhost", "x'; DROP"), "localhost");
+        assert_eq!(
+            account_at("mt_tmp_00000010_deadbeef", "172.17.0.1"),
+            "`mt_tmp_00000010_deadbeef`@'172.17.0.1'"
+        );
+        assert_eq!(
+            engine().create_temp_user_sql("172.17.0.1", "mt_tmp_00000010_deadbeef", "pw"),
+            "CREATE USER `mt_tmp_00000010_deadbeef`@'172.17.0.1' IDENTIFIED BY 'pw' \
+             WITH MAX_USER_CONNECTIONS 5"
+        );
+    }
+
+    #[test]
     fn temporary_accounts_are_limited_and_scoped() {
         let e = engine();
         let user = "mt_tmp_00000010_deadbeef";
         assert_eq!(
-            e.create_temp_user_sql(user, "pw"),
+            e.create_temp_user_sql("localhost", user, "pw"),
             "CREATE USER `mt_tmp_00000010_deadbeef`@'localhost' IDENTIFIED BY 'pw' \
              WITH MAX_USER_CONNECTIONS 5"
         );
         // `_` is escaped so the grant covers this database only, like the customer's own.
         assert_eq!(
-            e.grant_temp_sql(user, "m1_shop"),
+            e.grant_temp_sql("localhost", user, "m1_shop"),
             "GRANT ALL PRIVILEGES ON `m1\\_shop`.* TO `mt_tmp_00000010_deadbeef`@'localhost'"
         );
         assert_eq!(e.adminer_server(), "db:3307");
@@ -633,7 +745,7 @@ mod tests {
     #[test]
     fn dump_accounts_can_only_read() {
         let user = "mt_tmp_00000010_deadbeef";
-        let sql = engine().grant_dump_sql(user, "m1_shop", true);
+        let sql = engine().grant_dump_sql("localhost", user, "m1_shop", true);
         assert_eq!(
             sql,
             "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, SHOW CREATE ROUTINE ON \
@@ -641,7 +753,7 @@ mod tests {
         );
         assert!(
             engine()
-                .grant_dump_sql(user, "m1_shop", false)
+                .grant_dump_sql("localhost", user, "m1_shop", false)
                 .contains("EVENT, EXECUTE ON")
         );
         for write in [
@@ -654,7 +766,7 @@ mod tests {
             "FILE",
         ] {
             for mariadb in [true, false] {
-                let sql = engine().grant_dump_sql(user, "m1_shop", mariadb);
+                let sql = engine().grant_dump_sql("localhost", user, "m1_shop", mariadb);
                 assert!(!sql.contains(write), "{write}");
             }
         }
@@ -668,6 +780,10 @@ mod tests {
         assert!(c.env.is_empty(), "no password in the environment");
         assert!(c.args.contains(&"3307".to_string()));
         assert!(c.args.contains(&"--single-transaction".to_string()));
+        // Routines, triggers and events are part of a dump (mysqldump leaves out events unless asked).
+        for part in ["--routines", "--triggers", "--events"] {
+            assert!(c.args.contains(&part.to_string()), "{part}");
+        }
         assert_eq!(c.args.last().unwrap(), "m1_a");
     }
 

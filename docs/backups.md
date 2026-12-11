@@ -152,6 +152,9 @@ databases**; the live site, its files and its databases are never touched.
   Linux user, like any import, never as root. MariaDB/MySQL `DEFINER=` clauses are removed from a
   scratch copy of the dump (restoring them needs SUPER); the backup itself is not changed.
   Tables and rows (an exact `COUNT(*)` per table) are counted and the database is dropped again.
+  On MariaDB/MySQL the scratch account's host is the address the server sees the panel at (see
+  `METRIAL_MYSQL_USER_HOST` in `docs/cli.md`), so a server in a container or on another machine
+  works without opening its accounts to `%`. MariaDB's system-versioned tables count as tables.
 - **Always cleaned up.** The scratch database and account are dropped when the test ends, on a
   failed restore and on the 5 hour time limit. The expiry is part of the name, so what a crash
   leaves behind is dropped by a sweep (at startup and every 30 minutes) once it has passed (6

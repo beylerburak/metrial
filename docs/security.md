@@ -478,6 +478,11 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   only, no write, DDL or grant right. Its login is a `--defaults-extra-file` (`[client]` user and
   password) in a new `0600` file removed after the dump, so the password is in neither the
   arguments nor the environment. `--single-transaction` is kept.
+  The temporary account's host part is `METRIAL_MYSQL_USER_HOST`, except that the default
+  `localhost` becomes the one address the server sees the panel connect from when that is another
+  one (the server reached over TCP in a container or on another machine, where an account for
+  `localhost` never matches); never a wildcard, and customers' own accounts are not changed. A
+  temporary account is dropped at every host it exists for.
 - **Cleanup:** the account is dropped when the dump finishes (success or error), when its
   command cannot start, and when an abandoned dump is dropped. If the panel dies in between,
   the account expires on its own (12 hours at most) and the sweep that already drops expired web

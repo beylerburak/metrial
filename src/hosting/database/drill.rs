@@ -67,7 +67,7 @@ impl DatabaseService {
         let suffix = &name[OWNER.len() + 1..];
         match engine {
             Engine::Mysql => match &self.mysql {
-                Some(e) => e.create(OWNER, suffix, CONNECTIONS).await,
+                Some(e) => e.create_for(OWNER, suffix, CONNECTIONS, true).await,
                 None => Err(DbError::Disabled(engine)),
             },
             Engine::Postgres => match &self.postgres {
@@ -82,7 +82,11 @@ impl DatabaseService {
         check_name(name)?;
         let dropped = match engine {
             Engine::Mysql => match &self.mysql {
-                Some(e) => e.delete(OWNER, name).await,
+                Some(e) => {
+                    // An import client still running (an abandoned test) is ended first.
+                    e.kill_drill_connections(name).await?;
+                    e.delete(OWNER, name).await
+                }
                 None => Err(DbError::Disabled(engine)),
             },
             Engine::Postgres => match &self.postgres {
@@ -96,7 +100,8 @@ impl DatabaseService {
         }
     }
 
-    /// Base tables in a scratch database (views and system schemas do not count).
+    /// Tables in a scratch database: base tables and MariaDB's system-versioned ones (views,
+    /// sequences and system schemas do not count).
     pub async fn drill_tables(&self, engine: Engine, name: &str) -> Result<u64, DbError> {
         check_name(name)?;
         let count: i64 = match engine {
@@ -105,7 +110,7 @@ impl DatabaseService {
                 let mut conn = e.connect().await?;
                 sqlx::query_scalar(
                     "SELECT CAST(COUNT(*) AS SIGNED) FROM information_schema.tables \
-                     WHERE table_schema = ? AND table_type = 'BASE TABLE'",
+                     WHERE table_schema = ? AND table_type IN ('BASE TABLE', 'SYSTEM VERSIONED')",
                 )
                 .bind(name)
                 .fetch_one(&mut conn)
@@ -138,7 +143,7 @@ impl DatabaseService {
                 let mut conn = e.connect().await?;
                 let tables: Vec<String> = sqlx::query_scalar(
                     "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
-                     WHERE table_schema = ? AND table_type = 'BASE TABLE'",
+                     WHERE table_schema = ? AND table_type IN ('BASE TABLE', 'SYSTEM VERSIONED')",
                 )
                 .bind(name)
                 .fetch_all(&mut conn)
