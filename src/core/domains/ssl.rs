@@ -432,7 +432,8 @@ pub async fn configure(core: &Core, actor: &Actor, input: SslOptions) -> CoreRes
         let cert = certificate(&mut tx, input.id).await?;
         if let Some(auto) = input.auto_renew {
             match &cert {
-                Some(c) if c.source == "letsencrypt" => {
+                // Self-signed: off means "never replace it with Let's Encrypt".
+                Some(c) if c.source == "letsencrypt" || c.source == "selfsigned" => {
                     sqlx::query("UPDATE certificates SET auto_renew = $2 WHERE domain_id = $1")
                         .bind(input.id)
                         .bind(auto)
@@ -441,7 +442,7 @@ pub async fn configure(core: &Core, actor: &Actor, input: SslOptions) -> CoreRes
                 }
                 _ => {
                     return Err(CoreError::invalid(
-                        "auto-renew applies to Let's Encrypt certificates only",
+                        "auto-renew applies to Let's Encrypt and temporary self-signed certificates only",
                     ));
                 }
             }
