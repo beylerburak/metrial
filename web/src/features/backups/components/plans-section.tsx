@@ -25,6 +25,8 @@ import { Switch } from "@/components/ui/switch"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
+import { drillMessages } from "../drill-messages"
+import { useDrillOverview } from "../hooks/use-drills"
 import {
   usePlans,
   useRemovePlan,
@@ -35,6 +37,7 @@ import { usePlanDescribe } from "../lib/plan-describe"
 import { backupsMessages } from "../messages"
 import { planMessages } from "../plan-messages"
 import type { Plan } from "../plan-types"
+import { PlanDrillBadge } from "./plan-drill-badge"
 import { PlanPeek } from "./plan-peek"
 import { PlanRunBadge } from "./plan-run-badge"
 import { PlanRunsPeek } from "./plan-runs-peek"
@@ -46,6 +49,8 @@ export function PlansSection() {
   const errorMessage = useErrorMessage()
   const describe = usePlanDescribe()
   const query = usePlans()
+  const drillT = useMessages(drillMessages)
+  const drills = useDrillOverview()
   const toggle = useSetPlanEnabled()
   const run = useRunPlan()
   const remove = useRemovePlan()
@@ -116,6 +121,17 @@ export function PlansSection() {
         ) : (
           <MutedCell>{t.never}</MutedCell>
         ),
+    },
+    {
+      id: "restoreTests",
+      header: drillT.overview.plans.column,
+      width: "max-content",
+      hideBelow: "lg",
+      cell: (p) => (
+        <PlanDrillBadge
+          rows={drills.data?.filter((r) => r.plans.some((x) => x.id === p.id))}
+        />
+      ),
     },
     {
       id: "nextRun",

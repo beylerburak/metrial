@@ -56,6 +56,7 @@ export const drillMessages = defineMessages({
       ok: "Passed",
       failed: "Failed",
       untested: "Not tested",
+      stale: "Outdated",
     },
     rows: {
       last: "Last test",
@@ -72,6 +73,39 @@ export const drillMessages = defineMessages({
       destination ? `${when} on ${destination}` : when,
     backupRemoved: "Removed since",
     noBackup: "Create a backup first, then it can be tested.",
+    overview: {
+      title: "Restore tests",
+      columns: {
+        subscription: "Subscription",
+        lastTest: "Last test",
+        tested: "Tested",
+        checked: "Checked",
+      },
+      filter: {
+        label: "Status",
+        failed: "Failed",
+        untested: "Not tested",
+        ok: "Passed",
+      },
+      search: "Search by domain",
+      testNow: "Test now",
+      ownSchedule: "Own schedule",
+      noSchedule: "No schedule",
+      never: "Never",
+      empty: {
+        title: "Nothing to test yet",
+        description:
+          "Subscriptions show up here once they have a finished backup.",
+      },
+      openBackups: "Open backups",
+      actionsFor: (domain: string) => `Actions for ${domain}`,
+      plans: {
+        column: "Restore tests",
+        failed: (n: number) => `${n} failed`,
+        untested: (n: number) => `${n} untested`,
+        allPassed: "All passed",
+      },
+    },
   },
   tr: {
     title: "Geri yükleme testi",
@@ -85,6 +119,7 @@ export const drillMessages = defineMessages({
       ok: "Başarılı",
       failed: "Başarısız",
       untested: "Test edilmedi",
+      stale: "Eskimiş",
     },
     rows: {
       last: "Son test",
@@ -101,5 +136,37 @@ export const drillMessages = defineMessages({
       destination ? `${when}, ${destination}` : when,
     backupRemoved: "Sonradan silindi",
     noBackup: "Önce bir yedek al, sonra test edilebilir.",
+    overview: {
+      title: "Geri yükleme testleri",
+      columns: {
+        subscription: "Abonelik",
+        lastTest: "Son test",
+        tested: "Test tarihi",
+        checked: "Kontrol edilen",
+      },
+      filter: {
+        label: "Durum",
+        failed: "Başarısız",
+        untested: "Test edilmemiş",
+        ok: "Başarılı",
+      },
+      search: "Alan adına göre ara",
+      testNow: "Şimdi test et",
+      ownSchedule: "Kendi zamanlaması",
+      noSchedule: "Zamanlama yok",
+      never: "Hiç",
+      empty: {
+        title: "Henüz test edilecek bir şey yok",
+        description: "Tamamlanmış bir yedeği olan abonelikler burada görünür.",
+      },
+      openBackups: "Yedekleri aç",
+      actionsFor: (domain: string) => `${domain} işlemleri`,
+      plans: {
+        column: "Geri yükleme testleri",
+        failed: (n: number) => `${n} başarısız`,
+        untested: (n: number) => `${n} test edilmemiş`,
+        allPassed: "Hepsi başarılı",
+      },
+    },
   },
 })

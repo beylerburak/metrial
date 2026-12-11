@@ -50,6 +50,7 @@ and [architecture.md](architecture.md).
 | Server attention (`/attention`, header status pill), a subscription's health (`/subscriptions/{id}/health`) | all | all | health of own subscriptions; no server attention |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
 | Threshold alerts of a subscription (monitors) | yes | yes | no |
+| Restore tests: start one, and the overview of every subscription (Tools & Settings › Backups, `GET /backups/drills`, `backup drills --all`, `backup_drill_overview`) | yes | yes | read the results of their own subscriptions only |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |

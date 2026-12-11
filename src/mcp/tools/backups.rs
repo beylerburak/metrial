@@ -9,6 +9,7 @@ pub fn all() -> Vec<Tool> {
     Tool::new("backup_prune",Kind::Write,"Free data no remaining incremental snapshot of the subscription references on a destination.").param("subscription_id",integer("Subscription id")).optional("destination_id",integer("Backup destination id (default: local storage)")),
     Tool::new("backup_drill",Kind::Write,"Start a restore test of the subscription's latest backup (an off-site one when there is one): reads every block of it, restores its database dumps into throwaway databases and counts tables, files and mail; nothing is written into the site or its databases. Returns the running record at once; poll backup_drill_list for the result. Admin and staff.").param("subscription_id",integer("Subscription id")),
     Tool::new("backup_drill_list",Kind::Read,"Restore tests of a subscription, newest first: status (running, ok, failed), the backup tested, what was checked (chunks, files, bytes, databases with table counts) and the error of a failed one.").param("subscription_id",integer("Subscription id")).optional("limit",integer("How many (default 20)")),
+    Tool::new("backup_drill_overview",Kind::Read,"Restore tests of every active subscription that has a finished backup, worst first (failed, untested, ok): state, when the last finished test ran, what it checked (databases with table and row counts, files), its error, whether one is running, and the enabled backup plans (id, name) and own schedule that cover the subscription. Admin and staff."),
     Tool::new("backup_restore",Kind::Destructive,"Overlay files from backup into an existing subscription. Supports full, files, single path, database and clone restore.").param("id",integer("Backup id")).param("subscription_id",integer("Destination subscription id")).param("domain",string("Destination domain confirmation")).optional("mode",string("files, database, mail or full")).optional("database",string("Source database name")).optional("clone_domain",string("New clone domain")).optional("mailbox",string("Mailbox address (mode mail)")).optional("passwords",json!({"type":"object","additionalProperties":{"type":"string"}})).optional("path",string("Single relative path")).optional("safety_snapshot",boolean("Back up destination first")),
     Tool::new("backup_quota",Kind::Read,"Local backup usage (count, bytes) of a subscription against its plan quota (0 = unlimited).").param("subscription_id",integer("Subscription id")),
     Tool::new("backup_remove",Kind::Destructive,"Delete an archive. With force, a backup whose remote data is gone or unreachable is still forgotten (the result warns what may remain remotely).").param("id",integer("Backup id")).optional("force",boolean("Remove the record even if the remote delete fails")),
@@ -178,6 +179,10 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 a.limit.unwrap_or(backups::DRILL_LIMIT),
             )
             .await?)
+        }
+        "backup_drill_overview" => {
+            let _: Empty = parse(args)?;
+            out(backups::drill_overview(core, actor).await?)
         }
         "backup_destination_list" => {
             let _: Empty = parse(args)?;

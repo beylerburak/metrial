@@ -34,3 +34,27 @@ export type Drill = {
   checked: DrillChecked
   error: string | null
 }
+
+/** What the restore tests say about a subscription (worst first in the overview). */
+export type DrillState = "failed" | "untested" | "ok"
+
+/** A backup plan that covers a subscription. */
+export type DrillPlanRef = { id: number; name: string }
+
+/** One row of the restore test overview (admin and staff): a subscription with a backup. */
+export type DrillOverview = {
+  subscription_id: number
+  domain: string
+  /** `untested` also covers "tested, but not passed for two weeks" and "never tested". */
+  state: DrillState
+  /** The last finished test; null when none finished yet. */
+  last_status: "ok" | "failed" | null
+  last_finished_at: string | null
+  checked: DrillChecked | null
+  error: string | null
+  running: boolean
+  /** Enabled backup plans that back the subscription up. */
+  plans: DrillPlanRef[]
+  /** The subscription has an enabled schedule of its own. */
+  own_schedule: boolean
+}

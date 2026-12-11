@@ -178,6 +178,18 @@ databases**; the live site, its files and its databases are never touched.
 - **Who.** Admins and staff start a test; customers read the results of their own subscriptions.
   UI: the **Restore test** section and the **Restore test** column of the subscription's Backups
   tab (state with icon and colour, date, what was checked).
+- **Overview of all subscriptions.** Admins and staff see which sites' backups are proven
+  restorable without opening each one: `GET /api/backups/drills`, `metrial backup drills --all`,
+  MCP `backup_drill_overview`, and the **Restore tests** section of Tools & Settings › Backups
+  (below the plans). One row per active subscription with a finished backup: the state, when the
+  last finished test ran, what it checked (databases, tables, rows, files) or its error, whether a
+  test is running, and the enabled backup plans (and own schedule) that cover it. The state is
+  `failed` (the latest finished test failed), `untested` (no test passed for 14 days, the
+  attention rule, or no test has finished yet, so a fresh backup is not yet proven) or `ok`.
+  Rows are ordered failed, untested, ok, each by domain. The section filters by state and starts a
+  test from a row ("Test now"); the plans table has a **Restore tests** column per plan:
+  "N failed", else "N untested", else "All passed", over the subscriptions the plan covers. It is
+  a read (no action-log entry); starting a test from it is the usual `backup.drill` entry.
 
 ## Surfaces
 
@@ -198,12 +210,14 @@ metrial backup remove <id> --yes [--force]
 metrial backup schedule <scope> [--settings '<Schedule JSON>']
 metrial backup drill <subscription>     # restore test of the latest backup; waits for the result
 metrial backup drills <subscription>    # the restore tests, newest first
+metrial backup drills --all [--status failed|untested|passed] [--json]  # every subscription: DOMAIN STATE TESTED CHECKED
 ```
 
 MCP: `backup_targets`, `backup_list`, `backup_create`, `backup_download` (authenticated HTTP
 URL), `backup_restore`, `backup_remove`, `backup_schedule`, `backup_schedule_set`,
 `backup_prune`, `backup_drill` (starts a restore test, returns the running record; admin and staff),
-`backup_drill_list`, and the `backup_destination_*` tools.
+`backup_drill_list`, `backup_drill_overview` (every subscription's restore test state; admin and
+staff), and the `backup_destination_*` tools.
 `backup remove --force` (API `DELETE /api/backups/<id>?force=true`, MCP `force: true`, and
 "Remove record anyway" in the web dialog after a failed delete) forgets a backup whose remote
 data is gone or unreachable (moved folder, permission denied): it still tries the remote delete,

@@ -659,7 +659,8 @@ subscription (or all but some, or only some, with per-subscription content) and 
 on one schedule (every N hours, times of day, daily, weekly, monthly) with run history;
 `metrial restore-panel` and `metrial backup-plan recover` rebuild a dead server on a fresh install
 from them. **Restore tests** (`metrial backup drill <subscription>`, `metrial backup drills
-<subscription>`, MCP `backup_drill` and `backup_drill_list`, the Backups tab) restore a backup's
+<subscription>`, `metrial backup drills --all` for every subscription at once, MCP `backup_drill`,
+`backup_drill_list` and `backup_drill_overview`, the Backups tab, Tools & Settings › Backups) restore a backup's
 databases into throwaway databases, count tables and rows and record pass or fail; a weekly job
 runs them and a failed or missing test shows up in the attention list. See [backups](backups.md),
 [destinations and snapshots](backup-destinations.md),

@@ -33,6 +33,8 @@ pub enum BackupOp {
     Drill(String),
     /// The restore tests of a subscription.
     Drills(String),
+    /// The state of the restore tests of every subscription with a backup (`--all`).
+    DrillOverview(Option<String>),
 }
 pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
     let id = |a: &mut Args| {
@@ -45,7 +47,24 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
         "targets" => BackupOp::Targets,
         "quota" => BackupOp::Quota(a.required("subscription")?),
         "drill" => BackupOp::Drill(a.required("subscription")?),
-        "drills" => BackupOp::Drills(a.required("subscription")?),
+        "drills" => {
+            if a.switch("all")? {
+                let state = match a.value("status")?.as_deref() {
+                    None => None,
+                    Some("failed") => Some("failed"),
+                    Some("untested") => Some("untested"),
+                    Some("passed" | "ok") => Some("ok"),
+                    Some(other) => {
+                        return Err(format!(
+                            "--status is failed, untested or passed, not {other}"
+                        ));
+                    }
+                };
+                BackupOp::DrillOverview(state.map(String::from))
+            } else {
+                BackupOp::Drills(a.required("subscription")?)
+            }
+        }
         "create" => BackupOp::Create(
             a.required("subscription")?,
             Create {
@@ -311,6 +330,51 @@ fn drill_detail(d: &backups::BackupDrill) -> String {
     parts.join(", ")
 }
 
+/// "failed" / "untested" / "ok", and "(running)" while a test is working.
+fn overview_state(r: &backups::DrillOverview) -> String {
+    let state = r.state.as_str();
+    if r.running {
+        format!("{state} (running)")
+    } else {
+        state.to_string()
+    }
+}
+
+fn count(n: u64, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// "2 databases, 5 tables, 682 rows, 1204 files" of the last test, or the error of a failed one.
+fn overview_checked(r: &backups::DrillOverview) -> String {
+    if let Some(e) = &r.error {
+        return e.lines().next().unwrap_or_default().to_string();
+    }
+    let Some(c) = &r.checked else {
+        return "-".into();
+    };
+    let dbs = c["databases"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let sum = |key: &str| dbs.iter().filter_map(|d| d[key].as_u64()).sum::<u64>();
+    let mut parts = Vec::new();
+    if !dbs.is_empty() {
+        parts.push(count(dbs.len() as u64, "database", "databases"));
+        parts.push(count(sum("tables"), "table", "tables"));
+        if dbs.iter().all(|d| d["rows"].is_u64()) {
+            parts.push(count(sum("rows"), "row", "rows"));
+        }
+    }
+    if let Some(n) = c["files"].as_u64() {
+        parts.push(count(n, "file", "files"));
+    }
+    if let Some(n) = c["mail_messages"].as_u64() {
+        parts.push(count(n, "message", "messages"));
+    }
+    if parts.is_empty() {
+        "-".into()
+    } else {
+        parts.join(", ")
+    }
+}
+
 fn drill_line(d: &backups::BackupDrill) -> String {
     format!(
         "restore test {} of backup {}: {} ({})",
@@ -359,6 +423,26 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
                     done.error.unwrap_or_default()
                 )));
             }
+            return Ok(());
+        }
+        BackupOp::DrillOverview(state) => {
+            let mut rows = backups::drill_overview(core, actor).await?;
+            if let Some(state) = state {
+                rows.retain(|r| r.state.as_str() == state);
+            }
+            show(as_json, &rows, |rows| {
+                let mut table =
+                    super::output::Table::new(&["DOMAIN", "STATE", "TESTED", "CHECKED"]);
+                for r in rows {
+                    table.row(vec![
+                        r.domain.clone(),
+                        overview_state(r),
+                        super::output::opt_time(&r.last_finished_at),
+                        overview_checked(r),
+                    ]);
+                }
+                table.render()
+            });
             return Ok(());
         }
         BackupOp::Drills(key) => {
@@ -518,6 +602,66 @@ mod tests {
             BackupOp::Drills("7".into())
         );
         assert!(parse("drill", &mut Args::parse(&[]).unwrap()).is_err());
+        let mut a = Args::parse(&["--all".into()]).unwrap();
+        assert_eq!(
+            parse("drills", &mut a).unwrap(),
+            BackupOp::DrillOverview(None)
+        );
+        a.finish().unwrap();
+        let mut a = Args::parse(&["--all".into(), "--status".into(), "passed".into()]).unwrap();
+        assert_eq!(
+            parse("drills", &mut a).unwrap(),
+            BackupOp::DrillOverview(Some("ok".into()))
+        );
+        let mut a = Args::parse(&["--all".into(), "--status".into(), "bad".into()]).unwrap();
+        assert!(parse("drills", &mut a).is_err());
+        assert!(parse("drills", &mut Args::parse(&[]).unwrap()).is_err());
+    }
+
+    fn overview(error: Option<&str>, checked: Option<serde_json::Value>) -> backups::DrillOverview {
+        serde_json::from_value(serde_json::json!({
+            "subscription_id": 1,
+            "domain": "a.test",
+            "state": "ok",
+            "last_status": "ok",
+            "last_finished_at": null,
+            "checked": checked,
+            "error": error,
+            "running": false,
+            "plans": [],
+            "own_schedule": false,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_overview_sums_what_was_checked() {
+        let c = serde_json::json!({
+            "files": 120,
+            "databases": [
+                {"name": "a", "engine": "mariadb", "tables": 2, "rows": 100},
+                {"name": "b", "engine": "postgres", "tables": 3, "rows": 582}
+            ]
+        });
+        assert_eq!(
+            overview_checked(&overview(None, Some(c))),
+            "2 databases, 5 tables, 682 rows, 120 files"
+        );
+        // Results of older versions have no row counts.
+        let old =
+            serde_json::json!({"databases": [{"name": "a", "engine": "mariadb", "tables": 2}]});
+        assert_eq!(
+            overview_checked(&overview(None, Some(old))),
+            "1 database, 2 tables"
+        );
+        assert_eq!(overview_checked(&overview(None, None)), "-");
+        assert_eq!(
+            overview_checked(&overview(Some("boom\nmore"), None)),
+            "boom"
+        );
+        let mut r = overview(None, None);
+        r.running = true;
+        assert_eq!(overview_state(&r), "ok (running)");
     }
     #[test]
     fn confirmation_and_flags() {

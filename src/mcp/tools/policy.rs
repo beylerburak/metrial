@@ -232,6 +232,7 @@ const STAFF_TOOLS: &[&str] = &[
     "server_status",
     "system_version",
     "backup_drill",
+    "backup_drill_overview",
     "logs_search",
     "attention_list",
     // Threshold alerts go to the server-wide notification channels.
@@ -419,6 +420,7 @@ mod tests {
             "subscription_container_tier",
             "mail_disable",
             "server_status",
+            "backup_drill_overview",
         ] {
             assert!(allowed(&staff, name) && !allowed(&customer, name), "{name}");
         }
