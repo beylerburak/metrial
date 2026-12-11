@@ -65,6 +65,8 @@ export type ServerStatus = {
     total_bytes: number
     used_bytes: number
     available_bytes: number
+    /** Use% as `df` shows it: used / (used + available), rounded up. */
+    percent: number
   }[]
   services: {
     name: string

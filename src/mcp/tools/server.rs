@@ -12,7 +12,7 @@ use crate::core::{
 pub(super) fn tools() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("server_status", Read, "Server health: hostname, OS, uptime, load, CPUs, memory, disks per mount, state and version of nginx/PHP-FPM/MariaDB/PostgreSQL (unknown outside system mode), panel version and memory."),
+        Tool::new("server_status", Read, "Server health: hostname, OS, uptime, load, CPUs, memory, disks per mount (percent = df's Use%), state and version of nginx/PHP-FPM/MariaDB/PostgreSQL (unknown outside system mode), panel version and memory."),
         Tool::new("system_version", Read, "Metrial version, build commit and UTC build date."),
         Tool::new("server_overview", Read, "Dashboard overview: subscription/customer/plan/domain/database/certificate counts and what needs attention (expiring or expired terms, certificates expiring within 14 days or failing renewal, failed deployments, failed provisioning)."),
         Tool::new("attention_list", Read, "What needs looking at across the server (admin and staff): items with kind, severity (critical|warning), label, subscription_id and subscription_domain, domain, tab, plus counts. Kinds: expiring/expired terms, expiring/expired/failing certificates, failed deployments and backups, suspended subscriptions, disk near the plan limit, uptime down, stale backups, domains whose DNS does not point here."),

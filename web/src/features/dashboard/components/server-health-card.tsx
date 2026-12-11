@@ -81,8 +81,8 @@ function HealthBody({ status: s }: { status: ServerStatus }) {
           <Meter
             key={d.mount}
             label={h.disk(d.mount)}
-            percent={percentOf(d.used_bytes, d.total_bytes)}
-            value={h.of(bytes(d.used_bytes), bytes(d.total_bytes))}
+            percent={d.percent}
+            value={h.diskValue(bytes(d.used_bytes), bytes(d.available_bytes))}
           />
         ))}
         <p className="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 pt-1 text-xs text-secondary">

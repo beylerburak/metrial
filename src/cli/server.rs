@@ -133,7 +133,7 @@ fn status_text(h: &Health) -> String {
             size(d.used_bytes),
             size(d.total_bytes),
             size(d.available_bytes),
-            percent(d.used_bytes, d.total_bytes),
+            format!("{}%", d.percent),
         ]);
     }
     let mut services = Table::new(&["SERVICE", "STATE", "VERSION"]);

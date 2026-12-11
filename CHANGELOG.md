@@ -100,6 +100,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Server disk use now matches `df`. It was used / size, which counts the blocks reserved for root
+  as free space nobody can write (a server showed 79% while `df` said 83%). Each disk in
+  `metrial server status`, `GET /api/server/status` and MCP `server_status` now has `percent`,
+  used / (used + available) rounded up like `df`'s Use%; the CLI USE column and the dashboard's
+  disk meter use it, and the meter reads "334 GB used · 71 GB free".
 - One unreadable entry no longer fails a whole subscription backup. A root-owned or foreign
   folder or file the subscription user cannot read (for example an empty `root:root 0700` folder
   left in a container volume) is skipped, the backup succeeds with a warning that lists the

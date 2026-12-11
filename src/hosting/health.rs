@@ -40,6 +40,8 @@ pub struct Disk {
     pub used_bytes: u64,
     /// Free for unprivileged users (what a site can still write).
     pub available_bytes: u64,
+    /// Use% as `df` shows it: used share of what unprivileged users can fill, rounded up.
+    pub percent: u8,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -191,13 +193,26 @@ fn statvfs(mount: &str, fs_type: String) -> Option<Disk> {
     let frsize = st.f_frsize as u64;
     let total = st.f_blocks as u64 * frsize;
     let free = st.f_bfree as u64 * frsize;
+    let used = total.saturating_sub(free);
+    let available = st.f_bavail as u64 * frsize;
     Some(Disk {
         mount: mount.to_string(),
         fs_type,
         total_bytes: total,
-        used_bytes: total.saturating_sub(free),
-        available_bytes: st.f_bavail as u64 * frsize,
+        used_bytes: used,
+        available_bytes: available,
+        percent: use_percent(used, available),
     })
+}
+
+/// `df`'s Use%: `used / (used + available)`, rounded up. Blocks reserved for root count as
+/// neither, so a disk is 100% full when nothing more can be written, not when the reserve is gone.
+fn use_percent(used: u64, available: u64) -> u8 {
+    let usable = u128::from(used) + u128::from(available);
+    if usable == 0 {
+        return 0;
+    }
+    (u128::from(used) * 100).div_ceil(usable).min(100) as u8
 }
 
 /// Services the panel drives. Outside system mode nothing is asked: state `unknown`.
@@ -306,6 +321,17 @@ mod tests {
             "Ubuntu 24.04.1 LTS"
         );
         assert_eq!(os_name(""), "Linux");
+    }
+
+    #[test]
+    fn disk_percent_matches_df() {
+        // a server on 2026-12-11: df said 83%; used / total gave 79%.
+        assert_eq!(use_percent(334_301_569_024, 71_009_951_744), 83);
+        assert_eq!(use_percent(50, 50), 50);
+        assert_eq!(use_percent(1, 999), 1);
+        assert_eq!(use_percent(10, 0), 100);
+        assert_eq!(use_percent(0, 0), 0);
+        assert_eq!(use_percent(u64::MAX, u64::MAX), 50);
     }
 
     #[test]
