@@ -5,6 +5,7 @@ import { Callout } from "@/components/shared/callout"
 import { FormSection } from "@/components/shared/form-section"
 import { SegmentedControl } from "@/components/shared/segmented-control"
 import { SidePeekForm } from "@/components/shared/side-peek"
+import { Combobox } from "@/components/ui/combobox"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -14,13 +15,6 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
@@ -187,24 +181,19 @@ export function RestorePeek({ backup, onClose, onRestored }: Props) {
           <FieldLabel htmlFor="restore-subscription">
             {p.subscription}
           </FieldLabel>
-          <Select
+          <Combobox
             // Remount once the list arrives so the default can be selected.
             key={`${backup?.id}-${subscriptions.data ? "ready" : "loading"}`}
             name="subscription"
             required
             defaultValue={backup ? String(backup.subscription_id) : undefined}
-          >
-            <SelectTrigger id="restore-subscription">
-              <SelectValue placeholder={p.subscriptionPlaceholder} />
-            </SelectTrigger>
-            <SelectContent>
-              {subscriptions.data?.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.domain}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            id="restore-subscription"
+            placeholder={p.subscriptionPlaceholder}
+            options={(subscriptions.data ?? []).map((s) => ({
+              value: String(s.id),
+              label: s.domain,
+            }))}
+          />
         </Field>
         <Field>
           <FieldLabel htmlFor="restore-domain">{p.confirmDomain}</FieldLabel>
@@ -269,18 +258,13 @@ function PickOrType({
       {options.length === 0 ? (
         <FieldDescription>{empty}</FieldDescription>
       ) : (
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id={id}>
-            <SelectValue placeholder={placeholder} />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((name) => (
-              <SelectItem key={name} value={name}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Combobox
+          value={value}
+          onValueChange={onChange}
+          id={id}
+          placeholder={placeholder}
+          options={options.map((name) => ({ value: name, label: name }))}
+        />
       )}
     </Field>
   )

@@ -17,8 +17,8 @@ import {
 } from "./menu-styles"
 
 /*
- * Dropdown menu (docs/ui.md, "Menus"): frosted popover (`bg-popover/90
- * backdrop-blur-sm shadow-popover-sm`), 10px radius, items `rounded-lg px-2 py-1.5 text-sm` with
+ * Dropdown menu (docs/ui.md, "Menus"): the popover surface (`bg-popover
+ * shadow-popover-sm`), 10px radius, items `rounded-lg px-2 py-1.5 text-sm` with
  * a `gray-alpha-100` highlight. `size` on the content (2xs…lg, default md) sizes every item.
  */
 

@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { FormDialog } from "@/components/shared/form-dialog"
+import { Combobox } from "@/components/ui/combobox"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,13 +13,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useSources } from "@/features/import"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
@@ -71,22 +65,18 @@ export function RelayImportDialog({
     >
       <Field>
         <FieldLabel htmlFor="relay-import-source">{t.source}</FieldLabel>
-        <Select
+        <Combobox
           value={source}
           onValueChange={setPicked}
           disabled={list.length === 0}
-        >
-          <SelectTrigger id="relay-import-source" className="w-full">
-            <SelectValue placeholder={t.noSources} />
-          </SelectTrigger>
-          <SelectContent>
-            {list.map((s) => (
-              <SelectItem key={s.id} value={String(s.id)}>
-                {s.name} · {s.host}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          id="relay-import-source"
+          placeholder={t.noSources}
+          options={list.map((s) => ({
+            value: String(s.id),
+            label: s.name,
+            hint: s.host,
+          }))}
+        />
         {sources.isSuccess && list.length === 0 ? (
           <FieldDescription>{t.noSources}</FieldDescription>
         ) : null}

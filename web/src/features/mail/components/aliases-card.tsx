@@ -14,6 +14,7 @@ import {
 } from "@/components/shared/data-view"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { SectionCard } from "@/components/shared/section-card"
+import { Combobox } from "@/components/ui/combobox"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import {
@@ -22,13 +23,6 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
@@ -227,21 +221,15 @@ function AliasDialog({
       {!alias && domains.length > 1 ? (
         <Field>
           <FieldLabel htmlFor="alias-domain">{t.domain}</FieldLabel>
-          <Select
+          <Combobox
             value={String(domainId)}
             onValueChange={(v) => setDomainId(Number(v))}
-          >
-            <SelectTrigger id="alias-domain">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {domains.map((d) => (
-                <SelectItem key={d.domain_id} value={String(d.domain_id)}>
-                  {d.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            id="alias-domain"
+            options={domains.map((d) => ({
+              value: String(d.domain_id),
+              label: d.name,
+            }))}
+          />
         </Field>
       ) : null}
       <Field>

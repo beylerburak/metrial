@@ -1,17 +1,11 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
+import { Combobox } from "@/components/ui/combobox"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useMessages } from "@/i18n"
 
 import {
@@ -120,21 +114,18 @@ export function PlanExceptionsField({
         </ul>
       ) : null}
       {available.length > 0 ? (
-        <Select value="" onValueChange={(v) => add(Number(v))}>
-          <SelectTrigger aria-label={p.addException} className="w-64">
-            <span className="flex items-center gap-2 text-secondary">
-              <PlusIcon className="size-4" strokeWidth={1.5} />
-              <SelectValue placeholder={p.addException} />
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            {available.map((o) => (
-              <SelectItem key={o.id} value={String(o.id)}>
-                {o.domain}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Combobox
+          value=""
+          onValueChange={(v) => add(Number(v))}
+          aria-label={p.addException}
+          className="w-64"
+          placeholder={p.addException}
+          options={available.map((o) => ({
+            value: String(o.id),
+            label: o.domain,
+          }))}
+          icon={<PlusIcon className="text-secondary" strokeWidth={1.5} />}
+        />
       ) : null}
     </Field>
   )

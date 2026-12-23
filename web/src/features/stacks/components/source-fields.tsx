@@ -1,5 +1,6 @@
 import { FormSection } from "@/components/shared/form-section"
 import { SegmentedControl } from "@/components/shared/segmented-control"
+import { Combobox } from "@/components/ui/combobox"
 import {
   Field,
   FieldDescription,
@@ -7,13 +8,6 @@ import {
   FieldTitle,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { EnvEditor, toEnv, toRows, type EnvRow } from "@/features/apps"
 import type { EnvVar } from "@/features/apps"
@@ -129,21 +123,16 @@ export function SourceFields({
           <>
             <Field>
               <FieldLabel htmlFor={`${idPrefix}-site`}>{f.site}</FieldLabel>
-              <Select
+              <Combobox
                 value={value.domainId}
                 onValueChange={(domainId) => patch({ domainId })}
-              >
-                <SelectTrigger id={`${idPrefix}-site`}>
-                  <SelectValue placeholder={f.sitePlaceholder} />
-                </SelectTrigger>
-                <SelectContent>
-                  {sites.map((d) => (
-                    <SelectItem key={d.id} value={String(d.id)}>
-                      {d.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                id={`${idPrefix}-site`}
+                placeholder={f.sitePlaceholder}
+                options={sites.map((d) => ({
+                  value: String(d.id),
+                  label: d.name,
+                }))}
+              />
               <FieldDescription>{f.siteHint}</FieldDescription>
             </Field>
             <Field>

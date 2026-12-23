@@ -1,6 +1,6 @@
 import { FormSection } from "@/components/shared/form-section"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { useCustomers } from "@/features/customers"
 import { usePlans } from "@/features/plans"
 import { useMessages } from "@/i18n"
@@ -44,7 +44,8 @@ export function OwnerFields({ subscription, customerId }: OwnerProps) {
         defaultValue={customerDefault}
         options={customers.data?.map((c) => ({
           id: c.id,
-          label: `${c.name} · ${c.email}`,
+          label: c.name,
+          hint: c.email,
         }))}
       />
       <EntitySelect
@@ -56,7 +57,8 @@ export function OwnerFields({ subscription, customerId }: OwnerProps) {
         hint={subscription ? t.edit.phpHint : undefined}
         options={plans.data?.map((p) => ({
           id: p.id,
-          label: `${p.name} · PHP ${p.php_version}`,
+          label: p.name,
+          hint: `PHP ${p.php_version}`,
         }))}
       />
     </FormSection>
@@ -75,20 +77,18 @@ export function TermFields({ subscription }: Props) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field>
           <FieldLabel htmlFor="starts_at">{f.startsAt}</FieldLabel>
-          <Input
+          <DatePicker
             id="starts_at"
             name="starts_at"
-            type="date"
             required
             defaultValue={subscription?.starts_at ?? todayString()}
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="ends_at">{f.endsAt}</FieldLabel>
-          <Input
+          <DatePicker
             id="ends_at"
             name="ends_at"
-            type="date"
             defaultValue={subscription?.ends_at ?? ""}
           />
           <FieldDescription>{f.endsHint}</FieldDescription>

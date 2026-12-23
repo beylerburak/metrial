@@ -12,6 +12,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Combobox } from "@/components/ui/combobox"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -267,6 +269,44 @@ function Selects() {
   )
 }
 
+const CUSTOMERS = [
+  { value: "1", label: "Alpine Gear", hint: "info@alpinegear.example" },
+  { value: "2", label: "Blue Lotus", hint: "hello@bluelotus.example" },
+  { value: "3", label: "Harbor Studio", hint: "hello@harborstudio.example" },
+]
+
+function Pickers() {
+  return (
+    <div id="ds-pickers" className="stack gap-4">
+      <GalleryRow label="combobox">
+        <Combobox
+          className="w-72"
+          options={CUSTOMERS}
+          pinned={{ value: "none", label: "No customer" }}
+          placeholder="Select a customer"
+        />
+        <Combobox
+          className="w-56"
+          size="sm"
+          options={CUSTOMERS}
+          defaultValue="3"
+        />
+        <Combobox
+          className="w-56"
+          options={CUSTOMERS}
+          placeholder="Disabled"
+          disabled
+        />
+      </GalleryRow>
+      <GalleryRow label="date">
+        <DatePicker className="w-56" defaultValue="2027-12-30" />
+        <DatePicker className="w-48" size="sm" />
+        <DatePicker className="w-56" defaultValue="2027-12-30" disabled />
+      </GalleryRow>
+    </div>
+  )
+}
+
 function Segmented() {
   const [period, setPeriod] = useState<"day" | "week" | "month">("week")
   return (
@@ -335,6 +375,7 @@ export function ControlsSection() {
       <Checks />
       <Inputs />
       <Selects />
+      <Pickers />
       <Segmented />
       <Misc />
     </GallerySection>

@@ -17,7 +17,7 @@ import { menuItemVariants } from "./menu-styles"
 
 /*
  * Command palette (cmdk) in the menu style: a borderless search row (`h-11`, bottom
- * border), items like md menu items (`rounded-lg px-2 py-1.5`, `gray-alpha-100` highlight), group
+ * border), items like md menu items (`rounded-lg px-2 py-1.5`, `menu-highlight` row), group
  * headings like menu labels. The ⌘K palette's own rows live in features/workspace
  * (command-menu/palette.tsx); CommandDialog is its frame.
  */
@@ -30,7 +30,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-[10px] bg-popover text-popover-foreground",
+        "flex size-full flex-col overflow-hidden rounded-[10px] text-popover-foreground",
         className
       )}
       {...props}
@@ -174,7 +174,7 @@ function CommandItem({
       className={cn(
         "group/command-item",
         menuItemVariants({ size: "md" }),
-        "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-gray-alpha-100 data-[selected=true]:text-foreground",
+        "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-menu-highlight data-[selected=true]:text-foreground",
         className
       )}
       {...props}

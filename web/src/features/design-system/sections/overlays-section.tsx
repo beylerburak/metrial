@@ -409,7 +409,7 @@ export function OverlaysSection() {
       </GalleryRow>
 
       <div id="ds-command" className="max-w-md scroll-mt-16">
-        <Command className="shadow-popover-sm">
+        <Command className="bg-popover shadow-popover-sm">
           <CommandInput placeholder="Search everything…" />
           <CommandList>
             <CommandEmpty>No results.</CommandEmpty>

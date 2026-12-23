@@ -33,6 +33,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-menu-highlight: var(--menu-highlight);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -135,14 +136,15 @@
     0 0px 0px 1px #0000000f, 0 1px 1px -0.5px #0000000f,
     0 3px 3px -1.5px #0000000f, 0 6px 6px -3px #0000000f,
     0 12px 12px -6px #0000000a, 0 24px 24px -12px #0000000a;
-  --shadow-popover-sm:
-    0 0px 0px 1px #0000000f, 0 1px 1px -0.5px #0000000f, 0 3px 3px 0 #0000000f,
-    0 6px 6px 0 #0000000f, 0 12px 12px 0 #0000000a, 0 24px 24px 0px #0000000a;
+  --shadow-popover-sm: var(--popover-shadow);
 
   --container-sidebar: 16rem;
 }
 
 :root {
+  /* Native parts (scrollbars, number arrows, autofill, suggestions) follow the theme. */
+  color-scheme: light;
+
   --app-font-sans: "Inter", system-ui, sans-serif;
   --app-font-mono: "Geist Mono", ui-monospace, monospace;
 
@@ -155,6 +157,12 @@
   --card-foreground: var(--foreground);
   --popover: var(--background);
   --popover-foreground: var(--foreground);
+  /* The row under the pointer or keyboard in every menu, select and picker. */
+  --menu-highlight: var(--darken-100);
+  /* The hairline is inside, so a list is exactly as wide as its control. */
+  --popover-shadow:
+    inset 0 0 0 1px #0000000f, 0 1px 1px -0.5px #0000000f, 0 3px 3px 0 #0000000f,
+    0 6px 6px 0 #0000000f, 0 12px 12px 0 #0000000a, 0 24px 24px 0px #0000000a;
   --primary: var(--gray-900);
   --primary-foreground: hsl(210 20% 98%);
   --secondary: var(--darken-500);
@@ -201,9 +209,15 @@
 }
 
 .dark {
+  color-scheme: dark;
+
   --background: hsl(240 3% 6%);
   --foreground: hsl(0 0% 100%);
-  --popover: hsl(var(--tw-gray-900));
+  /* One step above the page (6%), in the same hue; the hairline draws the edge. */
+  --popover: hsl(240 3% 9%);
+  --menu-highlight: var(--lighten-200);
+  --popover-shadow:
+    inset 0 0 0 1px var(--lighten-200), 0 4px 8px 0 #0000003d, 0 16px 32px 0 #00000052;
   --primary: hsl(210 20% 98%);
   --primary-foreground: hsl(220.9 39.3% 11%);
   --secondary: var(--lighten-600);
@@ -353,6 +367,9 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "kern";
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--foreground) 22%, transparent);
   }
   ::placeholder {
     color: var(--subtle);

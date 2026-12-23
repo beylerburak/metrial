@@ -38,7 +38,8 @@ Root font size is **16px** (Tailwind sizes are their usual pixel values). Fonts 
 | `muted` | `darken-100` | `lighten-100` | faint surface |
 | `accent` | `gray-100` | `hsl(215 27.9% 16.9%)` | shadcn-compatible menu highlight |
 | `primary` | `gray-900` | `hsl(210 20% 98%)` | rarely used; buttons use `foreground` |
-| `popover` | white | `gray-900` (tw) | menus, selects, popovers (`bg-popover/90 backdrop-blur-sm`) |
+| `popover` | white | `hsl(240 3% 9%)` | menus, selects, pickers, popovers: opaque, one step above the page |
+| `menu-highlight` | `darken-100` | `lighten-200` | the current row in every menu, select and picker |
 | `border` | `gray-alpha-150` | `gray-alpha-150` | default border colour (`border`) |
 | `error` | `#dd4949` | `#dd4949` | error text (`text-error`), destructive button text |
 | `destructive` | `hsl(0 84% 60%)` | `hsl(0 63% 31%)` | destructive **surfaces** only; text uses `text-error` |
@@ -87,7 +88,7 @@ padding is `rounded-[7px]`). Aliases: `rounded-item` 8px,
 ### Shadows
 
 `shadow-natural-xs` (raised tile), `shadow-natural-md` (dialog), `shadow-popover-sm` (menus,
-selects, popovers), `shadow-lg` (switch thumb, sheet), `shadow-xs`.
+selects, popovers; in dark a hairline draws the edge), `shadow-lg` (switch thumb, sheet), `shadow-xs`.
 
 ### Utilities
 
@@ -161,8 +162,21 @@ Status in tables: `sm` badges with a hue variant.
 - InputGroup: input with leading/trailing addons (icons, buttons, kbd) inside one bordered box.
 - Textarea: `min-h-[60px] rounded-[10px] px-3 py-2 text-sm`, same borders.
 - Select: trigger like an outline button (`variant` `outline`/`ghost`, `size` `2xs`…`lg`,
-  chevron 16px at 50%); content `bg-popover/90 backdrop-blur-sm shadow-popover-sm p-1
-  rounded-[10px]`, items `rounded-lg py-1.5 pl-2 pr-8`, check on the right.
+  chevron 16px at 50%); content `bg-popover shadow-popover-sm p-1
+  rounded-[10px]`, items `rounded-lg py-1.5 pl-2 pr-8`, check on the right. The list is as wide as the
+  trigger (wider only when an option needs it).
+- Combobox (`combobox.tsx`): a Select with a search field, for lists that grow: customers, plans,
+  sites, domains, databases, time zones. `options: { value, label, hint? }[]`; the hint (e-mail,
+  version) is muted and searched too, never glued to the label with a separator; `pinned` is a
+  first option apart from the list ("None", "All"). Search ignores case and accents. Typing on the
+  closed control opens it with that letter.
+- DatePicker (`date-picker.tsx`) for every date, never `<input type="date">`. Value and form data
+  are `YYYY-MM-DD`, shown like dates elsewhere (`formatDay`). Type it (`30.12.2027`, `30.12`, "30
+  Dec 2027") or pick it in the Calendar under it; `min`/`max`; Clear shows when it is not
+  `required`. Text that is not a date blocks the submit with a message.
+- Calendar (`calendar.tsx`): weeks from Monday, the title switches to the months of the year,
+  today has a border, the selected day is `bg-foreground`; arrows, Home/End, Page Up/Down.
+- A new custom control puts its value in the form with `FormValue` (`form-value.tsx`).
 - SegmentedControl (`shared/segmented-control.tsx`): the `muted-pill` look: track
   `bg-gray-75 rounded-[10px] h-9 p-1`, segments `rounded-[7px] px-3`, active `bg-background`
   with a border. `size` `md` or `sm` (32).
@@ -194,9 +208,9 @@ under Page patterns).
 
 ### Menus (DropdownMenu, ContextMenu)
 
-Content `bg-popover/90 backdrop-blur-sm shadow-popover-sm`; `size` on the Content (`2xs` …
+Content `bg-popover shadow-popover-sm`; `size` on the Content (`2xs` …
 `lg`, default `md`: `p-1 rounded-[10px] min-w-32`), items `px-2 py-1.5 text-sm rounded-lg`
-highlighted `bg-gray-alpha-100`, icons 18px at `md`/`lg` (16px smaller) 8px before the label;
+highlighted `bg-menu-highlight`, icons 18px at `md`/`lg` (16px smaller) 8px before the label;
 label `text-xm font-medium text-secondary`; separator `h-px bg-gray-75 -mx-1 my-1`; checkbox/radio indicators on the left; `variant="destructive"` items use
 `text-error`; shortcuts `text-subtle`. Shared styles in `menu-styles.ts`.
 
@@ -218,7 +232,7 @@ label-left / control-right rows (`flex justify-between`, select `w-[180px]`).
 
 ### Popover, Tooltip, Toast, Command
 
-- Popover: `bg-popover/90 backdrop-blur-sm shadow-popover-sm rounded-xl p-4`.
+- Popover: `bg-popover shadow-popover-sm rounded-xl p-4`.
 - Tooltip: `rounded-lg bg-foreground text-background text-xs font-medium px-[0.625em]
   py-[0.375em] max-w-xs`, 8px offset, 11×5 arrow, zoom-in 75% over 200ms.
 - Toast (sonner): a glass toast: dark frosted surface (`--toast-surface`), 13px
@@ -552,7 +566,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 - Inputs and select triggers are `md` (36px) in forms and dialogs, `sm` (32px) in toolbars and
   table filters.
 - Checkbox for options in a form, Switch for settings that apply at once, SegmentedControl for
-  2–5 short exclusive choices, Select for longer lists.
+  2–5 short exclusive choices, Select for longer fixed lists, Combobox for lists of records.
 - Settings pages: a single form in a narrow column (`Page width="narrow"`, `SettingsForm`):
   fields, then Reset (outline) and Save (primary).
 

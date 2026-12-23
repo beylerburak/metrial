@@ -1,6 +1,8 @@
 import { useState } from "react"
 
 import { CopyButton } from "@/components/shared/copy-button"
+import { Combobox } from "@/components/ui/combobox"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -18,13 +20,6 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsOperator } from "@/features/auth"
@@ -120,21 +115,15 @@ export function CreateMailboxDialog({
       {domains.length > 1 ? (
         <Field>
           <FieldLabel htmlFor="mb-domain">{d.domain}</FieldLabel>
-          <Select
+          <Combobox
             value={String(domain?.domain_id ?? "")}
             onValueChange={(v) => setDomainId(Number(v))}
-          >
-            <SelectTrigger id="mb-domain">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {domains.map((x) => (
-                <SelectItem key={x.domain_id} value={String(x.domain_id)}>
-                  {x.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            id="mb-domain"
+            options={domains.map((x) => ({
+              value: String(x.domain_id),
+              label: x.name,
+            }))}
+          />
         </Field>
       ) : null}
       <Field>
@@ -313,12 +302,7 @@ export function AutoReplyDialog({ mailbox, open, onOpenChange }: EditProps) {
           </Field>
           <Field>
             <FieldLabel htmlFor="mb-until">{t.until}</FieldLabel>
-            <Input
-              id="mb-until"
-              type="date"
-              value={until}
-              onChange={(e) => setUntil(e.target.value)}
-            />
+            <DatePicker id="mb-until" value={until} onValueChange={setUntil} />
           </Field>
         </>
       ) : null}

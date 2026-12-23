@@ -10,7 +10,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command"
-import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import { Label } from "@/components/ui/label"
 import { useMessages } from "@/i18n"
 
@@ -174,19 +174,22 @@ function DateRangeOptions({
   const [to, setTo] = useState(custom[1] ?? "")
 
   return (
-    <Command>
-      <CommandList>
-        {DATE_PRESETS.map((preset) => (
-          <CommandItem
-            key={preset}
-            value={preset}
-            data-checked={value === preset}
-            onSelect={() => onChange(value === preset ? null : preset)}
-          >
-            {t.date[preset]}
-          </CommandItem>
-        ))}
-      </CommandList>
+    <>
+      {/* The form stays outside the list: Command takes the arrow and Enter keys. */}
+      <Command>
+        <CommandList>
+          {DATE_PRESETS.map((preset) => (
+            <CommandItem
+              key={preset}
+              value={preset}
+              data-checked={value === preset}
+              onSelect={() => onChange(value === preset ? null : preset)}
+            >
+              {t.date[preset]}
+            </CommandItem>
+          ))}
+        </CommandList>
+      </Command>
       <form
         className="flex flex-col gap-2 border-t p-3"
         onSubmit={(event) => {
@@ -195,31 +198,29 @@ function DateRangeOptions({
         }}
       >
         <p className="text-xm font-medium text-secondary">{t.date.custom}</p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="dv-date-from" className="text-xs text-secondary">
               {t.date.from}
             </Label>
-            <Input
+            <DatePicker
               id="dv-date-from"
-              type="date"
               size="sm"
               value={from}
               max={to || undefined}
-              onChange={(event) => setFrom(event.target.value)}
+              onValueChange={setFrom}
             />
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="dv-date-to" className="text-xs text-secondary">
               {t.date.to}
             </Label>
-            <Input
+            <DatePicker
               id="dv-date-to"
-              type="date"
               size="sm"
               value={to}
               min={from || undefined}
-              onChange={(event) => setTo(event.target.value)}
+              onValueChange={setTo}
             />
           </div>
         </div>
@@ -227,6 +228,6 @@ function DateRangeOptions({
           {t.date.apply}
         </Button>
       </form>
-    </Command>
+    </>
   )
 }

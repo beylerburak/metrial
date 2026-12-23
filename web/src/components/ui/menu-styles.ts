@@ -11,7 +11,7 @@ export type MenuSize = "2xs" | "xs" | "sm" | "md" | "lg"
 export const MenuSizeContext = createContext<MenuSize>("md")
 
 export const menuContentVariants = cva(
-  "z-50 bg-popover/90 text-popover-foreground shadow-popover-sm outline-hidden backdrop-blur-sm duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+  "z-50 bg-popover text-popover-foreground shadow-popover-sm outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
   {
     variants: {
       size: {
@@ -28,12 +28,13 @@ export const menuContentVariants = cva(
 
 // md/lg item icons are 18px with an 8px gap (`icon` 18px + `mr-2`); smaller sizes 16px.
 const itemBase =
-  "relative flex w-full cursor-pointer select-none items-center gap-2 outline-hidden transition-colors focus:bg-gray-alpha-100 focus:text-foreground data-[state=open]:bg-gray-alpha-100 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-[variant=destructive]:text-error data-[variant=destructive]:focus:text-error"
+  "relative flex w-full cursor-pointer select-none items-center gap-2 outline-hidden transition-colors focus:bg-menu-highlight focus:text-foreground data-[state=open]:bg-menu-highlight data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-[variant=destructive]:text-error data-[variant=destructive]:focus:text-error"
 
 export const menuItemVariants = cva(itemBase, {
   variants: {
     size: {
-      "2xs": "rounded-[5px] px-1 py-1 text-xs [&_svg:not([class*='size-'])]:size-4",
+      "2xs":
+        "rounded-[5px] px-1 py-1 text-xs [&_svg:not([class*='size-'])]:size-4",
       xs: "rounded-[7px] px-1.5 py-1 text-xm [&_svg:not([class*='size-'])]:size-4",
       sm: "rounded-md px-2 py-1 text-xm [&_svg:not([class*='size-'])]:size-4",
       md: "rounded-lg px-2 py-1.5 text-sm [&_svg:not([class*='size-'])]:size-[18px]",
@@ -47,7 +48,8 @@ export const menuItemVariants = cva(itemBase, {
 export const menuCheckItemVariants = cva(itemBase, {
   variants: {
     size: {
-      "2xs": "rounded-[5px] py-1 pr-1 pl-6 text-xs [&_svg:not([class*='size-'])]:size-4",
+      "2xs":
+        "rounded-[5px] py-1 pr-1 pl-6 text-xs [&_svg:not([class*='size-'])]:size-4",
       xs: "rounded-[7px] py-1 pr-1.5 pl-7 text-xm [&_svg:not([class*='size-'])]:size-4",
       sm: "rounded-[7px] py-1 pr-2 pl-7 text-xm [&_svg:not([class*='size-'])]:size-4",
       md: "rounded-lg py-1.5 pr-2 pl-8 text-sm [&_svg:not([class*='size-'])]:size-4",

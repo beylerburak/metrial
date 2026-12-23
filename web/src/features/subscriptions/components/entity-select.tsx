@@ -1,16 +1,9 @@
+import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 
 import { NONE_VALUE } from "../lib/subscription-form"
 
-type Option = { id: number; label: string }
+type Option = { id: number; label: string; hint?: string }
 
 type EntitySelectProps = {
   name: string
@@ -52,31 +45,24 @@ export function EntitySelect({
   return (
     <Field>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
-      <Select
+      <Combobox
         // Remount once the options arrive so the default can be selected.
         key={options ? "ready" : "loading"}
+        id={name}
         name={name}
         required
         disabled={!options || blocked}
         defaultValue={initial}
-      >
-        <SelectTrigger id={name}>
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {noneOption ? (
-            <>
-              <SelectItem value={NONE_VALUE}>{noneOption}</SelectItem>
-              {options && options.length > 0 ? <SelectSeparator /> : null}
-            </>
-          ) : null}
-          {options?.map((option) => (
-            <SelectItem key={option.id} value={String(option.id)}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        placeholder={placeholder}
+        pinned={
+          noneOption ? { value: NONE_VALUE, label: noneOption } : undefined
+        }
+        options={(options ?? []).map((option) => ({
+          value: String(option.id),
+          label: option.label,
+          hint: option.hint,
+        }))}
+      />
       {description ? <FieldDescription>{description}</FieldDescription> : null}
     </Field>
   )

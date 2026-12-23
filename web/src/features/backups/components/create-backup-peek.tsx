@@ -4,6 +4,7 @@ import { useState } from "react"
 
 import { SegmentedControl } from "@/components/shared/segmented-control"
 import { SidePeekForm } from "@/components/shared/side-peek"
+import { Combobox } from "@/components/ui/combobox"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -12,13 +13,6 @@ import {
   FieldTitle,
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -104,7 +98,7 @@ export function CreateBackupPeek({
           <FieldLabel htmlFor="backup-subscription">
             {p.subscription}
           </FieldLabel>
-          <Select
+          <Combobox
             value={picked}
             onValueChange={(v) => {
               setPicked(v)
@@ -113,18 +107,13 @@ export function CreateBackupPeek({
               setContent(undefined)
             }}
             required
-          >
-            <SelectTrigger id="backup-subscription">
-              <SelectValue placeholder={p.subscriptionPlaceholder} />
-            </SelectTrigger>
-            <SelectContent>
-              {subscriptions.data?.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.domain}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            id="backup-subscription"
+            placeholder={p.subscriptionPlaceholder}
+            options={(subscriptions.data ?? []).map((s) => ({
+              value: String(s.id),
+              label: s.domain,
+            }))}
+          />
         </Field>
       )}
       <Field>

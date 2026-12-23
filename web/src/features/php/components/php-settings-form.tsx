@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Callout } from "@/components/shared/callout"
 import { SectionHeader } from "@/components/shared/section-card"
 import { SettingsRow, SettingsRows } from "@/components/shared/settings-rows"
+import { Combobox } from "@/components/ui/combobox"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -248,22 +249,18 @@ export function PhpSettingsForm({
           error={errorFor("timezone")}
           htmlFor="php-timezone"
         >
-          <Input
+          <Combobox
             id="php-timezone"
             className={control}
-            list="php-timezones"
             value={form.timezone}
-            onChange={(e) => set("timezone", e.target.value)}
+            onValueChange={(v) => set("timezone", v)}
+            options={(ZONES.includes(form.timezone)
+              ? ZONES
+              : [form.timezone, ...ZONES]
+            ).map((z) => ({ value: z, label: z }))}
             aria-invalid={!!errorFor("timezone") || undefined}
-            autoComplete="off"
-            spellCheck={false}
             required
           />
-          <datalist id="php-timezones">
-            {ZONES.map((z) => (
-              <option key={z} value={z} />
-            ))}
-          </datalist>
         </Row>
         <Row
           title={t.mailFrom}

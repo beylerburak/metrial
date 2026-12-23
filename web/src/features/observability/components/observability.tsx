@@ -8,13 +8,7 @@ import {
 import { useState } from "react"
 
 import { SegmentedControl } from "@/components/shared/segmented-control"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Combobox } from "@/components/ui/combobox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsOperator } from "@/features/auth"
 import { useDomains } from "@/features/domains"
@@ -52,22 +46,18 @@ export function Observability({ subscriptionId }: { subscriptionId: number }) {
 
   const picker =
     view === "resources" || view === "alerts" ? null : (
-      <Select
+      <Combobox
         value={withAll ? String(selected) : perDomain ? String(perDomain) : ""}
         onValueChange={(v) => setSelected(v === ALL ? ALL : Number(v))}
-      >
-        <SelectTrigger aria-label={t.domain} className="w-56">
-          <SelectValue placeholder={t.domain} />
-        </SelectTrigger>
-        <SelectContent>
-          {withAll ? <SelectItem value={ALL}>{t.all}</SelectItem> : null}
-          {domains.data?.map((d) => (
-            <SelectItem value={String(d.id)} key={d.id}>
-              {d.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        aria-label={t.domain}
+        className="w-56"
+        placeholder={t.domain}
+        options={(domains.data ?? []).map((d) => ({
+          value: String(d.id),
+          label: d.name,
+        }))}
+        pinned={withAll ? { value: ALL, label: t.all } : undefined}
+      />
     )
 
   return (

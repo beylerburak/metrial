@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { FormDialog } from "@/components/shared/form-dialog"
+import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -99,18 +100,17 @@ export function ExposeDialog({ stack, open, onOpenChange }: ExposeDialogProps) {
     >
       <Field>
         <FieldLabel htmlFor="expose-domain">{r.domain}</FieldLabel>
-        <Select value={domainId} onValueChange={setDomainId}>
-          <SelectTrigger id="expose-domain">
-            <SelectValue placeholder={r.domainPlaceholder} />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((d) => (
-              <SelectItem key={d.id} value={String(d.id)}>
-                {routed.has(d.id) ? `${d.name} · ${r.replaces}` : d.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Combobox
+          value={domainId}
+          onValueChange={setDomainId}
+          id="expose-domain"
+          placeholder={r.domainPlaceholder}
+          options={options.map((d) => ({
+            value: String(d.id),
+            label: d.name,
+            hint: routed.has(d.id) ? r.replaces : undefined,
+          }))}
+        />
       </Field>
       <Field>
         <FieldLabel htmlFor="expose-service">{r.service}</FieldLabel>
