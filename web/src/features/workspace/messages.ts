@@ -12,7 +12,11 @@ export const workspaceMessages = defineMessages({
       logs: "Logs",
     },
     groups: { hosting: "Hosting", server: "Server" },
-    sidebar: { title: "Navigation", description: "Pages of the panel" },
+    sidebar: {
+      title: "Navigation",
+      description: "Pages of the panel",
+      resize: "Resize sidebar",
+    },
     header: {
       notifications: "Notifications",
       notificationsUnread: (n: number) => `Notifications, ${n} unread`,
@@ -132,7 +136,11 @@ export const workspaceMessages = defineMessages({
       logs: "Loglar",
     },
     groups: { hosting: "Hosting", server: "Sunucu" },
-    sidebar: { title: "Gezinme", description: "Panelin sayfaları" },
+    sidebar: {
+      title: "Gezinme",
+      description: "Panelin sayfaları",
+      resize: "Kenar çubuğunun genişliği",
+    },
     header: {
       notifications: "Bildirimler",
       notificationsUnread: (n: number) => `Bildirimler, ${n} okunmamış`,

@@ -238,12 +238,14 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
 
 ### Sidebar
 
-- Fixed left column, `bg-gray-50 backdrop-blur-md border-r`, width `--app-sidebar-width`: **16rem** open,
+- Fixed left column, `bg-gray-50 backdrop-blur-md border-r`, width `--app-sidebar-width`: **256px** open,
   **3.5625rem** collapsed (icon rail). The column carries `aria-expanded` and `group/sidebar`;
   labels and group titles fade (`opacity-0 → group-aria-expanded/sidebar:opacity-100`) and slide
   4px; rows shrink to a 32px icon square because their width is
   `calc(var(--app-sidebar-width) - 1.5625rem)`. Clicking the empty rail expands it
   (`cursor-e-resize`); ⌘B and the header toggle switch it; the state is kept in a cookie.
+  The right edge is a drag handle: 208–416px (at most 40% of the window), kept in `localStorage`;
+  dragging below 144px collapses to the rail, double-click restores 256px, arrow keys work too.
   Collapsed rows show their label in a tooltip. Below 768px the same content opens in a left
   sheet.
 - Top row: header height, `px-3`, the "Metrial" wordmark ("M" on the rail).
@@ -251,11 +253,11 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
   (groups don't fold); items `stack gap-1`.
 - Item: `rounded-[10px] h-8 px-2 gap-2`, icon box `center h-8 min-w-5
   -mx-0.5` with a lucide icon `size={18} strokeWidth={1.5}`, label `text-sm font-medium
-  truncate max-w-[168px]`; inner row and label carry `text-secondary` themselves, so hover only
+  truncate`, as wide as the row allows; inner row and label carry `text-secondary` themselves, so hover only
   tints the background (`bg-gray-alpha-100`); active `bg-gray-alpha-100 text-gray-950`.
 - Hover controls (`SidebarHoverControl`, `data-sidebar-hover-control`): a 22px `+` button
   (`size-5.5 rounded-md`, 14px icon at 50% → 70%, hover `bg-gray-alpha-150`) at the item's right
-  edge, shown while the open sidebar is hovered or focused (see the sidebar CSS). On
+  edge, shown only while its own row is hovered or has keyboard focus (always on touch). On
   Subscriptions, Customers and Plans it opens the page's create peek (`<list>?new=1`).
   `external: true` in `config/navigation.ts` gives an item the passive ↗ arrow instead.
 - Bottom (`px-3 pt-1 pb-3`): the account row (initials in the icon box, name as label,

@@ -14,19 +14,24 @@ import { cn } from "@/lib/utils"
 /*
  * App sidebar (docs/ui.md, "App shell").
  *
- * - Desktop: fixed column `var(--app-sidebar-width)` wide, 16rem expanded and 3.5625rem
- *   collapsed. The width variable is set on the wrapper, so nav rows (`w-[calc(var(--app-
+ * - Desktop: fixed column `var(--app-sidebar-width)` wide, 256px expanded (drag its right edge
+ *   to resize, 208–416px, remembered per browser) and 3.5625rem collapsed. The width variable is set on the wrapper, so nav rows (`w-[calc(var(--app-
  *   sidebar-width)-1.5625rem)]`) shrink to a 32px icon square on the rail by themselves.
  * - The column carries `aria-expanded` and `group/sidebar`: labels and group titles fade with
- *   `group-aria-expanded/sidebar:opacity-100 opacity-0`, hover controls (`data-sidebar-hover-
- *   control`) only show while the expanded sidebar is hovered.
+ *   `group-aria-expanded/sidebar:opacity-100 opacity-0`. A row's hover control shows only while
+ *   that row is hovered or focused; always on touch screens, which cannot hover.
  * - Clicking the collapsed rail's background expands it (cursor-e-resize).
  * - Mobile: the same content in a left sheet, always expanded.
  */
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
-const SIDEBAR_WIDTH = "16rem"
+const SIDEBAR_WIDTH_STORAGE = "sidebar_width"
+const SIDEBAR_WIDTH = 256
+const SIDEBAR_WIDTH_MIN = 208
+const SIDEBAR_WIDTH_MAX = 416
+/** Dragged narrower than this, the sidebar collapses to the rail. */
+const SIDEBAR_COLLAPSE_BELOW = 144
 const SIDEBAR_WIDTH_COLLAPSED = "3.5625rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
@@ -57,6 +62,17 @@ function readCookie(): boolean | undefined {
   return match ? match[1] === "true" : undefined
 }
 
+function clampWidth(width: number) {
+  return Math.round(
+    Math.min(Math.max(width, SIDEBAR_WIDTH_MIN), SIDEBAR_WIDTH_MAX)
+  )
+}
+
+function readWidth(): number {
+  const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE))
+  return stored ? clampWidth(stored) : SIDEBAR_WIDTH
+}
+
 function SidebarProvider({
   defaultOpen = true,
   className,
@@ -77,6 +93,25 @@ function SidebarProvider({
       })
     },
     []
+  )
+
+  const [width, setWidth] = React.useState(readWidth)
+  const [resizing, setResizing] = React.useState(false)
+  const resize = React.useCallback(
+    (next: number) => {
+      const collapse = next < SIDEBAR_COLLAPSE_BELOW
+      setOpen(!collapse)
+      // Collapsing keeps the last width for when it opens again.
+      if (!collapse) setWidth(clampWidth(next))
+    },
+    [setOpen]
+  )
+  React.useEffect(() => {
+    if (!resizing) localStorage.setItem(SIDEBAR_WIDTH_STORAGE, String(width))
+  }, [resizing, width])
+  const resizeValue = React.useMemo(
+    () => ({ width, resize, setResizing }),
+    [width, resize]
   )
 
   const toggleSidebar = React.useCallback(() => {
@@ -114,39 +149,119 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <div
-        data-slot="sidebar-wrapper"
-        style={
-          {
-            "--app-sidebar-width": expanded
-              ? SIDEBAR_WIDTH
-              : SIDEBAR_WIDTH_COLLAPSED,
-            ...style,
-          } as React.CSSProperties
-        }
-        className={cn("flex min-h-svh w-full", className)}
-        {...props}
-      >
-        {children}
-      </div>
+      <SidebarResizeContext.Provider value={resizeValue}>
+        <div
+          data-slot="sidebar-wrapper"
+          data-resizing={resizing || undefined}
+          style={
+            {
+              "--app-sidebar-width": expanded
+                ? `min(${width}px, 40vw)`
+                : SIDEBAR_WIDTH_COLLAPSED,
+              ...style,
+            } as React.CSSProperties
+          }
+          className={cn("flex min-h-svh w-full", className)}
+          {...props}
+        >
+          {children}
+        </div>
+      </SidebarResizeContext.Provider>
     </SidebarContext.Provider>
   )
 }
 
-/** Root rules for the hover controls of nav rows (not themed). */
-const hoverControlRules =
-  "**:data-sidebar-hover-control:invisible aria-expanded:hover:**:data-sidebar-hover-control:visible! aria-expanded:has-aria-expanded:**:data-sidebar-hover-control:visible! **:data-[sidebar-hover-control=passive]:pointer-events-none! aria-expanded:**:data-[sidebar-hover-control=focusable]:visible! **:data-[sidebar-hover-control=focusable]:opacity-0 aria-expanded:hover:**:data-[sidebar-hover-control=focusable]:opacity-100! aria-expanded:has-aria-expanded:**:data-[sidebar-hover-control=focusable]:opacity-100! aria-expanded:[&_[data-sidebar-hover-control=focusable]:focus-within]:opacity-100!"
+type SidebarResizeContextProps = {
+  width: number
+  /** Width under the pointer; far enough left collapses to the rail. */
+  resize: (width: number) => void
+  setResizing: (resizing: boolean) => void
+}
+
+/** Apart from SidebarContext, so a drag re-renders only the handle. */
+const SidebarResizeContext =
+  React.createContext<SidebarResizeContextProps | null>(null)
+
+/**
+ * The column's right edge: drag to resize, drag far left to collapse to the rail, double-click for
+ * the default width. Arrow keys do the same from the keyboard.
+ */
+function SidebarResizeHandle({ label }: { label: string }) {
+  const { open, setOpen } = useSidebar()
+  const { width, resize, setResizing } = React.useContext(SidebarResizeContext)!
+  const drag = React.useRef<{ grab: number; x: number; moved: boolean } | null>(
+    null
+  )
+
+  const end = () => {
+    drag.current = null
+    setResizing(false)
+  }
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={SIDEBAR_WIDTH_MIN}
+      aria-valuemax={SIDEBAR_WIDTH_MAX}
+      aria-valuenow={width}
+      tabIndex={0}
+      data-slot="sidebar-resize-handle"
+      className="absolute inset-y-0 -right-1.5 z-50 w-3 cursor-col-resize touch-none outline-none select-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-transparent after:transition-colors after:duration-150 hover:after:bg-gray-alpha-300 focus-visible:after:bg-foreground"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        const edge = event.currentTarget.parentElement!.getBoundingClientRect()
+        drag.current = {
+          grab: event.clientX - edge.right,
+          x: event.clientX,
+          moved: false,
+        }
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current
+        if (!current) return
+        if (!current.moved) {
+          if (Math.abs(event.clientX - current.x) < 3) return
+          current.moved = true
+          setResizing(true)
+        }
+        resize(event.clientX - current.grab)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onDoubleClick={() => resize(SIDEBAR_WIDTH)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") {
+          if (open) resize(Math.min(width + 16, SIDEBAR_WIDTH_MAX))
+          else setOpen(true)
+        } else if (event.key === "ArrowLeft") {
+          if (width > SIDEBAR_WIDTH_MIN) resize(width - 16)
+          else setOpen(false)
+        } else if (event.key === "Enter") {
+          resize(SIDEBAR_WIDTH)
+        } else return
+        event.preventDefault()
+      }}
+    />
+  )
+}
 
 function Sidebar({
   className,
   children,
   mobileTitle = "Sidebar",
   mobileDescription = "Navigation",
+  resizeLabel = "Resize sidebar",
   ...props
 }: React.ComponentProps<"div"> & {
   /** Accessible name of the mobile sheet (localized by the app). */
   mobileTitle?: string
   mobileDescription?: string
+  /** Accessible name of the resize handle (localized by the app). */
+  resizeLabel?: string
 }) {
   const { isMobile, open, setOpen, openMobile, setOpenMobile } = useSidebar()
 
@@ -166,10 +281,7 @@ function Sidebar({
           </SheetHeader>
           <div
             aria-expanded
-            className={cn(
-              "group/sidebar stack h-full w-full overflow-hidden",
-              hoverControlRules
-            )}
+            className="group/sidebar stack h-full w-full overflow-hidden"
           >
             {children}
           </div>
@@ -184,7 +296,7 @@ function Sidebar({
       <div
         aria-hidden
         data-slot="sidebar-gap"
-        className="w-(--app-sidebar-width) shrink-0 transition-[width] duration-150"
+        className="w-(--app-sidebar-width) shrink-0 transition-[width] duration-150 in-data-resizing:transition-none"
       />
       <div
         data-slot="sidebar"
@@ -193,14 +305,15 @@ function Sidebar({
           // The collapsed rail expands on a click that does not hit a control.
           if (
             !open &&
-            !(event.target as HTMLElement).closest("a, button, [role=menu]")
+            !(event.target as HTMLElement).closest(
+              "a, button, [role=menu], [role=separator]"
+            )
           ) {
             setOpen(true)
           }
         }}
         className={cn(
-          "group/sidebar fixed top-0 left-0 z-41 h-full w-(--app-sidebar-width) cursor-e-resize border-r bg-gray-50 backdrop-blur-md transition-[width] duration-150 aria-expanded:cursor-default",
-          hoverControlRules,
+          "group/sidebar fixed top-0 left-0 z-41 h-full w-(--app-sidebar-width) cursor-e-resize border-r bg-gray-50 backdrop-blur-md transition-[width] duration-150 in-data-resizing:transition-none aria-expanded:cursor-default",
           className
         )}
         {...props}
@@ -208,6 +321,7 @@ function Sidebar({
         <div className="relative stack h-full max-h-screen w-full overflow-hidden scroll-smooth pb-0">
           {children}
         </div>
+        <SidebarResizeHandle label={resizeLabel} />
       </div>
     </>
   )
@@ -253,7 +367,7 @@ function SidebarContent({
       )}
       {...props}
     >
-      <div className="no-scrollbar scroll-fade-y flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pt-1.5">
+      <div className="no-scrollbar flex min-h-0 flex-1 scroll-fade-y flex-col overflow-x-hidden overflow-y-auto pt-1.5">
         {children}
       </div>
     </nav>
@@ -329,7 +443,7 @@ function SidebarNavRow({
         <div className="flex h-8 flex-1 translate-x-1 items-center justify-between opacity-0 transition-all duration-150 group-aria-expanded/sidebar:translate-x-0 group-aria-expanded/sidebar:opacity-100">
           <p
             className={cn(
-              "max-w-[168px] truncate text-sm font-medium whitespace-nowrap",
+              "max-w-[calc(var(--app-sidebar-width)-5.5rem)] truncate text-sm font-medium whitespace-nowrap",
               active ? "text-gray-950" : "text-secondary"
             )}
           >
@@ -343,7 +457,7 @@ function SidebarNavRow({
 
 /**
  * A nav item: `children` is the link (or button) wrapping a SidebarNavRow; `control` an optional
- * SidebarHoverControl shown on the row's right while the sidebar is hovered.
+ * SidebarHoverControl shown on the row's right while the row is hovered.
  */
 function SidebarNavItem({
   children,
@@ -367,8 +481,11 @@ const sidebarNavLinkClass =
 
 /**
  * Small control on a nav row's right edge. `focusable`: a 22px button (e.g. a `+` that creates
- * a record), shown while the sidebar is hovered. `passive`: a decoration (external-link arrow).
+ * a record). `passive`: a decoration (external-link arrow). Both show with their own row only.
  */
+const hoverControlClass =
+  "invisible absolute top-[5px] right-px flex items-center justify-center opacity-0 group-aria-expanded/sidebar:visible group-hover/navitem:opacity-100 group-has-focus-visible/navitem:opacity-100 [@media(hover:none)]:opacity-100"
+
 function SidebarHoverControl({
   kind = "focusable",
   asChild = false,
@@ -383,7 +500,7 @@ function SidebarHoverControl({
     return (
       <div
         data-sidebar-hover-control="passive"
-        className="absolute top-[5px] right-px z-1 flex items-center justify-center"
+        className={cn(hoverControlClass, "pointer-events-none z-1")}
       >
         <div className="relative right-1 center size-5.5 rounded-md text-foreground opacity-50 [&_svg]:size-3.5">
           {children}
@@ -395,7 +512,7 @@ function SidebarHoverControl({
   return (
     <div
       data-sidebar-hover-control="focusable"
-      className="absolute top-[5px] right-px z-10 flex items-center justify-center transition-none"
+      className={cn(hoverControlClass, "z-10")}
     >
       <Comp
         className={cn(

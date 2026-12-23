@@ -16,6 +16,7 @@ const FONTS = {
     '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui',
     'ui-monospace, "SF Mono", Menlo',
   ],
+  inter: ['"Inter", system-ui', '"Geist Mono", ui-monospace'],
   geist: ['"Geist", system-ui', '"Geist Mono", ui-monospace'],
   google: ['"Google Sans Flex", system-ui', '"Google Sans Code", ui-monospace'],
 } as const
@@ -63,6 +64,7 @@ export function DesignPreview() {
         options={[
           { value: "plex", label: "Plex" },
           { value: "sf", label: "SF" },
+          { value: "inter", label: "Inter" },
           { value: "geist", label: "Geist" },
           { value: "google", label: "Google" },
         ]}

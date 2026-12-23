@@ -25,6 +25,7 @@ export function AppSidebar() {
     <Sidebar
       mobileTitle={sidebar.title}
       mobileDescription={sidebar.description}
+      resizeLabel={sidebar.resize}
     >
       <SidebarHeader>
         <WorkspaceBrand />
