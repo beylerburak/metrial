@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
@@ -254,21 +255,28 @@ function DropdownMenuSubTrigger({
   )
 }
 
+/** Portalled: the parent menu clips its overflow, so a submenu inside it would not be seen. */
 function DropdownMenuSubContent({
   className,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   const size = React.useContext(MenuSizeContext)
+  const isMobile = useIsMobile()
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      className={cn(
-        menuContentVariants({ size }),
-        "origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden",
-        className
-      )}
-      {...props}
-    />
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        // A phone has no room beside the menu: open over its right part instead.
+        sideOffset={isMobile ? -72 : 0}
+        collisionPadding={8}
+        className={cn(
+          menuContentVariants({ size }),
+          "origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden",
+          className
+        )}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   )
 }
 
