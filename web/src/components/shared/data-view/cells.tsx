@@ -16,12 +16,15 @@ import { cn } from "@/lib/utils"
  */
 export function PrimaryCell({
   icon,
+  media,
   iconClassName,
   title,
   subtitle,
   className,
 }: {
   icon?: ReactNode | LucideIcon
+  /** A drawn element in place of the icon (`SiteMark`). */
+  media?: ReactNode
   /** Icon colour when it carries meaning (a severity); muted by default. */
   iconClassName?: string
   title: ReactNode
@@ -41,13 +44,13 @@ export function PrimaryCell({
   }
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      {iconNode}
+      {media ?? iconNode}
       <div className="flex min-w-0 flex-col">
-        <span className="line-clamp-1 text-sm leading-[18px] font-medium break-all text-foreground">
+        <span className="truncate text-sm leading-[18px] font-medium text-foreground">
           {title}
         </span>
         {subtitle ? (
-          <span className="line-clamp-1 text-[13px] leading-[18px] font-normal break-all text-secondary">
+          <span className="truncate text-[13px] leading-[18px] font-normal text-secondary">
             {subtitle}
           </span>
         ) : null}

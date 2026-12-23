@@ -35,11 +35,11 @@ export function SummaryStrip({
           <div
             key={item.label}
             className={cn(
-              "flex min-w-40 flex-1 flex-col gap-1 border-t border-l border-gray-alpha-150 px-4 py-3",
+              "flex min-w-[45%] flex-1 flex-col gap-1 border-t border-l border-gray-alpha-150 px-4 py-3 sm:min-w-32",
               item.className
             )}
           >
-            <dt className="text-xs font-normal text-secondary uppercase">
+            <dt className="text-[13px] font-normal text-secondary">
               {item.label}
             </dt>
             <dd className="m-0 min-w-0 truncate text-sm">{item.value}</dd>

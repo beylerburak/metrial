@@ -17,9 +17,11 @@ const badgeVariants = cva(
         default: "bg-gray-100 text-gray-900",
         primary: "bg-foreground text-background",
         secondary: "bg-gray-alpha-100 text-foreground",
-        destructive: "bg-red-100 text-red-950",
-        success: "bg-green-100 text-green-950",
-        warning: "bg-amber-100 text-amber-900",
+        destructive:
+          "bg-red-100 text-red-950 dark:bg-red-500/20 dark:text-red-900",
+        success:
+          "bg-green-100 text-green-950 dark:bg-green-500/15 dark:text-green-900",
+        warning: "bg-amber-100 text-amber-900 dark:bg-amber-500/15",
         info: "bg-blue-100 text-blue-600",
         purple: "bg-purple-100 text-purple-900",
         outline: "border-gray-alpha-200 text-foreground",
@@ -54,13 +56,13 @@ const badgeVariants = cva(
         interactive: true,
         variant: "warning",
         class:
-          "hover:bg-amber-200 active:bg-amber-200 data-[state=on]:bg-amber-200 data-[state=open]:bg-amber-200",
+          "hover:bg-amber-200 active:bg-amber-200 data-[state=on]:bg-amber-200 data-[state=open]:bg-amber-200 dark:hover:bg-amber-500/25",
       },
       {
         interactive: true,
         variant: "destructive",
         class:
-          "hover:bg-red-200 active:bg-red-200 data-[state=on]:bg-red-200 data-[state=open]:bg-red-200",
+          "hover:bg-red-200 active:bg-red-200 data-[state=on]:bg-red-200 data-[state=open]:bg-red-200 dark:hover:bg-red-500/30",
       },
       {
         interactive: true,

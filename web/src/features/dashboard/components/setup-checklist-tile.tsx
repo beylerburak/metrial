@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import { DashboardTile } from "@/components/shared/dashboard-tile"
+import { TickParts } from "@/components/shared/tick-scale"
 import { Button } from "@/components/ui/button"
 import { useCurrentUser, useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
@@ -75,11 +76,16 @@ export function SetupChecklistTile() {
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
         aria-valuetext={t.progress(done, known.length)}
-        className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-alpha-100"
       >
-        <div
-          className="h-full rounded-full bg-foreground transition-[width]"
-          style={{ width: `${Math.max(percent, percent > 0 ? 2 : 0)}%` }}
+        <TickParts
+          segments={[
+            { key: "done", value: done, className: "bg-foreground" },
+            {
+              key: "open",
+              value: known.length - done,
+              className: "bg-gray-alpha-150",
+            },
+          ]}
         />
       </div>
       <ul className="mt-4 flex flex-col gap-2">

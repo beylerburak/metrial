@@ -1,4 +1,12 @@
-import { ServerCogIcon } from "lucide-react"
+import {
+  CircleCheckIcon,
+  CircleHelpIcon,
+  CirclePauseIcon,
+  LoaderCircleIcon,
+  OctagonAlertIcon,
+  ServerCogIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 import {
   CountChip,
@@ -139,26 +147,29 @@ function HealthBody({ status: s }: { status: ServerStatus }) {
   )
 }
 
-const DOT: Record<string, string> = {
-  active: "bg-status-good",
-  failed: "bg-status-critical",
-  activating: "bg-status-warning",
-  deactivating: "bg-status-warning",
-  reloading: "bg-status-warning",
+const STATE: Record<string, { icon: LucideIcon; className: string }> = {
+  active: { icon: CircleCheckIcon, className: "text-status-good" },
+  failed: { icon: OctagonAlertIcon, className: "text-error" },
+  activating: { icon: LoaderCircleIcon, className: "text-status-warning" },
+  deactivating: { icon: LoaderCircleIcon, className: "text-status-warning" },
+  reloading: { icon: LoaderCircleIcon, className: "text-status-warning" },
+  inactive: { icon: CirclePauseIcon, className: "text-secondary" },
 }
 
-/** Dot + word: the state never rests on color alone. */
+/** Icon and word: the state never rests on color alone. */
 function ServiceState({ state }: { state: string }) {
   const t = useMessages(dashboardMessages).health
+  const { icon: Icon, className } = STATE[state] ?? {
+    icon: CircleHelpIcon,
+    className: "text-subtle",
+  }
 
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary">
-      <span
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-secondary">
+      <Icon
         aria-hidden
-        className={cn(
-          "size-2 rounded-full",
-          DOT[state] ?? "border border-gray-alpha-300 bg-gray-alpha-150"
-        )}
+        strokeWidth={1.75}
+        className={cn("size-4", className)}
       />
       {t.states[state] ?? state}
     </span>

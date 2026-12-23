@@ -14,9 +14,10 @@ import type { Certificate, DnsStatus, DomainKind } from "../types"
 export type Tone = "success" | "info" | "danger" | "neutral"
 
 const TONES: Record<Tone, string> = {
-  success: "bg-green-100 text-green-950",
+  success:
+    "bg-green-100 text-green-950 dark:bg-green-500/15 dark:text-green-900",
   info: "bg-blue-100 text-blue-600",
-  danger: "bg-red-100 text-red-950",
+  danger: "bg-red-100 text-red-950 dark:bg-red-500/20 dark:text-red-900",
   neutral: "bg-gray-alpha-100 text-foreground",
 }
 

@@ -4,20 +4,23 @@ import { Link } from "react-router"
 import { CopyButton } from "@/components/shared/copy-button"
 import { MetadataSection } from "@/components/shared/metadata-grid"
 import { inlineLinkClass } from "@/components/shared/page"
-import { DiskUsageMeter, filesMessages } from "@/features/files"
+import { filesMessages } from "@/features/files"
 import { useLocalizedPath, useMessages } from "@/i18n"
+
+import { useFormatters } from "@/lib/use-formatters"
 
 import { useSiteUrl } from "../hooks/use-site-url"
 import { subscriptionsMessages } from "../messages"
 import type { SubscriptionDetail } from "../types"
 
-/** Overview group: where the site is served, where its files live, disk usage, file manager. */
+/** Overview group: where the site is served, where its files live, the file manager, the term. */
 export function SubscriptionHosting({
   subscription,
 }: {
   subscription: SubscriptionDetail
 }) {
-  const { hosting } = useMessages(subscriptionsMessages).detail
+  const { hosting, summary } = useMessages(subscriptionsMessages).detail
+  const { formatDate, formatDay } = useFormatters()
   const files = useMessages(filesMessages)
   const localize = useLocalizedPath()
   const url = useSiteUrl(subscription.id, subscription.domain)
@@ -60,22 +63,21 @@ export function SubscriptionHosting({
           ),
         },
         {
-          label: files.usage.label,
+          label: files.title,
           value: (
-            <span className="flex flex-col items-start gap-1">
-              <DiskUsageMeter subscriptionId={subscription.id} />
-              <Link
-                to={localize(
-                  `/subscriptions/${subscription.id}/files?path=httpdocs`
-                )}
-                className={`${inlineLinkClass} inline-flex items-center gap-1 text-[13px]`}
-              >
-                <FolderOpenIcon strokeWidth={1.5} className="size-3.5" />
-                {files.card.open}
-              </Link>
-            </span>
+            <Link
+              to={localize(
+                `/subscriptions/${subscription.id}/files?path=httpdocs`
+              )}
+              className={`${inlineLinkClass} inline-flex items-center gap-1`}
+            >
+              <FolderOpenIcon strokeWidth={1.5} className="size-3.5" />
+              {files.card.open}
+            </Link>
           ),
         },
+        { label: summary.started, value: formatDay(subscription.starts_at) },
+        { label: summary.opened, value: formatDate(subscription.created_at) },
       ]}
     />
   )

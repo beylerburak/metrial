@@ -154,6 +154,8 @@ export function ActivityTable({
       id: "result",
       header: t.columns.result,
       width: "max-content",
+      // The row icon and the error line already tell a failure apart.
+      hideBelow: "sm",
       cell: (e) => <ActionResultBadge result={e.result} />,
     },
     {

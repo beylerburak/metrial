@@ -13,11 +13,14 @@ export default function Terminal({ id }: { id: number }) {
     const term = new Xterm({
       cursorBlink: true,
       fontSize: 13,
-      // Fallback until Google Sans Code has loaded; xterm measures cells once per font change.
+      // Fallback until the code font has loaded; xterm measures cells once per font change.
       fontFamily: "ui-monospace, monospace",
     })
-    void document.fonts.load('13px "Google Sans Code"').then(() => {
-      term.options.fontFamily = '"Google Sans Code", ui-monospace, monospace'
+    const mono = getComputedStyle(document.documentElement)
+      .getPropertyValue("--app-font-mono")
+      .trim()
+    void document.fonts.load(`13px ${mono}`).then(() => {
+      term.options.fontFamily = mono
     })
     const fit = new FitAddon()
     term.loadAddon(fit)

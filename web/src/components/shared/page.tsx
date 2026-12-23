@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import { usePageCrumb } from "@/lib/page-crumb"
+import { usePageCrumb, usePageTitleRef } from "@/lib/page-crumb"
 import { cn } from "@/lib/utils"
 
 type PageProps = {
@@ -32,8 +32,8 @@ type PageProps = {
 /**
  * Page frame (docs/ui.md, "Page"):
  *
- * - a top gap that grows with the viewport (20px → 88px),
- * - a header (max-w-6xl, bottom border, 16px to the content): title `text-2xl font-normal`,
+ * - a top gap that grows with the viewport (20px → 40px),
+ * - a header (max-w-6xl, bottom border, 16px to the content): title `text-2xl font-medium`,
  *   optional badges, muted description, actions on the right, optional tabs row,
  * - content (max-w-6xl, 32px bottom padding). Children are stacked 32px apart.
  *
@@ -52,10 +52,11 @@ export function Page({
   children,
 }: PageProps) {
   usePageCrumb(crumb ?? (typeof title === "string" ? title : undefined))
+  const titleRef = usePageTitleRef()
   return (
     <div className={cn("stack w-full px-5", className)}>
       <div
-        className="relative max-h-[88px] min-h-[20px] w-full overflow-hidden"
+        className="relative max-h-10 min-h-[20px] w-full overflow-hidden"
         aria-hidden
       >
         <div className="relative w-full pb-0 xl:pb-[calc(50%-576px)]" />
@@ -68,8 +69,9 @@ export function Page({
               <div className="min-w-0 flex-[1_1_20rem]">
                 <div className="flex flex-wrap items-center gap-3">
                   <h1
+                    ref={titleRef}
                     data-testid="page-title"
-                    className="font-heading text-2xl font-normal text-foreground"
+                    className="font-heading text-2xl font-medium tracking-[-0.01em] text-foreground"
                   >
                     {title}
                   </h1>

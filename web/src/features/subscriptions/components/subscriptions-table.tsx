@@ -4,7 +4,6 @@ import {
   CirclePauseIcon,
   CirclePlayIcon,
   CircleAlertIcon,
-  GlobeIcon,
   OctagonAlertIcon,
   PencilIcon,
   ServerIcon,
@@ -25,6 +24,7 @@ import {
   type DataViewFilter,
   type DataViewGrouping,
 } from "@/components/shared/data-view"
+import { SiteMark } from "@/components/shared/site-mark"
 import { Badge } from "@/components/ui/badge"
 import {
   Tooltip,
@@ -137,11 +137,9 @@ export function SubscriptionsTable({
       hideable: false,
       cell: (s) => (
         <PrimaryCell
-          icon={GlobeIcon}
+          media={<SiteMark domain={s.domain} dimmed={s.status !== "active"} />}
           title={s.domain}
-          subtitle={
-            hideCustomer ? s.plan_name : `${ownerName(s)} · ${s.plan_name}`
-          }
+          subtitle={hideCustomer ? undefined : ownerName(s)}
         />
       ),
       sortValue: (s) => s.domain,
@@ -165,7 +163,8 @@ export function SubscriptionsTable({
     {
       id: "plan",
       header: c.plan,
-      defaultHidden: true,
+      width: "max-content",
+      hideBelow: "sm",
       cell: (s) => s.plan_name,
       sortValue: (s) => s.plan_name,
     },
@@ -191,7 +190,7 @@ export function SubscriptionsTable({
       id: "status",
       header: c.status,
       width: "max-content",
-      cell: (s) => <SubscriptionStatusBadge subscription={s} />,
+      cell: (s) => <SubscriptionStatusBadge subscription={s} compact />,
       sortValue: (s) => displayStatus(s),
     },
     ...(showAttention
@@ -257,7 +256,7 @@ export function SubscriptionsTable({
       id: "sysUser",
       header: c.sysUser,
       width: "max-content",
-      hideBelow: "lg",
+      defaultHidden: true,
       cell: (s) => <MutedCell mono>{s.sys_user}</MutedCell>,
       sortValue: (s) => s.sys_user,
     },
@@ -266,7 +265,7 @@ export function SubscriptionsTable({
       header: c.createdAt,
       width: "max-content",
       align: "right",
-      hideBelow: "md",
+      defaultHidden: true,
       cell: (s) => <DateCell value={s.created_at} />,
       sortValue: (s) => s.created_at,
     },

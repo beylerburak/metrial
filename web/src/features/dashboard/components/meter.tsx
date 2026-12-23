@@ -1,3 +1,4 @@
+import { TickScale } from "@/components/shared/tick-scale"
 import { useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -19,7 +20,7 @@ type MeterProps = {
   value: string
 }
 
-/** One ratio against its limit: 13px label, value and percent, a 6px bar on a gray-alpha track. */
+/** One ratio against its limit: label, value and percent, read off a ruler of ticks. */
 export function Meter({ label, percent, value }: MeterProps) {
   const t = useMessages(dashboardMessages).health
   const level = levelOf(percent)
@@ -34,15 +35,18 @@ export function Meter({ label, percent, value }: MeterProps) {
             <span
               className={cn(
                 "text-xs font-medium",
-                level === "full" ? "text-error" : "text-status-warning"
+                level === "full" ? "text-error" : "text-amber-800"
               )}
             >
               {level === "full" ? t.full : t.high}
             </span>
           ) : null}
         </span>
-        <span className="truncate text-xs text-secondary tabular-nums">
-          {value} · {rounded}%
+        <span className="flex min-w-0 items-baseline gap-2.5 text-[13px] tabular-nums">
+          <span className="truncate text-secondary">{value}</span>
+          <span className="w-9 shrink-0 text-right font-medium text-foreground">
+            {rounded}%
+          </span>
         </span>
       </div>
       <div
@@ -52,12 +56,8 @@ export function Meter({ label, percent, value }: MeterProps) {
         aria-valuemax={100}
         aria-valuenow={rounded}
         aria-valuetext={`${rounded}% (${value})`}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-gray-alpha-100"
       >
-        <div
-          className={cn("h-full rounded-full transition-[width]", FILL[level])}
-          style={{ width: `${Math.max(percent, percent > 0 ? 2 : 0)}%` }}
-        />
+        <TickScale percent={percent} fillClassName={FILL[level]} />
       </div>
     </div>
   )

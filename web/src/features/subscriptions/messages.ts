@@ -118,19 +118,15 @@ export const subscriptionsMessages = defineMessages({
       deleted: (domain: string) => `Subscription for ${domain} deleted`,
       expiredNotice: (day: string) =>
         `The term ended on ${day}, so the site was suspended automatically. Extend the end date to serve it again.`,
-      expiringNotice: (day: string, left: string) =>
-        `The term ends on ${day} (${left}). The site is suspended automatically afterwards.`,
+      expiringNotice: (day: string) =>
+        `The term ends on ${day}. The site is suspended automatically afterwards.`,
       summary: {
-        title: "Details",
-        customer: "Customer",
         plan: "Plan",
         sysUser: "System user",
-        php: "PHP",
-        phpOff: "Off",
-        phpOn: (version: string) => `On · ${version}`,
         term: "Term",
+        until: (day: string) => `Until ${day}`,
+        started: "Term started",
         opened: "Opened",
-        phpSettings: "PHP settings",
         noEndHint: "Runs until someone ends or suspends it",
       },
       hosting: {
@@ -142,7 +138,6 @@ export const subscriptionsMessages = defineMessages({
       },
       health: {
         label: "Health",
-        status: "Status",
         certificate: "Certificate",
         backup: "Last backup",
         uptime: "Uptime",
@@ -151,7 +146,7 @@ export const subscriptionsMessages = defineMessages({
         certValid: (days: number | null) =>
           days === null
             ? "Valid"
-            : `Valid · ${days} ${days === 1 ? "day" : "days"}`,
+            : `Valid for ${days} ${days === 1 ? "day" : "days"}`,
         certExpiring: (days: number | null) =>
           days === 0
             ? "Expires today"
@@ -165,11 +160,10 @@ export const subscriptionsMessages = defineMessages({
         uptimePercent: (percent: number | null) =>
           percent === null
             ? "Waiting for the first check"
-            : `${percent}% · 7 days`,
+            : `${percent}% over 7 days`,
         uptimeDown: "Down",
         notMonitored: "Not monitored",
-        diskOf: (used: string, limit: string, percent: number | null) =>
-          `${used} of ${limit}${percent === null ? "" : ` · ${percent}%`}`,
+        diskOf: (used: string, limit: string) => `${used} of ${limit}`,
         diskUsed: (used: string) => `${used} used`,
         diskUnknown: "Not measured yet",
         phpOff: "Off",
@@ -349,19 +343,15 @@ export const subscriptionsMessages = defineMessages({
       deleted: (domain: string) => `${domain} aboneliği silindi`,
       expiredNotice: (day: string) =>
         `Abonelik süresi ${day} tarihinde bittiği için site otomatik olarak askıya alındı. Yeniden yayına almak için bitiş tarihini uzat.`,
-      expiringNotice: (day: string, left: string) =>
-        `Abonelik süresi ${day} tarihinde bitiyor (${left}). Sonrasında site otomatik olarak askıya alınır.`,
+      expiringNotice: (day: string) =>
+        `Abonelik süresi ${day} tarihinde bitiyor. Sonrasında site otomatik olarak askıya alınır.`,
       summary: {
-        title: "Ayrıntılar",
-        customer: "Müşteri",
         plan: "Paket",
         sysUser: "Sistem kullanıcısı",
-        php: "PHP",
-        phpOff: "Kapalı",
-        phpOn: (version: string) => `Açık · ${version}`,
         term: "Süre",
+        until: (day: string) => `Bitiş ${day}`,
+        started: "Süre başlangıcı",
         opened: "Açılış",
-        phpSettings: "PHP ayarları",
         noEndHint: "Biri bitirene ya da askıya alana kadar sürer",
       },
       hosting: {
@@ -373,14 +363,13 @@ export const subscriptionsMessages = defineMessages({
       },
       health: {
         label: "Sağlık",
-        status: "Durum",
         certificate: "Sertifika",
         backup: "Son yedek",
         uptime: "Erişilebilirlik",
         disk: "Disk",
         php: "PHP",
         certValid: (days: number | null) =>
-          days === null ? "Geçerli" : `Geçerli · ${days} gün`,
+          days === null ? "Geçerli" : `${days} gün geçerli`,
         certExpiring: (days: number | null) =>
           days === 0 ? "Bugün bitiyor" : `${days ?? 0} gün içinde bitiyor`,
         certExpired: "Süresi doldu",
@@ -390,11 +379,10 @@ export const subscriptionsMessages = defineMessages({
         backupFailed: "Başarısız",
         backupRunning: "Çalışıyor",
         uptimePercent: (percent: number | null) =>
-          percent === null ? "İlk kontrol bekleniyor" : `%${percent} · 7 gün`,
+          percent === null ? "İlk kontrol bekleniyor" : `7 günde %${percent}`,
         uptimeDown: "Erişilemiyor",
         notMonitored: "İzlenmiyor",
-        diskOf: (used: string, limit: string, percent: number | null) =>
-          `${used} / ${limit}${percent === null ? "" : ` · %${percent}`}`,
+        diskOf: (used: string, limit: string) => `${used} / ${limit}`,
         diskUsed: (used: string) => `${used} kullanımda`,
         diskUnknown: "Henüz ölçülmedi",
         phpOff: "Kapalı",

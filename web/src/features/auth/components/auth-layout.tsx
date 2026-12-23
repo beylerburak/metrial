@@ -1,6 +1,7 @@
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { LogoMark } from "@/components/brand"
 import { Callout } from "@/components/shared/callout"
 import { Input } from "@/components/ui/input"
 import { useMessages } from "@/i18n"
@@ -33,10 +34,11 @@ export function AuthLayout({
 }) {
   return (
     <div className="relative flex min-h-svh w-full flex-col items-center justify-center bg-background p-5">
-      <div className="absolute top-12 left-1/2 hidden -translate-x-1/2 text-lg font-semibold tracking-tight md:block">
-        Metrial
-      </div>
       <div className="stack w-full max-w-[360px] items-stretch py-16 md:py-24">
+        <div className="mb-8 flex items-center justify-center gap-2.5 text-lg font-semibold tracking-[-0.01em] text-foreground">
+          <LogoMark className="size-6" />
+          Metrial
+        </div>
         <header className="stack gap-1.5 xl:gap-2.5">
           <h1 className="text-center text-2xl font-semibold text-foreground">
             {title}

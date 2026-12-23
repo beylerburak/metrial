@@ -11,7 +11,6 @@ import { useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { GetStartedView } from "../components/get-started-view"
-import { KpiTiles } from "../components/kpi-tiles"
 import { SetupChecklistTile } from "../components/setup-checklist-tile"
 import { ServerHealthCard } from "../components/server-health-card"
 import { SubscriptionsTile } from "../components/subscriptions-tile"
@@ -30,8 +29,8 @@ function readSkip(): boolean {
 }
 
 /**
- * Overview: the "Get started" view on a fresh server, otherwise dashboard tiles (stat row and
- * chart tiles on a grey backdrop, an Alerts-style "Needs attention" table) otherwise.
+ * Overview: the "Get started" view on a fresh server. Otherwise open problems first (when there
+ * are any), then the server's capacity next to what it hosts, then the latest actions.
  */
 export function DashboardPage() {
   const t = useMessages(dashboardMessages)
@@ -58,6 +57,15 @@ export function DashboardPage() {
     )
   }
 
+  const problems = (overview.data?.attention.length ?? 0) > 0
+  const attention = (
+    <AttentionList
+      items={overview.data?.attention}
+      query={overview}
+      pageSize={5}
+    />
+  )
+
   return (
     <Page
       title={t.title}
@@ -78,15 +86,15 @@ export function DashboardPage() {
         </>
       }
     >
+      {problems ? attention : null}
       <DashboardBackdrop>
-        <KpiTiles overview={overview.data} />
-        <SetupChecklistTile />
         <div className="grid grid-cols-1 gap-2 @4xl/main:grid-cols-2">
           <ServerHealthCard />
           <SubscriptionsTile overview={overview.data} />
         </div>
+        <SetupChecklistTile />
       </DashboardBackdrop>
-      <AttentionList items={overview.data?.attention} query={overview} />
+      {problems ? null : attention}
       <RecentActivity
         title={t.activity.title}
         actions={

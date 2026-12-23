@@ -22,8 +22,8 @@
  */
 
 @theme inline {
-  --font-sans: "Google Sans Flex", system-ui, sans-serif;
-  --font-mono: "Google Sans Code", ui-monospace, monospace;
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
   --font-heading: var(--font-sans);
 
   --color-background: var(--background);
@@ -143,6 +143,9 @@
 }
 
 :root {
+  --app-font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --app-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
   --radius: 0.5rem;
 
   --background: hsl(0 0% 100%);

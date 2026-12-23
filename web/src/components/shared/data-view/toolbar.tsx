@@ -128,7 +128,7 @@ export function CustomizeColumns({
     <Popover>
       <PopoverTrigger className={toolbarButtonClass}>
         <SlidersHorizontalIcon strokeWidth={1.5} />
-        {t.customize}
+        <span className="max-sm:sr-only">{t.customize}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 gap-0 p-1">
         <div className="flex h-8 items-center justify-between px-2">
@@ -238,7 +238,9 @@ export function GroupByMenu({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger className={toolbarButtonClass}>
         <Rows3Icon strokeWidth={1.5} />
-        {active ? `${t.groupBy}: ${active.label}` : t.groupBy}
+        <span className={active ? undefined : "max-sm:sr-only"}>
+          {active ? `${t.groupBy}: ${active.label}` : t.groupBy}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" size="sm" className="min-w-40">
         <DropdownMenuRadioGroup

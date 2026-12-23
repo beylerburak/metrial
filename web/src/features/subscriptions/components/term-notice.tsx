@@ -43,7 +43,7 @@ export function TermNotice({
       lead={t.endsIn(left)}
       action={action}
     >
-      {t.detail.expiringNotice(formatDay(end), t.endsIn(left))}
+      {t.detail.expiringNotice(formatDay(end))}
     </Callout>
   )
 }

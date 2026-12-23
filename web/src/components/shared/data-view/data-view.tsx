@@ -305,7 +305,7 @@ function DataViewBody<T>({
             ) : !viewControls ? (
               <div className="flex-1" />
             ) : (
-              <div className="flex flex-1 flex-wrap items-center gap-1">
+              <div className="-my-1 no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 sm:flex-wrap">
                 {chipFilters.map((filter) => (
                   <DataViewFilterChip
                     key={filter.id}

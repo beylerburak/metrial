@@ -51,7 +51,6 @@ import { SubscriptionHealthSection } from "../components/subscription-health"
 import { SubscriptionHosting } from "../components/subscription-hosting"
 import { SubscriptionMeta } from "../components/subscription-meta"
 import { SubscriptionStatusBadge } from "../components/subscription-status-badge"
-import { SubscriptionSummary } from "../components/subscription-summary"
 import { TermNotice } from "../components/term-notice"
 import { VisitSiteButton } from "../components/visit-site-button"
 import { useSubscription } from "../hooks/use-subscription"
@@ -200,12 +199,7 @@ export function SubscriptionDetailPage() {
                       ) : undefined
                     }
                   />
-                  <SubscriptionHealthSection id={subscription.id} />
-                  <SubscriptionSummary
-                    subscription={subscription}
-                    onEdit={() => setEditing(true)}
-                    onOpenTab={openTab}
-                  />
+                  <SubscriptionHealthSection subscription={subscription} />
                   <SiteMapSection
                     subscriptionId={subscription.id}
                     home={home}

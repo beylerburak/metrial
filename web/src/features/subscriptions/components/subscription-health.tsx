@@ -17,14 +17,14 @@ import { cn } from "@/lib/utils"
 
 import { useSubscriptionHealth } from "../hooks/use-subscription-health"
 import { subscriptionsMessages } from "../messages"
-import type { SubscriptionHealth } from "../types"
-import { SubscriptionStatusBadge } from "./subscription-status-badge"
+import { expiringInDays } from "../lib/status"
+import type { Subscription, SubscriptionHealth } from "../types"
 
 type Tone = "ok" | "warning" | "critical" | "muted"
 
 const TONE: Record<Tone, string> = {
   ok: "",
-  warning: "text-status-warning",
+  warning: "text-amber-800",
   critical: "text-error",
   muted: "text-secondary",
 }
@@ -58,11 +58,32 @@ function diskTone(percent: number | null): Tone {
   return percent >= 90 ? "warning" : "ok"
 }
 
-function useHealthItems(health: SubscriptionHealth): SummaryItem[] {
-  const t = useMessages(subscriptionsMessages).detail.health
-  const { formatRelative, formatMegabytes } = useFormatters()
+function useHealthItems(
+  subscription: Subscription,
+  health: SubscriptionHealth
+): SummaryItem[] {
+  const messages = useMessages(subscriptionsMessages)
+  const t = messages.detail.health
+  const { summary } = messages.detail
+  const { formatDay, formatRelative, formatMegabytes } = useFormatters()
   const bytes = (n: number) => formatMegabytes(n / (1024 * 1024))
   const { certificate: cert, last_backup: backup, uptime, disk } = health
+
+  const endsAt = subscription.ends_at
+  const term =
+    endsAt === null ? (
+      <span title={summary.noEndHint}>{messages.noEnd}</span>
+    ) : subscription.suspend_reason === "expired" ? (
+      <Value tone="critical" icon={OctagonAlertIcon}>
+        {formatDay(endsAt)}
+      </Value>
+    ) : expiringInDays(subscription) !== null ? (
+      <Value tone="warning" icon={CircleAlertIcon}>
+        {summary.until(formatDay(endsAt))}
+      </Value>
+    ) : (
+      <Value>{summary.until(formatDay(endsAt))}</Value>
+    )
 
   const certificate = (() => {
     switch (cert.state) {
@@ -110,7 +131,6 @@ function useHealthItems(health: SubscriptionHealth): SummaryItem[] {
   ) : uptime.up === false ? (
     <Value tone="critical" icon={OctagonAlertIcon}>
       {t.uptimeDown}
-      {uptime.percent_7d !== null ? ` · ${uptime.percent_7d}%` : ""}
     </Value>
   ) : (
     <Value>{t.uptimePercent(uptime.percent_7d)}</Value>
@@ -133,23 +153,16 @@ function useHealthItems(health: SubscriptionHealth): SummaryItem[] {
       >
         {disk.limit_bytes === null
           ? t.diskUsed(bytes(disk.used_bytes))
-          : t.diskOf(
-              bytes(disk.used_bytes),
-              bytes(disk.limit_bytes),
-              disk.percent
-            )}
+          : t.diskOf(bytes(disk.used_bytes), bytes(disk.limit_bytes))}
       </Value>
     )
 
   return [
-    {
-      label: t.status,
-      value: <SubscriptionStatusBadge subscription={health} />,
-    },
+    { label: summary.term, value: term },
     { label: t.certificate, value: certificate },
     { label: t.backup, value: lastBackup },
     { label: t.uptime, value: uptimeValue },
-    { label: t.disk, value: diskValue, className: "min-w-56 flex-[1.6]" },
+    { label: t.disk, value: diskValue, className: "sm:flex-[1.6]" },
     {
       label: t.php,
       value: health.php_version ? (
@@ -161,18 +174,28 @@ function useHealthItems(health: SubscriptionHealth): SummaryItem[] {
   ]
 }
 
-function Strip({ health }: { health: SubscriptionHealth }) {
+function Strip({
+  subscription,
+  health,
+}: {
+  subscription: Subscription
+  health: SubscriptionHealth
+}) {
   const t = useMessages(subscriptionsMessages).detail.health
-  const items = useHealthItems(health)
+  const items = useHealthItems(subscription, health)
   return <SummaryStrip aria-label={t.label} items={items} />
 }
 
 /**
- * "Is it OK?" at the top of a subscription's Overview: a summary strip (status, certificate,
+ * "Is it OK?" at the top of a subscription's Overview: a summary strip (term, certificate,
  * last backup, uptime, disk, PHP) and, only when there is something, the attention list.
  */
-export function SubscriptionHealthSection({ id }: { id: number }) {
-  const query = useSubscriptionHealth(id)
+export function SubscriptionHealthSection({
+  subscription,
+}: {
+  subscription: Subscription
+}) {
+  const query = useSubscriptionHealth(subscription.id)
   const health = query.data
 
   if (!health) {
@@ -182,7 +205,7 @@ export function SubscriptionHealthSection({ id }: { id: number }) {
   }
   return (
     <>
-      <Strip health={health} />
+      <Strip subscription={subscription} health={health} />
       <AttentionList
         id="subscription-attention"
         items={health.attention}

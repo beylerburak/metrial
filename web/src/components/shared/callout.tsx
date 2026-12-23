@@ -12,8 +12,8 @@ const calloutVariants = cva("flex items-center rounded-xl font-medium", {
     },
     variant: {
       info: "bg-gray-75 text-foreground",
-      caution: "bg-amber-100 text-amber-900",
-      warning: "bg-red-100 text-red-700",
+      caution: "bg-amber-100 text-amber-900 dark:bg-amber-500/15",
+      warning: "bg-red-100 text-red-700 dark:bg-red-500/15",
     },
   },
   defaultVariants: { size: "sm", variant: "info" },

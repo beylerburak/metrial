@@ -183,7 +183,7 @@ export function DataViewGrid<T>({
     <div className="overflow-x-auto">
       <div
         role="table"
-        className="grid min-w-fit gap-x-8"
+        className="grid min-w-fit gap-x-4 sm:gap-x-8"
         style={{
           gridTemplateColumns: template(
             columns,
@@ -263,7 +263,7 @@ export function DataViewGrid<T>({
               key={group.key}
               role="rowgroup"
               aria-label={group.label}
-              className="col-span-full grid grid-cols-subgrid gap-y-2 pt-3"
+              className="col-span-full grid grid-cols-subgrid gap-y-px pt-3"
             >
               <div
                 role="row"
@@ -280,7 +280,7 @@ export function DataViewGrid<T>({
         ) : (
           <div
             role="rowgroup"
-            className="col-span-full grid grid-cols-subgrid gap-y-2 py-3"
+            className="col-span-full grid grid-cols-subgrid gap-y-px py-1.5"
           >
             {rows.map((row) => renderRow(row, ""))}
           </div>
@@ -305,7 +305,7 @@ export function GridSkeleton<T>({
       <span className="sr-only">{loading}</span>
       <div
         aria-hidden
-        className="grid gap-x-8"
+        className="grid gap-x-4 sm:gap-x-8"
         style={{ gridTemplateColumns: template(shown, false, false) }}
       >
         <div className={headerRowClass}>
@@ -313,7 +313,7 @@ export function GridSkeleton<T>({
             <Skeleton key={c.id} className="h-3.5 w-16" />
           ))}
         </div>
-        <div className="col-span-full grid grid-cols-subgrid gap-y-2 py-3">
+        <div className="col-span-full grid grid-cols-subgrid gap-y-px py-1.5">
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className={rowClass}>
               {shown.map((c, j) =>

@@ -28,6 +28,8 @@ type AttentionListProps = {
   /** Render nothing unless there is something to show (a subscription's Overview). */
   hideWhenEmpty?: boolean
   id?: string
+  /** Rows before "Show more"; 0 (default) shows all. */
+  pageSize?: number
 }
 
 /**
@@ -40,6 +42,7 @@ export function AttentionList({
   scoped = false,
   hideWhenEmpty = false,
   id = "attention",
+  pageSize = 0,
 }: AttentionListProps) {
   const t = useMessages(attentionMessages)
   const localize = useLocalizedPath()
@@ -114,7 +117,7 @@ export function AttentionList({
         rows={items}
         columns={columns}
         toolbar={false}
-        pageSize={0}
+        pageSize={pageSize}
         getRowId={(item) =>
           `${item.kind}|${item.label}|${item.domain_id}|${item.deployment_id}|${item.notification_id}`
         }

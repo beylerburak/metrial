@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -11,13 +12,18 @@ import {
 const PageCrumbContext = createContext<{
   crumb: string | undefined
   setCrumb: Dispatch<SetStateAction<string | undefined>>
+  titleVisible: boolean
+  setTitleVisible: Dispatch<SetStateAction<boolean>>
 } | null>(null)
 
 /** Holds the current page's own title for the header breadcrumb. */
 export function PageCrumbProvider({ children }: { children: ReactNode }) {
   const [crumb, setCrumb] = useState<string>()
+  const [titleVisible, setTitleVisible] = useState(false)
   return (
-    <PageCrumbContext.Provider value={{ crumb, setCrumb }}>
+    <PageCrumbContext.Provider
+      value={{ crumb, setCrumb, titleVisible, setTitleVisible }}
+    >
       {children}
     </PageCrumbContext.Provider>
   )
@@ -26,6 +32,32 @@ export function PageCrumbProvider({ children }: { children: ReactNode }) {
 /** The page title set with usePageCrumb, if any. */
 export function useCurrentPageCrumb(): string | undefined {
   return useContext(PageCrumbContext)?.crumb
+}
+
+/** Whether the page's own title is on screen (false on pages without the Page frame). */
+export function usePageTitleVisible(): boolean {
+  return useContext(PageCrumbContext)?.titleVisible ?? false
+}
+
+/** Ref for the page's title element; tells the header when it scrolls under it. */
+export function usePageTitleRef() {
+  const setTitleVisible = useContext(PageCrumbContext)?.setTitleVisible
+  return useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || !setTitleVisible) return
+      const observer = new IntersectionObserver(
+        ([entry]) => setTitleVisible(entry.isIntersecting),
+        // The app header covers the top 50px.
+        { rootMargin: "-50px 0px 0px 0px" }
+      )
+      observer.observe(element)
+      return () => {
+        observer.disconnect()
+        setTitleVisible(false)
+      }
+    },
+    [setTitleVisible]
+  )
 }
 
 /**
