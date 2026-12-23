@@ -238,6 +238,8 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
 
 ## App shell (`web/src/features/workspace/`, `components/ui/sidebar.tsx`)
 
+After a panel upgrade an open tab reloads itself on its next page change (`lib/use-fresh-build.ts`).
+
 ### Sidebar
 
 - Fixed left column, `bg-gray-50 backdrop-blur-md border-r`, width `--app-sidebar-width`: **256px** open,
@@ -254,7 +256,7 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
   leave an M; `public/favicon.svg` is the same shape on a tile) and the "Metrial" wordmark; the mark
   alone on the rail.
 - Nav: `ul.stack gap-5 px-3`; group title `h2 text-sm font-medium ml-1.5 mb-1.5 text-secondary`
-  (groups don't fold); items `stack gap-1`.
+  (groups don't fold; on the rail the title takes no room); items `stack gap-1`.
 - Item: `rounded-[10px] h-8 px-2 gap-2`, icon box `center h-8 min-w-5
   -mx-0.5` with a lucide icon `size={18} strokeWidth={1.5}`, label `text-sm font-medium
   truncate`, as wide as the row allows; inner row and label carry `text-secondary` themselves, so hover only

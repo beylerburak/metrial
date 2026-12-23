@@ -9,6 +9,7 @@ import { AppSidebar } from "../components/app-sidebar"
 import { SiteHeader } from "../components/site-header"
 import { CommandMenuProvider } from "../context/command-menu-context"
 import { PageCrumbProvider } from "@/lib/page-crumb"
+import { useFreshBuild } from "@/lib/use-fresh-build"
 import { ShortcutsProvider } from "../context/shortcuts-context"
 import { useDocumentTitle } from "../hooks/use-document-title"
 
@@ -23,6 +24,7 @@ const layoutVars = {
  */
 export function WorkspaceLayout() {
   useDocumentTitle()
+  useFreshBuild()
 
   return (
     <SidebarProvider style={layoutVars}>

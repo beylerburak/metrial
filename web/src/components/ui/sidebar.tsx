@@ -385,7 +385,7 @@ function SidebarNav({ className, ...props }: React.ComponentProps<"ul">) {
   )
 }
 
-/** One group: optional small title, then its rows (4px apart). */
+/** One group: optional small title (takes no room on the rail), then its rows (4px apart). */
 function SidebarNavGroup({
   title,
   className,
@@ -400,7 +400,7 @@ function SidebarNavGroup({
       {...props}
     >
       {title ? (
-        <div className="mb-1.5 hstack items-center justify-between">
+        <div className="hstack h-0 items-center justify-between overflow-hidden transition-[height,margin] duration-150 group-aria-expanded/sidebar:mb-1.5 group-aria-expanded/sidebar:h-5">
           <h2 className="ml-1.5 text-sm font-medium whitespace-nowrap text-secondary opacity-0 transition-opacity duration-150 group-aria-expanded/sidebar:opacity-100">
             {title}
           </h2>
