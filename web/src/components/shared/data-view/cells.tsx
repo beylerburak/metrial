@@ -69,7 +69,7 @@ export function MutedCell({
   children: ReactNode
   /** Identifiers (users, hosts, ports, IDs, paths): UI font, tabular digits, a shade darker. */
   mono?: boolean
-  /** Real code (cron expressions, DNS record values): Google Sans Code. */
+  /** Real code (cron expressions, DNS record values): Geist Mono. */
   code?: boolean
   className?: string
 }) {

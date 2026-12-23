@@ -259,9 +259,7 @@ export function ContainerFields({
       >
         <div className="flex flex-col gap-2">
           {value.volumes.length > 0 ? (
-            <div
-              className={cn(VOLUME_GRID, "text-xs text-secondary uppercase")}
-            >
+            <div className={cn(VOLUME_GRID, "text-xs text-secondary")}>
               <span>{p.volumeName}</span>
               <span>{p.volumePath}</span>
               <span>{p.volumeTarget}</span>

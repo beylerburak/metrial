@@ -53,7 +53,7 @@ export function HeaderEditor({ rows, onChange, names }: HeaderEditorProps) {
   return (
     <div className="flex flex-col gap-2">
       {rows.length > 0 ? (
-        <div className={cn(GRID, "text-xs text-secondary uppercase")}>
+        <div className={cn(GRID, "text-xs text-secondary")}>
           <span>{p.headerName}</span>
           <span>{p.headerValue}</span>
           <span className="sr-only">{t.columns.actions}</span>

@@ -37,7 +37,7 @@ type FilesTableProps = {
 
 // Table header and cells (docs/ui.md "Table"), sticky inside the pane.
 const head =
-  "sticky top-0 z-10 h-9 border-b border-gray-alpha-150 bg-background px-2 text-left text-xs font-normal whitespace-nowrap text-secondary uppercase"
+  "sticky top-0 z-10 h-9 border-b border-gray-alpha-150 bg-background px-2 text-left text-xs font-normal whitespace-nowrap text-secondary"
 const cell = "px-2 py-1.5 whitespace-nowrap"
 
 export function FilesTable({

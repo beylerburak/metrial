@@ -35,7 +35,8 @@ function Tabs({
 type TabsVariant =
   "underlined" | "line" | "pill" | "muted-pill" | "secondary-pill" | "default"
 
-const pill = "items-center justify-center rounded-[10px] h-9 p-1 w-fit"
+const pill =
+  "no-scrollbar items-center justify-start overflow-x-auto overflow-y-hidden rounded-[10px] h-9 p-1 w-fit max-w-full"
 
 const tabsListVariants = cva("group/tabs-list inline-flex text-secondary", {
   variants: {
@@ -64,8 +65,23 @@ function TabsList({
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants>) {
+  const list = React.useRef<HTMLDivElement>(null)
+  const shown = React.useRef<string>(undefined)
+  // A bar wider than the screen scrolls: bring a newly active tab into view (sideways only).
+  React.useLayoutEffect(() => {
+    const bar = list.current
+    const active = bar?.querySelector<HTMLElement>("[data-state=active]")
+    if (!bar || !active || shown.current === active.id) return
+    shown.current = active.id
+    if (bar.scrollWidth <= bar.clientWidth) return
+    const box = bar.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    if (tab.left < box.left || tab.right > box.right)
+      bar.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2
+  })
   return (
     <TabsPrimitive.List
+      ref={list}
       data-slot="tabs-list"
       data-variant={normalize(variant)}
       className={cn(tabsListVariants({ variant }), className)}

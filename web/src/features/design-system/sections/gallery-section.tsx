@@ -31,7 +31,7 @@ export function GalleryRow({
 }) {
   return (
     <div className="grid grid-cols-[8rem_1fr] items-center gap-4">
-      <p className="text-xs text-secondary uppercase">{label}</p>
+      <p className="text-xs text-secondary">{label}</p>
       <div className="flex flex-wrap items-center gap-3">{children}</div>
     </div>
   )

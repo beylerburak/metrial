@@ -136,7 +136,7 @@ function Field({ label, value }: { label: string; value: string }) {
   const t = useMessages(mailMessages).dns
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-secondary uppercase">{label}</span>
+      <span className="text-xs text-secondary">{label}</span>
       <div className="flex min-w-0 items-start justify-between gap-2 rounded-[10px] bg-gray-alpha-50 py-1.5 pr-1.5 pl-3">
         <span className="min-w-0 py-1 font-mono text-xs leading-5 break-all text-foreground">
           {value}

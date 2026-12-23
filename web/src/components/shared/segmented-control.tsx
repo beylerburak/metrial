@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string>({
         data-slot="segmented-control"
         data-size={size}
         className={cn(
-          "inline-flex items-center justify-center gap-0 bg-gray-75 p-1 text-secondary",
+          "no-scrollbar inline-flex max-w-full items-center justify-start gap-0 overflow-x-auto overflow-y-hidden bg-gray-75 p-1 text-secondary",
           size === "sm" ? "h-8 rounded-lg" : "h-9 rounded-[10px]",
           fullWidth ? "flex w-full" : "w-fit!",
           className
@@ -71,7 +71,7 @@ export function SegmentedControl<T extends string>({
               "h-full min-w-0 flex-1 rounded-[7px] border border-transparent px-3 text-sm font-medium text-secondary shadow-none focus-ring transition-colors hover:bg-gray-alpha-50 hover:text-foreground",
               "data-[state=on]:border-border data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:hover:bg-background",
               size === "sm" && "rounded-[5px] px-2.5 text-xm",
-              !fullWidth && "flex-none"
+              fullWidth ? "max-sm:flex-auto max-sm:px-1.5" : "flex-none"
             )}
           >
             {option.label}

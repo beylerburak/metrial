@@ -57,7 +57,7 @@ const GRID =
   "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] items-center gap-2"
 
 /**
- * Key/value editor for environment variables: uppercase column header, mono
+ * Key/value editor for environment variables: column header, mono
  * key/value fields, reveal (secret) or copy (plain) inside the value field, one outline "Add".
  * Secret values are masked and never shown again once saved.
  */
@@ -77,7 +77,7 @@ export function EnvEditor({ rows, onChange }: EnvEditorProps) {
   return (
     <div className="flex flex-col gap-2">
       {rows.length > 0 ? (
-        <div className={cn(GRID, "text-xs text-secondary uppercase")}>
+        <div className={cn(GRID, "text-xs text-secondary")}>
           <span>{p.envKey}</span>
           <span>{p.envValue}</span>
           <span>{p.secret}</span>

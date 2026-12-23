@@ -19,8 +19,8 @@ Defined in `web/src/index.css` (semantic layer, type, radius, shadows, utilities
 Root font size is **16px** (Tailwind sizes are their usual pixel values). Fonts are self-hosted so the panel works offline (`src/assets/fonts`,
 `styles/fonts.css`; Google Fonts' variable builds, latin + latin-ext for Turkish; OFL):
 
-- **Google Sans Flex** (`font-sans`, wght 100–1000, optical size follows the font size): all UI text.
-- **Google Sans Code** (`font-mono`): only real code: file editor, terminal, logs and `<pre>`
+- **Inter** (`font-sans`, wght 100–900, optical size follows the font size): all UI text.
+- **Geist Mono** (`font-mono`): only real code: file editor, terminal, logs and `<pre>`
   output, commands, SQL, cron expressions, DNS record values, env/directive editors, keys and
   certificates. No Menlo or system monospace anywhere.
 - Short identifiers (system users like `m10`, ports, hosts, IPs, paths, versions, IDs) use the
@@ -65,7 +65,7 @@ Chart tokens: `chart-{primary,success,error,unknown}-{fill,stroke}`. Sidebar tok
 | Class | Size / line height | Use |
 |---|---|---|
 | `text-2xs` | 10 / 16 | tiny badges |
-| `text-xs` | 12 / 16 | table headers (uppercase), tooltips, small badges |
+| `text-xs` | 12 / 16 | table headers, tooltips, small badges |
 | `text-xm` | 13 / 20 | `xs`/`sm` buttons, small menus; muted second line of two-line rows (13/18) |
 | `text-sm` | 14 / 20 | **body**: almost everything |
 | `text-md` | 16 / 24 | section and setting titles (`font-medium`) |
@@ -169,6 +169,8 @@ Status in tables: `sm` badges with a hue variant.
 
 ### Tabs
 
+A bar wider than its place scrolls sideways (never the page) and opens with the active tab in view.
+
 `TabsList variant`:
 
 - `underlined` (page tabs, in `Page tabs`): `h-11 gap-1.5`, bottom line; trigger `text-sm
@@ -248,7 +250,9 @@ rounded-md bg-gray-alpha-100`), Progress, Separator (`bg-border`), Spinner, Aler
   dragging below 144px collapses to the rail, double-click restores 256px, arrow keys work too.
   Collapsed rows show their label in a tooltip. Below 768px the same content opens in a left
   sheet.
-- Top row: header height, `px-3`, the "Metrial" wordmark ("M" on the rail).
+- Top row: header height, `px-3`, the logo mark (`LogoMark`, `components/brand`: a ruler whose notches
+  leave an M; `public/favicon.svg` is the same shape on a tile) and the "Metrial" wordmark; the mark
+  alone on the rail.
 - Nav: `ul.stack gap-5 px-3`; group title `h2 text-sm font-medium ml-1.5 mb-1.5 text-secondary`
   (groups don't fold); items `stack gap-1`.
 - Item: `rounded-[10px] h-8 px-2 gap-2`, icon box `center h-8 min-w-5
@@ -424,12 +428,19 @@ line 13px/18px `text-secondary`. Always use `SectionHeader` (or `SectionCard` / 
 `InfoSection`, which wrap it) and `SectionDescription` for a standalone helper line; never
 hand-roll an h2/h3 + `text-sm` paragraph.
 
+### Scale and site mark (`tick-scale.tsx`, `site-mark.tsx`)
+
+`TickScale`: a ratio as ruler ticks (the logo's motif), for load, memory and disk on the Overview;
+the caller carries `role="meter"` and the value text. `SiteMark`: a site's initial on a small tile
+before its domain in lists, dashed when the site is not being served.
+
 ### Callout (`callout.tsx`)
 
-`flex items-center rounded-xl p-4 gap-1.5 text-sm font-medium`,
+`flex flex-wrap items-center rounded-xl p-4 gap-1.5 text-sm font-medium`,
 `variant` `info` (`bg-gray-75`), `caution` (amber-100/900), `warning` (red-100/700); `size`
 `sm` (default) or `xs` (`p-2 text-xs`). 20px icon; `lead` in semibold followed by muted text;
-one optional outline `sm` button on the right. Use it for setup hints and "not configured
+one optional outline `sm` button on the right, on its own line where the text would get narrower than
+16rem beside it (phones). Use it for setup hints and "not configured
 yet" notices.
 
 ### List page
@@ -449,7 +460,7 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 ### Summary strip (`summary-strip.tsx`)
 
 Key facts at the top of a detail page: one `rounded-xl` bordered container, cells side by side
-with dividers, label `text-xs uppercase text-secondary`, value `text-sm`.
+with dividers, label `text-xs text-secondary`, value `text-sm`.
 
 **Health strip** (subscription Overview, under `TermNotice`): Status, Certificate, Last backup,
 Uptime, Disk, PHP. A value that is not fine shows an icon next to its tone (`text-status-warning`
@@ -499,7 +510,7 @@ empty panel. Texts live in the feature's `messages.ts` (en + tr).
 `ToolPanes` is one `rounded-xl border` frame with a left input pane
 (`minmax(320px, min(38%, 480px))`) and the result pane, or a list pane with a `right` result
 pane (file manager + editor). Inside: `PaneBar` (`min-h-11 px-3 border-b`), `PaneBody`
-(scrolls), `PaneRow` (label left, value right, `min-h-7`), `PaneGroup` (uppercase `text-xm
+(scrolls), `PaneRow` (label left, value right, `min-h-7`), `PaneGroup` (`text-xm
 text-subtle` header with a hairline), `PaneFooter` (`px-3 py-2 border-t`, primary `sm` on the
 right), `PaneEmpty` (muted centred line), `CommandChip` (read-only mono command + 20px copy).
 Hairlines are `border-gray-alpha-100`. Used by Terminal, Monitoring › Logs, File manager, editor and Tools & Settings › Logs (list left, detail right).

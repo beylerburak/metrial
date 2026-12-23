@@ -73,7 +73,7 @@ export function RoutesEditor({
   return (
     <div className="flex flex-col gap-2">
       {rows.length > 0 ? (
-        <div className={cn(GRID, "text-xs text-secondary uppercase")}>
+        <div className={cn(GRID, "text-xs text-secondary")}>
           <span>{d.routePath}</span>
           <span title={d.exactHint}>{d.exact}</span>
           <span>{d.stripPrefix}</span>
@@ -92,7 +92,7 @@ export function RoutesEditor({
                 r.id,
                 value.trim().startsWith("=")
                   ? { path: value, exact: true, strip: false }
-                  : { path: value },
+                  : { path: value }
               )
             }}
             className="font-mono"

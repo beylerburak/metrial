@@ -145,7 +145,7 @@ export function PaneEmpty({
   )
 }
 
-/** Group header inside a pane body (`text-xm uppercase text-subtle`, a hairline above). */
+/** Group header inside a pane body (`text-xm text-subtle`, a hairline above). */
 export function PaneGroup({
   title,
   children,
@@ -156,7 +156,7 @@ export function PaneGroup({
   return (
     <div className="stack">
       <div className="-mx-3 mt-2 border-t border-gray-alpha-100 px-3 pt-3 pb-2">
-        <span className="truncate text-xm font-medium tracking-wide text-subtle uppercase">
+        <span className="truncate text-xm font-medium text-subtle">
           {title}
         </span>
       </div>

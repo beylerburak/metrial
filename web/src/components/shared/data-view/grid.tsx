@@ -180,7 +180,8 @@ export function DataViewGrid<T>({
   }
 
   return (
-    <div className="overflow-x-auto">
+    // `relative`: sr-only texts are absolute and would otherwise widen the page from out here.
+    <div className="relative overflow-x-auto">
       <div
         role="table"
         className="grid min-w-fit gap-x-4 sm:gap-x-8"

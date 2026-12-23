@@ -370,7 +370,7 @@ function PlanBody({ plan }: { plan: ImportPlan }) {
         <div className="flex flex-col gap-4">
           {[...groups.entries()].map(([step, items]) => (
             <div key={step} className="flex flex-col gap-1.5">
-              <h4 className="text-xs font-normal text-secondary uppercase">
+              <h4 className="text-xs font-normal text-secondary">
                 {steps[step] ?? step}
               </h4>
               <ul className="m-0 list-none divide-y divide-gray-alpha-150 rounded-xl border border-gray-alpha-150 p-0">

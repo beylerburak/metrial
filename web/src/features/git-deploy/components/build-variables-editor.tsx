@@ -35,7 +35,7 @@ export function BuildVariablesEditor({
   return (
     <div className="flex flex-col gap-2">
       {rows.length > 0 ? (
-        <div className="hidden grid-cols-[minmax(0,2fr)_6.5rem_minmax(0,3fr)_2.25rem] gap-2 text-xs text-secondary uppercase sm:grid">
+        <div className="hidden grid-cols-[minmax(0,2fr)_6.5rem_minmax(0,3fr)_2.25rem] gap-2 text-xs text-secondary sm:grid">
           <span>{t.key}</span>
           <span>{t.type}</span>
           <span>{t.value}</span>

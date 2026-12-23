@@ -147,5 +147,5 @@ licensing is available on request: open a GitHub Discussion or issue.
 
 metrial builds on open-source work, credited here rather than in the UI: the site map is drawn
 with [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT), technology logos come from
-[Devicon](https://devicon.dev) (MIT) and the UI fonts are Google Sans Flex and Google Sans Code
+[Devicon](https://devicon.dev) (MIT) and the UI fonts are Inter and Geist Mono
 (OFL). Every dependency and its licence is listed in `Cargo.lock` and `web/package-lock.json`.

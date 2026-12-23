@@ -249,9 +249,12 @@ pub async fn usage(core: &Core, subscription_id: i64) -> CoreResult<DiskUsage> {
 
 /// Keeps the measurement for the attention list and the subscription health, which never
 /// walk the home themselves. Best effort: a failed write only leaves the older value.
+/// It never waits for the row: callers may hold its lock in their own transaction (creating a
+/// mailbox does), and waiting for that from this second connection would never end.
 pub(crate) async fn store_usage(core: &Core, subscription_id: i64, bytes: u64) {
     let _ = sqlx::query(
-        "UPDATE subscriptions SET disk_used_bytes = $2, disk_checked_at = now() WHERE id = $1",
+        "UPDATE subscriptions SET disk_used_bytes = $2, disk_checked_at = now()
+         WHERE id = (SELECT id FROM subscriptions WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED)",
     )
     .bind(subscription_id)
     .bind(i64::try_from(bytes).unwrap_or(i64::MAX))
