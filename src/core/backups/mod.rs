@@ -143,8 +143,11 @@ fn hand_over_file(file: &std::fs::File) {
     }
 }
 fn hand_over_dir(path: &std::path::Path) {
-    if let Some((uid, gid)) = folder_owner() {
-        let _ = std::os::unix::fs::chown(path, Some(uid), Some(gid));
+    if let Some(owner) = folder_owner()
+        && let Ok(path) = std::path::absolute(path)
+        && let Ok((folder, _)) = store::walk_trusted(&path, 0)
+    {
+        store::give_root_folder(&folder, owner);
     }
 }
 fn internal(e: impl std::fmt::Display) -> CoreError {

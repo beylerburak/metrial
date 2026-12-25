@@ -141,6 +141,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   folders, gives them private modes and its own ownership, and writes only below
   `/var/lib/metrial/mail-staging`, which is now kept `root` 0700 and reached without following
   symlinks. An existing staging folder that is a symlink, or owned by another user, is refused.
+- Preparing a local backup destination no longer changes ownership or permissions through paths
+  the panel user can rearrange: the root helper walks them without following links and acts only
+  below folders that are root's alone. A folder the panel user can create itself is left to it.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

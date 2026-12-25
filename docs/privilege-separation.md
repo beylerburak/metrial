@@ -165,6 +165,7 @@ Every request validates at the helper with the existing hosting validators. Shar
 | `panel.set_db_ui_host` | host (or none), tls, contact | host `valid_panel_host` and neither the panel host nor one of its aliases; paths, port and the locations files are the helper's own; renders one more server block (`DB_UI_HOST`/`DB_UI_TLS` in the state file) with the same order/rollback as `panel.set_host`, answers 404 for `/phpmyadmin/` and `/pgweb/` on the panel's host; `panel.renew` renews both certificates |
 | `mail.set_hostname` | name | `valid_domain`; Postfix `myhostname` via `postconf -e`, `/etc/mailname`, the self-signed fallback pair for the name |
 | `panel.export_state` | none; fd: write end for a tar stream | exactly one descriptor; the configuration folder (`/etc/metrial`) and the certificate store are the helper's own paths; directories and regular files only (links and special files left out); the stream goes into the panel's encrypted backup repository ([backup-plans.md](backup-plans.md)) |
+| `panel.backup_folder` | path of a `local` backup destination | below the destination roots, outside system and customer areas; walked from `/` with `O_NOFOLLOW`; root creates (`mkdirat`, `fchown` to the panel user) or takes over (empty only) a folder only below a folder owned by root and writable by nobody else, and does nothing where the panel user can create it itself |
 
 ## Root never opens a path a customer can influence
 
