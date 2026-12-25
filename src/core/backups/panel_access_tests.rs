@@ -8,8 +8,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn panel_backups_are_the_admins_alone() {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the panel backup access test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let db = sqlx::postgres::PgPoolOptions::new()

@@ -40,8 +40,7 @@ async fn read_all(mut dump: Dump) -> String {
 
 #[tokio::test]
 async fn mysql_isolation_and_lifecycle() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -196,8 +195,7 @@ async fn mysql_isolation_and_lifecycle() {
 
 #[tokio::test]
 async fn postgres_isolation_and_lifecycle() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -337,8 +335,7 @@ async fn open_connections(url: &str, n: usize) -> (Vec<MySqlConnection>, Option<
 
 #[tokio::test]
 async fn mysql_connection_limit_per_account() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -430,8 +427,7 @@ async fn mysql_connection_limit_per_account() {
 /// Temporary accounts: scoped to one database, limited, listed, dropped (and swept by name).
 #[tokio::test]
 async fn mysql_temporary_accounts() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -554,8 +550,7 @@ async fn mysql_temporary_accounts() {
 
 #[tokio::test]
 async fn postgres_temporary_accounts() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -680,8 +675,7 @@ async fn postgres_temporary_accounts() {
 /// behind: not after a finished dump, not after one that was abandoned or that failed.
 #[tokio::test]
 async fn postgres_dump_runs_as_a_temporary_account() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -797,8 +791,7 @@ async fn postgres_dump_runs_as_a_temporary_account() {
 
 #[tokio::test]
 async fn mysql_dump_runs_as_a_read_only_temporary_account() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -928,8 +921,7 @@ async fn mysql_dump_runs_as_a_read_only_temporary_account() {
 /// and what the startup enforcement applies; out-of-range values are refused.
 #[tokio::test]
 async fn postgres_connection_limit_is_per_database() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -1023,8 +1015,7 @@ fn connection_limits_are_checked() {
 
 #[tokio::test]
 async fn mysql_connection_limit_is_per_database() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {

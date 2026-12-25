@@ -286,11 +286,7 @@ mod tests {
     #[tokio::test]
     async fn live_enable_use_disable() {
         use sqlx::Connection;
-        let Some(admin) = std::env::var("METRIAL_TEST_PG_URL")
-            .ok()
-            .filter(|v| !v.is_empty())
-        else {
-            eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+        let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
             return;
         };
         let svc = super::super::DatabaseService::new(&super::super::DatabaseConfig {

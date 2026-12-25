@@ -80,6 +80,12 @@ shell, plus its own subordinate id block:
    panel's word alone (or a compromised web process) never gets a container more than the user
    has. With it, a panel admin can run root containers: enable it only on servers you run alone.
 
+**Marking a subscription trusted gives root-equivalent power to everyone who can manage it,
+staff logins included.** Only an admin can set the tier, but staff manage every subscription,
+platform-owned ones too: they can write its compose files and deploy them, rootful and
+`privileged` included. Only mark subscriptions trusted on servers where the staff are trusted
+with root.
+
 Rootful stacks (`x-metrial: {rootful: true}`, top level of the compose file) run their units as
 root in the subscription's slice with their own storage `<METRIAL_CONTAINERS_DIR>/rootful/<user>`
 (`0700 root`, removed with the subscription) and Podman's bridge network (netavark). Files they

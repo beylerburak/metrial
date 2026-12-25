@@ -7,10 +7,6 @@ use sqlx::{Connection, MySqlConnection, PgConnection};
 use super::url::AdminUrl;
 use super::*;
 
-fn env(key: &str) -> Option<String> {
-    std::env::var(key).ok().filter(|v| !v.is_empty())
-}
-
 fn url_with(base: &str, user: &str, password: &str, db: &str) -> String {
     let a = AdminUrl::parse(base).unwrap();
     let scheme = base.split("://").next().unwrap();
@@ -23,8 +19,7 @@ fn url_with(base: &str, user: &str, password: &str, db: &str) -> String {
 
 #[tokio::test]
 async fn mysql_drill_database_is_isolated_and_dropped() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -108,8 +103,7 @@ async fn mysql_drill_database_is_isolated_and_dropped() {
 /// that address, and dropping the scratch database removes it whatever its host is.
 #[tokio::test]
 async fn mysql_drill_account_follows_the_panels_address() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -151,8 +145,7 @@ async fn mysql_drill_account_follows_the_panels_address() {
 /// database ends its connections, also in the middle of a statement.
 #[tokio::test]
 async fn mysql_drill_drop_ends_a_running_import() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
@@ -192,8 +185,7 @@ async fn mysql_drill_drop_ends_a_running_import() {
 
 #[tokio::test]
 async fn postgres_drill_database_is_isolated_and_dropped() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {

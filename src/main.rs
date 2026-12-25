@@ -8,6 +8,8 @@ mod hosting;
 mod mcp;
 mod privsep;
 mod state;
+#[cfg(test)]
+mod test_env;
 mod ui;
 
 use axum::{

@@ -23,6 +23,33 @@ jobs:
     name: Rust (fmt, clippy, test)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
+    # Throwaway servers for the tests that need a real database. With CI=true those tests
+    # fail instead of skipping when a URL is missing.
+    services:
+      postgres:
+        # PostgreSQL 17 as in docker-compose.yml, plus pgvector for the extension test.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: metrial
+          POSTGRES_DB: metrial_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d metrial_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: metrial
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      METRIAL_TEST_DATABASE_URL: postgres://postgres:metrial@127.0.0.1:5432/metrial_test
+      METRIAL_TEST_PG_URL: postgres://postgres:metrial@127.0.0.1:5432/postgres
+      METRIAL_TEST_MYSQL_URL: mysql://root:metrial@127.0.0.1:3306/
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -33,6 +60,22 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Database clients matching the servers
+        run: |
+          dir="$RUNNER_TEMP/db-clients"
+          mkdir -p "$dir"
+          wrap() { # variable, image, program
+            {
+              echo '#!/bin/sh'
+              echo "exec docker run --rm -i --network host --user $(id -u):$(id -g) -v /tmp:/tmp -e PGPASSWORD -e MYSQL_PWD $2 $3 \"\$@\""
+            } > "$dir/$3"
+            chmod +x "$dir/$3"
+            echo "$1=$dir/$3" >> "$GITHUB_ENV"
+          }
+          wrap METRIAL_TEST_PG_DUMP pgvector/pgvector:pg17 pg_dump
+          wrap METRIAL_TEST_PSQL pgvector/pgvector:pg17 psql
+          wrap METRIAL_TEST_MYSQLDUMP mariadb:11 mariadb-dump
+          wrap METRIAL_TEST_MYSQL_CLI mariadb:11 mariadb
       - name: Test
         run: cargo test --locked
 

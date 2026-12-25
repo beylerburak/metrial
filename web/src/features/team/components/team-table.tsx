@@ -225,49 +225,48 @@ export function TeamTable({
             </Button>
           ),
         }}
-        rowActions={(member) => (
-          <RowActionsMenu
-            label={t.actionsFor(member.name)}
-            actions={[
-              {
-                label: t.actions.resetPassword,
-                icon: KeyRoundIcon,
-                onSelect: () => setResetting(member),
-              },
-              ...(member.totp_enabled
-                ? [
-                    {
-                      label: t.actions.resetTotp,
-                      icon: ShieldOffIcon,
-                      onSelect: () => setResettingTotp(member),
+        rowActions={(member) =>
+          // Nobody resets their own credentials, locks themselves out or deletes
+          // their own account from this list.
+          member.id === me.id ? null : (
+            <RowActionsMenu
+              label={t.actionsFor(member.name)}
+              actions={[
+                {
+                  label: t.actions.resetPassword,
+                  icon: KeyRoundIcon,
+                  onSelect: () => setResetting(member),
+                },
+                ...(member.totp_enabled
+                  ? [
+                      {
+                        label: t.actions.resetTotp,
+                        icon: ShieldOffIcon,
+                        onSelect: () => setResettingTotp(member),
+                      },
+                    ]
+                  : []),
+                member.disabled
+                  ? {
+                      label: t.actions.enable,
+                      icon: CirclePlayIcon,
+                      onSelect: () => setDisabled(member, false),
+                    }
+                  : {
+                      label: t.actions.disable,
+                      icon: BanIcon,
+                      onSelect: () => setDisabled(member, true),
                     },
-                  ]
-                : []),
-              // Nobody locks themselves out or deletes their own account here.
-              ...(member.id === me.id
-                ? []
-                : [
-                    member.disabled
-                      ? {
-                          label: t.actions.enable,
-                          icon: CirclePlayIcon,
-                          onSelect: () => setDisabled(member, false),
-                        }
-                      : {
-                          label: t.actions.disable,
-                          icon: BanIcon,
-                          onSelect: () => setDisabled(member, true),
-                        },
-                    {
-                      label: t.actions.remove,
-                      icon: Trash2Icon,
-                      destructive: true,
-                      onSelect: () => setDeleting(member),
-                    },
-                  ]),
-            ]}
-          />
-        )}
+                {
+                  label: t.actions.remove,
+                  icon: Trash2Icon,
+                  destructive: true,
+                  onSelect: () => setDeleting(member),
+                },
+              ]}
+            />
+          )
+        }
       />
       <ResetPasswordDialog
         listKey={teamQueryKey}
