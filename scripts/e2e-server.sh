@@ -10,7 +10,7 @@
 #                   mt-e2e-d13 / mt-e2e-u24); runs with different prefixes can go side by side
 #   --binary PATH   use this Linux (glibc <= 2.36) binary instead of building one in rust:1-bookworm
 #   --only LIST     run only these step groups (default: all): site sitelogs rewrite sftp databases backups backupdest plans
-#                   suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup
+#                   suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup updates
 #                   (import only runs with E2E_IMPORT_* set: scripts/e2e/steps/85-import.sh)
 #   --keep          leave the containers and network running afterwards (for debugging)
 #   --reuse         reuse a running <prefix>-box (skips build, image and install)
@@ -155,7 +155,7 @@ wanted site || fixture site
 if ! wanted databases && any_wanted backups backupdest plans; then fixture databases; fi
 if ! wanted tls && any_wanted dns01 cloudflare; then fixture tls; fi
 
-for g in site sitelogs rewrite sftp databases backups backupdest plans suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup; do
+for g in site sitelogs rewrite sftp databases backups backupdest plans suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup updates; do
   wanted "$g" || continue
   f=$(ls "$E2E"/steps/[1-9]*-"$g".sh 2>/dev/null | head -n1)
   [ -n "$f" ] || continue
