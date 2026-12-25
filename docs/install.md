@@ -485,12 +485,13 @@ release binary in `rust:1-bookworm` (glibc 2.36, like Debian 12), starts a bare 
 or Ubuntu 24.04 container with systemd (`mt-e2e-box`, network `mt-e2e-net`; helper files in `scripts/e2e/`),
 runs `scripts/install.sh --mariadb --postgres-customers --with-pgvector --build-tools --mail` (Roundcube included), then drives the
 panel only through its CLI and HTTP API as a throwaway admin (both go through the root helper) and prints PASS/FAIL per step
-(exit code 1 on any failure). About 12 minutes, most of it apt and the 60 s firewall timers.
+(exit code 1 on any failure). A full run takes about an hour; groups can be run on their own and side by side.
 
 ```sh
 scripts/e2e-server.sh                       # everything
-scripts/e2e-server.sh --only 'site sftp'    # groups: site sftp databases backups suspend tls mail cron firewall reboot privsep
-scripts/e2e-server.sh --only 'site mail'    # the mail group needs `site` (it creates the subscription it uses)
+scripts/e2e-server.sh --only 'site sftp'    # only these groups; the full list is in the script's header
+scripts/e2e-server.sh --only mail           # a group creates the site, databases or certificate it needs when they are missing
+                                            # (but sysmail needs mail, and spam skips its Roundcube check without it)
 scripts/e2e-server.sh --image debian:13     # or ubuntu:24.04 (default debian:12); names get a suffix: mt-e2e-d13-*, mt-e2e-u24-*
 scripts/e2e-server.sh --prefix mt-e2e-x     # own container/network/temp names, so runs can go side by side
 scripts/e2e-server.sh --keep                # leave the containers for debugging; --reuse picks them up again
