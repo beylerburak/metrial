@@ -5,20 +5,25 @@
 //! a push touches its folder, one of these packages or a root file (docs/git-deploy.md ›
 //! Monorepos).
 //!
-//! The working copy belongs to the customer: nothing here follows a symlink, files are read up
-//! to [`MAX_FILE`] bytes and at most [`MAX_PACKAGES`] packages are looked at. Anything odd
+//! The working copy belongs to the customer: it is read as the site user through the file
+//! manager's engine (confined to the subscription home), nothing here follows a symlink or waits
+//! on a FIFO, files are read up to [`MAX_FILE`] bytes and at most [`MAX_PACKAGES`] packages are
+//! looked at. Anything odd
 //! (no workspace file, unreadable manifests, too many packages) gives `None` and the panel
 //! keeps the site's watch paths.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
     io::Read,
     path::Path,
 };
 
+use cap_std::fs::{Dir, OpenOptions, OpenOptionsExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use super::shared;
+use crate::hosting::HostingConfig;
 
 const MAX_FILE: u64 = 1024 * 1024;
 const MAX_PACKAGES: usize = 500;
@@ -37,44 +42,47 @@ pub struct Workspace {
     pub packages: Vec<String>,
 }
 
-/// A regular file (not a symlink) of at most [`MAX_FILE`] bytes under `root`, every folder on
-/// the way checked too.
-fn read(root: &Path, rel: &str) -> Option<String> {
-    let mut path = root.to_path_buf();
-    for part in rel.split('/').filter(|p| !p.is_empty()) {
+/// Whether `rel` below `root` is reached through folders that are no symlinks.
+fn plain(root: &Dir, rel: &str) -> bool {
+    let mut path = String::new();
+    rel.split('/').filter(|p| !p.is_empty()).all(|part| {
         if part == ".." || part == "." {
-            return None;
+            return false;
         }
-        path.push(part);
-        let meta = fs::symlink_metadata(&path).ok()?;
-        if meta.file_type().is_symlink() {
-            return None;
-        }
+        path = join(&path, part);
+        root.symlink_metadata(&path)
+            .is_ok_and(|m| !m.file_type().is_symlink())
+    })
+}
+
+/// A regular file (not a symlink) of at most [`MAX_FILE`] bytes under `root`, every folder on
+/// the way checked too. Opened without blocking, and judged by what was opened.
+fn read(root: &Dir, rel: &str) -> Option<String> {
+    if !plain(root, rel) {
+        return None;
     }
-    let meta = fs::symlink_metadata(&path).ok()?;
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let file = root.open_with(rel, &options).ok()?;
+    let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > MAX_FILE {
         return None;
     }
     let mut text = String::new();
-    fs::File::open(&path)
-        .ok()?
-        .take(MAX_FILE)
-        .read_to_string(&mut text)
-        .ok()?;
+    file.take(MAX_FILE).read_to_string(&mut text).ok()?;
     Some(text)
 }
 
 /// Real (non-symlink) sub-folders of `root/rel`, as repository paths.
-fn subdirs(root: &Path, rel: &str) -> Vec<String> {
-    let dir = if rel.is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(rel)
-    };
-    if fs::symlink_metadata(&dir).map_or(true, |m| !m.is_dir()) {
+fn subdirs(root: &Dir, rel: &str) -> Vec<String> {
+    let dir = if rel.is_empty() { "." } else { rel };
+    if !plain(root, rel) {
         return Vec::new();
     }
-    let mut out: Vec<String> = fs::read_dir(dir)
+    let mut out: Vec<String> = root
+        .read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -197,7 +205,7 @@ fn clean_glob(glob: &str) -> &str {
 }
 
 /// Folders of the repository the globs select (each must hold a `package.json`).
-fn expand(root: &Path, globs: &[String]) -> Option<Vec<String>> {
+fn expand(root: &Dir, globs: &[String]) -> Option<Vec<String>> {
     let (exclude, include): (Vec<&String>, Vec<&String>) =
         globs.iter().partition(|g| g.starts_with('!'));
     let exclude: Vec<&str> = exclude.iter().map(|g| &g[1..]).collect();
@@ -275,9 +283,24 @@ fn workspace_deps(
     out
 }
 
+/// [`resolve`] of the working copy `repo` inside the subscription home, read as the site user.
+pub fn resolve_as_user(
+    cfg: &HostingConfig,
+    home: &Path,
+    user: &str,
+    repo: &Path,
+    subdir: &str,
+) -> Option<Workspace> {
+    let rel = repo.strip_prefix(home).ok()?;
+    shared::open(cfg, home, user)
+        .ok()?
+        .run(|home| Ok(resolve(&home.open_dir(rel)?, subdir)))
+        .ok()?
+}
+
 /// The site's workspace packages; `None` when `subdir` is not a package of a workspace the
 /// repository declares at its root.
-pub fn resolve(root: &Path, subdir: &str) -> Option<Workspace> {
+fn resolve(root: &Dir, subdir: &str) -> Option<Workspace> {
     if subdir.is_empty() {
         return None;
     }
@@ -324,7 +347,18 @@ pub fn resolve(root: &Path, subdir: &str) -> Option<Workspace> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use cap_std::ambient_authority;
+
     use super::*;
+
+    fn resolve(root: &Path, subdir: &str) -> Option<Workspace> {
+        super::resolve(
+            &Dir::open_ambient_dir(root, ambient_authority()).unwrap(),
+            subdir,
+        )
+    }
 
     fn write(root: &Path, rel: &str, text: &str) {
         let p = root.join(rel);
@@ -460,5 +494,58 @@ mod tests {
         )
         .unwrap();
         assert_eq!(resolve(r, "sites/b"), None);
+    }
+
+    #[test]
+    fn a_fifo_in_the_working_copy_does_not_block() {
+        let tmp = tempfile::tempdir().unwrap();
+        let r = tmp.path();
+        write(r, "pnpm-workspace.yaml", "packages:\n  - sites/*\n");
+        fs::create_dir_all(r.join("sites/a")).unwrap();
+        for fifo in ["sites/a/package.json", "package.json"] {
+            let path = std::ffi::CString::new(r.join(fifo).to_str().unwrap()).unwrap();
+            // SAFETY: a NUL-terminated path.
+            assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        }
+        let (send, done) = std::sync::mpsc::channel();
+        let root = r.to_path_buf();
+        std::thread::spawn(move || send.send(resolve(&root, "sites/a")));
+        assert_eq!(
+            done.recv_timeout(std::time::Duration::from_secs(10))
+                .expect("reading blocked on a FIFO"),
+            None
+        );
+    }
+
+    /// The working copy is read with the site user's rights: run only inside the disposable
+    /// mt-files-* container (see files/docker-test.sh).
+    #[test]
+    #[ignore = "requires disposable root Docker container with m42001 and m42002"]
+    fn docker_workspace_is_read_as_the_site_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let cfg = HostingConfig::from_env();
+        assert!(cfg.system);
+        let home = cfg.vhosts_root.join("a.test");
+        let repo = home.join(".deploy/a.test/repo");
+        write(&repo, "package.json", "{\"workspaces\":[\"apps/*\"]}");
+        write(&repo, "apps/web/package.json", &pkg("web", &[]));
+        let ok = std::process::Command::new("chown")
+            .args(["-R", "m42001:m42001"])
+            .arg(home.join(".deploy"))
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let read = || resolve_as_user(&cfg, &home, "m42001", &repo, "apps/web");
+        assert_eq!(read().unwrap().packages, ["apps/web"]);
+        // Only root can read this one: it is not read for the site.
+        let manifest = repo.join("apps/web/package.json");
+        std::os::unix::fs::chown(&manifest, Some(0), Some(0)).unwrap();
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(read(), None);
+        // A working copy swapped for a link out of the home is not followed.
+        fs::remove_dir_all(&repo).unwrap();
+        std::os::unix::fs::symlink("/etc", &repo).unwrap();
+        assert_eq!(read(), None);
     }
 }

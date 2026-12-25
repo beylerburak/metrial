@@ -20,4 +20,5 @@ docker run --name "$name" --rm \
     ln -s /sites/b.test /sites/a.test/escape
     /files-test hosting::files::tests::docker_subscription_identity --ignored --exact --nocapture
     /files-test hosting::files::tests::docker_worker_cannot_be_signalled_by_its_user --ignored --exact --nocapture
+    /files-test hosting::git::workspace::tests::docker_workspace_is_read_as_the_site_user --ignored --exact --nocapture
   '

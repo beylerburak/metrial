@@ -149,6 +149,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and keeps the helper's real and saved uid.
 - Programs started for a subscription user through `runuser` (git deployments) no longer begin
   with the helper's environment, which the user could read for a moment.
+- A git deployment reads the workspace files of the working copy as the subscription user, confined
+  to its home, instead of as root; a FIFO there no longer blocks the deployment.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP
