@@ -301,6 +301,19 @@ HAVE_IPV6=0
 
 say "metrial installer on ${PRETTY_NAME:-$OS_ID $OS_VERSION}$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')"
 
+# --binary-url: fetched and verified before anything changes on the server; installed further down.
+BINARY_TMP=""
+trap '[ -z "$BINARY_TMP" ] || rm -f -- "$BINARY_TMP"' EXIT
+if [ -n "$BINARY_URL" ] && [ "$DRY_RUN" = 0 ]; then
+  command -v curl >/dev/null 2>&1 || die "--binary-url needs curl (apt-get install -y curl ca-certificates)"
+  say "Downloading the metrial binary"
+  BINARY_TMP=$(mktemp)
+  curl -fL --retry 3 "$BINARY_URL" -o "$BINARY_TMP" || die "could not download $BINARY_URL: nothing was changed"
+  got=$(sha256sum "$BINARY_TMP"); got=${got%% *}
+  [ "$got" = "$BINARY_SHA256" ] \
+    || die "checksum mismatch for $BINARY_URL (expected $BINARY_SHA256, got $got): nothing was changed"
+fi
+
 # ---------------------------------------------------------------- base packages
 
 say "Base packages"
@@ -714,15 +727,8 @@ if [ -n "$BINARY_URL" ]; then
   if [ "$DRY_RUN" = 1 ]; then
     note "+ curl -fL $BINARY_URL -o $LIB_DIR/metrial (sha256 $BINARY_SHA256 checked)"
   else
-    tmp=$(mktemp)
-    curl -fL --retry 3 "$BINARY_URL" -o "$tmp"
-    got=$(sha256sum "$tmp"); got=${got%% *}
-    if [ "$got" != "$BINARY_SHA256" ]; then
-      rm -f "$tmp"
-      die "checksum mismatch for $BINARY_URL (expected $BINARY_SHA256, got $got): not installed"
-    fi
-    install -m 755 "$tmp" "$LIB_DIR/metrial.new" && mv "$LIB_DIR/metrial.new" "$LIB_DIR/metrial"
-    rm -f "$tmp"
+    install -m 755 "$BINARY_TMP" "$LIB_DIR/metrial.new"
+    mv "$LIB_DIR/metrial.new" "$LIB_DIR/metrial"
   fi
 elif [ -n "$BINARY" ]; then
   if [ "$DRY_RUN" = 1 ] || ! cmp -s "$BINARY" "$LIB_DIR/metrial"; then

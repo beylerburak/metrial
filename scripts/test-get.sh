@@ -214,22 +214,58 @@ refused "--binary-url without a checksum" "needs --binary-sha256" bash "$install
 refused "malformed --binary-sha256" "64 hex characters" bash "$installer" --dry-run --binary-url "$url" --binary-sha256 abc
 refused "--binary-sha256 alone" "goes with --binary-url" bash "$installer" --dry-run --binary-sha256 abc
 
-# The download step of install.sh on its own (the steps before it need a real server).
+hex=$(printf 'a%.0s' {1..64})
+reset
+if bash "$installer" --dry-run --binary-url "$METRIAL_DOWNLOAD_BASE/none" --binary-sha256 "$hex" > /tmp/out/log 2>&1 \
+  && clean_tmp; then
+  pass "--dry-run downloads nothing"
+else fail "--dry-run with --binary-url"; fi
+
+# A real run (as root): whatever would change the server is stubbed to record the call, and the
+# filesystem outside /tmp is compared too.
+mkdir /tmp/stubs
+for tool in apt-get apt-cache dpkg systemctl useradd install chown chmod; do
+  printf '#!/bin/sh\necho "%s $*" >> /tmp/out/called\nexit 1\n' "$tool" > "/tmp/stubs/$tool"
+  /bin/chmod 755 "/tmp/stubs/$tool"
+done
+installs() { env PATH="/tmp/stubs:$PATH" bash "$installer" --hostname panel.example.com --mail --binary-url "$@"; }
+changes() { find / -xdev -path /tmp -prune -o \( -newer /tmp/marker -o -cnewer /tmp/marker \) -print; }
+# unchanged NAME MESSAGE URL SHA256: refused, no command that changes things ran, no file changed.
+unchanged() {
+  rm -f /tmp/out/called
+  touch /tmp/marker
+  sleep 0.1
+  refused "$1" "$2" installs "$3" --binary-sha256 "$4"
+  local changed
+  changed=$(changes)
+  if [ -e /tmp/out/called ] || [ -n "$changed" ]; then
+    { cat /tmp/out/called 2>/dev/null; echo "$changed"; } > /tmp/out/log
+    fail "$1: the server was changed"
+  else pass "$1: nothing changed"; fi
+}
+unchanged "--binary-url with the wrong checksum" "checksum mismatch" "$url" "$hex"
+unchanged "--binary-url that cannot be downloaded" "could not download" "$METRIAL_DOWNLOAD_BASE/none" "$hex"
+
+good=$(sha256sum /work/get.sh); good=${good%% *}
+rm -f /tmp/out/called
+reset
+installs "$url" --binary-sha256 "$good" > /tmp/out/log 2>&1
+if grep -q '^apt-get ' /tmp/out/called 2>/dev/null && clean_tmp; then
+  pass "right checksum goes on; the download is removed when a later step fails"
+else fail "--binary-url with the right checksum"; fi
+
+# The install step of install.sh on its own (the steps before it need a real server).
 {
   echo 'set -euo pipefail; DRY_RUN=0; BINARY=""'
-  echo 'say() { :; }; note() { :; }; die() { echo "error: $*" >&2; exit 1; }; run() { "$@"; }'
+  echo 'say() { :; }; note() { :; }; run() { "$@"; }'
   sed -n '/^say "metrial binary"$/,/^# The command admins type/p' "$installer"
-} > /tmp/fetch.sh
-grep -q 'curl -fL' /tmp/fetch.sh || { echo "FAIL download step not found in install.sh"; failed=1; }
+} > /tmp/place.sh
+grep -q 'BINARY_TMP' /tmp/place.sh || { echo "FAIL install step not found in install.sh"; failed=1; }
 mkdir /tmp/lib
-good=$(sha256sum /work/get.sh); good=${good%% *}
-refused "--binary-url with the wrong checksum" "checksum mismatch" \
-  env LIB_DIR=/tmp/lib BINARY_URL="$url" BINARY_SHA256="${good//[0-9]/a}" bash /tmp/fetch.sh
-[ ! -e /tmp/lib/metrial ] || { echo "FAIL a binary with a wrong checksum was installed"; failed=1; }
-if env LIB_DIR=/tmp/lib BINARY_URL="$url" BINARY_SHA256="$good" bash /tmp/fetch.sh > /tmp/out/log 2>&1 \
-  && cmp -s /tmp/lib/metrial /work/get.sh; then
-  pass "--binary-url with the right checksum is installed"
-else fail "--binary-url with the right checksum"; fi
+if env LIB_DIR=/tmp/lib BINARY_URL="$url" BINARY_TMP=/work/get.sh bash /tmp/place.sh > /tmp/out/log 2>&1 \
+  && cmp -s /tmp/lib/metrial /work/get.sh && [ -x /tmp/lib/metrial ]; then
+  pass "the verified download is installed"
+else fail "installing the download"; fi
 
 exit "$failed"
 EOF
