@@ -290,17 +290,6 @@ async fn serve(core: Core) {
     }
 
     let state = AppState::new(core);
-    // Session first, then the customer scope check (deny by default, see auth::policy).
-    let protected = api::router()
-        .merge(auth::account_router())
-        .layer(axum::middleware::from_fn_with_state(
-            state.core.clone(),
-            auth::authorize,
-        ))
-        .layer(axum::middleware::from_fn_with_state(
-            state.db.clone(),
-            auth::require_auth,
-        ));
     let app = Router::new()
         .route("/health", get(health))
         // Called by git hosts; the token in the path is the credential, so no session.
@@ -320,7 +309,7 @@ async fn serve(core: Core) {
             "/api/backup-destinations/oauth/callback",
             get(api::backup_oauth_callback),
         )
-        .nest("/api", auth::router().merge(protected))
+        .nest("/api", auth::api_routes(&state))
         .fallback(ui::fallback)
         .with_state(state)
         // The real client behind nginx (trusted proxies only): login throttling and bans,

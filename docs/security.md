@@ -46,6 +46,15 @@ never sends it to the database UI host, and redeeming a sign-in token needs no p
 redeem it on loopback with their own secret). Servers that leave it unset keep the same-origin
 behaviour and this risk; `metrial doctor` checks DNS and certificate of the host once it is set.
 
+`SameSite=Strict` still sends the cookie from a page on a sibling host name (same site, other
+origin), and a hosted site can be such a sibling. So every `/api` request other than `GET`,
+`HEAD` and `OPTIONS`, login and set-password links included, is also refused with `403` when the
+browser says it comes from elsewhere: `Sec-Fetch-Site` other than `same-origin` or `none`, or,
+where the browser sends none (plain HTTP), an `Origin` that is neither the host the request was
+sent to nor `METRIAL_PUBLIC_URL`. Requests with neither header (scripts) pass; `/mcp`,
+`/hooks/...` and `/internal/...` have their own credentials and no cookie. A reverse proxy of
+your own must pass the browser's `Host` on, or `METRIAL_PUBLIC_URL` must name the address in use.
+
 ## Password re-checks
 
 The endpoints that ask for the current password (change password, turn 2FA off) share the login

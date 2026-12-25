@@ -1,4 +1,5 @@
 use crate::{
+    auth::origin,
     core::{Actor, Core, shell_access, terminal},
     error::{ApiError, ApiResult},
 };
@@ -32,21 +33,9 @@ pub async fn terminal(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> ApiResult<Response> {
-    // Browsers always send Origin on WebSocket upgrades. Require exact panel origin.
-    let origin = headers
-        .get("origin")
-        .and_then(|h| h.to_str().ok())
-        .ok_or(ApiError::Unauthorized)?;
-    let expected = std::env::var("METRIAL_PUBLIC_URL").ok();
-    let host = headers
-        .get("host")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    let valid = match expected {
-        Some(url) => origin == url.trim_end_matches('/'),
-        None => origin == format!("http://{host}") || origin == format!("https://{host}"),
-    };
-    if !valid
+    // Browsers always send Origin on WebSocket upgrades, and the upgrade is a GET the
+    // same-origin middleware lets through: require the panel's own.
+    if !origin::has_own_origin(&headers)
         || !matches!(
             actor,
             Actor::User { .. } | Actor::Staff { .. } | Actor::Customer { .. }

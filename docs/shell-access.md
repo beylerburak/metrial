@@ -63,7 +63,7 @@ The ed25519 host-key fingerprint is read from the host; dev mode reports unavail
   English/Turkish and both themes.
 
 `GET /api/subscriptions/:id/terminal` requires the panel session and an exact Origin match
-(`METRIAL_PUBLIC_URL`, otherwise the request Host). Missing/cross-site Origin is rejected,
+(the request Host, so the panel's aliases work, or `METRIAL_PUBLIC_URL`). Missing/cross-site Origin is rejected,
 including CSRF upgrades. Only active `ssh` plans may connect. Binary frames are terminal
 input/output; JSON text `{cols,rows}` resizes the PTY. Maximum two PTYs per subscription across
 panel and CLI processes, 16 KiB incoming frames, 15 minutes idle without input. Suspension/policy is

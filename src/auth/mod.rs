@@ -3,23 +3,44 @@ pub mod client_ip;
 pub mod limiter;
 #[cfg(test)]
 mod matrix_tests;
+pub mod origin;
 mod password;
 pub mod policy;
 mod routes;
 pub mod session;
 
 use axum::{
+    Router,
     extract::{Request, State},
     middleware::Next,
     response::Response,
 };
 use sqlx::PgPool;
 
-use crate::error::ApiError;
+use crate::{api, error::ApiError, state::AppState};
 
 pub use account::router as account_router;
 pub use policy::authorize;
 pub use routes::router;
+
+/// What the server mounts under `/api`: the public auth routes and the session-protected API,
+/// all of it behind the same-origin check.
+pub fn api_routes(state: &AppState) -> Router<AppState> {
+    // Session first, then the customer scope check (deny by default, see auth::policy).
+    let protected = api::router()
+        .merge(account_router())
+        .layer(axum::middleware::from_fn_with_state(
+            state.core.clone(),
+            authorize,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.db.clone(),
+            require_auth,
+        ));
+    router()
+        .merge(protected)
+        .layer(axum::middleware::from_fn(origin::same_origin))
+}
 
 /// Middleware for protected routes: requires a valid, non-expired session of an enabled
 /// login. Handlers take the actor as `Extension<Actor>`: `Actor::User` for admins,
