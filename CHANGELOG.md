@@ -100,6 +100,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Backups and exports of MariaDB databases work again on MariaDB older than 11.3 (Debian 12, Ubuntu
+  24.04), and of databases whose views call stored functions; stored routines are included on every
+  server version, and the export fails rather than leave one out.
 - Server disk use now matches `df`. It was used / size, which counts the blocks reserved for root
   as free space nobody can write (a server showed 79% while `df` said 83%). Each disk in
   `metrial server status`, `GET /api/server/status` and MCP `server_status` now has `percent`,

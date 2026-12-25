@@ -14,6 +14,8 @@ mod name;
 mod postgres;
 mod restrict;
 #[cfg(test)]
+mod routine_tests;
+#[cfg(test)]
 mod security_tests;
 mod server;
 pub mod temp;
@@ -438,9 +440,8 @@ impl DatabaseService {
     /// `Dump::finish`, or when the dump is dropped); stream `Dump::stdout` and call
     /// `Dump::finish`.
     pub async fn export(&self, engine: Engine, owner: &str, name: &str) -> Result<Dump, DbError> {
-        let DumpSession { command, guard } =
-            dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
-        Dump::spawn(command, guard).await
+        let session = dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
+        Dump::spawn(session).await
     }
 
     /// Backup dumps replace matching PostgreSQL objects when restored.
@@ -450,9 +451,8 @@ impl DatabaseService {
         owner: &str,
         name: &str,
     ) -> Result<Dump, DbError> {
-        let DumpSession { mut command, guard } =
-            dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
-        let cmd = &mut command;
+        let mut session = dispatch!(self, engine, e => e.dump_session(owner, name).await)?;
+        let cmd = &mut session.command;
         if engine == Engine::Postgres {
             cmd.args
                 .splice(0..0, ["--clean".into(), "--if-exists".into()]);
@@ -469,7 +469,7 @@ impl DatabaseService {
                 program,
             ],
         );
-        Dump::spawn(command, guard).await
+        Dump::spawn(session).await
     }
 
     /// Imports SQL from `input` as the database user. Pass the owner's Linux user as `run_as`

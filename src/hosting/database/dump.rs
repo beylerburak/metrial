@@ -4,7 +4,7 @@
 use std::{path::Path, process::Stdio};
 
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt, Chain},
     process::{Child, ChildStdout, Command},
 };
 
@@ -13,6 +13,8 @@ use super::{ClientCommand, DbError, mysql::MysqlEngine, postgres::PgEngine, rest
 /// A dump client plus what must be cleaned up after it: the temporary account it logs in as.
 pub struct DumpSession {
     pub command: ClientCommand,
+    /// SQL that precedes the client's own output (routines read separately).
+    pub preamble: Option<std::fs::File>,
     pub guard: DumpGuard,
 }
 
@@ -78,16 +80,24 @@ impl Drop for DumpGuard {
     }
 }
 
+/// A dump's output: what was read before the client started, then the client's.
+pub type DumpOutput = Chain<Box<dyn AsyncRead + Send + Unpin>, ChildStdout>;
+
 /// A running dump. Read `stdout` to the end, then call [`Dump::finish`] to learn whether the
 /// client succeeded.
 pub struct Dump {
-    pub stdout: ChildStdout,
+    pub stdout: DumpOutput,
     child: Child,
     guard: Option<DumpGuard>,
 }
 
 impl Dump {
-    pub(super) async fn spawn(cmd: ClientCommand, guard: DumpGuard) -> Result<Self, DbError> {
+    pub(super) async fn spawn(session: DumpSession) -> Result<Self, DbError> {
+        let DumpSession {
+            command: cmd,
+            preamble,
+            guard,
+        } = session;
         let program = cmd.program.clone();
         let spawned = Command::from(cmd.into_command(None))
             .stdin(Stdio::null())
@@ -103,8 +113,12 @@ impl Dump {
             }
         };
         let stdout = child.stdout.take().expect("piped stdout");
+        let preamble: Box<dyn AsyncRead + Send + Unpin> = match preamble {
+            Some(file) => Box::new(tokio::fs::File::from_std(file)),
+            None => Box::new(tokio::io::empty()),
+        };
         Ok(Self {
-            stdout,
+            stdout: preamble.chain(stdout),
             child,
             guard: Some(guard),
         })

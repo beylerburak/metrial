@@ -1,5 +1,10 @@
 //! MariaDB / MySQL engine.
 
+use std::{
+    io::{BufRead, Seek},
+    process::Stdio,
+};
+
 use sqlx::{Connection, MySqlConnection, Row};
 
 use super::{
@@ -21,13 +26,43 @@ pub struct MysqlEngine {
     mysql_cli: String,
 }
 
-/// What a temporary account may do on its database.
-#[derive(Clone, Copy)]
 enum TempRights {
     /// The customer's own rights (database web UI logins).
     Full,
-    /// Read-only dump rights.
-    Dump,
+    /// Read-only dump rights; `routines` includes `SHOW CREATE ROUTINE` on the database.
+    Dump { routines: bool },
+    /// The routines of the database and nothing else of it, through a server-wide right.
+    RoutineReader(&'static str),
+}
+
+/// Which right shows a dump the bodies of stored routines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RoutineRight {
+    /// MariaDB 11.3+: `SHOW CREATE ROUTINE` on the one database.
+    OnDatabase,
+    /// Older MariaDB and MySQL only have rights that show the routines of every database (other
+    /// customers' source): held by an account of its own, see `MysqlEngine::read_routines`.
+    ServerWide(&'static str),
+}
+
+/// From `VERSION()`, e.g. `10.11.14-MariaDB-0+deb12u2` or `8.4.6`.
+fn routine_right(version: &str) -> RoutineRight {
+    let mut parts = version
+        .split(['.', '-'])
+        .map(|p| p.parse::<u32>().unwrap_or(0));
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    if version.to_ascii_lowercase().contains("mariadb") {
+        if (major, minor) >= (11, 3) {
+            RoutineRight::OnDatabase
+        } else {
+            RoutineRight::ServerWide("SELECT ON mysql.proc")
+        }
+    } else if major >= 8 {
+        RoutineRight::ServerWide("SHOW_ROUTINE ON *.*")
+    } else {
+        RoutineRight::ServerWide("SELECT ON mysql.proc")
+    }
 }
 
 /// `` `user`@'host' ``; the host passed [`valid_user_host`] (or is the configured one).
@@ -192,25 +227,50 @@ impl MysqlEngine {
 
     /// `mysqldump` reading its login from `defaults_file` (`--defaults-extra-file` must come
     /// first). `--single-transaction` keeps the dump consistent without locking.
-    fn dump_command(&self, db: &str, defaults_file: &std::path::Path) -> ClientCommand {
+    fn dump_command(
+        &self,
+        db: &str,
+        defaults_file: &std::path::Path,
+        routines: bool,
+    ) -> ClientCommand {
+        let mut options = vec![
+            "--single-transaction",
+            "--triggers",
+            "--events",
+            "--no-tablespaces",
+        ];
+        if routines {
+            options.push("--routines");
+        }
+        self.client_command(db, defaults_file, &options)
+    }
+
+    /// The stored routines of `db` alone: no table, view, trigger or event, and no data.
+    fn routines_command(&self, db: &str, defaults_file: &std::path::Path) -> ClientCommand {
+        let options = [
+            "--no-data",
+            "--no-create-info",
+            "--skip-triggers",
+            "--skip-lock-tables",
+            "--routines",
+            "--no-tablespaces",
+        ];
+        self.client_command(db, defaults_file, &options)
+    }
+
+    fn client_command(
+        &self,
+        db: &str,
+        defaults_file: &std::path::Path,
+        options: &[&str],
+    ) -> ClientCommand {
         let mut args = vec![format!("--defaults-extra-file={}", defaults_file.display())];
         args.extend(["-h".into(), self.admin.host.clone()]);
         if let Some(p) = self.admin.port {
             args.extend(["-P".into(), p.to_string()]);
         }
-        args.extend(
-            [
-                "--single-transaction",
-                "--routines",
-                "--triggers",
-                "--events",
-                "--no-tablespaces",
-                "--default-character-set=utf8mb4",
-                "--",
-                db,
-            ]
-            .map(String::from),
-        );
+        args.extend(options.iter().map(|o| o.to_string()));
+        args.extend(["--default-character-set=utf8mb4", "--", db].map(String::from));
         ClientCommand {
             program: self.mysqldump.clone(),
             args,
@@ -242,19 +302,34 @@ impl MysqlEngine {
     }
 
     /// What a dump needs on the one database and nothing else (no write, no DDL, no grants):
-    /// read the data, views, triggers, events, and lock tables, plus the right to see stored
-    /// routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL; a dump never calls them).
-    fn grant_dump_sql(&self, host: &str, user: &str, db: &str, mariadb: bool) -> String {
-        let routines = if mariadb {
-            "SHOW CREATE ROUTINE"
-        } else {
-            "EXECUTE"
-        };
+    /// read the data, views, triggers, events, and lock tables. `EXECUTE` because describing a
+    /// view that calls a function needs it (a dump never calls a routine), and
+    /// `SHOW CREATE ROUTINE` where the server has it.
+    fn grant_dump_sql(&self, host: &str, user: &str, db: &str, routines: bool) -> String {
         format!(
-            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, {routines} ON {}.* TO {}",
+            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, EXECUTE{routines} ON {}.* \
+             TO {}",
             quote_mysql(&escape_like(db)),
-            account_at(user, host)
+            account_at(user, host),
+            routines = if routines {
+                ", SHOW CREATE ROUTINE"
+            } else {
+                ""
+            },
         )
+    }
+
+    /// `right` shows the routines; `LOCK TABLES` only lets the account select the database
+    /// (it can read none of its tables or views).
+    fn grant_reader_sql(&self, host: &str, user: &str, db: &str, right: &str) -> [String; 2] {
+        let account = account_at(user, host);
+        [
+            format!(
+                "GRANT LOCK TABLES ON {}.* TO {account}",
+                quote_mysql(&escape_like(db))
+            ),
+            format!("GRANT {right} TO {account}"),
+        ]
     }
 
     /// A temporary account for `db` (owned by `owner`) that expires at `expires_at`.
@@ -292,21 +367,23 @@ impl MysqlEngine {
         super::raw_sql(&self.create_temp_user_sql(&host, &user, &password))
             .execute(&mut conn)
             .await?;
-        let grant = match rights {
-            TempRights::Full => self.grant_temp_sql(&host, &user, db),
-            TempRights::Dump => {
-                let version: String = sqlx::query_scalar("SELECT CAST(VERSION() AS CHAR)")
-                    .fetch_one(&mut conn)
-                    .await?;
-                let mariadb = version.to_ascii_lowercase().contains("mariadb");
-                self.grant_dump_sql(&host, &user, db, mariadb)
+        let grants = match rights {
+            TempRights::Full => vec![self.grant_temp_sql(&host, &user, db)],
+            TempRights::Dump { routines } => {
+                vec![self.grant_dump_sql(&host, &user, db, routines)]
+            }
+            TempRights::RoutineReader(right) => {
+                self.grant_reader_sql(&host, &user, db, right).to_vec()
             }
         };
-        if let Err(e) = super::raw_sql(&grant).execute(&mut conn).await {
-            let _ = super::raw_sql(&format!("DROP USER IF EXISTS {}", account_at(&user, &host)))
-                .execute(&mut conn)
-                .await;
-            return Err(e.into());
+        for grant in grants {
+            if let Err(e) = super::raw_sql(&grant).execute(&mut conn).await {
+                let _ =
+                    super::raw_sql(&format!("DROP USER IF EXISTS {}", account_at(&user, &host)))
+                        .execute(&mut conn)
+                        .await;
+                return Err(e.into());
+            }
         }
         Ok(TempAccount {
             engine: Engine::Mysql,
@@ -315,6 +392,68 @@ impl MysqlEngine {
             password,
             expires_at,
         })
+    }
+
+    /// The server's version and the stored routines of `db` (kind, name).
+    async fn stored_routines(&self, db: &str) -> Result<(String, Vec<(String, String)>), DbError> {
+        let mut conn = self.connect().await?;
+        let version = sqlx::query_scalar("SELECT CAST(VERSION() AS CHAR)")
+            .fetch_one(&mut conn)
+            .await?;
+        let routines = sqlx::query_as(
+            "SELECT CAST(routine_type AS CHAR), CAST(routine_name AS CHAR) \
+             FROM information_schema.routines WHERE routine_schema = ? \
+             AND routine_type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY')",
+        )
+        .bind(db)
+        .fetch_all(&mut conn)
+        .await?;
+        Ok((version, routines))
+    }
+
+    /// The routines of `db` as SQL, read by an account that can do nothing but see them: the
+    /// server-wide right this takes is never held by a session that reads the customer's tables
+    /// or views (which could evaluate customer code with it). Its login stays in a file of the
+    /// panel's user, and it is dropped as soon as the text is read.
+    async fn read_routines(
+        &self,
+        owner: &str,
+        db: &str,
+        right: &'static str,
+        routines: &[(String, String)],
+    ) -> Result<std::fs::File, DbError> {
+        let rights = TempRights::RoutineReader(right);
+        let reader = self
+            .create_temp_with(owner, db, temp::dump_expiry(), rights)
+            .await?;
+        let read = async {
+            let login = write_login(&reader)?;
+            let mut file = tempfile::tempfile()?;
+            let command = self.routines_command(db, login.path());
+            let out = tokio::process::Command::from(command.into_command(None))
+                .stdin(Stdio::null())
+                .stdout(Stdio::from(file.try_clone()?))
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()?
+                .wait_with_output()
+                .await?;
+            if !out.status.success() {
+                return Err(DbError::Client(
+                    String::from_utf8_lossy(&out.stderr).trim().to_string(),
+                ));
+            }
+            file.rewind()?;
+            check_dumped(&mut std::io::BufReader::new(&file), routines)?;
+            file.rewind()?;
+            Ok(file)
+        }
+        .await;
+        if let Err(e) = self.drop_temp(&reader.user).await {
+            // The sweep drops it when its expiry passes.
+            eprintln!("database dump: cannot drop {}: {e}", reader.user);
+        }
+        read
     }
 
     /// Drops a temporary account and ends its connections. Only names made by
@@ -466,6 +605,35 @@ impl MysqlEngine {
             .into_iter()
             .filter(|u| temp::expiry_of(u).is_some())
             .collect())
+    }
+}
+
+/// A routine the reading account cannot see is left out without a word: every one the server
+/// lists must be in the dump (the client writes its `DROP ... IF EXISTS` line before the text).
+fn check_dumped(dump: &mut impl BufRead, routines: &[(String, String)]) -> Result<(), DbError> {
+    let mut missing: std::collections::HashMap<String, (&str, &str)> = routines
+        .iter()
+        .map(|(kind, name)| {
+            let line = format!("DROP {kind} IF EXISTS {}", quote_mysql(name));
+            (line, (kind.as_str(), name.as_str()))
+        })
+        .collect();
+    let mut line = Vec::new();
+    while !missing.is_empty() && dump.read_until(b'\n', &mut line)? != 0 {
+        let text = String::from_utf8_lossy(&line);
+        if let Some(statement) = text.strip_prefix("/*!50003 ")
+            && let Some((statement, _)) = statement.rsplit_once(" */")
+        {
+            missing.remove(statement);
+        }
+        line.clear();
+    }
+    match missing.values().next() {
+        None => Ok(()),
+        Some((kind, name)) => Err(DbError::Server(format!(
+            "the {} {name} could not be read, so the backup would be incomplete",
+            kind.to_ascii_lowercase()
+        ))),
     }
 }
 
@@ -622,18 +790,37 @@ impl DatabaseEngine for MysqlEngine {
     }
 
     async fn dump_session(&self, owner: &str, db: &str) -> Result<DumpSession, DbError> {
+        check_owned(owner, db)?;
+        let (version, routines) = self.stored_routines(db).await?;
+        let right = routine_right(&version);
+        let on_database = right == RoutineRight::OnDatabase;
         // A temporary account that can only read this database; its login is in a 0600 file
         // (not in the arguments or the environment), removed with the guard.
+        let rights = TempRights::Dump {
+            routines: on_database,
+        };
         let account = self
-            .create_temp_with(owner, db, temp::dump_expiry(), TempRights::Dump)
+            .create_temp_with(owner, db, temp::dump_expiry(), rights)
             .await?;
-        let made = write_login(&account).map(|file| {
-            let command = self.dump_command(db, file.path());
-            (command, file)
-        });
+        let made = async {
+            // Routines go first in the dump: creating one does not need its tables.
+            let preamble = match right {
+                // The client itself fails when it cannot read a routine it lists.
+                RoutineRight::OnDatabase => None,
+                RoutineRight::ServerWide(_) if routines.is_empty() => None,
+                RoutineRight::ServerWide(right) => {
+                    Some(self.read_routines(owner, db, right, &routines).await?)
+                }
+            };
+            let file = write_login(&account)?;
+            let command = self.dump_command(db, file.path(), on_database);
+            Ok::<_, DbError>((command, file, preamble))
+        }
+        .await;
         match made {
-            Ok((command, file)) => Ok(DumpSession {
+            Ok((command, file, preamble)) => Ok(DumpSession {
                 command,
+                preamble,
                 guard: DumpGuard::mysql(self.clone(), account.user, file),
             }),
             Err(e) => {
@@ -777,13 +964,23 @@ mod tests {
         let sql = engine().grant_dump_sql("localhost", user, "m1_shop", true);
         assert_eq!(
             sql,
-            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, SHOW CREATE ROUTINE ON \
+            "GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, EXECUTE, SHOW CREATE ROUTINE ON \
              `m1\\_shop`.* TO `mt_tmp_00000010_deadbeef`@'localhost'"
         );
+        // Older servers do not know `SHOW CREATE ROUTINE`.
         assert!(
-            engine()
+            !engine()
                 .grant_dump_sql("localhost", user, "m1_shop", false)
-                .contains("EVENT, EXECUTE ON")
+                .contains("ROUTINE")
+        );
+        let reader =
+            engine().grant_reader_sql("localhost", user, "m1_shop", "SELECT ON mysql.proc");
+        assert_eq!(
+            reader,
+            [
+                "GRANT LOCK TABLES ON `m1\\_shop`.* TO `mt_tmp_00000010_deadbeef`@'localhost'",
+                "GRANT SELECT ON mysql.proc TO `mt_tmp_00000010_deadbeef`@'localhost'",
+            ]
         );
         for write in [
             "INSERT",
@@ -794,16 +991,48 @@ mod tests {
             "DROP",
             "FILE",
         ] {
-            for mariadb in [true, false] {
-                let sql = engine().grant_dump_sql("localhost", user, "m1_shop", mariadb);
+            for routines in [true, false] {
+                let sql = engine().grant_dump_sql("localhost", user, "m1_shop", routines);
                 assert!(!sql.contains(write), "{write}");
             }
         }
     }
 
     #[test]
+    fn a_routine_left_out_of_a_dump_is_refused() {
+        let routines = [
+            ("FUNCTION".to_string(), "f".to_string()),
+            ("PROCEDURE".to_string(), "odd`name".to_string()),
+        ];
+        let both = "/*!50003 DROP FUNCTION IF EXISTS `f` */;\n\
+                    /*!50003 DROP PROCEDURE IF EXISTS `odd``name` */;\n";
+        assert!(check_dumped(&mut both.as_bytes(), &routines).is_ok());
+        let one = "/*!50003 DROP FUNCTION IF EXISTS `f` */;\n\
+                   -- insufficient privileges to SHOW CREATE PROCEDURE `odd``name`\n";
+        let error = check_dumped(&mut one.as_bytes(), &routines).unwrap_err();
+        assert!(error.to_string().contains("procedure odd`name"), "{error}");
+    }
+
+    #[test]
+    fn the_routine_right_follows_the_server() {
+        use RoutineRight::{OnDatabase, ServerWide};
+        let proc = ServerWide("SELECT ON mysql.proc");
+        for (version, right) in [
+            ("10.11.14-MariaDB-0+deb12u2", proc),
+            ("11.2.6-MariaDB", proc),
+            ("11.3.2-MariaDB", OnDatabase),
+            ("11.8.3-MariaDB-ubu2404", OnDatabase),
+            ("12.0.2-MariaDB", OnDatabase),
+            ("8.4.6", ServerWide("SHOW_ROUTINE ON *.*")),
+            ("5.7.44-log", proc),
+        ] {
+            assert_eq!(routine_right(version), right, "{version}");
+        }
+    }
+
+    #[test]
     fn dump_reads_its_login_from_a_file_not_the_arguments() {
-        let c = engine().dump_command("m1_a", std::path::Path::new("/tmp/x.cnf"));
+        let c = engine().dump_command("m1_a", std::path::Path::new("/tmp/x.cnf"), true);
         assert_eq!(c.args[0], "--defaults-extra-file=/tmp/x.cnf");
         assert!(c.args.iter().all(|a| !a.contains("rootpw") && a != "-u"));
         assert!(c.env.is_empty(), "no password in the environment");

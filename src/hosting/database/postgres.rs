@@ -464,6 +464,7 @@ impl DatabaseEngine for PgEngine {
         let command = self.dump_command(db, &account.user, &account.password);
         Ok(DumpSession {
             command,
+            preamble: None,
             guard: DumpGuard::pg(self.clone(), account.user),
         })
     }

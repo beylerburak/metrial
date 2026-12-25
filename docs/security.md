@@ -473,8 +473,8 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   of its tables unless one is `FORCE ROW LEVEL SECURITY`. `--enable-row-security` is not used: a
   dump is complete or it fails with `pg_dump`'s error, never silently partial. A customer who
   forces RLS on their own tables has to lift it (or dump as their own role) to export.
-- **MariaDB/MySQL:** a user with `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT` plus the right
-  to see stored routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL) on that database
+- **MariaDB/MySQL:** a user with `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, EXECUTE`
+  (`EXECUTE` because a view that calls a function cannot be described without it) on that database
   only, no write, DDL or grant right. Its login is a `--defaults-extra-file` (`[client]` user and
   password) in a new `0600` file removed after the dump, so the password is in neither the
   arguments nor the environment. `--single-transaction` is kept.
@@ -483,6 +483,14 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   one (the server reached over TCP in a container or on another machine, where an account for
   `localhost` never matches); never a wildcard, and customers' own accounts are not changed. A
   temporary account is dropped at every host it exists for.
+- **Stored routines:** MariaDB 11.3+ shows their text with `SHOW CREATE ROUTINE` on the one
+  database, which the dump account gets. Older MariaDB (Debian 12 and Ubuntu 24.04 ship 10.11)
+  and MySQL only have rights that cover every database (`SELECT ON mysql.proc`, `SHOW_ROUTINE`),
+  so there, and only for a database that has routines, a second account gets that right and
+  `LOCK TABLES` (nothing it can read tables or views with). It writes the routines alone at the
+  head of the dump and is dropped at once; its login is in a `0600` file of the panel's user, and
+  no client ever runs with it as a customer's Linux user. A routine missing from that output
+  fails the dump.
 - **Cleanup:** the account is dropped when the dump finishes (success or error), when its
   command cannot start, and when an abandoned dump is dropped. If the panel dies in between,
   the account expires on its own (12 hours at most) and the sweep that already drops expired web
