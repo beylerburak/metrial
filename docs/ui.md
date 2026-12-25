@@ -298,6 +298,9 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - Right: outline header buttons (`h-8 px-2.5 text-xm rounded-[0.6rem]`): for admins and staff
   the **status pill** first, then "Search ⌘K", "Help"; for admins a 32px outline bell with an 8px
   `#007AFF` unread dot.
+- **Update button** (`workspace/components/update-button.tsx`): admins only, only while a newer
+  version exists, left of the status pill and the same size: `CircleArrowUp` in the text colour +
+  "Update 0.2.0", the icon alone below 1024px. Links to Tools & Settings › Updates.
 - **Status pill** (`workspace/components/status-pill.tsx`): same height as Search/Help. A
   `CircleCheck` in `text-status-good` + "All good", or a `CircleAlert` in `text-status-warning`
   + "N issues" (warnings only), `text-error` when any item is critical: the icon carries the
@@ -638,6 +641,7 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
 | Security | Firewall | `/settings/firewall` |
 | Security | Brute-force protection (settings, active bans) | `/settings/ip-bans` |
 | System | Services | `/settings/services` |
+| System | Updates (version, what's new, daily check) | `/settings/updates` |
 | System | Diagnostics | `/settings/diagnostics` |
 | System | Logs (search the web server logs of every site) | `/settings/logs` |
 | System | Action log | `/settings/activity` |

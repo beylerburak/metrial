@@ -20,6 +20,13 @@ async function hasNewBuild(): Promise<boolean> {
   }
 }
 
+/** Reloads right away if the server now serves another build; says whether it does. */
+export async function reloadIfNewBuild(): Promise<boolean> {
+  const fresh = await hasNewBuild()
+  if (fresh) window.location.reload()
+  return fresh
+}
+
 /**
  * Moves an open tab to the panel's new version after an upgrade. Checked when the tab is looked at
  * again and every few minutes; the reload waits for the next page change, so nothing being typed
@@ -39,9 +46,7 @@ export function useFreshBuild() {
     const onVisible = () => {
       if (Date.now() - checkedAt > 10_000) void check()
     }
-    const onPreloadError = async () => {
-      if (await hasNewBuild()) window.location.reload()
-    }
+    const onPreloadError = () => void reloadIfNewBuild()
     const timer = window.setInterval(check, CHECK_EVERY_MS)
     document.addEventListener("visibilitychange", onVisible)
     window.addEventListener("focus", onVisible)

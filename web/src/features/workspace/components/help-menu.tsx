@@ -1,15 +1,23 @@
-import { KeyboardIcon, PanelLeftIcon, SearchIcon } from "lucide-react"
+import {
+  CircleArrowUpIcon,
+  KeyboardIcon,
+  PanelLeftIcon,
+  SearchIcon,
+} from "lucide-react"
+import { Link } from "react-router"
 
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Shortcut } from "@/components/shared/shortcut"
 import { useSidebar } from "@/components/ui/sidebar"
-import { useMessages } from "@/i18n"
+import { useIsAdmin } from "@/features/auth"
+import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { useCommandMenu } from "../context/command-menu-context"
 import { useShortcutsDialog } from "../context/shortcuts-context"
@@ -21,6 +29,8 @@ export function HelpMenu() {
   const commandMenu = useCommandMenu()
   const { toggleSidebar } = useSidebar()
   const shortcutsDialog = useShortcutsDialog()
+  const isAdmin = useIsAdmin()
+  const localize = useLocalizedPath()
 
   return (
     <DropdownMenu>
@@ -59,6 +69,17 @@ export function HelpMenu() {
           {header.shortcutsAll}
           <Shortcut keys={["?"]} />
         </DropdownMenuItem>
+        {isAdmin ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="h-8 rounded-lg px-3" asChild>
+              <Link to={localize("/settings/updates")}>
+                <CircleArrowUpIcon />
+                {header.whatsNew}
+              </Link>
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -42,6 +42,7 @@ import {
 import { SetupPage } from "@/features/setup"
 import { TeamPage } from "@/features/team"
 import { TokensPage } from "@/features/tokens"
+import { UpdatesPage } from "@/features/updates"
 import { DesignSystemPage } from "@/features/design-system"
 import { WorkspaceLayout, type PageHandle } from "@/features/workspace"
 import { ActivityRoute, Redirect } from "./redirects"
@@ -192,6 +193,11 @@ function appRoutes(locale: Locale): RouteObject[] {
                 {
                   path: "settings/services",
                   element: <ServicesPage />,
+                  handle: page("settings"),
+                },
+                {
+                  path: "settings/updates",
+                  element: <UpdatesPage />,
                   handle: page("settings"),
                 },
                 {

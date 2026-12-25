@@ -84,6 +84,10 @@ export const settingsMessages = defineMessages({
           title: "Services",
           description: "Status, restart and reload of server services",
         },
+        updates: {
+          title: "Updates",
+          description: "New versions of metrial and what changed in them",
+        },
         diagnostics: {
           title: "Diagnostics",
           description: "Checks that this server is set up correctly",
@@ -361,6 +365,10 @@ export const settingsMessages = defineMessages({
           title: "Servisler",
           description:
             "Sunucu servislerinin durumu, yeniden başlatma ve yenileme",
+        },
+        updates: {
+          title: "Güncellemeler",
+          description: "metrial'in yeni sürümleri ve değişiklikler",
         },
         diagnostics: {
           title: "Tanılama",

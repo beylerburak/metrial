@@ -13,6 +13,7 @@ import { HeaderSearch } from "./header-search"
 import { HelpMenu } from "./help-menu"
 import { NotificationsButton } from "./notifications-button"
 import { StatusPill } from "./status-pill"
+import { UpdateButton } from "./update-button"
 
 /**
  * App header: 50px, frosted background, three-column grid. Left: sidebar toggle and
@@ -41,6 +42,7 @@ export function SiteHeader() {
         <div />
         <div className="hstack justify-end">
           <div className="hstack items-center gap-2">
+            {isAdmin ? <UpdateButton /> : null}
             <div className="hidden gap-2 sm:contents">
               {isOperator ? <StatusPill /> : null}
               <HeaderSearch />

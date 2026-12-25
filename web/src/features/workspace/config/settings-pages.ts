@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   BanIcon,
   BellRingIcon,
+  CircleArrowUpIcon,
   CloudIcon,
   DatabaseIcon,
   DownloadCloudIcon,
@@ -40,6 +41,7 @@ export type SettingsPageKey =
   | "firewall"
   | "ipBans"
   | "services"
+  | "updates"
   | "diagnostics"
   | "logs"
   | "activity"
@@ -74,6 +76,7 @@ export const settingsPages: {
   { key: "firewall", path: "/settings/firewall", icon: FlameIcon },
   { key: "ipBans", path: "/settings/ip-bans", icon: BanIcon },
   { key: "services", path: "/settings/services", icon: ServerCogIcon },
+  { key: "updates", path: "/settings/updates", icon: CircleArrowUpIcon },
   { key: "diagnostics", path: "/settings/diagnostics", icon: StethoscopeIcon },
   { key: "logs", path: "/settings/logs", icon: ScrollTextIcon },
   { key: "activity", path: "/settings/activity", icon: HistoryIcon },

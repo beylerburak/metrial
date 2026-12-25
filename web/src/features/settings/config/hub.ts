@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   BanIcon,
   BellRingIcon,
+  CircleArrowUpIcon,
   CloudIcon,
   DatabaseIcon,
   FlameIcon,
@@ -43,6 +44,7 @@ export type HubEntryKey =
   | "firewall"
   | "ipBans"
   | "services"
+  | "updates"
   | "diagnostics"
   | "logs"
   | "activity"
@@ -116,6 +118,7 @@ export const hubGroups: { key: HubGroupKey; entries: HubEntry[] }[] = [
     key: "system",
     entries: [
       { key: "services", path: "/settings/services", icon: ServerCogIcon },
+      { key: "updates", path: "/settings/updates", icon: CircleArrowUpIcon },
       {
         key: "diagnostics",
         path: "/settings/diagnostics",
