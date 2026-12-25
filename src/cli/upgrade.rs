@@ -20,6 +20,18 @@ pub(super) fn parse(raw: &[String]) -> Result<Command, String> {
             json: as_json,
         });
     }
+    if let Some(value) = args.value("auto-check")? {
+        args.finish()?;
+        let enabled = match value.as_str() {
+            "on" => true,
+            "off" => false,
+            _ => return Err("--auto-check is on or off".into()),
+        };
+        return Ok(Command::Run {
+            op: Op::UpdateAutoCheck(enabled),
+            json: as_json,
+        });
+    }
     let backup_database = !args.switch("no-db-backup")?;
     let request = if args.switch("latest")? {
         Request::Latest
@@ -145,6 +157,13 @@ mod tests {
             })
         );
         assert_eq!(
+            command("upgrade --auto-check off"),
+            Ok(Command::Run {
+                op: Op::UpdateAutoCheck(false),
+                json: false
+            })
+        );
+        assert_eq!(
             command("upgrade --check"),
             Ok(Command::Run {
                 op: Op::UpdateCheck,
@@ -159,6 +178,8 @@ mod tests {
             "upgrade --rollback --sha256 abc",
             "upgrade --file ./metrial --file ./other",
             "upgrade --check --latest",
+            "upgrade --auto-check maybe",
+            "upgrade --auto-check on --latest",
             "upgrade --latest --rollback",
             "upgrade --latest --file ./metrial",
             "upgrade --latest --sha256 abc",

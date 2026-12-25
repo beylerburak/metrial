@@ -612,7 +612,9 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             out(subscriptions::get(core, sub(core, &a.subscription).await?).await?)
         }
         "subscription_map" => sitemap::dispatch(core, actor, args).await,
-        "update_status" | "update_install" => updates::dispatch(core, actor, name, args).await,
+        "update_status" | "update_settings" | "update_install" => {
+            updates::dispatch(core, actor, name, args).await
+        }
         "subscription_create" => {
             let a: CreateSubArgs = parse(args)?;
             let input = NewSubscription {

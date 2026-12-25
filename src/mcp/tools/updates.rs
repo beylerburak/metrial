@@ -1,4 +1,5 @@
-//! MCP tools `update_status` and `update_install` (admin only): the panel's own updates.
+//! MCP tools `update_status`, `update_settings` and `update_install` (admin only): the panel's
+//! own updates.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,6 +16,12 @@ pub(super) fn all() -> Vec<Tool> {
         )
         .optional("check", serde_json::json!({"type": "boolean"})),
         Tool::new(
+            "update_settings",
+            Kind::Write,
+            "Switch the daily check for new metrial releases on or off.",
+        )
+        .param("check_enabled", serde_json::json!({"type": "boolean"})),
+        Tool::new(
             "update_install",
             Kind::Destructive,
             "Install the available release (the exact version from update_status, only newer than the installed one). The signature and checksum are verified by the root helper, the database is backed up, the panel restarts, and a version that does not start is rolled back. Follow run.state with update_status.",
@@ -30,6 +37,12 @@ pub(super) fn all() -> Vec<Tool> {
 #[serde(deny_unknown_fields)]
 struct StatusArgs {
     check: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsArgs {
+    check_enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +67,10 @@ pub(super) async fn dispatch(
             } else {
                 out(updates::status(core).await?)
             }
+        }
+        "update_settings" => {
+            let a: SettingsArgs = parse(args)?;
+            out(updates::set_check_enabled(core, actor, a.check_enabled).await?)
         }
         _ => {
             let a: InstallArgs = parse(args)?;

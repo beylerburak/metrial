@@ -25,6 +25,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial upgrade --url <https URL> --sha256 <hex>
        metrial upgrade --rollback
        metrial upgrade --check                          (new release? with notes: metrial changelog)
+       metrial upgrade --auto-check on|off              (the daily check)
        metrial upgrade --latest                         (root: install the newest signed release)
        metrial changelog [version]
        metrial mcp                                   MCP server on stdin/stdout
@@ -440,6 +441,8 @@ pub enum Op {
     Changelog {
         version: Option<String>,
     },
+    /// `metrial upgrade --auto-check on|off`: the daily check for new releases.
+    UpdateAutoCheck(bool),
     Terminal(String),
     Access {
         subscription: String,

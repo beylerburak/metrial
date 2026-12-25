@@ -99,7 +99,12 @@ async fn main() {
         }
         return;
     }
-    let _ = dotenvy::dotenv();
+    // `.env` is a development convenience. Root never reads it: the file found from the current
+    // directory may be a customer's, and the environment decides what `upgrade` trusts.
+    // SAFETY: geteuid has no arguments and just reads the process identity.
+    if unsafe { libc::geteuid() } != 0 {
+        let _ = dotenvy::dotenv();
+    }
 
     // Disaster recovery on a fresh install: replaces the panel database before anything opens it.
     if raw.get(1).is_some_and(|s| s == "restore-panel") {

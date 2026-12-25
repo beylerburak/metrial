@@ -461,6 +461,7 @@ mod tests {
             "backup_targets",
             "build_memory",
             "update_status",
+            "update_settings",
             "update_install",
         ] {
             assert!(!allowed(&staff, name), "{name} must be admin only");
@@ -533,6 +534,7 @@ mod tests {
             "mail_spam_show",
             "mail_spam_set",
             "update_status",
+            "update_settings",
             "update_install",
         ] {
             assert!(customer_rule(admin_only).is_none(), "{admin_only}");

@@ -25,6 +25,15 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             show(as_json, &status, super::updates::check);
             return Ok(status.check_error.is_none());
         }
+        Op::UpdateAutoCheck(enabled) => {
+            let status = crate::core::updates::set_check_enabled(core, actor, enabled).await?;
+            show(as_json, &status, |s| {
+                format!(
+                    "daily update check: {}\n",
+                    if s.check_enabled { "on" } else { "off" }
+                )
+            });
+        }
         Op::Changelog { version } => {
             let notes = crate::core::updates::notes(core, version.as_deref()).await?;
             show(as_json, &notes, |notes| super::updates::changelog(notes));
