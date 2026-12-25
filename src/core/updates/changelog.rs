@@ -90,10 +90,12 @@ mod tests {
     fn the_built_binary_has_notes_and_none_of_unreleased() {
         let notes = embedded();
         assert!(!notes.is_empty());
+        // A pre-release build has no section of its own yet.
         assert!(
-            notes
-                .iter()
-                .any(|n| n.version == super::super::manifest::current_version()),
+            env!("CARGO_PKG_VERSION").contains('-')
+                || notes
+                    .iter()
+                    .any(|n| n.version == super::super::manifest::current_version()),
             "CHANGELOG.md has no dated section for the version in Cargo.toml"
         );
         assert!(notes.iter().all(|n| !n.notes.contains("## [Unreleased]")));
