@@ -198,6 +198,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stay as plain customer files and are never opened by root again. See
   [privilege-separation.md](docs/privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)
   for the audit of every other place root touches a home.
+- An admin can no longer reset their own password or remove their own 2FA through the user
+  management endpoints, which ask for no current password; a stolen session could use them to take
+  the account over. The account page does both with a password check, and the CLI still works for
+  lockout recovery.
 
 ## [0.1.0] - Unreleased
 

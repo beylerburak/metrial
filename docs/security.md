@@ -53,6 +53,11 @@ throttle's per-account bucket (`auth::limiter`): wrong passwords count as failed
 the account is locked (5 failures, then 30 s doubling to 15 min) they are refused without
 checking. A successful check clears the bucket.
 
+Resetting another login's password (or making a reset link) and removing its 2FA ask for no
+current password, so nobody can use them on their own login, neither with a session nor with its
+API token: that goes through the account page. The `metrial` CLI on the server still can, for
+lockout recovery.
+
 ## Access
 
 Server-wide operations require an administrator on every surface. Domain protection uses

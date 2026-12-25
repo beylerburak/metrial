@@ -157,6 +157,7 @@ pub async fn totp_reset(core: &Core, actor: &Actor, id: i64) -> CoreResult<super
         let user = find(core, &id.to_string()).await?;
         log.label(&user.email);
         super::may_manage(actor, &user)?;
+        super::not_own_login(actor, id, "turn two-factor authentication off")?;
         clear(core, id).await?;
         find(core, &id.to_string()).await
     }

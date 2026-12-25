@@ -1260,3 +1260,52 @@ async fn staff_session_and_tokens_against_a_database() {
         assert!(n > 0, "{action}");
     }
 }
+
+/// Resetting a password or 2FA asks for no current password, so a login cannot use it on itself
+/// (a stolen session would otherwise take the account over). The root CLI still can.
+#[tokio::test]
+async fn own_password_and_totp_cannot_be_reset_without_the_current_password() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the self-reset test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let app = app(f.core.clone(), None);
+    for role in ["admin", "staff"] {
+        let (id, cookie) = login(&f.core, &format!("self-{}", f.tag), role, None).await;
+        sqlx::query("UPDATE users SET totp_secret = 'x', totp_enabled_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&f.core.db)
+            .await
+            .unwrap();
+        for (path, body) in [
+            ("totp/reset", "{}"),
+            ("password", r#"{"password":"another long password"}"#),
+            ("password", "{}"),
+        ] {
+            let uri = format!("/api/users/{id}/{path}");
+            let (s, json) = call_json(&app, Method::POST, &uri, &cookie, body).await;
+            // Staff manage customer logins only, so they are refused before the self check.
+            let want = match role {
+                "admin" => StatusCode::CONFLICT,
+                _ => StatusCode::FORBIDDEN,
+            };
+            assert_eq!(s, want, "{role} {path}: {json}");
+        }
+        let untouched: bool = sqlx::query_scalar(
+            "SELECT password_hash = '' AND totp_enabled_at IS NOT NULL FROM users WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&f.core.db)
+        .await
+        .unwrap();
+        assert!(untouched, "{role}");
+        // Lockout recovery on the server.
+        crate::core::users::totp_reset(&f.core, &Actor::Cli, id)
+            .await
+            .unwrap();
+        crate::core::users::reset_password(&f.core, &Actor::Cli, id, Some("cli set it now".into()))
+            .await
+            .unwrap();
+    }
+}
