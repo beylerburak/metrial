@@ -324,6 +324,21 @@ pub(crate) fn may_manage(actor: &Actor, user: &User) -> CoreResult<()> {
     }
 }
 
+/// Refuses a login (session or its API token) acting on itself where the administrative
+/// operation asks for no current password; `instead` says where to do it with one.
+pub(crate) fn not_own_login(actor: &Actor, id: i64, instead: &str) -> CoreResult<()> {
+    let own = match actor {
+        Actor::StaffToken { user_id, .. } => Some(*user_id),
+        _ => actor_user_id(actor),
+    };
+    if own == Some(id) {
+        return Err(CoreError::conflict(format!(
+            "this is your own login: {instead} on your account page, with your current password"
+        )));
+    }
+    Ok(())
+}
+
 /// The actor's own login for account changes (password, 2FA). An admin acting as a customer
 /// cannot change accounts that way.
 pub(crate) fn self_id(actor: &Actor) -> CoreResult<i64> {

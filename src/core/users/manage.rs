@@ -70,6 +70,8 @@ pub async fn reset_password(
         let user = find(core, &id.to_string()).await?;
         log.label(&user.email);
         may_manage(actor, &user)?;
+        // A link would do as well as a password: both refused. The root CLI is not a login.
+        super::not_own_login(actor, id, "change your password")?;
         let mut tx = core.db.begin().await?;
         let invite = match password {
             Some(p) => {

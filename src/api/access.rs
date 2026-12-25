@@ -1,5 +1,6 @@
 use crate::{
-    core::{Actor, Core, shell_access, terminal},
+    auth::{origin, session},
+    core::{Actor, Core, access, shell_access, terminal},
     error::{ApiError, ApiResult},
 };
 use axum::{
@@ -32,21 +33,9 @@ pub async fn terminal(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> ApiResult<Response> {
-    // Browsers always send Origin on WebSocket upgrades. Require exact panel origin.
-    let origin = headers
-        .get("origin")
-        .and_then(|h| h.to_str().ok())
-        .ok_or(ApiError::Unauthorized)?;
-    let expected = std::env::var("METRIAL_PUBLIC_URL").ok();
-    let host = headers
-        .get("host")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    let valid = match expected {
-        Some(url) => origin == url.trim_end_matches('/'),
-        None => origin == format!("http://{host}") || origin == format!("https://{host}"),
-    };
-    if !valid
+    // Browsers always send Origin on WebSocket upgrades, and the upgrade is a GET the
+    // same-origin middleware lets through: require the panel's own.
+    if !origin::has_own_origin(&headers)
         || !matches!(
             actor,
             Actor::User { .. } | Actor::Staff { .. } | Actor::Customer { .. }
@@ -54,13 +43,21 @@ pub async fn terminal(
     {
         return Err(ApiError::Unauthorized);
     }
-    crate::core::access::subscription(&core, &actor, id).await?;
+    let token = session::token_from_headers(&headers).ok_or(ApiError::Unauthorized)?;
+    access::subscription(&core, &actor, id).await?;
     terminal::allowed(&core, id).await?;
     Ok(ws
         .max_message_size(16384)
-        .on_upgrade(move |socket| session(core, actor, id, socket)))
+        .on_upgrade(move |socket| run(core, actor, id, token, socket)))
 }
-async fn session(core: Core, actor: Actor, id: i64, mut ws: WebSocket) {
+/// Whether an open terminal may go on: its session, the access to the subscription and the
+/// plan's shell access, as they are now.
+async fn granted(core: &Core, actor: &Actor, id: i64, token: &str) -> bool {
+    session::still_acts_as(&core.db, token, actor).await
+        && access::subscription(core, actor, id).await.is_ok()
+        && terminal::allowed(core, id).await.is_ok()
+}
+async fn run(core: Core, actor: Actor, id: i64, token: String, mut ws: WebSocket) {
     let Ok(pty) = terminal::open(&core, &actor, id).await else {
         let _ = ws.send(Message::Close(None)).await;
         return;
@@ -77,7 +74,7 @@ async fn session(core: Core, actor: Actor, id: i64, mut ws: WebSocket) {
                 Some(Ok(Message::Ping(b)))=>{if ws.send(Message::Pong(b)).await.is_err(){break;}},
                 _=>break
             },
-            _=check.tick()=>{if idle.elapsed().as_secs()>900 || terminal::allowed(&core,id).await.is_err(){break;}}
+            _=check.tick()=>{if idle.elapsed().as_secs()>900 || !granted(&core,&actor,id,&token).await{break;}}
         }
     }
     drop(pty);

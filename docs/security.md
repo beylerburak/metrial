@@ -46,14 +46,35 @@ never sends it to the database UI host, and redeeming a sign-in token needs no p
 redeem it on loopback with their own secret). Servers that leave it unset keep the same-origin
 behaviour and this risk; `metrial doctor` checks DNS and certificate of the host once it is set.
 
+`SameSite=Strict` still sends the cookie from a page on a sibling host name (same site, other
+origin), and a hosted site can be such a sibling. So every `/api` request other than `GET`,
+`HEAD` and `OPTIONS`, login and set-password links included, is also refused with `403` when the
+browser says it comes from elsewhere: `Sec-Fetch-Site` other than `same-origin` or `none`, or,
+where the browser sends none (plain HTTP), an `Origin` that is neither the host the request was
+sent to nor `METRIAL_PUBLIC_URL`. Requests with neither header (scripts) pass; `/mcp`,
+`/hooks/...` and `/internal/...` have their own credentials and no cookie. A reverse proxy of
+your own must pass the browser's `Host` on, or `METRIAL_PUBLIC_URL` must name the address in use.
+
 ## Password re-checks
 
 The endpoints that ask for the current password (change password, turn 2FA off) share the login
 throttle's per-account bucket (`auth::limiter`): wrong passwords count as failed logins, and while
 the account is locked (5 failures, then 30 s doubling to 15 min) they are refused without
-checking. A successful check clears the bucket.
+checking. A successful check clears the bucket. Login and these checks count an attempt before
+looking at the password, so parallel guesses get no more tries than sequential ones; a request
+that finds them all taken is told to retry in a second.
+
+Resetting another login's password (or making a reset link) and removing its 2FA ask for no
+current password, so nobody can use them on their own login, neither with a session nor with its
+API token: that goes through the account page. The `metrial` CLI on the server still can, for
+lockout recovery.
 
 ## Access
+
+Requests are authorized when they arrive. The two streams that stay open, the web terminal and the
+followed domain log, recheck while they run that the session is still live, its login enabled and
+acting the same way, and the access still granted, and close otherwise (every 2 seconds and every
+second). A file or backup download that has started is finished.
 
 Server-wide operations require an administrator on every surface. Domain protection uses
 `core::access::domain`, including customer MCP tokens. All mutations record an action.
@@ -499,6 +520,13 @@ checks and customer-owned S3 backup destinations; the latter also require https 
 generic error instead of the upstream HTTP status, so they are not a port or HTTP-service scanner
 for the panel's network. Admin-owned S3 destinations may use private endpoints on purpose, see
 [backup-destinations.md](backup-destinations.md).
+
+The certificate probe (`ssl probe`, and the check before some Let's Encrypt orders) follows the
+same rule for the domain's names and for every redirect hop, follows at most 10 redirects (ports
+80 and 443) and reads at most 4 KiB of an answer. A name that resolves on the server itself to a
+non-public address (split-horizon DNS behind NAT, a hosts file entry) is not fetched and shows as
+unreachable; it does not hold back the certificate order, since Let's Encrypt resolves the name
+publicly.
 
 ## HTTP and MCP
 

@@ -132,7 +132,7 @@ async fn dkim(
     Ok(Json(mail::rotate_dkim(&core, &actor, id).await?))
 }
 
-/// The certificate of `webmail.<domain>` (admin only: not in the customer route list).
+/// The certificate of `webmail.<domain>` (admin only: denied in `auth::policy`, checked in core).
 async fn webmail_cert(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,

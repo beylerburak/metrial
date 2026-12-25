@@ -4,8 +4,15 @@
 //! ports 80/443, certificates not verified). When the file does not come back, the order would
 //! fail too; the result says why in terms of Cloudflare settings ("Always Use HTTPS", redirect
 //! rules, SSL mode, WAF challenges).
+//!
+//! The names and every redirect target are customer-controlled, so each hop is resolved here and
+//! only fetched when all its addresses are public, pinned to exactly those (as the uptime monitor
+//! and the S3 client do). At most `MAX_BODY` bytes of an answer are read.
 
-use std::time::Duration;
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 use serde::Serialize;
 
@@ -17,6 +24,9 @@ use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 
 const MAX_REDIRECTS: usize = 10;
 const MAX_BODY: usize = 4096;
+/// The error of a hop that was not fetched. One text for "does not resolve" and "resolves to a
+/// private address": the answer must not tell which internal names exist.
+const NOT_PUBLIC: &str = "not connected: the name does not resolve to a public address";
 
 /// One public name fetched.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -39,6 +49,10 @@ pub struct ProbeCheck {
     pub served_here: Option<bool>,
     /// Why it failed, see [`hint_message`]; `null` when ok.
     pub hint: Option<&'static str>,
+    /// The name itself resolves here to a non-public address (split-horizon DNS behind NAT, a
+    /// hosts file entry): this server cannot check it, see [`ProbeResult::blocks_order`].
+    #[serde(skip)]
+    pub local_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -51,6 +65,14 @@ pub struct ProbeResult {
     pub hint: Option<&'static str>,
     /// English explanation of `hint` (CLI, MCP, error messages).
     pub message: Option<String>,
+}
+
+impl ProbeResult {
+    /// Whether no certificate must be ordered: a name's file did not come back. A name this
+    /// server only resolves locally is left to Let's Encrypt, which resolves it publicly.
+    pub(super) fn blocks_order(&self) -> bool {
+        self.checks.is_empty() || self.checks.iter().any(|c| !c.ok && !c.local_only)
+    }
 }
 
 /// Explanation of a hint code (the web UI translates the code itself).
@@ -114,7 +136,63 @@ fn classify(c: &ProbeCheck, domain_hosts: &[String]) -> Option<&'static str> {
     })
 }
 
-async fn fetch_one(client: &reqwest::Client, name: &str, token: &str, content: &str) -> ProbeCheck {
+/// The addresses of `url`'s host and whether the probe may connect to them: there is at least
+/// one and `allowed` passes every one.
+async fn resolve(url: &reqwest::Url, allowed: fn(IpAddr) -> bool) -> (Vec<SocketAddr>, bool) {
+    let host = url.host_str().unwrap_or_default();
+    let port = url.port_or_known_default().unwrap_or(80);
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let addresses: Vec<SocketAddr> = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::net::lookup_host((bare, port)),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .map(Iterator::collect)
+    .unwrap_or_default();
+    let ok = !addresses.is_empty() && addresses.iter().all(|a| allowed(a.ip()));
+    (addresses, ok)
+}
+
+/// A client that reaches `url`'s host at `addresses` only: no second lookup, no proxy, no
+/// redirects of its own.
+fn pinned(url: &reqwest::Url, addresses: &[SocketAddr]) -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        // Like Let's Encrypt: a redirect to HTTPS does not need a valid certificate yet.
+        .danger_accept_invalid_certs(true)
+        .user_agent(concat!(
+            "metrial/",
+            env!("CARGO_PKG_VERSION"),
+            " (acme probe)"
+        ))
+        .resolve_to_addrs(url.host_str().unwrap_or_default(), addresses)
+        .build()
+}
+
+/// At most `MAX_BODY` bytes of the body; the rest is never read.
+async fn body_start(mut resp: reqwest::Response) -> String {
+    let mut body = Vec::new();
+    while body.len() < MAX_BODY {
+        let Ok(Some(chunk)) = resp.chunk().await else {
+            break;
+        };
+        body.extend_from_slice(&chunk[..chunk.len().min(MAX_BODY - body.len())]);
+    }
+    String::from_utf8_lossy(&body).into_owned()
+}
+
+/// Fetches the probe file through `name`, following redirects. `allowed` decides which addresses
+/// may be connected to (production: [`crate::hosting::net::is_public`]).
+async fn fetch_one(
+    name: &str,
+    token: &str,
+    content: &str,
+    allowed: fn(IpAddr) -> bool,
+) -> ProbeCheck {
     let url = format!("http://{name}/.well-known/acme-challenge/{token}");
     let mut check = ProbeCheck {
         name: name.to_string(),
@@ -122,8 +200,25 @@ async fn fetch_one(client: &reqwest::Client, name: &str, token: &str, content: &
         ..Default::default()
     };
     let mut next = url;
-    for _ in 0..=MAX_REDIRECTS {
-        let resp = match client.get(&next).send().await {
+    for hop in 0..=MAX_REDIRECTS {
+        let Ok(target) = reqwest::Url::parse(&next) else {
+            check.error = Some("invalid address".into());
+            return check;
+        };
+        let (addresses, ok) = resolve(&target, allowed).await;
+        if !ok {
+            check.local_only = hop == 0 && !addresses.is_empty();
+            check.error = Some(NOT_PUBLIC.into());
+            return check;
+        }
+        let client = match pinned(&target, &addresses) {
+            Ok(c) => c,
+            Err(e) => {
+                check.error = Some(e.to_string());
+                return check;
+            }
+        };
+        let resp = match client.get(target).send().await {
             Ok(r) => r,
             Err(e) => {
                 // The innermost cause says what happened (DNS, refused, timeout).
@@ -180,9 +275,7 @@ async fn fetch_one(client: &reqwest::Client, name: &str, token: &str, content: &
             continue;
         }
         if resp.status().is_success() {
-            let body = resp.bytes().await.unwrap_or_default();
-            let body = &body[..body.len().min(MAX_BODY)];
-            check.ok = String::from_utf8_lossy(body).trim() == content;
+            check.ok = body_start(resp).await.trim() == content;
         }
         return check;
     }
@@ -195,17 +288,18 @@ async fn fetch_one(client: &reqwest::Client, name: &str, token: &str, content: &
 async fn served_here(name: &str, https: bool, token: &str, content: &str) -> bool {
     let (scheme, port) = if https { ("https", 443) } else { ("http", 80) };
     let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
         .timeout(Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none())
         .danger_accept_invalid_certs(true)
-        .resolve(name, std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+        .resolve(name, SocketAddr::from(([127, 0, 0, 1], port)))
         .build()
     else {
         return false;
     };
     let url = format!("{scheme}://{name}/.well-known/acme-challenge/{token}");
     match client.get(&url).send().await {
-        Ok(r) if r.status().is_success() => r.text().await.is_ok_and(|b| b.trim() == content),
+        Ok(r) if r.status().is_success() => body_start(r).await.trim() == content,
         _ => false,
     }
 }
@@ -254,39 +348,25 @@ pub(super) async fn reachable(core: &Core, id: i64) -> CoreResult<ProbeResult> {
 async fn probe_names(core: &Core, names: &[String]) -> CoreResult<Vec<ProbeCheck>> {
     let host = core.host();
     let probe = tls_blocking(move || host.tls_probe_put()).await?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        // Like Let's Encrypt: a redirect to HTTPS does not need a valid certificate yet.
-        .danger_accept_invalid_certs(true)
-        .user_agent(concat!(
-            "metrial/",
-            env!("CARGO_PKG_VERSION"),
-            " (acme probe)"
-        ))
-        .build()
-        .map_err(|e| CoreError::Internal(e.to_string()));
     let mut checks = Vec::new();
-    if let Ok(client) = &client {
-        for n in names {
-            let mut c = fetch_one(client, n, &probe.token, &probe.content).await;
-            if !c.ok && c.status.is_some() {
-                let https = c
-                    .redirects
-                    .last()
-                    .is_some_and(|r| r.starts_with("https://"));
-                c.served_here = Some(served_here(n, https, &probe.token, &probe.content).await);
-            }
-            c.hint = classify(&c, names);
-            checks.push(c);
+    for n in names {
+        let public = crate::hosting::net::is_public;
+        let mut c = fetch_one(n, &probe.token, &probe.content, public).await;
+        if !c.ok && c.status.is_some() {
+            let https = c
+                .redirects
+                .last()
+                .is_some_and(|r| r.starts_with("https://"));
+            c.served_here = Some(served_here(n, https, &probe.token, &probe.content).await);
         }
+        c.hint = classify(&c, names);
+        checks.push(c);
     }
     let host = core.host();
     let token = probe.token.clone();
     if let Err(e) = tls_run(move || host.tls_probe_remove(&token)).await {
         eprintln!("tls: cannot remove probe {}: {e}", probe.token);
     }
-    client?;
     Ok(checks)
 }
 
@@ -347,6 +427,98 @@ pub async fn probe(core: &Core, actor: &Actor, id: i64) -> CoreResult<ProbeResul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// An HTTP server on loopback that answers every request with `head`, then `body`, then up to
+    /// `padding` MiB of spaces, and leaves the connection open. Returns its `ip:port`.
+    async fn serve(head: &'static str, body: &'static str, padding: usize) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0; 2048];
+                let _ = socket.read(&mut request).await;
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(body.as_bytes()).await;
+                let spaces = vec![b' '; 1 << 20];
+                for _ in 0..padding {
+                    if socket.write_all(&spaces).await.is_err() {
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
+        });
+        addr
+    }
+
+    /// Stands in for "public" in the tests: only 127.0.0.1.
+    fn only_test_server(ip: IpAddr) -> bool {
+        ip == IpAddr::from([127, 0, 0, 1])
+    }
+
+    #[tokio::test]
+    async fn a_name_resolving_to_a_local_address_is_never_connected_to() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        for name in [format!("127.0.0.1:{port}"), format!("localhost:{port}")] {
+            let c = fetch_one(&name, "t", "c", crate::hosting::net::is_public).await;
+            assert_eq!(c.error.as_deref(), Some(NOT_PUBLIC), "{name}");
+            assert!(c.local_only && c.status.is_none() && !c.ok, "{name}: {c:?}");
+        }
+        assert!(listener.accept().is_err(), "the probe connected");
+    }
+
+    #[tokio::test]
+    async fn every_redirect_hop_is_checked() {
+        for head in [
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2/x\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 302 Found\r\nLocation: https://[::1]/\r\nContent-Length: 0\r\n\r\n",
+        ] {
+            let name = serve(head, "", 0).await;
+            let c = fetch_one(&name, "t", "c", only_test_server).await;
+            assert_eq!(c.error.as_deref(), Some(NOT_PUBLIC), "{head}");
+            assert_eq!((c.status, c.redirects.len()), (Some(302), 1), "{head}");
+            // A redirect into the local network is a failure, not "cannot be checked".
+            assert!(!c.local_only, "{head}");
+        }
+    }
+
+    #[tokio::test]
+    async fn only_the_start_of_an_answer_is_read() {
+        let name = serve(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n",
+            "content",
+            64,
+        )
+        .await;
+        let started = std::time::Instant::now();
+        let c = fetch_one(&name, "t", "content", only_test_server).await;
+        assert!(c.ok, "{c:?}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_name_only_resolved_locally_is_left_to_lets_encrypt() {
+        let result = |checks| ProbeResult {
+            domain: "a.test".into(),
+            reachable: false,
+            behind_cloudflare: false,
+            checks,
+            hint: Some("unreachable"),
+            message: None,
+        };
+        let local = ProbeCheck {
+            local_only: true,
+            ..check(None, &[], false)
+        };
+        let down = check(None, &[], false);
+        assert!(!result(vec![local.clone()]).blocks_order());
+        assert!(result(vec![local, down]).blocks_order());
+        assert!(result(Vec::new()).blocks_order());
+    }
 
     fn check(status: Option<u16>, redirects: &[&str], cf: bool) -> ProbeCheck {
         ProbeCheck {

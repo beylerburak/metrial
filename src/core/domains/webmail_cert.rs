@@ -151,6 +151,7 @@ fn need(
 /// `metrial mail webmail-cert issue <domain>`: orders (or renews) the certificate of
 /// `webmail.<domain>` now. Nothing is ordered when the domain's certificate covers the name.
 pub async fn issue(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<WebmailCertificate> {
+    access::require_admin(actor)?;
     access::domain(core, actor, domain_id).await?;
     let mut log = Entry::new("webmail_cert.issue");
     log.set_target("domain", domain_id);
@@ -171,6 +172,7 @@ pub async fn issue(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<Web
 
 /// The webmail certificate state of a domain (`webmail-cert show`).
 pub async fn show(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<WebmailCertificate> {
+    access::require_admin(actor)?;
     access::domain(core, actor, domain_id).await?;
     state(core, domain_id).await
 }
@@ -373,7 +375,7 @@ async fn order(
     // the old workers may still answer the name with the default server. Retry briefly.
     let mut probe = super::probe::name_reachable(core, host).await?;
     for _ in 0..3 {
-        if probe.reachable {
+        if !probe.blocks_order() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -383,7 +385,7 @@ async fn order(
         log.detail("behind_cloudflare", true);
     }
     log.detail("probe", probe.hint.unwrap_or("ok"));
-    if !probe.reachable {
+    if probe.blocks_order() {
         return Err(super::probe::unreachable_error(&probe));
     }
     let contact = acme_contact(core).await;

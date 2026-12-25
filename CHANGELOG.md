@@ -142,6 +142,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
+  every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
+  panel request internal hosts and see their status and redirects, or make it buffer a large body.
+  A name that only resolves to a private address on the server is now reported unreachable, but its
+  certificate is still ordered.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP
@@ -218,6 +223,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   names: the panel, its aliases, the database UI, webmail and mail hosts.
 - An import stops if the source changed between planning and running, and reuses a plan only by its
   exact name (a numeric plan name was read as a plan id).
+- An admin can no longer reset their own password or remove their own 2FA through the user
+  management endpoints, which ask for no current password; a stolen session could use them to take
+  the account over. The account page does both with a password check, and the CLI still works for
+  lockout recovery.
+- State-changing `/api` requests from another origin are refused (`Sec-Fetch-Site`, else `Origin`
+  against `Host` or `METRIAL_PUBLIC_URL`). Before, a page on a sibling host name, such as a hosted
+  site, could submit body-less POSTs with the signed-in admin's cookie. The web terminal shares the
+  check and now also opens through the panel's aliases.
+- The webmail certificate endpoints (`/api/domains/{id}/mail/webmail-cert` and `/issue`) are
+  admin only, as in MCP. Customers, and staff, could reach them before and order certificates.
+- An open web terminal and a followed domain log end when the session is signed out or revoked,
+  the login disabled, its role changed or its access removed. Before, they stayed open.
+- Parallel sign-in attempts can no longer pass the login limiter before any of them is counted:
+  attempts still being checked count against the limit.
 
 ## [0.1.0] - Unreleased
 

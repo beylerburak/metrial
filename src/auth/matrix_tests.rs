@@ -396,6 +396,7 @@ async fn customer_session_matrix_against_a_database() {
                 .await;
                 assert_eq!(s, StatusCode::FORBIDDEN, "{m} {p}: {body}");
             }
+            // No record the scope check covers: see the test of nested and own records below.
             Some(Scope::Own) => continue,
             Some(scope) => {
                 for ids in [&f.other, &f.platform] {
@@ -1258,5 +1259,421 @@ async fn staff_session_and_tokens_against_a_database() {
             .await
             .unwrap();
         assert!(n > 0, "{action}");
+    }
+}
+
+/// Resetting a password or 2FA asks for no current password, so a login cannot use it on itself
+/// (a stolen session would otherwise take the account over). The root CLI still can.
+#[tokio::test]
+async fn own_password_and_totp_cannot_be_reset_without_the_current_password() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the self-reset test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let app = app(f.core.clone(), None);
+    for role in ["admin", "staff"] {
+        let (id, cookie) = login(&f.core, &format!("self-{}", f.tag), role, None).await;
+        sqlx::query("UPDATE users SET totp_secret = 'x', totp_enabled_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&f.core.db)
+            .await
+            .unwrap();
+        for (path, body) in [
+            ("totp/reset", "{}"),
+            ("password", r#"{"password":"another long password"}"#),
+            ("password", "{}"),
+        ] {
+            let uri = format!("/api/users/{id}/{path}");
+            let (s, json) = call_json(&app, Method::POST, &uri, &cookie, body).await;
+            // Staff manage customer logins only, so they are refused before the self check.
+            let want = match role {
+                "admin" => StatusCode::CONFLICT,
+                _ => StatusCode::FORBIDDEN,
+            };
+            assert_eq!(s, want, "{role} {path}: {json}");
+        }
+        let untouched: bool = sqlx::query_scalar(
+            "SELECT password_hash = '' AND totp_enabled_at IS NOT NULL FROM users WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&f.core.db)
+        .await
+        .unwrap();
+        assert!(untouched, "{role}");
+        // Lockout recovery on the server.
+        crate::core::users::totp_reset(&f.core, &Actor::Cli, id)
+            .await
+            .unwrap();
+        crate::core::users::reset_password(&f.core, &Actor::Cli, id, Some("cli set it now".into()))
+            .await
+            .unwrap();
+    }
+}
+
+/// Opens the web terminal over a real socket; returns it after the `101`.
+async fn open_terminal(
+    addr: std::net::SocketAddr,
+    subscription: i64,
+    cookie: &str,
+) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request = format!(
+        "GET /api/subscriptions/{subscription}/terminal HTTP/1.1\r\nHost: {addr}\r\n\
+         Origin: http://{addr}\r\nCookie: metrial_session={cookie}\r\nConnection: Upgrade\r\n\
+         Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    );
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(socket.read_u8().await.unwrap());
+    }
+    assert!(head.starts_with(b"HTTP/1.1 101"), "{head:?}");
+    socket
+}
+
+/// Whether the server ends the connection within `seconds`.
+async fn closes(socket: &mut tokio::net::TcpStream, seconds: u64) -> bool {
+    use tokio::io::AsyncReadExt;
+    tokio::time::timeout(std::time::Duration::from_secs(seconds), async {
+        let mut buf = [0; 4096];
+        while matches!(socket.read(&mut buf).await, Ok(n) if n > 0) {}
+    })
+    .await
+    .is_ok()
+}
+
+/// The open terminal and the followed log outlive the request that was authorized: both end
+/// when the session, the login or the access they were opened with is gone.
+#[tokio::test]
+async fn revoked_access_ends_open_streams() {
+    use futures_util::StreamExt;
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the stream revocation test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let vhosts = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vhosts.path().join(format!("a{}.matrix.test", f.tag))).unwrap();
+    let mut config = crate::hosting::HostingConfig::dev();
+    config.vhosts_root = vhosts.path().to_path_buf();
+    let db = f.core.db.clone();
+    let core = Core::new(db.clone(), Arc::new(config));
+    sqlx::query(
+        "UPDATE plans SET shell_access = 'ssh'
+         WHERE id = (SELECT plan_id FROM subscriptions WHERE id = $1)",
+    )
+    .bind(f.own.subscription)
+    .execute(&db)
+    .await
+    .unwrap();
+    let customer: i64 = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+        .bind(f.own.subscription)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let state = AppState::new(core);
+    let app: Router = Router::new()
+        .nest("/api", super::api_routes(&state))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+
+    for (n, revoke) in [
+        // Signed out, or the session revoked from the account page.
+        "DELETE FROM sessions WHERE user_id = $1",
+        "UPDATE users SET disabled_at = now() WHERE id = $1",
+        // The subscription moved to another customer.
+        "UPDATE subscriptions SET customer_id = NULL WHERE $1 > 0 AND id = $2",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (user, cookie) = login(
+            &f.core,
+            &format!("stream{n}-{}", f.tag),
+            "customer",
+            Some(customer),
+        )
+        .await;
+        let mut terminal = open_terminal(addr, f.own.subscription, &cookie).await;
+        assert!(!closes(&mut terminal, 3).await, "{revoke}: closed early");
+        let req = Request::builder()
+            .uri(format!("/api/domains/{}/logs/follow", f.own.domain))
+            .header(header::COOKIE, format!("metrial_session={cookie}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let mut log = res.into_body().into_data_stream();
+        assert!(log.next().await.is_some(), "{revoke}: no first event");
+
+        let query = sqlx::query(*revoke).bind(user);
+        let query = if revoke.contains("$2") {
+            query.bind(f.own.subscription)
+        } else {
+            query
+        };
+        query.execute(&db).await.unwrap();
+
+        assert!(
+            closes(&mut terminal, 10).await,
+            "{revoke}: terminal stays open"
+        );
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while log.next().await.is_some() {}
+        })
+        .await;
+        assert!(ended.is_ok(), "{revoke}: the log is still followed");
+    }
+}
+
+/// Guesses sent at once are counted before the password is looked at, not after: no more get
+/// checked than would one by one.
+#[tokio::test]
+async fn parallel_login_guesses_do_not_outrun_the_limiter() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the limiter race test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let state = AppState::new(f.core.clone());
+    let app: Router = Router::new()
+        .nest("/api", super::api_routes(&state))
+        .with_state(state);
+    let body = format!(
+        r#"{{"email":"guess-{}@matrix.test","password":"wrong"}}"#,
+        f.tag
+    );
+    let guesses = (0..20).map(|_| call_json(&app, Method::POST, "/api/auth/login", "", &body));
+    let checked = futures_util::future::join_all(guesses)
+        .await
+        .into_iter()
+        .filter(|(status, _)| *status == StatusCode::UNAUTHORIZED)
+        .count();
+    assert_eq!(checked, 5, "guesses that got as far as the password");
+}
+
+/// Records of one customer that a path parameter names without the scope check covering it: a
+/// second parameter under an owned record, or an `{id}` of a [`Scope::Own`] route.
+struct Named {
+    cookie: String,
+    session: String,
+    block: i64,
+    rewrite: i64,
+    upload: String,
+    process: String,
+    /// The domain a path of the customer's stack is routed on.
+    routed_domain: i64,
+}
+
+async fn named(f: &Fixture, app: &Router, ids: &Ids, tag: &str) -> Named {
+    let db = &f.core.db;
+    let customer: i64 = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+        .bind(ids.subscription)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    let (user, cookie) = login(&f.core, tag, "customer", Some(customer)).await;
+    // A second session to be the record, so ending it leaves the cookie working.
+    let second = super::session::create(db, user, Default::default())
+        .await
+        .ok()
+        .unwrap();
+    let session = super::session::token_id(&second)[..16].to_string();
+    let (s, list) = call_json(app, Method::GET, "/api/account/sessions", &cookie, "").await;
+    assert!(
+        s == StatusCode::OK && list.to_string().contains(&session),
+        "{list}"
+    );
+    let block = sqlx::query_scalar(
+        "INSERT INTO domain_block_rules (domain_id, path, match_kind, status)
+         VALUES ($1, '/blocked', 'exact', 403) RETURNING id",
+    )
+    .bind(ids.domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let rewrite = sqlx::query_scalar(
+        "INSERT INTO domain_rewrite_rules (domain_id, position, match_kind, pattern, action, target)
+         VALUES ($1, 0, 'exact', '/old', 'rewrite', '/new') RETURNING id",
+    )
+    .bind(ids.domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let upload = format!(".metrial-files-{tag}");
+    sqlx::query(
+        "INSERT INTO file_uploads (id, subscription_id, path, size) VALUES ($1, $2, 'a.txt', 10)",
+    )
+    .bind(&upload)
+    .bind(ids.subscription)
+    .execute(db)
+    .await
+    .unwrap();
+    let process = format!("w-{tag}");
+    sqlx::query(
+        "INSERT INTO site_processes (domain_id, name, command, workdir, running)
+         VALUES ($1, $2, 'node w.js', 'httpdocs', false)",
+    )
+    .bind(ids.domain)
+    .bind(&process)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO compose_routes (domain_id, stack_id, service, container_port, port)
+         VALUES ($1, $2, 'web', 80, 20999)",
+    )
+    .bind(ids.domain)
+    .bind(ids.stack)
+    .execute(db)
+    .await
+    .unwrap();
+    Named {
+        cookie,
+        session,
+        block,
+        rewrite,
+        upload,
+        process,
+        routed_domain: ids.domain,
+    }
+}
+
+/// `route` addressed at `record`, under the record of `parent` its `{id}` names. `None` when the
+/// route's extra parameter is no one's record. A route this does not know fails the test: add
+/// the record to [`Named`].
+fn address(route: &str, scope: Scope, parent: &Ids, record: &Named) -> Option<String> {
+    // A name from the engine's catalog; the database itself is the `{id}`.
+    if route == "/databases/{id}/extensions/{name}" {
+        return None;
+    }
+    let mut path = route.to_string();
+    if scope == Scope::Own {
+        assert!(
+            route == "/account/sessions/{id}",
+            "{route}: an Own route with a parameter needs a record here"
+        );
+        path = path.replace("{id}", &record.session);
+    } else {
+        path = path.replace("{id}", &id_for(scope, parent).to_string());
+    }
+    if route.starts_with("/domains/{id}/protection/blocks/") {
+        path = path.replace("{rule}", &record.block.to_string());
+    }
+    if route.starts_with("/domains/{id}/protection/rewrites/") {
+        path = path.replace("{rule}", &record.rewrite.to_string());
+    }
+    if route.starts_with("/domains/{id}/app/processes/") {
+        path = path.replace("{name}", &record.process);
+    }
+    if route.starts_with("/subscriptions/{id}/files/uploads/") {
+        path = path.replace("{upload}", &record.upload);
+    }
+    if route.starts_with("/stacks/{id}/routes/") {
+        path = path.replace("{domain}", &record.routed_domain.to_string());
+    }
+    assert!(
+        !path.contains('{'),
+        "{route}: a path parameter needs a record here"
+    );
+    if route == "/subscriptions/{id}/files/uploads/{upload}" {
+        path.push_str("?offset=0");
+    }
+    Some(format!("/api{path}"))
+}
+
+/// The main matrix puts another customer's record in `{id}`. Here the caller's own record is in
+/// `{id}` and the other customer's in the second parameter, or `{id}` names something the route
+/// check does not look at.
+#[tokio::test]
+async fn customers_are_refused_other_customers_records_on_every_route_with_an_id() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the nested record matrix");
+        return;
+    };
+    let f = fixture(&url).await;
+    let app = app(f.core.clone(), None);
+    let theirs = named(&f, &app, &f.other, &format!("b{}", f.tag)).await;
+    // Processes are looked up on node sites only.
+    for domain in [f.own.domain, f.other.domain] {
+        sqlx::query("INSERT INTO site_runtimes (domain_id, runtime, port) VALUES ($1, 'node', 1024 + $1 % 60000)")
+            .bind(domain)
+            .execute(&f.core.db)
+            .await
+            .unwrap();
+    }
+    let routes: Vec<(Method, String, Scope)> = protected_routes()
+        .into_iter()
+        .filter_map(|(m, p)| customer_scope(&m, &p).map(|s| (m, p, s)))
+        .filter(|(_, p, s)| p.contains('{') && (*s == Scope::Own || p.matches('{').count() > 1))
+        .collect();
+    assert!(routes.len() > 10, "only {} routes", routes.len());
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.own, &theirs) else {
+            continue;
+        };
+        let (s, body) = status(&app, m, &uri, Some(&f.cookie)).await;
+        // PUT names a process of the caller's own domain, a new one if need be: it may answer
+        // anything, the other customer's process is checked below.
+        if (m.as_str(), p.as_str()) != ("PUT", "/domains/{id}/app/processes/{name}") {
+            assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}: {body}");
+        }
+    }
+    let untouched: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM domain_block_rules WHERE id = $1)
+            AND EXISTS (SELECT 1 FROM domain_rewrite_rules WHERE id = $2)
+            AND EXISTS (SELECT 1 FROM file_uploads WHERE id = $3 AND received = 0)
+            AND EXISTS (SELECT 1 FROM site_processes
+                        WHERE domain_id = $4 AND name = $5 AND command = 'node w.js' AND NOT running)
+            AND EXISTS (SELECT 1 FROM compose_routes WHERE domain_id = $4)
+            AND EXISTS (SELECT 1 FROM sessions WHERE starts_with(id, $6))",
+    )
+    .bind(theirs.block)
+    .bind(theirs.rewrite)
+    .bind(&theirs.upload)
+    .bind(f.other.domain)
+    .bind(&theirs.process)
+    .bind(&theirs.session)
+    .fetch_one(&f.core.db)
+    .await
+    .unwrap();
+    assert!(
+        untouched,
+        "a refused request changed the other customer's records"
+    );
+    // Their owner gets past "not found" with the same addresses, so the refusals above were
+    // about ownership.
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.other, &theirs) else {
+            continue;
+        };
+        // Removing comes last: the other methods of the same record need it.
+        if *m == Method::DELETE {
+            continue;
+        }
+        let (s, body) = status(&app, m, &uri, Some(&theirs.cookie)).await;
+        assert!(
+            s != StatusCode::NOT_FOUND && s != StatusCode::FORBIDDEN,
+            "{m} {uri}: {s} {body}"
+        );
+    }
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.other, &theirs) else {
+            continue;
+        };
+        if *m != Method::DELETE {
+            continue;
+        }
+        let (s, body) = status(&app, m, &uri, Some(&theirs.cookie)).await;
+        assert!(
+            s != StatusCode::NOT_FOUND && s != StatusCode::FORBIDDEN,
+            "{m} {uri}: {s} {body}"
+        );
     }
 }
