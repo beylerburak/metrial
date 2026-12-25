@@ -132,6 +132,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
+  every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
+  panel request internal hosts and see their status and redirects, or make it buffer a large body.
+  A name that only resolves to a private address on the server is now reported unreachable, but its
+  certificate is still ordered.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

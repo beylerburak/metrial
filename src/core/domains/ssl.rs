@@ -261,7 +261,7 @@ async fn obtain_with(
         let probe = super::probe::reachable(core, id).await?;
         log.detail("behind_cloudflare", true);
         log.detail("probe", probe.hint.unwrap_or("ok"));
-        if !probe.reachable {
+        if probe.blocks_order() {
             return Err(super::probe::unreachable_error(&probe));
         }
     }

@@ -373,7 +373,7 @@ async fn order(
     // the old workers may still answer the name with the default server. Retry briefly.
     let mut probe = super::probe::name_reachable(core, host).await?;
     for _ in 0..3 {
-        if probe.reachable {
+        if !probe.blocks_order() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -383,7 +383,7 @@ async fn order(
         log.detail("behind_cloudflare", true);
     }
     log.detail("probe", probe.hint.unwrap_or("ok"));
-    if !probe.reachable {
+    if probe.blocks_order() {
         return Err(super::probe::unreachable_error(&probe));
     }
     let contact = acme_contact(core).await;

@@ -500,6 +500,13 @@ generic error instead of the upstream HTTP status, so they are not a port or HTT
 for the panel's network. Admin-owned S3 destinations may use private endpoints on purpose, see
 [backup-destinations.md](backup-destinations.md).
 
+The certificate probe (`ssl probe`, and the check before some Let's Encrypt orders) follows the
+same rule for the domain's names and for every redirect hop, follows at most 10 redirects (ports
+80 and 443) and reads at most 4 KiB of an answer. A name that resolves on the server itself to a
+non-public address (split-horizon DNS behind NAT, a hosts file entry) is not fetched and shows as
+unreachable; it does not hold back the certificate order, since Let's Encrypt resolves the name
+publicly.
+
 ## HTTP and MCP
 
 | HTTP endpoint | MCP tools |
