@@ -6,6 +6,53 @@ pub mod panel_state;
 mod s3;
 pub use s3::{S3, S3Config, Trust};
 
+/// Streams a download into the new file `path`, at most `max` bytes. The far end may be a
+/// customer's own bucket or drive, which can answer with anything, an endless stream too. A
+/// partial file is removed.
+pub(crate) async fn save_download(
+    mut response: reqwest::Response,
+    path: &std::path::Path,
+    max: u64,
+    store: &str,
+) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let too_large = || {
+        std::io::Error::other(format!(
+            "the {store} object is larger than expected (at most {max} bytes): it was changed \
+             at the destination, or the server has no room for it"
+        ))
+    };
+    if response.content_length().is_some_and(|n| n > max) {
+        return Err(too_large());
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)
+        .await?;
+    let saved = async {
+        let mut written = 0u64;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| std::io::Error::other(format!("{store} download interrupted")))?
+        {
+            written = written.saturating_add(chunk.len() as u64);
+            if written > max {
+                return Err(too_large());
+            }
+            file.write_all(&chunk).await?;
+        }
+        file.sync_all().await
+    }
+    .await;
+    if saved.is_err() {
+        drop(file);
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    saved
+}
+
 /// A destination whose credentials were revoked or expired (Google `invalid_grant`): the user
 /// must connect it again.
 #[derive(Debug)]

@@ -30,6 +30,15 @@ pub struct AccountHash {
     pub hash: String,
 }
 
+/// What `pg_dump` and `psql` on the panel's own database inherit: the connection comes from
+/// [`pg_env`], nothing else of the panel's environment with its secrets does.
+fn panel_client_environment() -> Vec<(&'static str, std::ffi::OsString)> {
+    let mut env = crate::hosting::database::client_environment().to_vec();
+    // `~/.pgpass` of the panel's own user.
+    env.extend(std::env::var_os("HOME").map(|home| ("HOME", home)));
+    env
+}
+
 /// The panel database as environment variables for `pg_dump`/`psql` (never on a command line).
 pub fn pg_env(database_url: &str) -> Result<Vec<(String, String)>, String> {
     let url =
@@ -156,6 +165,8 @@ async fn dump_database(path: &Path) -> CoreResult<()> {
             "--file",
         ])
         .arg(path)
+        .env_clear()
+        .envs(panel_client_environment())
         .envs(env)
         .stdin(std::process::Stdio::null())
         .output()
@@ -484,6 +495,8 @@ pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
     let out = tokio::process::Command::new("psql")
         .args(["-v", "ON_ERROR_STOP=1", "-q", "-X", "-f"])
         .arg(&sql)
+        .env_clear()
+        .envs(panel_client_environment())
         .envs(env)
         .stdout(std::process::Stdio::null())
         .stdin(std::process::Stdio::null())

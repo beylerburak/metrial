@@ -87,6 +87,7 @@ fn restore(repo: &Repo, snapshot: &str, tmp: &std::path::Path) -> Vec<(String, V
             files: true,
             ..Default::default()
         },
+        u64::MAX,
     )
     .unwrap();
     assert!(stage.path().join("manifest.json").exists());

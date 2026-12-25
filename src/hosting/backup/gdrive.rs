@@ -11,7 +11,7 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 const FOLDER: &str = "application/vnd.google-apps.folder";
@@ -909,22 +909,10 @@ impl Drive {
         self.send(|c, t| c.get(&url).bearer_auth(t), &[]).await
     }
 
-    /// Downloads to a new file, streaming.
-    pub async fn get_file(&self, name: &str, path: &Path) -> io::Result<()> {
-        let mut r = self.media(name).await?;
-        let mut out = tokio::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(path)
-            .await?;
-        while let Some(chunk) = r
-            .chunk()
-            .await
-            .map_err(|_| err("Drive download interrupted"))?
-        {
-            out.write_all(&chunk).await?;
-        }
-        out.sync_all().await
+    /// Downloads to a new file of at most `max` bytes, streaming.
+    pub async fn get_file(&self, name: &str, path: &Path, max: u64) -> io::Result<()> {
+        let r = self.media(name).await?;
+        super::save_download(r, path, max, "Drive").await
     }
 
     pub async fn get_bytes(&self, name: &str, max: usize) -> io::Result<Vec<u8>> {
