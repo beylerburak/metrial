@@ -73,6 +73,11 @@ a hyphen (`v0.2.0-rc.1`, with the same version in `Cargo.toml`) is a prerelease:
 "latest" release, so install it with `get.sh --version 0.2.0-rc.1`. Before the first regular
 release there is no "latest" at all; fetch `get.sh` from the prerelease's own download URL.
 
+To try the builds without releasing, run the workflow by hand (Actions → Release → "Run
+workflow", or `gh workflow run release.yml --ref <branch>`): it builds and packages both
+architectures with the version in `Cargo.toml`, keeps the archives as workflow artifacts and
+publishes nothing. GitHub offers the button once the workflow is on the default branch.
+
 `scripts/package.sh` lists what goes into an archive: add new runtime files of `install.sh`
 there.
 
