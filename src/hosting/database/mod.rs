@@ -12,6 +12,7 @@ mod hashes;
 mod mysql;
 mod name;
 mod postgres;
+mod restrict;
 #[cfg(test)]
 mod security_tests;
 mod server;
@@ -157,20 +158,41 @@ pub struct ClientCommand {
     pub program: String,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
+    /// `psql` reading a customer's file: [`spawn_import`] feeds it behind `\restrict`.
+    pub restricted: bool,
 }
 
+/// The only variables a database client takes from this process. The panel and the root helper
+/// hold the admin URLs of the database servers and of the panel's own database: none of the
+/// rest of their environment is passed on.
+pub fn client_environment() -> [(&'static str, std::ffi::OsString); 2] {
+    let path = std::env::var_os("PATH")
+        .unwrap_or_else(|| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into());
+    [("PATH", path), ("LANG", "C.UTF-8".into())]
+}
+
+/// A customer's client reads no option file from a home directory the customer writes to.
+const NO_HOME: &str = "/nonexistent";
+
 impl ClientCommand {
-    /// With `run_as`, the client runs as that Linux user via `runuser`.
+    /// With `run_as`, the client runs as that Linux user via `runuser`. Its environment is
+    /// [`client_environment`] and the command's own variables.
     pub fn into_command(self, run_as: Option<&str>) -> Command {
         let mut cmd = match run_as {
             Some(user) => {
                 let mut c = Command::new("runuser");
-                c.args(["-u", user, "--", &self.program]);
+                // `runuser` sets HOME to the user's own again: `env` takes it back.
+                let home = format!("HOME={NO_HOME}");
+                c.args(["-u", user, "--", "env", &home, &self.program]);
                 c
             }
             None => Command::new(&self.program),
         };
-        cmd.args(&self.args).envs(self.env);
+        cmd.args(&self.args)
+            .env_clear()
+            .envs(client_environment())
+            .env("HOME", NO_HOME)
+            .envs(self.env);
         cmd
     }
 }

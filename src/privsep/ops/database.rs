@@ -465,7 +465,7 @@ mod tests {
         let args = fs::read_to_string(tmp.path().join("args")).unwrap();
         assert_eq!(
             args.trim(),
-            "-h 127.0.0.1 -P 3306 -u m1_shop --default-character-set=utf8mb4 -- m1_shop"
+            "-h 127.0.0.1 -P 3306 -u m1_shop --binary-mode --local-infile=0 --default-character-set=utf8mb4 -- m1_shop"
         );
         assert!(!args.contains("s3cret"));
         assert_eq!(
@@ -621,7 +621,8 @@ mod tests {
         assert_eq!(
             args.trim(),
             format!(
-                "-h 127.0.0.1 -P 3306 -u {DRILL_DB} --default-character-set=utf8mb4 -- {DRILL_DB}"
+                "-h 127.0.0.1 -P 3306 -u {DRILL_DB} --binary-mode --local-infile=0 \
+                 --default-character-set=utf8mb4 -- {DRILL_DB}"
             )
         );
         assert!(!args.contains("s3cret"));

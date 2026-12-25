@@ -511,6 +511,26 @@ customer's choice:
 - Restores and imports log in as the database's own user, never as the admin, and dumps as a
   temporary account (above). The database web UI logs in with a temporary account too.
 
+## Importing SQL files
+
+An uploaded SQL file (an import, a restored backup) is fed to `psql` or `mariadb`/`mysql`, which
+run as the subscription's Linux user. Those clients also obey commands of their own that run
+shell commands and read or write files, which would give a subscription without shell access one,
+and hand it whatever the process was started with:
+
+- **Environment:** every database client, under `runuser` or not, starts with an empty
+  environment plus `PATH`, a fixed `LANG`, its own login variable (`PGPASSWORD`, `MYSQL_PWD`)
+  and, for customer work, `HOME=/nonexistent`, so no option file the customer wrote is read. The
+  panel's and the root helper's variables (admin URLs, `DATABASE_URL`) are never passed on.
+- **`psql`:** the root helper feeds the file behind `\restrict <random key>`, which refuses every
+  backslash command (`\!`, `\copy`, `\i`, `\o`, `\setenv`, `\connect`, ...); the pair of
+  `\restrict` lines `pg_dump` writes itself is left out. This needs `psql` 13.22, 14.19, 15.14,
+  16.10, 17.6 or newer; with an older one an import is refused.
+- **`mariadb`/`mysql`:** `--binary-mode` leaves only the charset and delimiter commands (no
+  `\!`, `system`, `source`, `tee`), and `--local-infile=0` sends no local file to the server.
+
+What the statements themselves may do is bounded by the database account they run as.
+
 ## Outbound requests to customer-supplied hosts
 
 Customers choose some hosts the panel connects to. Each such feature resolves the host, refuses

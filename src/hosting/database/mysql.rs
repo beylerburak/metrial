@@ -215,6 +215,7 @@ impl MysqlEngine {
             program: self.mysqldump.clone(),
             args,
             env: Vec::new(),
+            restricted: false,
         }
     }
 
@@ -513,7 +514,12 @@ pub(super) fn import_command(
     check_owned(owner, db)?;
     check_owned(owner, db_user)?;
     let mut args = client_args(server.0, server.1, db_user);
+    // The file is the customer's: `--binary-mode` leaves the client no command of its own but
+    // the charset and delimiter ones (no `\!`, `system`, `source` or `tee`), and it sends no
+    // local file to the server.
     args.extend([
+        "--binary-mode".into(),
+        "--local-infile=0".into(),
         "--default-character-set=utf8mb4".into(),
         "--".into(),
         db.into(),
@@ -522,6 +528,7 @@ pub(super) fn import_command(
         program: cli.to_string(),
         args,
         env: vec![("MYSQL_PWD".into(), password.into())],
+        restricted: false,
     })
 }
 

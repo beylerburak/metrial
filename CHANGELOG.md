@@ -135,6 +135,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The panel's PostgreSQL admin sessions no longer take name resolution from settings or objects a
   database's owner controls, extensions are installed out of the owner's reach, and restore tests
   count rows without admin rights. Upgrade if you host PostgreSQL databases for others.
+- Importing an SQL file no longer lets it use the database client's own commands, and database
+  clients no longer inherit the panel's environment and its database admin logins. PostgreSQL
+  imports now need a `psql` from August 2025 or later. Upgrade, and change the database admin
+  passwords if people you do not trust could import files.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

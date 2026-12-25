@@ -110,6 +110,7 @@ impl PgEngine {
             program: self.pg_dump.clone(),
             args,
             env: vec![("PGPASSWORD".into(), password.to_string())],
+            restricted: false,
         }
     }
 
@@ -310,6 +311,7 @@ pub(super) fn import_command(
         program: psql.to_string(),
         args,
         env: vec![("PGPASSWORD".into(), password.into())],
+        restricted: true,
     })
 }
 

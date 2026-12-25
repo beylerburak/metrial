@@ -25,9 +25,15 @@ fn url_with(base: &str, user: &str, password: &str, db: &str) -> String {
     )
 }
 
+/// Run as root with `METRIAL_TEST_RUN_AS=<user>` to start the clients under `runuser`.
+fn run_as() -> Option<String> {
+    env("METRIAL_TEST_RUN_AS")
+}
+
 fn pg_service(admin: &str) -> DatabaseService {
     DatabaseService::new(&DatabaseConfig {
         pg_admin_url: Some(admin.to_string()),
+        psql: env("METRIAL_TEST_PSQL").unwrap_or_else(|| "psql".into()),
         ..Default::default()
     })
 }
@@ -53,6 +59,71 @@ fn escalate_sql(role: &str) -> String {
          BEGIN BEGIN EXECUTE 'ALTER ROLE \"{role}\" SUPERUSER'; \
          EXCEPTION WHEN insufficient_privilege THEN NULL; END; RETURN 0; END $f$"
     )
+}
+
+#[test]
+fn database_clients_inherit_nothing_from_the_panel() {
+    let command = || ClientCommand {
+        program: "env".into(),
+        args: Vec::new(),
+        env: vec![("PGPASSWORD".into(), "pw".into())],
+        restricted: false,
+    };
+    // `cargo test` itself sets `CARGO_*` variables, which stand for the panel's secrets here.
+    assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+    let out = command().into_command(None).output().unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    for line in out.lines() {
+        let key = line.split('=').next().unwrap();
+        assert!(
+            ["PATH", "HOME", "LANG", "PGPASSWORD"].contains(&key),
+            "leaked {key}"
+        );
+    }
+    assert!(out.lines().any(|l| l == "PGPASSWORD=pw"));
+
+    // Under `runuser` the client also gets no home directory to read option files from.
+    let cmd = command().into_command(Some("m1"));
+    let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy()).collect();
+    assert_eq!(args, ["-u", "m1", "--", "env", "HOME=/nonexistent", "env"]);
+}
+
+#[test]
+fn under_runuser_a_client_sees_only_its_own_variables() {
+    let Some(user) = run_as() else {
+        eprintln!("skipped: METRIAL_TEST_RUN_AS not set");
+        return;
+    };
+    let command = ClientCommand {
+        program: "env".into(),
+        args: Vec::new(),
+        env: vec![("MYSQL_PWD".into(), "pw".into())],
+        restricted: false,
+    };
+    let out = command.into_command(Some(&user)).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let out = String::from_utf8(out.stdout).unwrap();
+    for wanted in ["HOME=/nonexistent", "MYSQL_PWD=pw"] {
+        assert!(out.lines().any(|l| l == wanted), "{out}");
+    }
+    // `runuser` adds the account's own (name, shell); nothing of the caller's.
+    for line in out.lines() {
+        let key = line.split('=').next().unwrap();
+        assert!(
+            [
+                "PATH",
+                "HOME",
+                "LANG",
+                "MYSQL_PWD",
+                "USER",
+                "LOGNAME",
+                "SHELL",
+                "MAIL",
+            ]
+            .contains(&key),
+            "leaked {key}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -250,6 +321,85 @@ async fn postgres_restore_test_counts_rows_without_the_admins_rights() {
     assert_eq!(accounts.unwrap(), Vec::<String>::new());
 }
 
+#[tokio::test]
+async fn psql_runs_no_client_commands_from_an_imported_file() {
+    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
+        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+        return;
+    };
+    let svc = pg_service(&admin);
+    let owner = owner("ps");
+    let db = svc
+        .create(Engine::Postgres, &owner, "import", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let marker = std::env::temp_dir().join(format!("mt-psql-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let m = marker.display();
+    let mut accepted = Vec::new();
+    for sql in [
+        format!("\\! touch {m}\n"),
+        format!("SELECT 1 \\! touch {m}\n"),
+        format!("\\o |touch {m}\nSELECT 1;\n"),
+        format!("SELECT 1 \\g |touch {m}\n"),
+        format!("\\copy (SELECT 1) TO PROGRAM 'touch {m}'\n"),
+        format!("\\copy (SELECT 1) TO '{m}'\n"),
+        format!("\\o {m}\nSELECT 1;\n"),
+        format!("\\echo `touch {m}`\n"),
+        format!("\\setenv PAGER 'touch {m}'\n"),
+        "\\i /etc/hostname\n".to_string(),
+        "\\connect postgres\n".to_string(),
+        format!("\\unrestrict guess\n\\! touch {m}\n"),
+        format!("\\restrict a\n\\unrestrict a\n\\! touch {m}\n"),
+        format!("\\restrict a\n\\restrict b\n\\unrestrict b\n\\! touch {m}\n"),
+    ] {
+        let done = svc
+            .import(
+                Engine::Postgres,
+                &owner,
+                &db.name,
+                &db.password,
+                run_as().as_deref(),
+                sql.as_bytes(),
+            )
+            .await;
+        if done.is_ok() || marker.exists() {
+            accepted.push(sql);
+        }
+        let _ = std::fs::remove_file(&marker);
+    }
+    // What `pg_dump` writes, its own restriction lines included, and data full of backslashes.
+    let dump = "--\n-- PostgreSQL database dump\n--\n\n\\restrict Zk3abc\n\n\
+                SET client_encoding = 'UTF8';\n\
+                CREATE TABLE public.t (v text);\n\
+                COPY public.t (v) FROM stdin;\n\\\\! x\n\\\\restrict y\né\n\\.\n\n\
+                \\unrestrict Zk3abc\n\n";
+    let legit = svc
+        .import(
+            Engine::Postgres,
+            &owner,
+            &db.name,
+            &db.password,
+            run_as().as_deref(),
+            dump.as_bytes(),
+        )
+        .await;
+    let mut c = PgConnection::connect(&url_with(&admin, &db.user, &db.password, &db.name))
+        .await
+        .unwrap();
+    let rows: Vec<String> = sqlx::query_scalar("SELECT v FROM t ORDER BY v COLLATE \"C\"")
+        .fetch_all(&mut c)
+        .await
+        .unwrap_or_default();
+    c.close().await.unwrap();
+    svc.delete(Engine::Postgres, &owner, &db.name)
+        .await
+        .unwrap();
+    assert_eq!(accepted, Vec::<String>::new());
+    legit.unwrap();
+    assert_eq!(rows, ["\\! x", "\\restrict y", "é"]);
+}
+
 fn mysql_service(admin: &str) -> DatabaseService {
     DatabaseService::new(&DatabaseConfig {
         mysql_admin_url: Some(admin.to_string()),
@@ -258,6 +408,77 @@ fn mysql_service(admin: &str) -> DatabaseService {
         mysql_cli: env("METRIAL_TEST_MYSQL_CLI").unwrap_or_else(|| "mysql".into()),
         ..Default::default()
     })
+}
+
+/// The client may run in a container: the temporary directory has to be shared with it.
+#[tokio::test]
+async fn mysql_runs_no_client_commands_from_an_imported_file() {
+    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
+        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+        return;
+    };
+    let svc = mysql_service(&admin);
+    let owner = owner("my");
+    let db = svc
+        .create(Engine::Mysql, &owner, "import", DEFAULT_CONNECTION_LIMIT)
+        .await
+        .unwrap();
+    let marker = std::env::temp_dir().join(format!("mt-mysql-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let m = marker.display();
+    let load = "CREATE TABLE f (v text);\nLOAD DATA LOCAL INFILE '/etc/hostname' INTO TABLE f;\n";
+    let mut accepted = Vec::new();
+    for sql in [
+        format!("\\! touch {m}\n"),
+        format!("SELECT 1; \\! touch {m}\n"),
+        format!("system touch {m}\n"),
+        format!("SYSTEM touch {m};\n"),
+        format!("\\T {m}\nSELECT 1;\n"),
+        format!("tee {m}\nSELECT 1;\n"),
+        format!("\\P touch {m}\nSELECT 1;\n"),
+        format!("pager touch {m}\nSELECT 1;\n"),
+        "source /etc/hostname\n".to_string(),
+        "\\. /etc/hostname\n".to_string(),
+        load.to_string(),
+    ] {
+        let done = svc
+            .import(
+                Engine::Mysql,
+                &owner,
+                &db.name,
+                &db.password,
+                run_as().as_deref(),
+                sql.as_bytes(),
+            )
+            .await;
+        if done.is_ok() || marker.exists() {
+            accepted.push(sql);
+        }
+        let _ = std::fs::remove_file(&marker);
+    }
+    // What `mysqldump` writes: its sandbox line, conditional comments, a routine with its own
+    // delimiter and escaped data.
+    let dump = "/*M!999999\\- enable the sandbox mode */ \n\
+                /*!40101 SET NAMES utf8mb4 */;\n\
+                DROP TABLE IF EXISTS `t`;\n\
+                CREATE TABLE `t` (`v` text);\n\
+                INSERT INTO `t` VALUES ('\\\\! x'),('a\\nsystem ls'),('é\\0z');\n\
+                DELIMITER ;;\n\
+                CREATE PROCEDURE p() BEGIN SELECT 1; END ;;\n\
+                DELIMITER ;\n";
+    let legit = svc
+        .import(
+            Engine::Mysql,
+            &owner,
+            &db.name,
+            &db.password,
+            run_as().as_deref(),
+            dump.as_bytes(),
+        )
+        .await;
+    svc.delete(Engine::Mysql, &owner, &db.name).await.unwrap();
+    assert_eq!(accepted, Vec::<String>::new());
+    legit.unwrap();
 }
 
 /// Needs `event_scheduler=ON` to mean something (the default of MariaDB 11+ is off).

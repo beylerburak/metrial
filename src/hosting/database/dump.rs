@@ -8,7 +8,7 @@ use tokio::{
     process::{Child, ChildStdout, Command},
 };
 
-use super::{ClientCommand, DbError, mysql::MysqlEngine, postgres::PgEngine};
+use super::{ClientCommand, DbError, mysql::MysqlEngine, postgres::PgEngine, restrict};
 
 /// A dump client plus what must be cleaned up after it: the temporary account it logs in as.
 pub struct DumpSession {
@@ -165,6 +165,11 @@ pub fn spawn_import(
 ) -> Result<ImportRun, DbError> {
     use std::os::unix::process::CommandExt;
     let program = cmd.program.clone();
+    let sql = if cmd.restricted {
+        restrict::behind(sql)?
+    } else {
+        sql
+    };
     let mut child = cmd
         .into_command(run_as)
         .stdin(Stdio::from(sql))
@@ -184,34 +189,36 @@ pub(super) async fn import<R: tokio::io::AsyncRead + Unpin>(
     run_as: Option<&str>,
     mut input: R,
 ) -> Result<(), DbError> {
-    let program = cmd.program.clone();
-    let mut child = Command::from(cmd.into_command(run_as))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| DbError::Client(format!("{program}: {e}")))?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
+    let (read, write) = std::io::pipe()?;
+    let ImportRun {
+        mut child,
+        mut stderr,
+    } = spawn_import(cmd, run_as, read.into())?;
+    let errors = tokio::task::spawn_blocking(move || {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut stderr, &mut text);
+        text
+    });
+    let mut stdin = tokio::net::unix::pipe::Sender::from_owned_fd(write.into())?;
     // A client that stops reading early (SQL error) closes the pipe: ignore the broken pipe
     // and report the client's own error instead. A failing input (aborted upload, size limit)
     // kills the client instead of letting it see a clean end of file.
     let copied = tokio::io::copy(&mut input, &mut stdin).await;
-    drop(stdin);
-    if let Err(e) = copied
+    if let Err(e) = &copied
         && e.kind() != std::io::ErrorKind::BrokenPipe
     {
-        let _ = child.kill().await;
-        return Err(DbError::Client(format!(
-            "reading the SQL input failed: {e}"
-        )));
+        let _ = child.kill();
     }
-    let out = child.wait_with_output().await?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(DbError::Client(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ))
+    drop(stdin);
+    let status = tokio::task::spawn_blocking(move || child.wait())
+        .await
+        .map_err(|e| DbError::Client(e.to_string()))??;
+    let message = errors.await.unwrap_or_default();
+    match copied {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(DbError::Client(format!(
+            "reading the SQL input failed: {e}"
+        ))),
+        _ if status.success() => Ok(()),
+        _ => Err(DbError::Client(message.trim().to_string())),
     }
 }
