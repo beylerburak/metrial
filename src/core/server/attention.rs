@@ -1110,8 +1110,7 @@ mod tests {
     /// returns each customer only their own subscriptions' items, staff everything.
     #[tokio::test]
     async fn actor_scoping_against_a_database() {
-        let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-            eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the attention scope test");
+        let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
             return;
         };
         let db = sqlx::postgres::PgPoolOptions::new()

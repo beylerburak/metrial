@@ -257,8 +257,7 @@ mod tests {
     /// plans that cover it.
     #[tokio::test]
     async fn customers_are_refused_and_staff_see_the_rows_against_a_database() {
-        let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-            eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the restore test overview test");
+        let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
             return;
         };
         let db = sqlx::postgres::PgPoolOptions::new()

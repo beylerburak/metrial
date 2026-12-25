@@ -374,8 +374,7 @@ fn id_for(scope: Scope, ids: &Ids) -> i64 {
 
 #[tokio::test]
 async fn customer_session_matrix_against_a_database() {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the database matrix");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -471,8 +470,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
     use crate::core::{
         CoreError, backups, mail, scoped, shell_access, shell_access::Change, terminal,
     };
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the core scope test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -802,8 +800,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
 async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     use crate::core::{CoreError, subscriptions, tiers};
     use crate::hosting::container::tier::Tier;
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the container tier test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -920,8 +917,7 @@ async fn login(core: &Core, tag: &str, role: &str, customer: Option<i64>) -> (i6
 async fn staff_session_and_tokens_against_a_database() {
     use crate::core::{CoreError, tiers, tokens, users};
     use crate::hosting::container::tier::Tier;
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the staff test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -1266,8 +1262,7 @@ async fn staff_session_and_tokens_against_a_database() {
 /// (a stolen session would otherwise take the account over). The root CLI still can.
 #[tokio::test]
 async fn own_password_and_totp_cannot_be_reset_without_the_current_password() {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the self-reset test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -1350,8 +1345,7 @@ async fn closes(socket: &mut tokio::net::TcpStream, seconds: u64) -> bool {
 #[tokio::test]
 async fn revoked_access_ends_open_streams() {
     use futures_util::StreamExt;
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the stream revocation test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -1436,8 +1430,7 @@ async fn revoked_access_ends_open_streams() {
 /// checked than would one by one.
 #[tokio::test]
 async fn parallel_login_guesses_do_not_outrun_the_limiter() {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the limiter race test");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;
@@ -1593,8 +1586,7 @@ fn address(route: &str, scope: Scope, parent: &Ids, record: &Named) -> Option<St
 /// check does not look at.
 #[tokio::test]
 async fn customers_are_refused_other_customers_records_on_every_route_with_an_id() {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the nested record matrix");
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
     };
     let f = fixture(&url).await;

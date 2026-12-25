@@ -4,10 +4,7 @@ use crate::core::{Actor, Core, CoreError, domains, plans, subscriptions};
 use std::sync::Arc;
 
 async fn core() -> Option<Core> {
-    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
-        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the import guard test");
-        return None;
-    };
+    let url = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL")?;
     let db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(4)
         .connect(&url)

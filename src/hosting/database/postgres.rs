@@ -334,14 +334,15 @@ impl DatabaseEngine for PgEngine {
         }
         let q = quote_pg(&db);
         // Default PUBLIC may connect to every database, including `postgres` and `template1`.
-        for maintenance in ["postgres", "template1"] {
-            super::raw_sql(&format!(
-                "REVOKE CONNECT ON DATABASE {} FROM PUBLIC",
-                quote_pg(maintenance)
-            ))
-            .execute(&mut conn)
-            .await?;
-        }
+        // Concurrent REVOKEs on one database fail with "tuple concurrently updated", so
+        // creates take turns: one query string is one transaction, which holds the lock.
+        super::raw_sql(
+            "SELECT pg_advisory_xact_lock(hashtext('metrial.revoke_public_connect')); \
+             REVOKE CONNECT ON DATABASE \"postgres\" FROM PUBLIC; \
+             REVOKE CONNECT ON DATABASE \"template1\" FROM PUBLIC",
+        )
+        .execute(&mut conn)
+        .await?;
         super::raw_sql(&format!(
             "CREATE ROLE {q} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
              CONNECTION LIMIT {limit} PASSWORD '{password}'",
