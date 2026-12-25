@@ -10,19 +10,25 @@ site. It is idempotent (run it again to upgrade the binary or add options) and h
 
 ## Quick start
 
-```sh
-# build (once, on a machine with Rust and Node; the UI is embedded in the binary)
-(cd web && npm ci && npm run build) && cargo build --release
+On the server (x86_64 or aarch64; as root, leave out `sudo`):
 
-# on the server, as root
-./install.sh --binary ./metrial --hostname panel.example.com --email you@example.com
+```sh
+url=https://github.com/beylerburak/metrial/releases/latest/download/get.sh
+curl -fsSL "$url" | sudo bash -s -- --hostname panel.example.com --email you@example.com
 # once DNS for panel.example.com points at the server:
-./install.sh --binary ./metrial --hostname panel.example.com --email you@example.com --letsencrypt
+curl -fsSL "$url" | sudo bash -s -- --hostname panel.example.com --email you@example.com --letsencrypt
 ```
 
-Build the binary on the oldest system you deploy to (glibc): a binary built on Ubuntu 24.04
-does not run on Debian 12. `docker run --rm -v "$PWD:/src" -w /src rust:1-bookworm cargo build --release`
-gives one that runs on all three.
+`scripts/get.sh` finds the latest release, downloads the archive for the architecture and
+`SHA256SUMS` over HTTPS, stops unless the checksum matches, and runs the archive's
+`scripts/install.sh --binary` with all your options. Its own option is `--version X.Y.Z` (that
+release instead of the latest). `--dry-run` downloads and verifies, then only prints what the
+installer would do. It needs `curl`, `tar`, `gzip` and `sha256sum`. To read it before running it,
+save it first (`curl -fsSLO "$url"`), then `sudo bash get.sh ...`.
+
+The installer's questions are asked on the terminal, also when the script is piped into bash.
+Without a terminal (cloud-init, CI) pass `--admin-email` with `--admin-password-file`, or create
+the admin later with `metrial user add`.
 
 At the end the installer runs `metrial doctor` and asks for the first admin (or use
 `--admin-email` (and `--admin-name`) with `--admin-password-file`, or later `metrial user add`). Signing in then opens
@@ -30,19 +36,67 @@ the [first-run setup](#first-run-setup) wizard: public address, panel and mail n
 plan defaults. Everything the installer flags set is only the starting point; after that the panel
 holds the values and a re-run keeps them.
 
+## Releases
+
+Each [GitHub release](https://github.com/beylerburak/metrial/releases) has:
+
+- `metrial-X.Y.Z-x86_64-linux.tar.gz` and `metrial-X.Y.Z-aarch64-linux.tar.gz`: the `metrial`
+  executable, the `scripts/` the installer needs, `LICENSE` and `README.md`,
+- `SHA256SUMS` for both archives,
+- `get.sh`.
+
+Both are built in `rust:1-bookworm` (glibc 2.36), so they run on all supported systems. The
+end-to-end suite runs on x86_64; aarch64 is built but has not been through it.
+
+To verify and install by hand:
+
+```sh
+version=0.1.0   # the release you want
+arch=x86_64     # or aarch64
+url=https://github.com/beylerburak/metrial/releases/download/v$version
+curl -fsSLO "$url/metrial-$version-$arch-linux.tar.gz"
+curl -fsSLO "$url/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS &&
+  mkdir metrial-$version &&
+  tar -xzf "metrial-$version-$arch-linux.tar.gz" -C metrial-$version &&
+  sudo ./metrial-$version/scripts/install.sh --binary ./metrial-$version/metrial \
+    --hostname panel.example.com --email you@example.com
+```
+
+Releases published while the repository is public also carry a build provenance attestation:
+`gh attestation verify <archive> --repo beylerburak/metrial`.
+
+### Building from source
+
+```sh
+# on a machine with Rust and Node; the UI is embedded in the binary
+(cd web && npm ci && npm run build) && cargo build --release
+# on the server, as root, with the repository's scripts/ folder
+./scripts/install.sh --binary ./target/release/metrial --hostname panel.example.com
+```
+
+Build the binary on the oldest system you deploy to (glibc): a binary built on Ubuntu 24.04
+does not run on Debian 12. `docker run --rm -v "$PWD:/src" -w /src rust:1-bookworm cargo build --release`
+gives one that runs on all three.
+
 ## Upgrading
 
 Run `metrial --version` to see the installed version, commit and UTC build date.
 The Dashboard's server card shows the same information for the running panel.
-Tagged GitHub releases include an x86_64 Linux archive and its SHA-256 checksum.
-Download both files into the same directory and verify the archive before extracting it.
+Download the [release](#releases) archive for the server's architecture and `SHA256SUMS` into the
+same directory, and verify the archive before extracting it.
 
 ```sh
 archive=metrial-1.2.3-x86_64-linux.tar.gz  # Use the downloaded archive's name.
-sha256sum -c SHA256SUMS &&
-  tar -xzf "$archive" &&
-  sudo metrial upgrade --file ./metrial
+sha256sum -c --ignore-missing SHA256SUMS &&
+  mkdir metrial-new && tar -xzf "$archive" -C metrial-new &&
+  cd metrial-new && sudo metrial upgrade --file ./metrial
 ```
+
+`metrial upgrade` replaces only the executable, and keeps the previous one for rollback. Running
+`get.sh` again with the options you installed with also installs the latest release (or
+`--version`) and applies that release's installer to the server configuration, but keeps no
+rollback copy.
 
 A server running a build from before `metrial upgrade` existed has no such command yet: run the
 new binary itself once, with the panel's environment loaded (the `/usr/local/bin/metrial` wrapper
@@ -82,7 +136,8 @@ panel database is reachable.
 
 | Option | Effect |
 |---|---|
-| `--binary PATH` / `--binary-url URL` | The metrial binary to install (`/usr/local/lib/metrial/metrial`). Without either, a re-run keeps the installed one. |
+| `--binary PATH` / `--binary-url URL` | The metrial binary to install (`/usr/local/lib/metrial/metrial`). Without either, a re-run keeps the installed one. `get.sh` passes `--binary` itself. |
+| `--binary-sha256 HEX` | Required with `--binary-url`: SHA-256 of the file at that URL (an executable, not a release archive). A download that does not match is not installed. |
 | `--hostname NAME` | Panel hostname for the first install (default: the host of an existing `METRIAL_PUBLIC_URL`, else `hostname -f`). Once the panel manages its host (`/etc/metrial/panel-host.env`, written by the installer and by the setup wizard / `metrial setup panel-host`), a re-run keeps that host and prints a note when `--hostname` differs. |
 | `--mail-hostname NAME` | The server's mail name (Postfix `myhostname`, `/etc/mailname`, MX target). A re-run keeps the panel's `mail_hostname` setting; without one: this flag, else Postfix's current `myhostname` when the mail stack was set up before, else the panel hostname. |
 | `--panel-alias NAME` | Another name the panel answers on over http (repeatable), e.g. a short internal name `server1` next to `server1.example.net`. Not added to the certificate: with `--letsencrypt` it only redirects to https. Kept in `/etc/metrial/panel-host.env`: a re-run without the flag keeps the aliases, and a host change from the panel keeps them too. |
@@ -396,6 +451,9 @@ The end-to-end run uses a privileged Debian 12 container with systemd as PID 1
 `[::]`): dry run (nothing changed), install, panel login through nginx, `subscription create`
 served by nginx with PHP, git deploy with a build step as the site user, a second run
 (idempotent, settings kept), doctor with no failures.
+
+`scripts/test-get.sh` (docker, no root or network needed) covers `get.sh`, the release archive's
+contents and the `--binary-url` checksum against fake releases on localhost.
 
 ## End-to-end check
 

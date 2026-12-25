@@ -60,6 +60,22 @@ Some integration tests need containers or a throwaway database (for example `MET
 
 Set `METRIAL_SECURE_COOKIE=1` when serving over HTTPS. The panel listens on `METRIAL_BIND` (default `127.0.0.1:8080`; `host:port`, `[v6]:port` or a bare IP with `METRIAL_PORT`), so put nginx in front of it.
 
+## Cutting a release
+
+1. Set `version` in `Cargo.toml` (`cargo check` updates `Cargo.lock`) and move the
+   `CHANGELOG.md` "Unreleased" entries under that version.
+2. Run `scripts/test-get.sh` (needs docker).
+3. Once that is on `main`, tag it and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+
+`.github/workflows/release.yml` builds x86_64 and aarch64 in `rust:1-bookworm`, stops if the tag
+and `Cargo.toml` disagree, and publishes both archives, one `SHA256SUMS` and `get.sh`. A tag with
+a hyphen (`v0.2.0-rc.1`, with the same version in `Cargo.toml`) is a prerelease: it is not the
+"latest" release, so install it with `get.sh --version 0.2.0-rc.1`. Before the first regular
+release there is no "latest" at all; fetch `get.sh` from the prerelease's own download URL.
+
+`scripts/package.sh` lists what goes into an archive: add new runtime files of `install.sh`
+there.
+
 ## Server install
 
 `scripts/install.sh` sets up Debian 12/13 or Ubuntu 24.04: nginx (nginx.org mainline when the distribution's is too old for HTTP/2 + HTTP/3), PHP-FPM, PostgreSQL, optional MariaDB, `/etc/metrial/metrial.env`, a hardened `metrial.service`, a catch-all site and the panel vhost (optional Let's Encrypt). It is idempotent and supports `--dry-run`. After the first sign-in the server setup wizard (`metrial setup ...`, `GET /api/setup`) finishes the public address, panel and mail names, certificate and plan defaults from the panel. See [install.md](install.md).

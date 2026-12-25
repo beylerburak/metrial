@@ -41,15 +41,57 @@ and every change is recorded in an action log.
 
 ## Requirements
 
-**Server:** Debian 12, Debian 13 or Ubuntu 24.04 (x86_64), root access, a hostname that
-resolves to the server. The installer sets up nginx, PHP-FPM and PostgreSQL; MariaDB, mail,
+**Server:** Debian 12, Debian 13 or Ubuntu 24.04 (x86_64 or aarch64), root access, a hostname
+that resolves to the server. The installer sets up nginx, PHP-FPM and PostgreSQL; MariaDB, mail,
 containers and build tools are optional.
 
-**Building:** Rust (stable, edition 2024) and Node.js 20+ with npm.
+**Building from source** (not needed to install): Rust (stable, edition 2024) and Node.js 20+
+with npm.
 
 ## Installation
 
-Build the binary (the web UI is embedded into it), then run the installer on the server:
+On the server (as root, leave out `sudo`):
+
+```sh
+curl -fsSL https://github.com/beylerburak/metrial/releases/latest/download/get.sh |
+  sudo bash -s -- --hostname panel.example.com --email you@example.com --letsencrypt
+```
+
+[`get.sh`](scripts/get.sh) downloads the latest release for the server's architecture, checks it
+against the release's `SHA256SUMS` and runs the installer it contains. Nothing is compiled.
+Everything after `--` goes to the installer, which is idempotent, supports `--dry-run` and takes
+options for mail, MariaDB, containers and more (see [docs/install.md](docs/install.md)).
+`--letsencrypt` needs the hostname's DNS to point at the server already; without it you get the
+panel over http. `--version X.Y.Z` installs a given release.
+
+To read the script before running it:
+
+```sh
+curl -fsSLO https://github.com/beylerburak/metrial/releases/latest/download/get.sh
+less get.sh
+sudo bash get.sh --hostname panel.example.com --email you@example.com
+```
+
+To download and verify by hand:
+
+```sh
+version=0.1.0   # the release you want
+arch=x86_64     # or aarch64
+url=https://github.com/beylerburak/metrial/releases/download/v$version
+curl -fsSLO "$url/metrial-$version-$arch-linux.tar.gz"
+curl -fsSLO "$url/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS &&
+  mkdir metrial-$version &&
+  tar -xzf "metrial-$version-$arch-linux.tar.gz" -C metrial-$version &&
+  sudo ./metrial-$version/scripts/install.sh --binary ./metrial-$version/metrial \
+    --hostname panel.example.com --email you@example.com
+```
+
+Release binaries are built for x86_64 and aarch64; the end-to-end suite runs on x86_64.
+
+### Building from source
+
+The web UI is embedded into the binary, so build it first:
 
 ```sh
 (cd web && npm ci && npm run build) && cargo build --release
@@ -60,8 +102,7 @@ sudo ./scripts/install.sh --binary ./target/release/metrial --hostname panel.exa
 ```
 
 Build on the oldest distribution you deploy to (glibc); building in `rust:1-bookworm` produces a
-binary that runs on all supported systems. The installer is idempotent, supports `--dry-run`
-and takes options for mail, MariaDB, containers and more. See [docs/install.md](docs/install.md).
+binary that runs on all supported systems.
 
 ## Quick start
 
@@ -81,10 +122,11 @@ Run `metrial help` for the full command list, or see [docs/cli.md](docs/cli.md).
 
 ## Upgrading
 
-Check the installed build with `metrial --version`. Tagged GitHub releases provide an x86_64
-Linux archive and `SHA256SUMS`. Verify and extract the archive, then run
-`sudo metrial upgrade --file ./metrial`. See [the upgrade guide](docs/install.md#upgrading) for
-HTTPS downloads and rollback.
+Check the installed build with `metrial --version`. Tagged GitHub releases provide x86_64 and
+aarch64 Linux archives and `SHA256SUMS`. Verify and extract the archive, then run
+`sudo metrial upgrade --file ./metrial`. Running `get.sh` again with the options you installed
+with also installs the latest release. See [the upgrade guide](docs/install.md#upgrading) for the
+difference, HTTPS downloads and rollback.
 
 ## Configuration
 
