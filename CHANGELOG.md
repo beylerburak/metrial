@@ -147,6 +147,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A subscription's processes can no longer signal the helper thread that works on its files (or
   the `vmail` one): it takes the user's effective and filesystem identity and no capabilities,
   and keeps the helper's real and saved uid.
+- Programs started for a subscription user through `runuser` (git deployments) no longer begin
+  with the helper's environment, which the user could read for a moment.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP
