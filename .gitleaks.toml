@@ -23,3 +23,10 @@ targetRules = ["private-key"]
 condition = "AND"
 paths = ['''^tests/fixtures/plesk/inventory-rich\.txt$''']
 regexes = ['''MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgRefKDtR0LAVnWjno''']
+
+[[allowlists]]
+description = "Sample WebSocket handshake nonce in a test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^src/auth/matrix_tests\.rs$''']
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
