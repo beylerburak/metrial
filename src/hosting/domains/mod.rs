@@ -344,6 +344,8 @@ pub fn pool_socket(cfg: &HostingConfig, main: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+mod symlink_docker_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

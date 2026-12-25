@@ -10,29 +10,39 @@ use super::{
 pub struct Vhost<'a> {
     pub domain: &'a str,
     pub docroot: &'a Path,
+    /// The subscription home `docroot` lies in (canonical): where nginx starts checking
+    /// symlinks, see [`disable_symlinks`].
+    pub home: &'a Path,
     pub logs: &'a Path,
     /// FPM socket to pass `.php` to; `None` serves static files only.
     pub php_socket: Option<&'a str>,
 }
 
-/// Set in every server block that serves files from a customer's docroot (it is inherited by all
-/// locations, `try_files` included). All subscription homes are traversable by nginx's worker
-/// (`www-data`), so without it a customer could link to another customer's group-readable file
-/// and have nginx serve it. `if_not_owner` refuses a symlink whose target has another owner than
-/// the link itself, so a site's own links (shared folders, a release link) keep working, and
-/// `from=$document_root` starts checking below the docroot: the docroot's own path (it may be a
-/// link of the site, or lie below root-owned folders) is not examined.
-pub const DISABLE_SYMLINKS: &str = "disable_symlinks if_not_owner from=$document_root;";
+/// The directive every server block that serves files from a customer's docroot carries (all
+/// locations inherit it, `try_files` included). All subscription homes are traversable by nginx's
+/// worker (`www-data`), so without it a customer could link to another customer's group-readable
+/// file and have nginx serve it. `if_not_owner` refuses a symlink whose target has another owner
+/// than the link itself, so a site's own links (shared folders, a release link) keep working.
+/// `from=` is the subscription home: it sits in the root-owned vhosts root, so the customer
+/// cannot replace it, while every component below it (the docroot itself included) is the
+/// customer's and is checked.
+pub fn disable_symlinks(home: &Path) -> String {
+    // The whole `from=...` word is quoted, not only the path.
+    let from = quoted(home).replacen('"', "\"from=", 1);
+    format!("disable_symlinks if_not_owner {from};")
+}
 
-/// Whether `conf` serves a docroot without [`DISABLE_SYMLINKS`] (a vhost rendered by an older
+/// Whether `conf` serves a customer docroot without [`disable_symlinks`] (rendered by an older
 /// version, to be rendered again): it has a `root` other than Roundcube's (webmail is root-owned
-/// and keeps its own settings) and no `disable_symlinks` at all.
+/// and keeps its own settings) and no server-level setting anchored at a home. Older versions
+/// used `from=$document_root`, which did not check the docroot's own path.
 pub fn lacks_symlink_protection(conf: &str, webmail_root: &Path) -> bool {
     let webmail = format!("    root {};", quoted(webmail_root));
-    !conf.contains("disable_symlinks")
-        && conf
+    conf.lines()
+        .any(|l| l.starts_with("    root ") && l != webmail)
+        && !conf
             .lines()
-            .any(|l| l.starts_with("    root ") && l != webmail)
+            .any(|l| l.starts_with("    disable_symlinks if_not_owner \"from="))
 }
 
 /// Renders the nginx server block for one site. Inputs must already be validated
@@ -66,7 +76,7 @@ fn render_http(v: &Vhost, challenge: &str) -> String {
         ),
     };
     let names = default_server_names(domain);
-    let symlinks = DISABLE_SYMLINKS;
+    let symlinks = disable_symlinks(v.home);
     format!(
         r#"# Managed by metrial. Manual changes are overwritten.
 server {{
@@ -255,6 +265,7 @@ pub fn render_tls(
     for path in [
         Some(state),
         Some(v.docroot),
+        Some(v.home),
         Some(v.logs),
         cert.map(|c| c.private_key.as_path()),
         cert.map(|c| c.fullchain.as_path()),
@@ -588,6 +599,7 @@ mod tests {
         render(&Vhost {
             domain: "example.com",
             docroot: Path::new("/var/www/vhosts/example.com/httpdocs"),
+            home: Path::new("/var/www/vhosts/example.com"),
             logs: Path::new("/var/log/metrial/sites/example.com"),
             php_socket,
         })
@@ -597,6 +609,7 @@ mod tests {
         let v = Vhost {
             domain: "example.com",
             docroot: Path::new("/srv/example.com/httpdocs"),
+            home: Path::new("/srv/example.com"),
             logs: Path::new("/var/log/metrial/sites/example.com"),
             php_socket: None,
         };
@@ -665,7 +678,9 @@ mod tests {
     fn docroot_vhosts_refuse_symlinks_of_other_owners() {
         for socket in [Some("/run/php/s.sock"), None] {
             let conf = vhost(socket);
-            assert!(conf.contains("    disable_symlinks if_not_owner from=$document_root;\n"));
+            assert!(conf.contains(
+                "    disable_symlinks if_not_owner \"from=/var/www/vhosts/example.com\";\n"
+            ));
             assert!(!lacks_symlink_protection(&conf, Path::new("/w")));
             // At server level, before the locations that inherit it.
             assert!(conf.find("disable_symlinks").unwrap() < conf.find("location").unwrap());
@@ -692,8 +707,20 @@ mod tests {
             &format!("{old}{only_webmail}"),
             webmail
         ));
+        let current = disable_symlinks(Path::new("/var/www/vhosts/a.test"));
         assert!(!lacks_symlink_protection(
-            &format!("{old}    {DISABLE_SYMLINKS}\n"),
+            &format!("{old}    {current}\n"),
+            webmail
+        ));
+        // The older form left the docroot itself unchecked: rendered again.
+        let former = "    disable_symlinks if_not_owner from=$document_root;\n";
+        assert!(lacks_symlink_protection(
+            &format!("server {{\n    root /d;\n{former}}}\n"),
+            webmail
+        ));
+        // Only a server-level setting counts, not one of a single location.
+        assert!(lacks_symlink_protection(
+            &format!("{old}        {current}\n"),
             webmail
         ));
     }
@@ -716,6 +743,7 @@ mod tests {
         let v = Vhost {
             domain: "app.example.com",
             docroot: Path::new("/d"),
+            home: Path::new("/"),
             logs: Path::new("/l"),
             php_socket: None,
         };

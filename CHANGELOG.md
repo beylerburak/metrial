@@ -132,6 +132,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Customer vhosts now check symlinks from the subscription home down, including the document
+  root itself, so one subscription cannot have nginx serve another's files. The vhost no longer
+  takes its document root from a resolved link after a PHP change or a resume. Existing vhosts are
+  rendered again at the first start after the upgrade, and `metrial doctor` reports any that were
+  not.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

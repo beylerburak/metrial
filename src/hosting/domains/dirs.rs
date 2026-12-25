@@ -1,8 +1,9 @@
 //! Docroot of a domain inside the subscription home, and where its logs are.
 //!
 //! The home belongs to the customer, so folders are created as the subscription user in
-//! system mode (root never creates or chowns inside it) and every component is checked for
-//! symlinks before a path is rendered into nginx config. The logs are not in the home at all:
+//! system mode (root never creates or chowns inside it). A new docroot must be plain folders all
+//! the way; what the customer later turns it into is checked by nginx itself on every request
+//! ([`crate::hosting::nginx::disable_symlinks`]). The logs are not in the home at all:
 //! nginx's master (root) opens them by path, so they live in a root-owned tree
 //! ([`crate::hosting::observability::sitelogs`]) and no customer-influenced path is rendered.
 
@@ -47,6 +48,19 @@ pub fn resolve(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     let docroot = docroot_rel(conf)
         .map(|rel| checked(&home, &rel))
         .transpose()?;
+    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, &conf.name)?;
+    Ok(Paths {
+        home,
+        docroot,
+        logs,
+    })
+}
+
+/// [`resolve`] without looking at the docroot: the path it has inside the home, whatever is
+/// there now. For rendering only, nothing may be read or written through it.
+pub fn unchecked(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
+    let home = home(cfg, conf)?;
+    let docroot = docroot_rel(conf).map(|rel| home.join(rel));
     let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, &conf.name)?;
     Ok(Paths {
         home,

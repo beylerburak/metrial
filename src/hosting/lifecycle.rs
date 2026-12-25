@@ -37,7 +37,10 @@ pub fn resume_with(cfg: &HostingConfig, site: &SiteSpec, settings: &PhpSettings)
             format!("site folder of {} not found: {e}", site.domain),
         )
     })?;
-    let docroot = fs::canonicalize(base.join("httpdocs"))?;
+    // Never resolved: the customer owns `httpdocs` and may have made it a link, which nginx
+    // checks itself (following it here would render the target as the docroot).
+    let docroot = base.join("httpdocs");
+    fs::symlink_metadata(&docroot)?;
 
     let mut created = Created::default();
     let result = serve(cfg, site, settings, &base, &docroot, &mut created);

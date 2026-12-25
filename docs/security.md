@@ -16,13 +16,19 @@ split (`privsep.panel`, `privsep.helper`, `privsep.socket`).
 
 Subscription homes are `m<id>:www-data` 0750 and nginx's workers run as `www-data`, so a worker
 can read every customer's group-readable files. Every vhost that serves a document root therefore
-sets `disable_symlinks if_not_owner from=$document_root;`: a symlink below the docroot is followed
-only when the link and its target have the same owner. A customer's own links (shared folders,
-the WP Hide workaround links) work; a link to another customer's file or to a system file answers
-404. Components of the docroot's own path are not checked, and the setting is per server block, so
-suspended and redirect vhosts (no docroot) do not carry it. The panel's own vhosts (panel,
-webmail, phpMyAdmin) are not customer-writable and are left as they are. Servers upgraded from an
-older version have their vhosts re-rendered once at start.
+sets `disable_symlinks if_not_owner "from=<subscription home>";`: every symlink below the home,
+the document root itself and the folders on the way to it included, is followed only when the
+link and its target have the same owner. A customer's own links (shared folders, a release link
+as the document root, the WP Hide workaround links) work; a link to another customer's file or to
+a system file is refused (403 or 404). The part up to the home is not checked: the home sits in
+the root-owned vhosts root, so a customer cannot replace it or anything above it. The setting is
+per server block, so suspended and redirect vhosts (no docroot) do not carry it. The panel's own
+vhosts (panel, webmail, phpMyAdmin) are not customer-writable and are left as they are.
+
+A vhost is rendered again whatever state the customer's folders are in: the docroot is written as
+its path inside the home, never resolved to a link's target. Servers upgraded from an older
+version have their vhosts re-rendered once at start; `metrial doctor` (`nginx.symlinks`) lists
+any that still carry an older setting.
 
 ## Browser headers
 

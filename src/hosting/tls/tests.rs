@@ -41,6 +41,7 @@ fn rendering_security_and_toggles() {
     let v = Vhost {
         domain: "example.com",
         docroot: Path::new("/site/httpdocs"),
+        home: Path::new("/site"),
         logs: Path::new("/logs"),
         php_socket: Some("/run/php/site.sock"),
     };
@@ -80,12 +81,12 @@ fn rendering_security_and_toggles() {
     // Both blocks (the redirecting one too) carry the symlink protection of the docroot; the
     // PHP and static locations inherit it.
     assert_eq!(
-        conf.matches("disable_symlinks if_not_owner from=$document_root;")
+        conf.matches(r#"disable_symlinks if_not_owner "from=/site";"#)
             .count(),
         2
     );
-    assert!(http.contains("disable_symlinks if_not_owner from=$document_root;"));
-    assert!(https.contains("disable_symlinks if_not_owner from=$document_root;"));
+    assert!(http.contains(r#"disable_symlinks if_not_owner "from=/site";"#));
+    assert!(https.contains(r#"disable_symlinks if_not_owner "from=/site";"#));
     let suspended = render_vhost(&v, Path::new("/tls"), Some(&cert), &options, true).unwrap();
     assert!(!suspended.contains("disable_symlinks"));
     assert_eq!(suspended.matches("return 503").count(), 2);
@@ -102,7 +103,7 @@ fn rendering_security_and_toggles() {
     assert!(!plain.contains("443"));
     assert_eq!(
         plain
-            .matches("disable_symlinks if_not_owner from=$document_root;")
+            .matches(r#"disable_symlinks if_not_owner "from=/site";"#)
             .count(),
         1
     );
@@ -110,6 +111,7 @@ fn rendering_security_and_toggles() {
     let no_php = Vhost {
         domain: "example.com",
         docroot: Path::new("/site/httpdocs"),
+        home: Path::new("/site"),
         logs: Path::new("/logs"),
         php_socket: None,
     };
@@ -117,7 +119,7 @@ fn rendering_security_and_toggles() {
         render_vhost(&no_php, Path::new("/tls"), Some(&cert), &options, false).unwrap();
     assert_eq!(
         static_only
-            .matches("disable_symlinks if_not_owner from=$document_root;")
+            .matches(r#"disable_symlinks if_not_owner "from=/site";"#)
             .count(),
         2
     );
@@ -154,6 +156,7 @@ async fn pebble_nginx_e2e() {
     let v = Vhost {
         domain: "tls.test",
         docroot: Path::new("/work/www"),
+        home: Path::new("/work"),
         logs: Path::new("/work/logs"),
         php_socket: None,
     };

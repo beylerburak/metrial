@@ -8,16 +8,20 @@ use crate::hosting::{
     tls::{StoredCertificate, TlsError, Vhost, name_covered},
 };
 
-/// Renders the vhost (HTTP, plus HTTPS when a certificate is set). Folders must exist
-/// ([`super::prepare`]); they are re-checked for symlinks here.
+/// Renders the vhost (HTTP, plus HTTPS when a certificate is set). The state of the customer's
+/// docroot never blocks it (a vhost that must be rendered again, after an upgrade or a
+/// suspension, would otherwise keep its old content): the path is inside the home by
+/// construction and nginx checks its symlinks on every request
+/// ([`nginx::disable_symlinks`]).
 pub fn render(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<String> {
     conf.validate()?;
     let paths = match dirs::resolve(cfg, conf) {
-        Ok(paths) => paths,
-        // A customer may delete a docroot; recreate it rather than failing the whole batch.
-        Err(e) if e.kind() == io::ErrorKind::NotFound => dirs::prepare(cfg, conf)?,
-        Err(e) => return Err(e),
+        Ok(paths) => Ok(paths),
+        // A customer may delete a docroot; recreate it.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => dirs::prepare(cfg, conf),
+        Err(e) => Err(e),
     };
+    let paths = paths.or_else(|_| dirs::unchecked(cfg, conf))?;
     crate::hosting::observability::prepare_logs(cfg, &conf.main, &conf.name, &conf.sys_user)?;
     crate::hosting::observability::rotation(cfg, &conf.main, &conf.sys_user)?;
     if conf.access_log_query == super::AccessLogQuery::Strip {
@@ -32,6 +36,7 @@ pub fn render(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<String> {
     let vhost = Vhost {
         domain: &conf.name,
         docroot,
+        home: &paths.home,
         logs: &paths.logs,
         php_socket: socket.as_deref(),
     };

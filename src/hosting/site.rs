@@ -149,6 +149,7 @@ pub(super) fn serve<'a>(
     let conf = nginx::render(&Vhost {
         domain: &site.domain,
         docroot,
+        home: base,
         logs: &logs,
         php_socket: socket.as_deref(),
     });
