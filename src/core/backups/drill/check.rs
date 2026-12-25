@@ -219,7 +219,7 @@ fn dump_id(name: &str) -> Option<i64> {
 /// Reads every entry of a tar stream completely; returns (regular files, their bytes, messages).
 fn read_tar(input: impl Read, mail: bool) -> io::Result<(u64, u64, u64)> {
     let (mut files, mut bytes, mut messages) = (0, 0, 0);
-    let mut tar = tar::Archive::new(input);
+    let mut tar = crate::hosting::tarbound::Archive::new(input);
     for entry in tar.entries()? {
         let mut e = entry?;
         if !e.header().entry_type().is_file() {
@@ -272,7 +272,7 @@ pub(super) async fn archive(
 
 fn archive_pass(source: std::fs::File, stage: &Path, expect: &Expect) -> io::Result<Integrity> {
     use std::os::unix::fs::OpenOptionsExt;
-    let mut outer = tar::Archive::new(zstd::Decoder::new(source)?);
+    let mut outer = crate::hosting::tarbound::Archive::new(zstd::Decoder::new(source)?);
     let (mut home, mut manifest) = (false, false);
     let mut found = HashSet::new();
     let mut out = Integrity::default();

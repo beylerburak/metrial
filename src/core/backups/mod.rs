@@ -470,7 +470,7 @@ fn unpack(
     budget: u64,
 ) -> std::io::Result<()> {
     let left = std::cell::Cell::new(budget);
-    let mut tar = tar::Archive::new(zstd::Decoder::new(source)?);
+    let mut tar = crate::hosting::tarbound::Archive::new(zstd::Decoder::new(source)?);
     let mut homes = 0;
     for entry in tar.entries()? {
         let mut e = entry?;

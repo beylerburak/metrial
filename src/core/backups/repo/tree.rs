@@ -4,7 +4,7 @@
 use super::pack::{Reader, Writer};
 use super::{BlobId, blob_id, err, hex};
 use crate::core::backups::{drill::space::Capped, store};
-use crate::hosting::{files::MAX_DEPTH, safe};
+use crate::hosting::{files::MAX_DEPTH, safe, tarbound};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
@@ -135,7 +135,7 @@ pub fn tar_tree<R: Read>(
     input: R,
     skip: impl Fn(&str) -> bool,
 ) -> io::Result<String> {
-    let mut archive = tar::Archive::new(input);
+    let mut archive = tarbound::Archive::new(input);
     let mut stack = vec![Open {
         path: PathBuf::new(),
         mode: 0o755,

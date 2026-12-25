@@ -165,6 +165,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   panel's memory or CPU: listings, key files, index size, blob sizes, snapshots and folder trees
   have limits far above real sites, and at most three keys are derived from a recovery key.
   Listings that page forever are given up.
+- Unpacking a mailbox restore, a mail or file import, a staged mail import or a home restore
+  stops at the free disk space of the server (keeping up to 1 GiB free) instead of filling the
+  disk. In every tar stream metrial reads (backups, imports, uploaded archives) the headers
+  before an entry (long names, PAX records) are limited to 1 MiB; before, their declared length
+  was read into memory.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.

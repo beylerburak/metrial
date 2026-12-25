@@ -1,7 +1,9 @@
 //! Capability-confined backup file I/O, on the subscription identity thread.
 use super::*;
+use crate::hosting::{space::Room, tarbound};
 use cap_std::fs::PermissionsExt as CapPermissionsExt;
 use std::io::{Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::fs::PermissionsExt;
 
 pub(super) fn low_priority() {
@@ -46,7 +48,8 @@ impl Files {
         let selected = selected.map(|s| path(&s, false)).transpose()?;
         self.run(|d| {
             low_priority();
-            let mut archive = tar::Archive::new(input);
+            let mut archive = tarbound::Archive::new(input);
+            let room = Room::new(d.as_fd())?;
             let mut usage = Usage::default();
             let mut matched = false;
             for e in archive.entries()? {
@@ -70,6 +73,7 @@ impl Files {
                     return Err(FilesError::Limit("restore size".into()));
                 }
                 checked(d, &p)?;
+                room.fits(d.as_fd(), e.size())?;
                 if kind.is_dir() {
                     d.create_dir_all(&p)?;
                     continue;
