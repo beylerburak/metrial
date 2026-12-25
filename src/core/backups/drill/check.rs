@@ -167,7 +167,7 @@ pub(super) async fn incremental(
     let (repo, snapshot) = incremental::repo_of(core, b).await?;
     let snap = repo.snapshot(&snapshot).await.map_err(remote)?;
     let index = repo.load_index().await.map_err(remote)?;
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    super::super::writable_root()?;
     let scratch = tempfile::Builder::new()
         .prefix(".packs-")
         .tempdir_in(root())

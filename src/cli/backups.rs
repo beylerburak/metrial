@@ -24,7 +24,8 @@ pub enum BackupOp {
     DestTest(i64),
     DestConnect(Connect),
     Remove(i64, bool),
-    Download(i64, String),
+    Download(i64, Output),
+    /// The third field is the file with the database passwords, until it is read.
     Restore(String, Restore, Option<String>),
     Schedule(i64, Option<Schedule>),
     Targets,
@@ -36,6 +37,44 @@ pub enum BackupOp {
     /// The state of the restore tests of every subscription with a backup (`--all`).
     DrillOverview(Option<String>),
 }
+
+/// The file `backup download` writes: opened before root is left (it is the admin's own).
+#[derive(Debug)]
+pub struct Output {
+    path: String,
+    opened: Option<std::fs::File>,
+}
+
+impl PartialEq for Output {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+/// Reads and creates the files the command names, while this process is still who the admin is.
+pub(super) async fn open_admin_files(core: &Core, op: &mut BackupOp) -> CoreResult<()> {
+    match op {
+        BackupOp::Download(id, output) => {
+            // A wrong id leaves no empty file behind.
+            backups::get(core, *id).await?;
+            output.opened = Some(
+                backups::store::create_output(std::path::Path::new(&output.path))
+                    .map_err(|e| CoreError::invalid(format!("{}: {e}", output.path)))?,
+            );
+        }
+        BackupOp::Restore(_, input, password_file) => {
+            if let Some(path) = password_file.take() {
+                let data = std::fs::read(path)
+                    .map_err(|_| CoreError::invalid("cannot read password file"))?;
+                input.passwords = serde_json::from_slice(&data)
+                    .map_err(|_| CoreError::invalid("password file must be a JSON object"))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
     let id = |a: &mut Args| {
         a.required("id")?
@@ -85,7 +124,13 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
             confirmed(a, "backup remove")?;
             BackupOp::Remove(n, a.switch("force")?)
         }
-        "download" => BackupOp::Download(id(a)?, a.required_value("output")?),
+        "download" => BackupOp::Download(
+            id(a)?,
+            Output {
+                path: a.required_value("output")?,
+                opened: None,
+            },
+        ),
         "restore" => {
             let n = id(a)?;
             let sub = a.required("destination subscription")?;
@@ -539,7 +584,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
         BackupOp::Remove(id, force) => {
             serde_json::to_value(backups::remove(core, actor, id, force).await?)
         },
-        BackupOp::Restore(key, mut input, password_file) => {
+        BackupOp::Restore(key, mut input, _) => {
             input.subscription_id = subscriptions::resolve(core, &key).await?;
             input.confirm = match &input.clone_domain {
                 Some(d) => d.clone(),
@@ -550,23 +595,19 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
                         .domain
                 }
             };
-            if let Some(path) = password_file {
-                let data = std::fs::read(path)
-                    .map_err(|_| CoreError::invalid("cannot read password file"))?;
-                input.passwords = serde_json::from_slice(&data)
-                    .map_err(|_| CoreError::invalid("password file must be a JSON object"))?;
-            }
             serde_json::to_value(backups::restore(core, actor, input).await?)
         }
-        BackupOp::Download(id, path) => {
+        BackupOp::Download(id, output) => {
+            let path = output.path;
+            let file = output.opened.ok_or_else(|| {
+                CoreError::Internal("the output file was not opened".into())
+            })?;
             let mut input = backups::download(core, actor, id).await?.file;
-            let mut output = tokio::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
+            let mut output = tokio::fs::File::from_std(file);
+            tokio::io::copy(&mut input, &mut output)
                 .await
                 .map_err(|e| CoreError::Internal(e.to_string()))?;
-            tokio::io::copy(&mut input, &mut output)
+            tokio::io::AsyncWriteExt::flush(&mut output)
                 .await
                 .map_err(|e| CoreError::Internal(e.to_string()))?;
             Ok(serde_json::json!({"output":path}))

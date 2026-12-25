@@ -42,6 +42,17 @@ One binary, two processes, two systemd units:
   The CLI on a server (`/usr/local/bin/metrial`, run as root) sets `METRIAL_HELPER_SOCKET` when the
   helper's socket exists, so the shell and the panel take the same path; with the helper stopped
   the root CLI falls back to in-process work (recovery).
+- **Root leaves before it works with backups.** The backup folder and admin destinations belong
+  to `metrial`, which can turn any folder in them into a link, so no root process works in them by
+  path. `metrial backup ...`, `backup-destination ...`, `backup-plan ...`, `mcp` and a `serve`
+  started by hand switch to `metrial` for good (uid, gid and groups of every thread) and use the
+  helper like the panel does; without a running helper they stop with that message. Only the files
+  the command names are opened first (`--password-file`, the `download --output` file, created
+  new and never through a link someone else could have made). The write and remove paths of the
+  backup code refuse to run as root. `backup-repo extract` and `restore-panel` stay root and write
+  through descriptors into folders they create themselves. A destination the panel cannot read
+  (for example a copy made by root) is therefore unreadable for these commands too:
+  `chown -R metrial:metrial` it.
   Both run the same `privsep::ops::dispatch`, including all boundary checks, so tests exercise
   exactly what the helper enforces.
 - **The database web UIs** are further unprivileged pieces: phpMyAdmin (MariaDB/MySQL) in its PHP-FPM

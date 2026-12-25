@@ -125,6 +125,8 @@ key. Covered end to end by `scripts/e2e-server.sh --only 'site databases plans'`
    metrial backup-plan recover <plan> --yes [--run <run id>]
    ```
 
+   The command works as the panel's user (with the helper running, which step 3 starts), so a
+   destination copied by root must be readable by it: `chown -R metrial:metrial <folder>`.
    Each subscription of the run is restored in full (`backup restore --mode full`: files,
    databases, mailboxes, PHP, domains, cron, runtimes, git settings). The panel reaches the
    destination with the restored credentials (Drive tokens, S3 keys), so nothing is copied by hand.

@@ -97,8 +97,8 @@ impl Store {
                 let path = path.to_path_buf();
                 tokio::task::spawn_blocking(move || {
                     use std::io::Read;
-                    let input = std::fs::File::open(source)?;
-                    if input.metadata()?.len() > max {
+                    let (input, len) = open_object(&source)?;
+                    if len > max {
                         return Err(err("the stored file is larger than expected"));
                     }
                     let mut out = std::fs::OpenOptions::new()
@@ -121,11 +121,21 @@ impl Store {
         match self {
             Store::Local(base) => {
                 let path = Self::local(base, name)?;
-                let len = tokio::fs::metadata(&path).await?.len();
-                if len > max as u64 {
-                    return Err(err("backup object too large"));
-                }
-                tokio::fs::read(path).await
+                tokio::task::spawn_blocking(move || {
+                    use std::io::Read;
+                    let (input, len) = open_object(&path)?;
+                    if len > max as u64 {
+                        return Err(err("backup object too large"));
+                    }
+                    let mut data = Vec::new();
+                    input.take(max as u64 + 1).read_to_end(&mut data)?;
+                    if data.len() > max {
+                        return Err(err("backup object too large"));
+                    }
+                    Ok(data)
+                })
+                .await
+                .map_err(|_| err("read worker"))?
             }
             Store::S3(s) => s.get_bytes(name, max).await,
             Store::Drive(d) => d.get_bytes(name, max).await,
@@ -174,10 +184,13 @@ impl Store {
     pub async fn delete(&self, name: &str) -> io::Result<()> {
         check(name)?;
         match self {
-            Store::Local(base) => match tokio::fs::remove_file(Self::local(base, name)?).await {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-                _ => Ok(()),
-            },
+            Store::Local(base) => {
+                super::identity::refuse_root()?;
+                match tokio::fs::remove_file(Self::local(base, name)?).await {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                    _ => Ok(()),
+                }
+            }
             Store::S3(s) => s.delete_object(name).await,
             Store::Drive(d) => d.delete(name).await,
         }
@@ -204,31 +217,30 @@ impl Store {
     }
 }
 
-/// Creates `dir` and missing parents with mode 0700. As root (the root CLI), what it creates is
-/// handed to the backup folder's owner, so the panel can write below a destination folder, and
-/// the walk never goes through a link the panel's user (or anyone but root) could have made.
+/// Creates `dir` and missing parents with mode 0700. Refused as root where the backup folders
+/// are the panel user's (see [`super::identity`]).
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
-    let Some(owner) = super::folder_owner() else {
-        return std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir);
-    };
-    let (folder, created) = walk_trusted(&std::path::absolute(dir)?, 0)?;
-    for made in &created {
-        safe::own(made, owner, 0o700)?;
-    }
-    give_root_folder(&folder, owner);
-    Ok(())
+    super::identity::refuse_root()?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
 }
 
-/// Hands a folder root made to the panel's user; one that is someone else's already stays.
-pub(super) fn give_root_folder(folder: &std::fs::File, (uid, gid): (u32, u32)) {
-    use std::os::unix::fs::MetadataExt;
-    if folder.metadata().is_ok_and(|m| m.uid() == 0) {
-        let _ = std::os::unix::fs::fchown(folder, Some(uid), Some(gid));
+/// A regular file opened for reading, with its size: never a link in the last component, never
+/// a FIFO or device somebody planted where an object should be.
+fn open_object(path: &Path) -> io::Result<(std::fs::File, u64)> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(err("the backup object is not a regular file"));
     }
+    Ok((file, meta.len()))
 }
 
 /// Opens the folder `dir` from `/` one component at a time, creating missing ones (0700; also
@@ -270,6 +282,26 @@ pub(super) fn walk_trusted(
         };
     }
     Ok((current, created))
+}
+
+/// A new file (0600) the admin named for output. Nothing that exists is opened, and on the way
+/// a link is followed only in a folder nobody but this user can write.
+pub fn create_output(path: &Path) -> io::Result<std::fs::File> {
+    let path = std::path::absolute(path)?;
+    let (parent, name) = path
+        .parent()
+        .zip(path.file_name().and_then(|n| n.to_str()))
+        .ok_or_else(|| err("not a file name"))?;
+    if !parent.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "the folder does not exist",
+        ));
+    }
+    // SAFETY: geteuid has no preconditions.
+    let (folder, _) = walk_trusted(parent, unsafe { libc::geteuid() })?;
+    safe::new_file(&folder, name, 0o600)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "it already exists"))
 }
 
 fn folder_names(dir: &Path) -> io::Result<Vec<&str>> {
@@ -407,7 +439,6 @@ fn temp_beside(target: &Path) -> io::Result<PathBuf> {
 }
 
 fn publish(tmp: &Path, target: &Path, file: std::fs::File) -> io::Result<()> {
-    super::hand_over_file(&file);
     file.sync_all()?;
     std::fs::rename(tmp, target)
 }
@@ -563,6 +594,43 @@ mod tests {
         let e = walk_trusted(&top.join("shared/link/b"), me).unwrap_err();
         assert!(e.to_string().contains("is a link"), "{e}");
         assert!(!outside.join("b").exists());
+    }
+
+    #[tokio::test]
+    async fn local_objects_are_regular_files_read_in_bounds() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::Local(dir.path().to_path_buf());
+        symlink("/dev/zero", dir.path().join("zero")).unwrap();
+        symlink("/etc/hostname", dir.path().join("link")).unwrap();
+        let fifo = std::ffi::CString::new(dir.path().join("fifo").to_str().unwrap()).unwrap();
+        // SAFETY: a valid C string.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        for name in ["zero", "link", "fifo"] {
+            assert!(store.get_bytes(name, 1024).await.is_err(), "{name}");
+            let out = dir.path().join("out");
+            assert!(store.get_file(name, &out, 1024).await.is_err(), "{name}");
+            assert!(!out.exists());
+        }
+    }
+
+    #[test]
+    fn output_files_are_new_and_not_reached_through_shared_links() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        std::fs::create_dir(top.join("outside")).unwrap();
+        std::fs::create_dir(top.join("shared")).unwrap();
+        std::fs::set_permissions(top.join("shared"), std::fs::Permissions::from_mode(0o777))
+            .unwrap();
+        symlink(top.join("outside"), top.join("shared/link")).unwrap();
+        symlink(top.join("outside/planted"), top.join("shared/file")).unwrap();
+        assert!(create_output(&top.join("shared/link/a")).is_err());
+        assert!(create_output(&top.join("shared/file")).is_err());
+        assert!(create_output(&top.join("missing/a")).is_err());
+        assert!(!top.join("outside/a").exists() && !top.join("outside/planted").exists());
+        create_output(&top.join("shared/new")).unwrap();
+        assert!(create_output(&top.join("shared/new")).is_err());
     }
 
     /// As root, with real owners: run in a disposable container only (it writes to /srv).

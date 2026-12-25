@@ -3,8 +3,8 @@
 //! The way back: tar streams, staging files for the restore code, or plain folders.
 use super::pack::{Reader, Writer};
 use super::{BlobId, blob_id, err, hex};
-use crate::core::backups::drill::space::Capped;
-use crate::hosting::files::MAX_DEPTH;
+use crate::core::backups::{drill::space::Capped, store};
+use crate::hosting::{files::MAX_DEPTH, safe};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
@@ -393,24 +393,37 @@ fn create(path: &Path) -> io::Result<std::fs::File> {
         .open(path)
 }
 
-/// Restores a whole snapshot into a new folder (disaster recovery without a panel).
+/// Restores a whole snapshot into a new folder (disaster recovery without a panel). Everything
+/// is created through descriptors and nothing that already exists is used, so whoever can write
+/// in a folder above (or inside, while this runs) cannot redirect a file elsewhere. A link on
+/// the way there is followed only in a folder nobody else can write.
 pub fn extract_to_dir(r: &mut Reader, id: &str, dir: &Path) -> io::Result<u64> {
-    extract_below(r, id, dir, 0)
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    let (folder, _) = store::walk_trusted(&std::path::absolute(dir)?, me)?;
+    extract_below(r, id, &folder, 0)
 }
 
-fn extract_below(r: &mut Reader, id: &str, dir: &Path, depth: usize) -> io::Result<u64> {
+fn extract_below(
+    r: &mut Reader,
+    id: &str,
+    folder: &std::fs::File,
+    depth: usize,
+) -> io::Result<u64> {
     within_depth(depth)?;
     let mut count = 0;
-    std::fs::create_dir_all(dir)?;
+    let taken = |name: &str| err(format!("{name} appeared in the output folder meanwhile"));
     for n in read_tree(r, id)? {
-        let path = dir.join(&n.name);
         if n.kind == "dir" {
-            std::fs::create_dir(&path)?;
-            if let Some(sub) = &n.subtree {
-                count += extract_below(r, sub, &path, depth + 1)?;
+            let (sub, made) = safe::make_dir(folder, &n.name, 0o755)?;
+            if !made {
+                return Err(taken(&n.name));
+            }
+            if let Some(tree) = &n.subtree {
+                count += extract_below(r, tree, &sub, depth + 1)?;
             }
         } else {
-            let mut out = create(&path)?;
+            let mut out = safe::new_file(folder, &n.name, 0o600)?.ok_or_else(|| taken(&n.name))?;
             io::copy(&mut Content::new(r, &n)?, &mut out)?;
             use std::os::unix::fs::PermissionsExt;
             out.set_permissions(std::fs::Permissions::from_mode(n.mode & 0o777))?;

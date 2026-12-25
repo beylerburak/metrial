@@ -154,6 +154,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Root no longer works by path in the backup folders, which the panel's user can rearrange:
+  `metrial backup`, `backup-destination`, `backup-plan` and `mcp` run from a root shell switch to
+  the panel's user first and do privileged work through the root helper (which must be running),
+  so a folder swapped for a link cannot redirect a root write, read or delete. `backup-repo
+  extract` and `backup download --output` create their files through descriptors and never follow
+  a link someone else could have made. Local backup objects are only read when they are regular
+  files. A destination folder that only root can read must be handed to the panel's user.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.

@@ -67,6 +67,30 @@ pub fn lookup(name: &str) -> io::Result<Option<Account>> {
     }
 }
 
+/// The login name of `uid`, if it has a passwd entry.
+pub fn name_of(uid: u32) -> Option<String> {
+    let mut pwd: libc::passwd = unsafe { mem::zeroed() };
+    let mut buf = vec![0u8; 16 * 1024];
+    let mut result: *mut libc::passwd = ptr::null_mut();
+    // SAFETY: the buffers live for the call and the name is read before they go.
+    unsafe {
+        let rc = libc::getpwuid_r(
+            uid,
+            &mut pwd,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            &mut result,
+        );
+        if rc != 0 || result.is_null() {
+            return None;
+        }
+        CStr::from_ptr(pwd.pw_name)
+            .to_str()
+            .ok()
+            .map(str::to_string)
+    }
+}
+
 /// The uid and primary gid of `name` (for the helper's own client user).
 pub fn ids(name: &str) -> io::Result<(u32, u32)> {
     lookup(name)?

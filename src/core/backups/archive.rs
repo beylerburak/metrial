@@ -266,18 +266,16 @@ async fn archive_run(
     excludes: Vec<String>,
     state: &Value,
 ) -> CoreResult<super::incremental::Outcome> {
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    let root = writable_root()?;
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(root(), std::fs::Permissions::from_mode(0o700)).map_err(internal)?;
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).map_err(internal)?;
     let stage = tempfile::Builder::new()
         .prefix(".stage-")
-        .tempdir_in(root())
+        .tempdir_in(&root)
         .map_err(internal)?;
-    hand_over_dir(stage.path());
     let mut warning = None;
     if content.files {
         let home = std::fs::File::create(stage.path().join("home.tar")).map_err(internal)?;
-        hand_over_file(&home);
         // The tar of the home is written by the host straight into this file.
         let (skipped, _) = files::call_fds::<crate::hosting::files::Skipped>(
             core,
@@ -314,7 +312,6 @@ async fn archive_run(
             let file =
                 std::fs::File::create(stage.path().join(format!("mail-{local}@{domain}.tar")))
                     .map_err(internal)?;
-            hand_over_file(&file);
             let host = core.host();
             super::super::blocking("back up mailbox", move || {
                 use std::os::fd::AsFd;
@@ -340,7 +337,6 @@ async fn archive_run(
                     .create_new(true)
                     .mode(0o600)
                     .open(&temporary)?;
-                hand_over_file(&out);
                 let mut encoder = zstd::Encoder::new(out, 3)?;
                 // A frame checksum lets a restore (and a restore test) notice damaged data.
                 encoder.include_checksum(true)?;

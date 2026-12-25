@@ -250,7 +250,7 @@ async fn run(
     let mut state = state.clone();
     state["database_accounts_without_hash"] = json!(missing);
     let key = crate::core::crypto::current_hex()?;
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let tmp = tempfile::Builder::new()
         .prefix(".panel-")
         .tempdir_in(root())
