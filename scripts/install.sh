@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # metrial installer for Debian 12/13 and Ubuntu 24.04. See docs/install.md.
+# get.sh downloads a release and runs this; by hand, from an extracted release archive:
 #
-#   sudo ./install.sh --binary ./metrial --hostname panel.example.com [--letsencrypt --email you@example.com]
+#   sudo ./scripts/install.sh --binary ./metrial --hostname panel.example.com [--letsencrypt --email you@example.com]
 #
 # Safe to run again: packages are only added, existing secrets and settings in
 # /etc/metrial/metrial.env are kept, config files are only rewritten when they change.
@@ -14,6 +15,7 @@ ASSUME_YES=0
 FORCE_OS=0
 BINARY=""
 BINARY_URL=""
+BINARY_SHA256=""         # --binary-sha256: required with --binary-url
 PANEL_HOST=""
 PANEL_ALIASES=""       # --panel-alias: extra http names of the panel vhost
 DB_UI_HOST=""          # --db-ui-host: phpMyAdmin and pgweb on a host name of their own (origin isolation)
@@ -56,8 +58,10 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [options]
 
-  --binary PATH           metrial binary to install (built with `cargo build --release`)
-  --binary-url URL        download the binary instead
+  --binary PATH           metrial binary to install (from a release archive or
+                          `cargo build --release`)
+  --binary-url URL        download the binary instead; needs --binary-sha256
+  --binary-sha256 HEX     SHA-256 of the file at --binary-url, checked before it is installed
   --hostname NAME         panel hostname for the first install (default: hostname -f); once the
                           panel manages its host (setup wizard, `metrial setup panel-host`), a re-run
                           keeps that one
@@ -110,6 +114,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --binary) BINARY="$2"; shift 2 ;;
     --binary-url) BINARY_URL="$2"; shift 2 ;;
+    --binary-sha256) BINARY_SHA256="$2"; shift 2 ;;
     --hostname) PANEL_HOST="$2"; shift 2 ;;
     --panel-alias) PANEL_ALIASES="${PANEL_ALIASES:+$PANEL_ALIASES }$2"; shift 2 ;;
     --db-ui-host) DB_UI_HOST="$2"; shift 2 ;;
@@ -227,7 +232,14 @@ if [ -n "$BINARY" ] && [ ! -x "$BINARY" ]; then
   die "--binary $BINARY is not an executable file"
 fi
 if [ -z "$BINARY" ] && [ -z "$BINARY_URL" ] && [ ! -x "$LIB_DIR/metrial" ] && [ "$DRY_RUN" = 0 ]; then
-  die "no metrial binary: build one (cd web && npm ci && npm run build; cargo build --release) and pass --binary target/release/metrial"
+  die "no metrial binary: install a release with get.sh (https://github.com/beylerburak/metrial/releases/latest/download/get.sh), or pass --binary PATH (from a release archive or your own build)"
+fi
+if [ -n "$BINARY_URL" ]; then
+  [ -n "$BINARY_SHA256" ] || die "--binary-url needs --binary-sha256 (the SHA-256 of that file)"
+  BINARY_SHA256=$(printf '%s' "$BINARY_SHA256" | tr 'A-F' 'a-f')
+  [[ "$BINARY_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "--binary-sha256 must be 64 hex characters"
+elif [ -n "$BINARY_SHA256" ]; then
+  die "--binary-sha256 goes with --binary-url"
 fi
 if [ "$LETSENCRYPT" = 1 ] && [ -z "$ACME_EMAIL" ]; then
   die "--letsencrypt needs --email"
@@ -700,10 +712,15 @@ fi
 say "metrial binary"
 if [ -n "$BINARY_URL" ]; then
   if [ "$DRY_RUN" = 1 ]; then
-    note "+ curl -fL $BINARY_URL -o $LIB_DIR/metrial"
+    note "+ curl -fL $BINARY_URL -o $LIB_DIR/metrial (sha256 $BINARY_SHA256 checked)"
   else
     tmp=$(mktemp)
     curl -fL --retry 3 "$BINARY_URL" -o "$tmp"
+    got=$(sha256sum "$tmp"); got=${got%% *}
+    if [ "$got" != "$BINARY_SHA256" ]; then
+      rm -f "$tmp"
+      die "checksum mismatch for $BINARY_URL (expected $BINARY_SHA256, got $got): not installed"
+    fi
     install -m 755 "$tmp" "$LIB_DIR/metrial.new" && mv "$LIB_DIR/metrial.new" "$LIB_DIR/metrial"
     rm -f "$tmp"
   fi
