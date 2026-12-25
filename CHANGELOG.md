@@ -206,6 +206,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   against `Host` or `METRIAL_PUBLIC_URL`). Before, a page on a sibling host name, such as a hosted
   site, could submit body-less POSTs with the signed-in admin's cookie. The web terminal shares the
   check and now also opens through the panel's aliases.
+- The webmail certificate endpoints (`/api/domains/{id}/mail/webmail-cert` and `/issue`) are
+  admin only, as in MCP. Customers, and staff, could reach them before and order certificates.
 
 ## [0.1.0] - Unreleased
 

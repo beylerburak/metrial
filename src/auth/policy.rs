@@ -113,6 +113,8 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/domains/{id}/mail/disable", Deny),
     ("DELETE", "/domains/{id}/mail", Deny),
     ("POST", "/domains/{id}/mail/dkim", Deny),
+    ("*", "/domains/{id}/mail/webmail-cert", Deny),
+    ("*", "/domains/{id}/mail/webmail-cert/issue", Deny),
     ("GET", "/deployments/{id}", Deployment),
     ("POST", "/deployments/{id}/rollback", Deployment),
     ("*", "/databases/{id}", Database),
@@ -280,6 +282,17 @@ pub async fn authorize(
 pub(crate) mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_webmail_certificate_is_admin_only() {
+        for (method, path) in [
+            (Method::GET, "/domains/{id}/mail/webmail-cert"),
+            (Method::POST, "/domains/{id}/mail/webmail-cert/issue"),
+        ] {
+            assert_eq!(customer_scope(&method, path), None, "{method} {path}");
+            assert_eq!(staff_scope(&method, path), None, "{method} {path}");
+        }
+    }
 
     #[test]
     fn patterns() {
