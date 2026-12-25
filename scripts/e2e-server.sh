@@ -65,6 +65,8 @@ mkdir -p "$E2E_TMP"
 
 # shellcheck source=e2e/lib.sh
 . "$E2E/lib.sh"
+# shellcheck source=e2e/fixtures.sh
+. "$E2E/fixtures.sh"
 export BOX ROOT E2E CACHE NET PREFIX MINIO PEBBLE DNS BUILDER ATTACKER MAILSRC IMAGE E2E_TMP BASE_IMAGE
 
 CONTAINERS="$BOX $PREFIX-box2 $MINIO $PEBBLE $DNS $BUILDER $ATTACKER $MAILSRC $FAKEDRIVE"
@@ -144,6 +146,15 @@ else
 fi
 export ADMIN_PASSWORD
 
+# Groups build on the site, databases, certificate and mailboxes of earlier ones: without those
+# groups (--only, --reuse) take over what the box has or create it.
+any_wanted() { local g; for g in "$@"; do wanted "$g" && return 0; done; return 1; }
+fixture() { "fixture_$1" || { echo "fixture $1 failed" >&2; exit 1; }; }
+load_state
+wanted site || fixture site
+if ! wanted databases && any_wanted backups backupdest plans; then fixture databases; fi
+if ! wanted tls && any_wanted dns01 cloudflare; then fixture tls; fi
+
 for g in site sitelogs rewrite sftp databases backups backupdest plans suspend tls dns01 cloudflare mail sysmail limits mailmig mailpar spam cron containers compose tiers portlife git builds import firewall reboot privsep setup; do
   wanted "$g" || continue
   f=$(ls "$E2E"/steps/[1-9]*-"$g".sh 2>/dev/null | head -n1)
@@ -151,6 +162,7 @@ for g in site sitelogs rewrite sftp databases backups backupdest plans suspend t
   # shellcheck disable=SC1090
   . "$f"
   "step_$g"
+  case "$g" in databases|mail) save_state ;; esac
 done
 
 if ! ls "$CACHE"/clamav/main.c[lv]d >/dev/null 2>&1 && docker exec "$BOX" sh -c 'ls /var/lib/clamav/main.c[lv]d' >/dev/null 2>&1; then
