@@ -176,6 +176,45 @@ pub struct ImportPlan {
     /// [`source_digest`] of the inventory this plan was made from.
     #[serde(default)]
     pub source_digest: String,
+    /// [`ImportPlan::approval_digest`]: send it back when starting to bind the run to this
+    /// preview.
+    #[serde(default)]
+    pub digest: String,
+}
+
+impl ImportPlan {
+    /// Identifies what an admin approves in a preview: who and what would be created, and the
+    /// source it is made from ([`source_digest`]). Sizes, explanations and the order of lines
+    /// are left out, so mail arriving meanwhile changes nothing.
+    pub fn approval_digest(&self) -> String {
+        use sha2::Digest;
+        let c = &self.customer;
+        let mut items: Vec<_> = self
+            .items
+            .iter()
+            .map(|i| (&i.step, &i.action, &i.label, i.quota_mb))
+            .collect();
+        items.sort();
+        let mut conflicts = self.conflicts.clone();
+        conflicts.sort();
+        let value = serde_json::json!({
+            "source_id": self.source_id,
+            "key": self.key,
+            "source": self.source_digest,
+            "options": self.options,
+            "customer": [&c.action, &c.id, &c.name, &c.email, &c.company, &c.phone, &c.source_login],
+            "plan": self.plan,
+            "php_version": self.php_version,
+            "ends_at": self.ends_at,
+            "resume_subscription": self.resume_subscription,
+            "items": items,
+            "conflicts": conflicts,
+        });
+        sha2::Sha256::digest(value.to_string().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
 }
 
 /// Identifies what a run would create from `inv`. Sizes, secrets, the certificate's text and
@@ -637,7 +676,8 @@ pub fn build(
         mail_bytes,
         cron_jobs: inv.cron.len(),
     };
-    ImportPlan {
+    let mut plan = ImportPlan {
+        digest: String::new(),
         source_digest: source_digest(inv),
         source_id,
         key: inv.key.clone(),
@@ -653,7 +693,9 @@ pub fn build(
         unsupported,
         totals,
         resume_subscription: resume,
-    }
+    };
+    plan.digest = plan.approval_digest();
+    plan
 }
 
 /// `user@example.com` + login `shop` -> `user+shop@example.com` (still delivered to the same
@@ -883,6 +925,43 @@ mod tests {
             mysql_enabled: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_start_is_held_to_the_approved_preview() {
+        use crate::core::{Actor, import::approval};
+        let actor = Actor::Staff {
+            id: 7,
+            email: "a@panel.test".into(),
+        };
+        let shown = build(1, &inv(), &snap(), ImportOptions::default());
+        assert_eq!(shown.digest, shown.approval_digest());
+        // More mail and bigger files meanwhile: the same import.
+        let mut grown = inv();
+        grown.files_bytes += 1 << 30;
+        grown.mail[0].mailboxes[0].size_bytes = Some(1 << 30);
+        let grown = build(1, &grown, &snap(), ImportOptions::default());
+        assert_eq!(grown.digest, shown.digest);
+        // Another database on the source, or another customer chosen here, is not.
+        let mut more = inv();
+        more.databases.push(more.databases[0].clone());
+        let more = build(1, &more, &snap(), ImportOptions::default());
+        let mut moved = shown.clone();
+        moved.customer.id = Some(99);
+        moved.digest = moved.approval_digest();
+        for other in [&more, &moved] {
+            assert_ne!(other.digest, shown.digest);
+            // Named by the caller.
+            let e = approval::check(&actor, other, Some(&shown.digest)).unwrap_err();
+            assert!(e.to_string().contains("differs from the one"), "{e}");
+        }
+        approval::check(&actor, &grown, Some(&shown.digest)).unwrap();
+        // Not named: nothing to hold it to until a preview was shown, then that one.
+        approval::check(&actor, &more, None).unwrap();
+        approval::preview(&actor, &shown);
+        approval::check(&actor, &grown, None).unwrap();
+        assert!(approval::check(&actor, &more, None).is_err());
+        approval::check(&Actor::Cli, &more, None).unwrap();
     }
 
     #[test]

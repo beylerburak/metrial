@@ -5,6 +5,8 @@
 pub mod chunker;
 #[cfg(test)]
 mod depth_tests;
+#[cfg(test)]
+mod limit_tests;
 mod pack;
 mod prune;
 pub mod tree;
@@ -28,6 +30,65 @@ const NONCE: usize = 24;
 pub const VERSION: u32 = 1;
 /// Largest metadata object read in one piece (index, snapshot, config, key).
 const MAX_OBJECT: usize = 256 * 1024 * 1024;
+/// Largest snapshot object: metrial's are well under a kilobyte.
+const MAX_SNAPSHOT: usize = 1024 * 1024;
+/// Key files that are read, and that a password is derived for (Argon2id, deliberately slow).
+/// metrial writes one and names it after the password, so it is found first whatever else lies
+/// there.
+const MAX_KEY_FILES: usize = 8;
+const MAX_KEY_ATTEMPTS: usize = 3;
+
+/// What a repository may hold before it is refused. It may be the customer's (their bucket,
+/// their Drive) and they know its password, so nothing in it is taken on trust. The figures are
+/// far above real sites: restoring refuses a home of more than 1,000,000 entries.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Distinct blobs (files up to 256 KiB are one, larger ones one per ~1 MiB, one per
+    /// folder). 7 million is ~6 TiB of large files; the index of that takes ~450 MB here.
+    pub blobs: usize,
+    /// Blob records over all index files; some are listed twice after an interrupted run.
+    pub index_entries: u64,
+    pub index_files: usize,
+    /// Unpacked size of all index files together.
+    pub index_bytes: u64,
+    /// Blobs one index file lists (longer ones are split).
+    pub index_chunk: usize,
+    pub snapshots: usize,
+    /// Unpacked size of all snapshot objects together.
+    pub snapshot_bytes: u64,
+    /// Entries a walk over one snapshot reads (a shared folder counts every time).
+    pub tree_entries: u64,
+    /// Unpacked size of the folders a walk holds at once (one folder and those above it). A
+    /// single folder of 256 MiB is about 1.5 million entries.
+    pub tree_bytes: u64,
+}
+
+impl Limits {
+    pub const STANDARD: Limits = Limits {
+        blobs: 7_000_000,
+        index_entries: 28_000_000,
+        index_files: 10_000,
+        index_bytes: 4 * 1024 * 1024 * 1024,
+        index_chunk: 500_000,
+        snapshots: 20_000,
+        snapshot_bytes: 32 * 1024 * 1024,
+        tree_entries: 10_000_000,
+        tree_bytes: 384 * 1024 * 1024,
+    };
+}
+
+fn too_large(what: &str) -> io::Error {
+    err(format!(
+        "the backup repository {what}: more than metrial restores"
+    ))
+}
+
+/// The name of the key file metrial writes: tells it from others without trying them. The
+/// password is a random 256-bit key, so the name says nothing about it.
+fn key_file_name(password: &str) -> String {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, password.as_bytes());
+    hex(&ring::hmac::sign(&key, b"metrial repository key file").as_ref()[..16])
+}
 
 pub fn err(m: impl std::fmt::Display) -> io::Error {
     io::Error::other(m.to_string())
@@ -201,6 +262,7 @@ pub struct Repo {
     pub store: Store,
     pub keys: Keys,
     pub config: Config,
+    pub limits: Limits,
 }
 
 fn object_name(dir: &str, name: &str) -> io::Result<String> {
@@ -248,11 +310,12 @@ impl Repo {
             store,
             keys,
             config,
+            limits: Limits::STANDARD,
         };
         repo.put_json("config", &repo.config).await?;
         repo.store
             .put_bytes(
-                &object_name("keys", &hex(&random::<16>()?))?,
+                &object_name("keys", &key_file_name(password))?,
                 serde_json::to_vec(&kf).map_err(err)?,
             )
             .await?;
@@ -268,8 +331,15 @@ impl Repo {
                 "no repository there",
             ));
         }
+        let mut names: Vec<String> = keys.into_iter().map(|(name, _)| name).collect();
+        let ours = key_file_name(password);
+        names.sort_by_key(|n| (*n != ours, n.clone()));
         let mut master = None;
-        for (name, _) in keys {
+        let mut attempts = 0;
+        for name in names.into_iter().take(MAX_KEY_FILES) {
+            if attempts == MAX_KEY_ATTEMPTS {
+                break;
+            }
             let raw = store.get_bytes(&format!("keys/{name}"), 64 * 1024).await?;
             let Ok(kf) = serde_json::from_slice::<KeyFile>(&raw) else {
                 continue;
@@ -279,6 +349,7 @@ impl Repo {
             }
             let salt = unhex(&kf.salt).ok_or_else(|| err("key salt"))?;
             let cost = kf.cost;
+            attempts += 1;
             let pw = password.to_string();
             let key = tokio::task::spawn_blocking(move || cost.key(&pw, &salt))
                 .await
@@ -310,6 +381,7 @@ impl Repo {
             store,
             keys,
             config,
+            limits: Limits::STANDARD,
         })
     }
 
@@ -328,17 +400,36 @@ impl Repo {
         self.store.put_bytes(name, self.keys.seal(&packed)?).await
     }
 
-    pub async fn get_json<T: DeserializeOwned>(&self, name: &str) -> io::Result<T> {
-        let raw = self.store.get_bytes(name, MAX_OBJECT).await?;
-        let plain = self.keys.open(&raw)?;
-        serde_json::from_slice(&decompress(&plain, MAX_OBJECT)?).map_err(err)
+    /// The object and its unpacked size; refused above `max` bytes.
+    async fn get_json_sized<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        max: usize,
+    ) -> io::Result<(T, u64)> {
+        let raw = self.store.get_bytes(name, max).await?;
+        let plain = decompress(&self.keys.open(&raw)?, max)?;
+        Ok((
+            serde_json::from_slice(&plain).map_err(err)?,
+            plain.len() as u64,
+        ))
     }
 
     /// Snapshots by id, oldest first.
     pub async fn snapshots(&self) -> io::Result<Vec<(String, Snapshot)>> {
+        let names = self.store.list("snapshots").await?;
+        if names.len() > self.limits.snapshots {
+            return Err(too_large("has too many snapshots"));
+        }
         let mut out = Vec::new();
-        for (name, _) in self.store.list("snapshots").await? {
-            let s: Snapshot = self.get_json(&format!("snapshots/{name}")).await?;
+        let mut bytes = 0u64;
+        for (name, _) in names {
+            let (s, size): (Snapshot, u64) = self
+                .get_json_sized(&format!("snapshots/{name}"), MAX_SNAPSHOT)
+                .await?;
+            bytes += size;
+            if bytes > self.limits.snapshot_bytes {
+                return Err(too_large("has too much snapshot data"));
+            }
             out.push((name, s));
         }
         out.sort_by_key(|a| a.1.time);
@@ -346,7 +437,8 @@ impl Repo {
     }
 
     pub async fn snapshot(&self, id: &str) -> io::Result<Snapshot> {
-        self.get_json(&object_name("snapshots", id)?).await
+        let name = object_name("snapshots", id)?;
+        Ok(self.get_json_sized(&name, MAX_SNAPSHOT).await?.0)
     }
 
     pub async fn forget(&self, id: &str) -> io::Result<()> {
@@ -366,14 +458,33 @@ impl Repo {
     pub async fn load_index(&self) -> io::Result<Index> {
         let mut index = Index::default();
         let mut pack_no: HashMap<String, u32> = HashMap::new();
-        for (name, _) in self.store.list("index").await? {
-            let f: IndexFile = self.get_json(&format!("index/{name}")).await?;
+        let names = self.store.list("index").await?;
+        if names.len() > self.limits.index_files {
+            return Err(too_large("has too many index files"));
+        }
+        let (mut bytes, mut entries) = (0u64, 0u64);
+        for (name, _) in names {
+            let (f, size): (IndexFile, u64) = self
+                .get_json_sized(&format!("index/{name}"), MAX_OBJECT)
+                .await?;
+            bytes += size;
+            entries += f.packs.iter().map(|p| p.blobs.len() as u64).sum::<u64>();
+            if bytes > self.limits.index_bytes || entries > self.limits.index_entries {
+                return Err(too_large("has too large an index"));
+            }
             for p in f.packs {
                 let n = *pack_no.entry(p.id.clone()).or_insert_with(|| {
                     index.packs.push(p.id.clone());
                     (index.packs.len() - 1) as u32
                 });
+                if index.packs.len() > self.limits.blobs {
+                    return Err(too_large("lists too many packs"));
+                }
                 for b in p.blobs {
+                    // The sizes are allocated when the blob is read.
+                    if b.r as usize > MAX_OBJECT || b.l as usize > MAX_OBJECT + 1024 * 1024 {
+                        return Err(too_large("lists an oversized blob"));
+                    }
                     index.blobs.insert(
                         blob_id(&b.id)?,
                         Loc {
@@ -384,6 +495,9 @@ impl Repo {
                             tree: b.t == "t",
                         },
                     );
+                    if index.blobs.len() > self.limits.blobs {
+                        return Err(too_large("holds too many blobs"));
+                    }
                 }
             }
             index.files.push(name);
@@ -391,14 +505,30 @@ impl Repo {
         Ok(index)
     }
 
-    pub(crate) async fn write_index(&self, packs: Vec<IndexPack>) -> io::Result<Option<String>> {
-        if packs.is_empty() {
-            return Ok(None);
+    /// Writes `packs` into as many index files as keeps each within [`Limits::index_chunk`];
+    /// returns their names.
+    pub(crate) async fn write_index(&self, packs: Vec<IndexPack>) -> io::Result<Vec<String>> {
+        let mut names = Vec::new();
+        let mut chunk = Vec::new();
+        let mut blobs = 0;
+        let mut packs = packs.into_iter().peekable();
+        while let Some(pack) = packs.next() {
+            blobs += pack.blobs.len();
+            chunk.push(pack);
+            let full = packs
+                .peek()
+                .is_none_or(|next| blobs + next.blobs.len() > self.limits.index_chunk);
+            if full {
+                let name = hex(&random::<16>()?);
+                let file = IndexFile {
+                    packs: std::mem::take(&mut chunk),
+                };
+                self.put_json(&format!("index/{name}"), &file).await?;
+                names.push(name);
+                blobs = 0;
+            }
         }
-        let name = hex(&random::<16>()?);
-        self.put_json(&format!("index/{name}"), &IndexFile { packs })
-            .await?;
-        Ok(Some(name))
+        Ok(names)
     }
 }
 

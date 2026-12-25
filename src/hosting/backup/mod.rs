@@ -6,6 +6,25 @@ pub mod panel_state;
 mod s3;
 pub use s3::{S3, S3Config, Trust};
 
+/// Most objects one folder of a destination is listed to. A repository there may be the
+/// customer's; metrial's largest folder (`data`, one pack per ~16 MiB stored) reaches this at
+/// 16 TiB.
+pub const MAX_LISTED: usize = 1_000_000;
+
+/// Pages of at most 1000 names a listing may take: [`MAX_LISTED`] in full pages, with room for
+/// short ones, but not for a server that pages forever.
+const MAX_LIST_PAGES: usize = 4 * MAX_LISTED / 1000;
+
+/// `Err` once a listing is larger than any metrial writes.
+fn within_listing(names: usize, pages: usize) -> std::io::Result<()> {
+    if names > MAX_LISTED || pages > MAX_LIST_PAGES {
+        return Err(std::io::Error::other(
+            "the folder at the destination holds more objects than a backup repository has",
+        ));
+    }
+    Ok(())
+}
+
 /// Streams a download into the new file `path`, at most `max` bytes. The far end may be a
 /// customer's own bucket or drive, which can answer with anything, an endless stream too. A
 /// partial file is removed.

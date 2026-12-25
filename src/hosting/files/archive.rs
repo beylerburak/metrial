@@ -104,7 +104,7 @@ impl Files {
                             .saturating_add(1024);
                         let decoded =
                             flate2::read::GzDecoder::new(input).take(cap.saturating_add(1));
-                        let mut tar = tar::Archive::new(decoded);
+                        let mut tar = crate::hosting::tarbound::Archive::new(decoded);
                         for e in tar.entries()? {
                             let mut e = e?;
                             let kind = e.header().entry_type();

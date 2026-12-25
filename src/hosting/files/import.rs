@@ -2,8 +2,10 @@
 //! Unlike `restore_from`, an entry that cannot be written safely (link, device, fifo, bad path)
 //! is skipped and reported instead of aborting the whole import.
 use super::*;
+use crate::hosting::{space::Room, tarbound};
 use cap_std::fs::PermissionsExt as CapPermissionsExt;
 use std::io::Read;
+use std::os::fd::AsFd;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// How an import differs from the default (modes from the archive, nothing skipped by name).
@@ -36,7 +38,8 @@ impl Files {
     ) -> Result<ImportReport> {
         self.run(|d| {
             super::backup::low_priority();
-            let mut archive = tar::Archive::new(input);
+            let mut archive = tarbound::Archive::new(input);
+            let room = Room::new(d.as_fd())?;
             let mut usage = Usage::default();
             let mut report = ImportReport::default();
             // Directories whose owner lacks rwx: created 0700, tightened after the stream.
@@ -86,6 +89,7 @@ impl Files {
                 if usage.bytes > self.limits.archive_bytes {
                     return Err(FilesError::Limit("import size".into()));
                 }
+                room.fits(d.as_fd(), size)?;
                 let mode = e.header().mode().ok().map(|m| m & 0o777);
                 let step = if is_dir {
                     let want = rules.dir_mode.or(mode).unwrap_or(0o755) & 0o777;

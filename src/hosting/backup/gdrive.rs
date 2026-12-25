@@ -565,7 +565,10 @@ impl Drive {
     async fn query(&self, q: &str) -> io::Result<Vec<Entry>> {
         let mut out = Vec::new();
         let mut page: Option<String> = None;
+        let mut pages = 0;
         loop {
+            pages += 1;
+            super::within_listing(out.len(), pages)?;
             let mut params = vec![
                 ("q", q.to_string()),
                 ("spaces", "drive".to_string()),

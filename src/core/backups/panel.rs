@@ -250,7 +250,7 @@ async fn run(
     let mut state = state.clone();
     state["database_accounts_without_hash"] = json!(missing);
     let key = crate::core::crypto::current_hex()?;
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let tmp = tempfile::Builder::new()
         .prefix(".panel-")
         .tempdir_in(root())
@@ -597,7 +597,7 @@ pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
 /// Copies the dump with `CREATE SCHEMA public;` made `IF NOT EXISTS` (a dump of a database whose
 /// public schema was itself restored names it; the emptied database already has it).
 fn tolerant_schema(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::io::{BufRead, Write};
+    use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let input = std::io::BufReader::new(std::fs::File::open(from)?);
     let mut out = std::io::BufWriter::new(
@@ -607,13 +607,12 @@ fn tolerant_schema(from: &Path, to: &Path) -> std::io::Result<()> {
             .mode(0o600)
             .open(to)?,
     );
-    for line in input.split(b'\n') {
-        let line = line?;
-        if line == b"CREATE SCHEMA public;" {
+    let (mut input, mut pieces) = (input, crate::hosting::lines::Pieces::default());
+    while let Some(piece) = pieces.next(&mut input)? {
+        if piece.first && piece.bytes == b"CREATE SCHEMA public;\n" {
             out.write_all(b"CREATE SCHEMA IF NOT EXISTS public;\n")?;
         } else {
-            out.write_all(&line)?;
-            out.write_all(b"\n")?;
+            out.write_all(piece.bytes)?;
         }
     }
     out.flush()

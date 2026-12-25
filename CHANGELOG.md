@@ -155,6 +155,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Root no longer works by path in the backup folders, which the panel's user can rearrange:
+  `metrial backup`, `backup-destination`, `backup-plan` and `mcp` run from a root shell switch to
+  the panel's user first and do privileged work through the root helper (which must be running),
+  so a folder swapped for a link cannot redirect a root write, read or delete. `backup-repo
+  extract` and `backup download --output` create their files through descriptors and never follow
+  a link someone else could have made. Local backup objects are only read when they are regular
+  files. A destination folder that only root can read must be handed to the panel's user.
+- A crafted snapshot repository (in a customer's own bucket or Drive) can no longer use up the
+  panel's memory or CPU: listings, key files, index size, blob sizes, snapshots and folder trees
+  have limits far above real sites, and at most three keys are derived from a recovery key.
+  Listings that page forever are given up.
+- Unpacking a mailbox restore, a mail or file import, a staged mail import or a home restore
+  stops at the free disk space of the server (keeping up to 1 GiB free) instead of filling the
+  disk. In every tar stream metrial reads (backups, imports, uploaded archives) the headers
+  before an entry (long names, PAX records) are limited to 1 MiB; before, their declared length
+  was read into memory.
+- A PostgreSQL import, a restore test, a panel restore and the completeness check of a
+  MariaDB/MySQL backup no longer hold a whole dump line in memory: lines (which a customer can
+  make as long as a row, up to about 1 GiB) pass in 1 MiB pieces, and only a line's beginning is
+  looked at or rewritten.
+- A Plesk import runs only what was approved: the plan carries a digest, and a start whose plan
+  differs from the one read (`import plesk run --approved <digest>`, the plan the CLI prints, or
+  the preview the panel last showed that user) is refused with a message. `resume` is refused
+  when the source data changed since the run it continues.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.
@@ -164,6 +188,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   domain that could be read as another domain plus a process name gets a distinct name, and the
   helper refuses to write over a unit that belongs to a different subscription and site. Ordinary
   domain names keep their unit names.
+- A unit that an older version wrote under such a name is now stopped, removed, shown and logged
+  for the subscription it belongs to, also for an addon domain, before the app is set up again.
+  Setting it up stops the old unit only once the new one is in place (for a container, once the
+  image is built), and starts the old one again if the new one cannot start.
 - Customer vhosts now check symlinks from the subscription home down, including the document
   root itself, so one subscription cannot have nginx serve another's files. The vhost no longer
   takes its document root from a resolved link after a PHP change or a resume. Existing vhosts are

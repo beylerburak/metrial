@@ -13,7 +13,7 @@ use std::io::Cursor;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 
 use super::model::{DomainKind, Inventory};
@@ -27,6 +27,7 @@ use crate::core::{
     mail, php as core_php, plans, subscriptions,
 };
 use crate::hosting::files::{ImportReport, Limits};
+use crate::hosting::lines::{Piece, Pieces};
 use crate::privsep::ops::files::FilesOp;
 
 /// One run at a time on this panel.
@@ -1041,34 +1042,26 @@ pub fn dump_line(line: &[u8]) -> Vec<u8> {
     line.to_vec()
 }
 
-/// Most of a dump line held in memory at once. Lines are as long as the source's
-/// `max_allowed_packet` allows (up to 1 GiB), so they are passed on in pieces; what gets rewritten
-/// (`USE`, `CREATE DATABASE`, definers) is at the start of its statement.
-const DUMP_PIECE: u64 = 1024 * 1024;
-
-/// [`dump_line`] for lines that arrive in pieces.
+/// [`dump_line`] for lines that arrive in pieces ([`Pieces`]); what gets rewritten (`USE`,
+/// `CREATE DATABASE`, definers) is at the start of its statement.
 #[derive(Default)]
 struct DumpFilter {
-    /// The last piece did not end its line.
-    inside_line: bool,
     /// The line being read is left out.
     dropping: bool,
 }
 
 impl DumpFilter {
-    /// What of `piece` (the next bytes of the dump, no further than a line end) is imported.
-    fn piece(&mut self, piece: &[u8]) -> Vec<u8> {
-        let out = if !self.inside_line {
-            let out = dump_line(piece);
+    /// What of `piece` (the next bytes of the dump) is imported.
+    fn piece(&mut self, piece: &Piece) -> Vec<u8> {
+        if piece.first {
+            let out = dump_line(piece.bytes);
             self.dropping = out.is_empty();
             out
         } else if self.dropping {
             Vec::new()
         } else {
-            piece.to_vec()
-        };
-        self.inside_line = !piece.ends_with(b"\n");
-        out
+            piece.bytes.to_vec()
+        }
     }
 }
 
@@ -1093,19 +1086,14 @@ async fn dump_import(ctx: &Ctx<'_>, command: &str, id: i64, password: String) ->
     let mut total = 0u64;
     let mut client_stopped = false;
     let mut last = Instant::now();
-    let mut line = Vec::new();
+    let mut pieces = Pieces::default();
     let mut filter = DumpFilter::default();
     let failure: Option<Stop> = loop {
-        line.clear();
-        match (&mut lines)
-            .take(DUMP_PIECE)
-            .read_until(b'\n', &mut line)
-            .await
-        {
-            Ok(0) => break None,
-            Ok(n) => {
-                total += n as u64;
-                let chunk = filter.piece(&line);
+        match pieces.next_async(&mut lines).await {
+            Ok(None) => break None,
+            Ok(Some(piece)) => {
+                total += piece.bytes.len() as u64;
+                let chunk = filter.piece(&piece);
                 if tx.send(Ok(Cursor::new(chunk))).await.is_err() {
                     client_stopped = true;
                     break None; // its error is reported below
@@ -1735,7 +1723,8 @@ mod tests {
 
     #[tokio::test]
     async fn long_dump_lines_pass_in_pieces() {
-        let row = vec![b'x'; 3 * DUMP_PIECE as usize + 7];
+        use crate::hosting::lines::PIECE;
+        let row = vec![b'x'; 3 * PIECE + 7];
         let mut dump = b"USE `".to_vec();
         dump.extend_from_slice(&row);
         dump.extend_from_slice(b"`;\n");
@@ -1750,18 +1739,9 @@ mod tests {
         dump.extend_from_slice(&kept);
 
         let mut lines = BufReader::new(&dump[..]);
-        let (mut filter, mut piece, mut out) = (DumpFilter::default(), Vec::new(), Vec::new());
-        loop {
-            piece.clear();
-            let n = (&mut lines)
-                .take(DUMP_PIECE)
-                .read_until(b'\n', &mut piece)
-                .await
-                .unwrap();
-            if n == 0 {
-                break;
-            }
-            assert!(piece.len() <= DUMP_PIECE as usize);
+        let (mut filter, mut pieces, mut out) =
+            (DumpFilter::default(), Pieces::default(), Vec::new());
+        while let Some(piece) = pieces.next_async(&mut lines).await.unwrap() {
             out.extend(filter.piece(&piece));
         }
         let want = [

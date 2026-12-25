@@ -203,7 +203,13 @@ async fn main() {
         eprintln!("error: secret key: {e}");
         std::process::exit(1);
     }
-    let core = Core::new(db, Arc::new(hosting::HostingConfig::from_env()));
+    let mut core = Core::new(db, Arc::new(hosting::HostingConfig::from_env()));
+    let mut command = command;
+    // Root never works in the panel's backup folders (core::backups::identity).
+    if let Err(e) = cli::leave_root_for_backups(&mut core, &mut command).await {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
 
     match command {
         cli::Command::Run { op, json } => run_cli(&core, op, json).await,

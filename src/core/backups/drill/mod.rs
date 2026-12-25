@@ -404,7 +404,7 @@ async fn run(core: &Core, b: &Backup, site: &files::Site) -> CoreResult<(Value, 
     } else {
         Vec::new()
     };
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     // How much of the disk the staged dumps may take; nothing is staged without room.
     let budget = space::budget_for(&root()).map_err(|e| {
         context(

@@ -253,11 +253,23 @@ mailing lists. The plan lists every such item per subscription.
 | `metrial import plesk sources` / `test` / `remove --yes` | `import_sources`, `import_test`, `import_remove` | `GET /api/import/sources`, `POST .../{id}/test`, `DELETE .../{id}` |
 | `metrial import plesk discover [--cached]` | `import_discover` | `POST /api/import/sources/{id}/discover`, `GET .../{id}/discovery` |
 | `metrial import plesk plan <domain> [--customer] [--plan] [--no-files] [--no-databases] [--no-mail]` | `import_plan` | `POST /api/import/sources/{id}/plan` |
-| `metrial import plesk run <domain>... [same options] [--wait]` | `import_run` | `POST /api/import/sources/{id}/runs` (`{keys, options}`) |
+| `metrial import plesk run <domain>... [same options] [--wait] [--approved <digest>]` | `import_run` | `POST /api/import/sources/{id}/runs` (`{keys, options}`) |
 | `metrial import plesk status [<run>]` | `import_status` | `GET /api/import/runs[?source_id=]`, `GET /api/import/runs/{id}` |
 | `metrial import plesk cancel <run>` / `resume <run> [--wait]` | `import_cancel`, `import_resume` | `POST /api/import/runs/{id}/cancel`, `.../resume` |
 
 Admin only on every surface (customers never see the importer).
+
+**A run is bound to the plan that was read.** The plan carries a `digest` over what would be
+created (customer, plan, items, conflicts, choices and the source data; not sizes). A start is
+refused when the plan made then has another one:
+
+- CLI: `run --approved <digest>` (printed by `plan`); without it `run` prints the plan and holds
+  the run to what it printed (`--json`: the run returns the plan it uses).
+- Web, HTTP and MCP: the panel holds a start to the plan it last showed the same user for that
+  domain and those options. After a panel restart, or for a domain that was never shown, the
+  plan made at start is used.
+- `resume` is refused when the source data differs from that of the run it continues: make the
+  plan again and start from it.
 
 ## Code
 

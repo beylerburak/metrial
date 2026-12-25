@@ -618,15 +618,21 @@ fn check_dumped(dump: &mut impl BufRead, routines: &[(String, String)]) -> Resul
             (line, (kind.as_str(), name.as_str()))
         })
         .collect();
-    let mut line = Vec::new();
-    while !missing.is_empty() && dump.read_until(b'\n', &mut line)? != 0 {
-        let text = String::from_utf8_lossy(&line);
+    // Rows can be as long as the server's packets; the lines looked for are short.
+    let mut pieces = crate::hosting::lines::Pieces::default();
+    while !missing.is_empty() {
+        let Some(piece) = pieces.next(dump)? else {
+            break;
+        };
+        if !piece.first {
+            continue;
+        }
+        let text = String::from_utf8_lossy(piece.bytes);
         if let Some(statement) = text.strip_prefix("/*!50003 ")
             && let Some((statement, _)) = statement.rsplit_once(" */")
         {
             missing.remove(statement);
         }
-        line.clear();
     }
     match missing.values().next() {
         None => Ok(()),

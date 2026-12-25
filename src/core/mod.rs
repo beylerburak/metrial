@@ -108,6 +108,16 @@ impl Core {
         }
     }
 
+    /// The socket of the root helper, when privileged work goes through it.
+    pub(crate) fn helper_socket(&self) -> Option<&std::path::Path> {
+        self.helper.as_deref().map(std::path::PathBuf::as_path)
+    }
+
+    /// Sends privileged work to the helper on `socket` from now on.
+    pub(crate) fn use_helper(&mut self, socket: std::path::PathBuf) {
+        self.helper = Some(Arc::new(socket));
+    }
+
     /// Where privileged hosting work runs: the root helper, or in-process with this core's
     /// configuration. See `crate::privsep`.
     pub fn host(&self) -> Host {

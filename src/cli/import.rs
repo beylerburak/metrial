@@ -36,6 +36,8 @@ pub enum ImportOp {
         keys: Vec<String>,
         options: Opts,
         wait: bool,
+        /// The digest of the preview that was read; without it the plan is printed.
+        approved: Option<String>,
     },
     Status {
         source: Option<String>,
@@ -114,11 +116,16 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<ImportOp, St
                 while let Some(k) = a.next() {
                     keys.push(k);
                 }
+                let approved = a.value("approved")?;
+                if approved.is_some() && keys.len() > 1 {
+                    return Err("--approved belongs to one domain's plan".into());
+                }
                 ImportOp::Run {
                     source,
                     keys,
                     options: opts(a)?,
                     wait: a.switch("wait")?,
+                    approved,
                 }
             }
             "status" => ImportOp::Status {
@@ -247,6 +254,10 @@ fn plan_text(p: &ImportPlan) -> String {
             }
         }
     }
+    out.push_str(&format!(
+        "\nplan digest (import run --approved): {}\n",
+        p.digest
+    ));
     out.push_str(if p.ready {
         "\nready to import\n"
     } else {
@@ -515,12 +526,31 @@ pub async fn run(core: &Core, op: ImportOp, as_json: bool) -> CoreResult<()> {
             keys,
             options: o,
             wait,
+            approved,
         } => {
             let id = source_id(core, source.as_deref()).await?;
             let opts = options(core, &o).await?;
             let mut started = Vec::new();
             for key in keys {
-                let r = import::start(core, actor, id, &key, opts.clone()).await?;
+                // Nothing approved beforehand: the plan is printed and the run held to it.
+                let approved = match &approved {
+                    Some(digest) => Some(digest.clone()),
+                    None if as_json => None,
+                    None => {
+                        let p = import::plan(core, actor, id, &key, opts.clone()).await?;
+                        print!("{}", plan_text(&p));
+                        Some(p.digest)
+                    }
+                };
+                let r = import::start_approved(
+                    core,
+                    actor,
+                    id,
+                    &key,
+                    opts.clone(),
+                    approved.as_deref(),
+                )
+                .await?;
                 if !as_json {
                     println!("run #{} queued for {}", r.run.id, r.run.source_key);
                 }
@@ -625,7 +655,8 @@ mod tests {
                     no_mail: true,
                     ..Default::default()
                 },
-                wait: true
+                wait: true,
+                approved: None
             }))
         );
         assert_eq!(

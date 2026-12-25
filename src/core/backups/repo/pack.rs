@@ -104,12 +104,10 @@ impl<'a> Writer<'a> {
         }
         let packs = self.new_packs[c.listed..].to_vec();
         let repo = self.repo;
-        if let Some(name) = self
+        let names = self
             .rt
-            .block_on(async move { repo.write_index(packs).await })?
-        {
-            c.files.push(name);
-        }
+            .block_on(async move { repo.write_index(packs).await })?;
+        c.files.extend(names);
         c.listed = self.new_packs.len();
         c.pending = 0;
         Ok(())
@@ -239,6 +237,10 @@ pub struct Reader<'a> {
     tmp: PathBuf,
     cached: VecDeque<u32>,
     keep: usize,
+    /// Entries the walk has read, and unpacked bytes of the folders it holds now.
+    entries: u64,
+    max_entries: u64,
+    held: u64,
 }
 
 impl<'a> Reader<'a> {
@@ -250,7 +252,50 @@ impl<'a> Reader<'a> {
             tmp: tmp.to_path_buf(),
             cached: VecDeque::new(),
             keep: 8,
+            entries: 0,
+            max_entries: repo.limits.tree_entries,
+            held: 0,
         }
+    }
+
+    /// For pruning, which walks every distinct folder of all snapshots once: their number is
+    /// bounded by the index, only what is held at once still counts.
+    pub(super) fn count_no_entries(&mut self) {
+        self.max_entries = u64::MAX;
+    }
+
+    /// Before a folder of `bytes` is read and held.
+    pub(super) fn hold_tree(&mut self, bytes: u64) -> io::Result<()> {
+        self.held = self.held.saturating_add(bytes);
+        if self.held > self.repo.limits.tree_bytes {
+            return Err(super::too_large("has folders too large to read"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn count_entries(&mut self, entries: usize) -> io::Result<()> {
+        self.entries += entries as u64;
+        if self.entries > self.max_entries {
+            return Err(super::too_large("has too many files and folders"));
+        }
+        Ok(())
+    }
+
+    /// The folder `id` is dropped again (its size from the index, as when it was held).
+    pub fn release_tree(&mut self, id: &str) {
+        if let Ok(id) = super::blob_id(id)
+            && let Some(loc) = self.index.blobs.get(&id)
+        {
+            self.held = self.held.saturating_sub(u64::from(loc.raw));
+        }
+    }
+
+    pub(super) fn has(&self, id: &BlobId) -> bool {
+        self.index.blobs.contains_key(id)
+    }
+
+    pub(super) fn raw_size(&self, id: &BlobId) -> u64 {
+        self.index.blobs.get(id).map_or(0, |l| u64::from(l.raw))
     }
 
     fn pack_path(&self, n: u32) -> PathBuf {

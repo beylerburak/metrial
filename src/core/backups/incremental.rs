@@ -252,7 +252,7 @@ pub(super) async fn run(
     } else {
         Vec::new()
     };
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let tmp = tempfile::Builder::new()
         .prefix(".incr-")
         .tempdir_in(root())
@@ -454,7 +454,7 @@ pub(super) async fn stage(
     let (repo, snapshot) = repo_of(core, b).await?;
     let snap = repo.snapshot(&snapshot).await.map_err(remote)?;
     let index = repo.load_index().await.map_err(remote)?;
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let stage = tempfile::Builder::new()
         .prefix(".restore-")
         .tempdir_in(root())
@@ -483,7 +483,7 @@ pub(super) async fn stream(core: &Core, b: &Backup) -> CoreResult<tokio::fs::Fil
     let (repo, snapshot) = repo_of(core, b).await?;
     let snap = repo.snapshot(&snapshot).await.map_err(remote)?;
     let index = repo.load_index().await.map_err(remote)?;
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let scratch = tempfile::Builder::new()
         .prefix(".packs-")
         .tempdir_in(root())
@@ -615,7 +615,7 @@ async fn collect_repos(
             Err(_) if at != destinations::current_location(dest) => continue,
             Err(e) => return Err(e),
         };
-        std::fs::create_dir_all(root()).map_err(internal)?;
+        writable_root()?;
         let scratch = tempfile::Builder::new()
             .prefix(".prune-")
             .tempdir_in(root())

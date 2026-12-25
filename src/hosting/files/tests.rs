@@ -890,3 +890,60 @@ fn docker_worker_cannot_be_signalled_by_its_user() {
     // SAFETY: geteuid has no preconditions.
     assert_eq!(unsafe { libc::geteuid() }, 0);
 }
+
+/// A tar stream that claims a file of `size` bytes, whatever follows.
+fn claiming(name: &str, size: u64) -> Vec<u8> {
+    let mut h = tar::Header::new_gnu();
+    h.set_path(name).unwrap();
+    h.set_entry_type(tar::EntryType::Regular);
+    h.set_mode(0o644);
+    h.set_size(size);
+    h.set_cksum();
+    h.as_bytes().to_vec()
+}
+
+/// A tar stream that claims a long name of 1 TiB and never ends it.
+fn endless_name() -> impl Read + Send {
+    let mut h = tar::Header::new_gnu();
+    h.set_path("././@LongLink").unwrap();
+    h.set_entry_type(tar::EntryType::GNULongName);
+    h.set_size(1 << 40);
+    h.set_cksum();
+    Cursor::new(h.as_bytes().to_vec()).chain(std::io::repeat(b'a'))
+}
+
+#[test]
+fn restore_and_import_stop_at_free_disk_space_and_oversized_headers() {
+    let (tmp, files) = fixture();
+    let unlimited = Files::new(
+        &HostingConfig {
+            vhosts_root: tmp.path().into(),
+            ..HostingConfig::dev()
+        },
+        &SiteSpec {
+            domain: "a.test".into(),
+            sys_user: "m42".into(),
+            php_version: None,
+        },
+        Limits {
+            archive_bytes: u64::MAX,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    // No size limit but the disk's.
+    let big = claiming("big", 1 << 60);
+    let e = unlimited.restore_from(Cursor::new(&big), None).unwrap_err();
+    assert!(e.to_string().contains("free disk space"), "{e}");
+    let e = unlimited.import(Cursor::new(&big)).unwrap_err();
+    assert!(e.to_string().contains("free disk space"), "{e}");
+    assert!(!tmp.path().join("a.test/big").exists());
+
+    for result in [
+        files.restore_from(endless_name(), None),
+        files.import(endless_name()).map(|_| ()),
+    ] {
+        let e = result.unwrap_err();
+        assert!(e.to_string().contains("oversized"), "{e}");
+    }
+}

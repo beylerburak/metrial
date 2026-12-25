@@ -102,6 +102,7 @@ struct Site {
     kind: String,
     docroot: Option<String>,
     php_enabled: bool,
+    sys_user: String,
     /// The subscription's effective container tier.
     container_tier: String,
 }
@@ -312,7 +313,7 @@ fn mask(env: &[EnvVar]) -> Vec<EnvVar> {
 
 macro_rules! site {
     () => {
-        "SELECT d.id, d.subscription_id, d.name, d.kind, d.docroot, s.php_enabled,
+        "SELECT d.id, d.subscription_id, d.name, d.kind, d.docroot, s.php_enabled, s.sys_user,
                 CASE WHEN s.customer_id IS NOT NULL
                           AND COALESCE(s.container_tier, p.container_tier) = 'trusted'
                      THEN 'standard'
@@ -361,15 +362,18 @@ fn status_view(s: host::AppStatus, live: bool) -> AppStatus {
     }
 }
 
-/// Live status of units: (domain, process).
-async fn statuses(core: &Core, units: Vec<(String, Option<String>)>) -> CoreResult<Vec<AppStatus>> {
+/// Live status of units: (user, domain, process).
+async fn statuses(
+    core: &Core,
+    units: Vec<(String, String, Option<String>)>,
+) -> CoreResult<Vec<AppStatus>> {
     let (cfg, hosting) = (core.systemd.clone(), core.host());
     blocking("reading the app status failed", move || {
         units
             .iter()
-            .map(|(d, p)| {
+            .map(|(user, d, p)| {
                 hosting
-                    .app_status(d, p.as_deref())
+                    .app_status(user, d, p.as_deref())
                     .map(|s| status_view(s, cfg.enabled))
             })
             .collect()
@@ -389,11 +393,16 @@ async fn views(
     let mut units = Vec::new();
     for (d, s, _, procs) in &items {
         if s.is_app() {
-            units.push((d.name.clone(), None));
+            units.push((d.sys_user.clone(), d.name.clone(), None));
         }
         // Extra processes run only under node.
         if s.is_node() {
-            units.extend(procs.iter().map(|p| (d.name.clone(), Some(p.name.clone()))));
+            let (user, domain) = (&d.sys_user, &d.name);
+            units.extend(
+                procs
+                    .iter()
+                    .map(|p| (user.clone(), domain.clone(), Some(p.name.clone()))),
+            );
         }
     }
     let mut live = statuses(core, units).await?.into_iter();
@@ -501,14 +510,14 @@ pub async fn logs(core: &Core, domain_id: i64, lines: Option<usize>) -> CoreResu
     let d = site(&mut conn, domain_id).await?;
     let (s, _) = settings(&mut conn, &d).await?;
     drop(conn);
-    let (hosting, name) = (core.host(), d.name.clone());
+    let (hosting, name, user) = (core.host(), d.name.clone(), d.sys_user.clone());
     let n = lines.unwrap_or(200).clamp(1, 1000);
     let is_container = s.is_container();
     let lines = blocking("reading the app log failed", move || {
         if is_container {
             hosting.container_logs(&name, n)
         } else {
-            hosting.app_logs(&name, None, n)
+            hosting.app_logs(&user, &name, None, n)
         }
     })
     .await?;
@@ -548,10 +557,11 @@ async fn install(core: &Core, owner: &Owner, spec: AppSpecWire, run: bool) -> Co
     slice::ensure(core, owner).await?;
     let hosting = core.host();
     blocking("installing the app service failed", move || {
-        let (domain, process) = (spec.domain.clone(), spec.process.clone());
+        let (user, domain) = (spec.user.clone(), spec.domain.clone());
+        let process = spec.process.clone();
         hosting.app_install(spec, run)?;
         if !run {
-            hosting.app_running(&domain, process.as_deref(), false)?;
+            hosting.app_running(&user, &domain, process.as_deref(), false)?;
         }
         Ok(())
     })
@@ -761,12 +771,13 @@ pub(crate) async fn sync(
             .chain(containers.iter().map(|(d, _, _)| d.name.clone()))
             .collect();
         let procs = process_units(&apps);
+        let user = owner.sys_user.clone();
         return blocking("stopping apps failed", move || {
             for domain in &domains {
-                hosting.app_running(domain, None, false)?;
+                hosting.app_running(&user, domain, None, false)?;
             }
             for (domain, p) in &procs {
-                hosting.app_running(domain, Some(p), false)?;
+                hosting.app_running(&user, domain, Some(p), false)?;
             }
             Ok(())
         })
@@ -813,11 +824,12 @@ pub(crate) async fn teardown(
     let stacks = crate::core::stacks::ids_of(conn, subscription_id).await?;
     let hosting = core.host();
     blocking("removing apps failed", move || {
+        let owner = user.as_deref().unwrap_or_default();
         for (domain, p) in &procs {
-            hosting.app_remove(domain, Some(p))?;
+            hosting.app_remove(owner, domain, Some(p))?;
         }
         for domain in &domains {
-            hosting.app_remove(domain, None)?;
+            hosting.app_remove(owner, domain, None)?;
         }
         for id in stacks {
             hosting.stack_remove(id)?;
@@ -844,10 +856,17 @@ pub(crate) async fn remove_domain(
         .into_iter()
         .map(|p| p.name)
         .collect();
-    processes::halt_all(core, name, names, true).await?;
+    let user: String = sqlx::query_scalar(
+        "SELECT s.sys_user FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
+          WHERE d.id = $1",
+    )
+    .bind(domain_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    processes::halt_all(core, &user, name, names, true).await?;
     let (hosting, name) = (core.host(), name.to_string());
     blocking("removing the app failed", move || {
-        hosting.app_remove(&name, None)
+        hosting.app_remove(&user, &name, None)
     })
     .await
 }

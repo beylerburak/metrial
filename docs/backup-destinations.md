@@ -86,7 +86,7 @@ Restic compatibility is therefore not offered. Disaster recovery uses the metria
 repo/config              encrypted JSON {version, id, chunker: {min, avg, max}, created}
 repo/keys/<id>           JSON {kdf: "argon2id", m, t, p, salt, data: <master key sealed with the password key>}
 repo/data/<pack id>      packs: encrypted blobs back to back
-repo/index/<id>          encrypted JSON [{pack, blobs: [{id, type, offset, length, raw}]}]
+repo/index/<id>          encrypted JSON {packs: [{id, blobs: [{id, t, o, l, r}]}]}, 500,000 blobs at most
 repo/snapshots/<id>      encrypted JSON {time, tree, subscription, domain, content, stats, manifest}
 ```
 
@@ -110,8 +110,16 @@ repo/snapshots/<id>      encrypted JSON {time, tree, subscription, domain, conte
   (dumps), `mail/<address>/` (each Maildir, read as `vmail`; Dovecot's index, log and quota
   files are skipped, `dovecot-uidlist` is kept so IMAP UIDs survive a restore), `manifest.json`
   (the same redacted manifest as archives).
+- **Limits.** A repository may be the customer's and they have its recovery key, so it is refused
+  beyond: 8 key files read and 3 keys derived (metrial's own is named after the recovery key and
+  comes first); 1,000,000 objects in a folder; 10,000 index files, 4 GiB unpacked, 28 million
+  blob records, 7 million distinct blobs (about 450 MB of memory), 256 MiB per blob; 20,000
+  snapshots of at most 1 MiB, 32 MiB together; 10 million entries in one walk over a snapshot
+  (a restore takes at most 1,000,000 files) and 384 MiB of folder listings held at once. A
+  folder too large to be read back (256 MiB of listing, about 1.5 million entries) fails the
+  backup instead of being written.
 - A run loads every index (the set of known blob ids, about 40 bytes per blob in memory), reads
-  the stream, uploads only new blobs, then writes one index and the snapshot. Unreferenced data
+  the stream, uploads only new blobs, then writes the index and the snapshot. Unreferenced data
   from a failed run is removed by the next prune.
 - Retention removes runs (for snapshots: deletes the snapshot object) before and after each
   scheduled run. Garbage collection (`metrial backup prune`, `POST

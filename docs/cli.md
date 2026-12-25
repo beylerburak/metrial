@@ -398,7 +398,7 @@ Admin only. Sources are reached over SSH; see [import.md](import.md) for the wor
 ```sh
 metrial import plesk connect --host <host> [--jump user@host[:port]] [--private-key-file <file>] | test | sources | remove --yes   # admin, [import.md](import.md)
 metrial import plesk discover [--cached] | plan <domain> [--customer ..] [--plan ..] [--no-files|--no-databases|--no-mail]
-metrial import plesk run <domain>... [--wait] | status [<run>] | cancel <run> | resume <run> [--wait]
+metrial import plesk run <domain>... [--wait] [--approved <digest>] | status [<run>] | cancel <run> | resume <run> [--wait]
 ```
 
 The matching HTTP endpoints (`/api/import/...`) are listed in the Domains and SSL table above.

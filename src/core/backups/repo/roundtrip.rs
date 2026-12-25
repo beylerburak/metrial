@@ -232,3 +232,43 @@ async fn interrupted_backup_resumes_from_checkpoints() {
     .await
     .unwrap();
 }
+
+/// Offline extraction (run by root in disaster recovery): the whole snapshot into new folders,
+/// nothing through a link somebody else could have made.
+#[tokio::test(flavor = "multi_thread")]
+async fn extraction_creates_new_files_and_follows_no_shared_link() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::Local(dir.path().to_path_buf());
+    let repo = Repo::init(store, "secret", TEST_KDF).await.unwrap();
+    let tmpp = tmp.path().to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let (id, _) = backup(&repo, home_tar(&[("a/b.txt", b"content".to_vec())]), &tmpp);
+        let rt = tokio::runtime::Handle::current();
+        let tree = rt.block_on(repo.snapshot(&id)).unwrap().tree;
+        let index = rt.block_on(repo.load_index()).unwrap();
+        let top = tmpp.canonicalize().unwrap();
+        let mut r = Reader::new(&repo, &index, rt, &top);
+        let count = extract_to_dir(&mut r, &tree, &top.join("out")).unwrap();
+        assert!(count >= 1);
+        let found = std::process::Command::new("grep")
+            .args(["-rl", "content"])
+            .arg(top.join("out"))
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&found.stdout).contains("a/b.txt"));
+        // Again into the same folder: nothing that exists is reused.
+        assert!(extract_to_dir(&mut r, &tree, &top.join("out")).is_err());
+
+        std::fs::create_dir(top.join("outside")).unwrap();
+        std::fs::create_dir(top.join("shared")).unwrap();
+        std::fs::set_permissions(top.join("shared"), std::fs::Permissions::from_mode(0o777))
+            .unwrap();
+        symlink(top.join("outside"), top.join("shared/link")).unwrap();
+        assert!(extract_to_dir(&mut r, &tree, &top.join("shared/link/out")).is_err());
+        assert_eq!(std::fs::read_dir(top.join("outside")).unwrap().count(), 0);
+    })
+    .await
+    .unwrap();
+}

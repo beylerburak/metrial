@@ -2,29 +2,14 @@
 //! disk (twice for MariaDB/MySQL, whose dumps are copied without their definer clauses), so a
 //! test first looks at the free space, and the staging stops at what that allows instead of
 //! filling the disk of every site on the server.
+use crate::hosting::space::RESERVE;
+pub(in crate::core::backups) use crate::hosting::space::{free_bytes, restore_budget};
 use std::cell::Cell;
-use std::ffi::CString;
 use std::io::{self, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-
-/// Free space always left alone.
-const RESERVE: u64 = 1 << 30;
 
 /// Below this much usable space beyond the reserve a test does not start.
 const MIN_BUDGET: u64 = 256 << 20;
-
-/// Bytes available to unprivileged writers on the filesystem holding `dir`.
-pub(in crate::core::backups) fn free_bytes(dir: &Path) -> io::Result<u64> {
-    let path = CString::new(dir.as_os_str().as_bytes())
-        .map_err(|_| io::Error::other("invalid backup folder path"))?;
-    // SAFETY: `path` is a valid C string and `st` a properly sized out-parameter.
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
-}
 
 /// How many bytes of dumps may be staged given `free` bytes: half of what is left after the
 /// reserve (the second copy takes the other half). `None` when there is too little to test.
@@ -62,12 +47,6 @@ pub(super) fn too_large(budget: u64) -> io::Error {
         "the database dumps are larger than the free disk space allows for a restore test ({} at most)",
         human(budget)
     ))
-}
-
-/// What a restore or an archive download may put on a disk with `free` bytes free: all of it
-/// but a margin, so that it never fills the disk of every site on the server.
-pub(in crate::core::backups) fn restore_budget(free: u64) -> u64 {
-    free - RESERVE.min(free / 10)
 }
 
 /// A writer that stops at what is left of a budget shared by all the files of one restore.
@@ -114,13 +93,6 @@ mod tests {
     }
 
     #[test]
-    fn a_restore_leaves_a_margin() {
-        assert_eq!(restore_budget(0), 0);
-        assert_eq!(restore_budget(1000), 900);
-        assert_eq!(restore_budget(100 << 30), 99 << 30);
-    }
-
-    #[test]
     fn files_of_one_restore_share_the_budget() {
         let left = Cell::new(10);
         let mut a = Capped::new(Vec::new(), &left);
@@ -130,13 +102,6 @@ mod tests {
         let full = b.write_all(b"5").unwrap_err();
         assert_eq!(full.kind(), io::ErrorKind::StorageFull);
         assert_eq!(b.inner, b"1234");
-    }
-
-    #[test]
-    fn free_space_of_a_real_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(free_bytes(dir.path()).unwrap() > 0);
-        assert!(free_bytes(&dir.path().join("missing")).is_err());
     }
 
     #[test]

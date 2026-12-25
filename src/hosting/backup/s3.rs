@@ -549,7 +549,10 @@ impl S3 {
         };
         let mut out = Vec::new();
         let mut token: Option<String> = None;
+        let mut pages = 0;
         loop {
+            pages += 1;
+            super::within_listing(out.len(), pages)?;
             let mut q = vec![("list-type", "2".to_string()), ("prefix", prefix.clone())];
             if let Some(t) = &token {
                 q.push(("continuation-token", t.clone()));
@@ -562,6 +565,7 @@ impl S3 {
                     out.push((rel.to_string(), size));
                 }
             }
+            super::within_listing(out.len(), pages)?;
             if xml.contains("<IsTruncated>true</IsTruncated>") {
                 token = Some(xml_tag(&xml, "NextContinuationToken")?);
             } else {
@@ -639,6 +643,32 @@ mod tests {
             }
         });
         S3::new(cfg(&endpoint)).unwrap()
+    }
+
+    /// A bucket whose owner says every listing page is the first of more.
+    #[tokio::test]
+    async fn a_listing_that_never_ends_is_given_up() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in listener.incoming() {
+                let Ok(mut c) = c else { return };
+                let _ = c.read(&mut [0u8; 4096]);
+                let body = "<ListBucketResult><IsTruncated>true</IsTruncated>\
+                            <NextContinuationToken>again</NextContinuationToken></ListBucketResult>";
+                let _ = c.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        let s3 = S3::new(cfg(&endpoint)).unwrap();
+        let e = s3.list_objects("data").await.unwrap_err();
+        assert!(e.to_string().contains("more objects"), "{e}");
     }
 
     #[tokio::test]

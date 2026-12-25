@@ -2,12 +2,14 @@
 mod archive;
 pub mod destinations;
 mod drill;
+mod identity;
 pub mod oauth;
 pub mod repo;
 mod restore;
 pub mod store;
 pub use archive::create;
 pub(crate) use archive::{RunOptions, create_with};
+pub use identity::leave_root;
 pub mod panel;
 #[cfg(test)]
 mod panel_access_tests;
@@ -127,10 +129,7 @@ mod root_tests {
 pub fn archive_path(id: i64) -> PathBuf {
     root().join(format!("{id}.tar.zst"))
 }
-/// The backup folder belongs to the web user (`metrial`, mode 0700); a file or folder that the
-/// root CLI creates in it is handed to that owner, so the web process can read, download and
-/// delete archives made from the shell. A no-op for everyone but root, and when root itself
-/// owns the folder.
+/// The backup folder belongs to the web user (`metrial`, mode 0700).
 fn folder_owner() -> Option<(u32, u32)> {
     use std::os::unix::fs::MetadataExt;
     if unsafe { libc::geteuid() } != 0 {
@@ -139,19 +138,16 @@ fn folder_owner() -> Option<(u32, u32)> {
     let m = std::fs::metadata(root()).ok()?;
     (m.uid() != 0).then(|| (m.uid(), m.gid()))
 }
-fn hand_over_file(file: &std::fs::File) {
-    if let Some((uid, gid)) = folder_owner() {
-        let _ = std::os::unix::fs::fchown(file, Some(uid), Some(gid));
-    }
+
+/// The backup folder, ready for staging files: created when missing, never used by root when it
+/// is the panel user's (see [`identity`]).
+fn writable_root() -> CoreResult<PathBuf> {
+    identity::refuse_root().map_err(internal)?;
+    let root = root();
+    std::fs::create_dir_all(&root).map_err(internal)?;
+    Ok(root)
 }
-fn hand_over_dir(path: &std::path::Path) {
-    if let Some(owner) = folder_owner()
-        && let Ok(path) = std::path::absolute(path)
-        && let Ok((folder, _)) = store::walk_trusted(&path, 0)
-    {
-        store::give_root_folder(&folder, owner);
-    }
-}
+
 fn internal(e: impl std::fmt::Display) -> CoreError {
     CoreError::Internal(e.to_string())
 }
@@ -271,7 +267,7 @@ async fn fetch(core: &Core, b: &Backup) -> CoreResult<tokio::fs::File> {
             .await
             .map_err(internal);
     }
-    std::fs::create_dir_all(root()).map_err(internal)?;
+    writable_root()?;
     let max = download_limit(b.size_bytes, room()?)?;
     // The folder goes away at once; the open file stays readable until it is closed.
     let tmp = tempfile::tempdir_in(root()).map_err(internal)?;
@@ -338,6 +334,8 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64, force: bool) -> CoreRes
     log.set_target("backup", id);
     let result = async {
         access::backup(core, actor, id).await?;
+        // Before anything is removed anywhere: this ends by removing files in the backup folder.
+        identity::refuse_root().map_err(internal)?;
         let b = get(core, id).await?;
         let _lock = lock(core, b.subscription_id).await?;
         log.set_subscription(b.subscription_id);
@@ -451,10 +449,11 @@ async fn stage_archive(
     // Measured with the downloaded copy already on the disk.
     let budget = room()?;
     let sel = sel.clone();
+    let root = writable_root()?;
     super::blocking("read backup", move || {
         let stage = tempfile::Builder::new()
             .prefix(".restore-")
-            .tempdir_in(root())?;
+            .tempdir_in(root)?;
         unpack(source, stage.path(), &sel, budget)?;
         Ok(stage)
     })
@@ -471,7 +470,7 @@ fn unpack(
     budget: u64,
 ) -> std::io::Result<()> {
     let left = std::cell::Cell::new(budget);
-    let mut tar = tar::Archive::new(zstd::Decoder::new(source)?);
+    let mut tar = crate::hosting::tarbound::Archive::new(zstd::Decoder::new(source)?);
     let mut homes = 0;
     for entry in tar.entries()? {
         let mut e = entry?;

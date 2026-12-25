@@ -217,6 +217,7 @@ pub(super) async fn install_all(
 /// Stops (`remove = false`) or removes the units of the given processes.
 pub(super) async fn halt_all(
     core: &Core,
+    user: &str,
     domain: &str,
     names: Vec<String>,
     remove: bool,
@@ -224,13 +225,13 @@ pub(super) async fn halt_all(
     if names.is_empty() {
         return Ok(());
     }
-    let (hosting, domain) = (core.host(), domain.to_string());
+    let (hosting, domain, user) = (core.host(), domain.to_string(), user.to_string());
     blocking("stopping the processes failed", move || {
         for n in &names {
             if remove {
-                hosting.app_remove(&domain, Some(n))?;
+                hosting.app_remove(&user, &domain, Some(n))?;
             } else {
-                hosting.app_running(&domain, Some(n), false)?;
+                hosting.app_running(&user, &domain, Some(n), false)?;
             }
         }
         Ok(())
@@ -547,7 +548,7 @@ async fn remove_process(
         .bind(p.id)
         .execute(&mut *tx)
         .await?;
-    halt_all(core, &d.name, vec![p.name.clone()], true).await?;
+    halt_all(core, &owner.sys_user, &d.name, vec![p.name.clone()], true).await?;
     domains::sync(core, &mut tx, owner.id, &owner.status).await?;
     tx.commit().await?;
     Ok(())
@@ -587,16 +588,17 @@ async fn control(
         .execute(&mut *tx)
         .await?;
     if verb == Verb::Stop {
-        halt_all(core, &d.name, vec![p.name.clone()], false).await?;
+        halt_all(core, &owner.sys_user, &d.name, vec![p.name.clone()], false).await?;
     } else {
         // Units may be missing (restored database, manual cleanup): rewrite them first.
         let spec = spec(&owner, &d.name, &site, &p)?;
         crate::core::slice::ensure(core, &owner).await?;
         let (hosting, restart) = (core.host(), verb == Verb::Restart);
         blocking("starting the process failed", move || {
-            let (domain, process) = (spec.domain.clone(), spec.process.clone());
+            let (user, domain) = (spec.user.clone(), spec.domain.clone());
+            let process = spec.process.clone();
             hosting.app_install(spec, restart)?;
-            hosting.app_running(&domain, process.as_deref(), true)
+            hosting.app_running(&user, &domain, process.as_deref(), true)
         })
         .await?;
     }
@@ -678,10 +680,10 @@ pub async fn process_logs(
     let procs = load(&mut conn, d.id).await?;
     drop(conn);
     let name = find(&procs, name)?.name.clone();
-    let (hosting, domain) = (core.host(), d.name.clone());
+    let (hosting, domain, user) = (core.host(), d.name.clone(), d.sys_user.clone());
     let n = lines.unwrap_or(200).clamp(1, 1000);
     let lines = blocking("reading the process log failed", move || {
-        hosting.app_logs(&domain, Some(&name), n)
+        hosting.app_logs(&user, &domain, Some(&name), n)
     })
     .await?;
     Ok(AppLogs {

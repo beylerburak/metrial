@@ -69,7 +69,7 @@ fn app_service_runs_sandboxed_and_restarts() {
     assert_eq!(page.trim(), "from-app");
 
     // Status: active, pid, memory, uptime.
-    let st = status(cfg, DOMAIN, None).unwrap();
+    let st = status(cfg, DOMAIN, None, "m1").unwrap();
     assert!(st.installed && st.is_running(), "{st:?}");
     let pid = st.pid.expect("main pid");
     assert!(st.memory_bytes.is_some_and(|m| m > 0));
@@ -99,7 +99,7 @@ fn app_service_runs_sandboxed_and_restarts() {
     assert_eq!(b.out(&format!("stat -c %U {HOME}/started-marker")), "m1");
 
     // Sandbox: no writes outside the home, other homes hidden, env arrives intact.
-    let log = logs(cfg, DOMAIN, None, 100).unwrap().join("\n");
+    let log = logs(cfg, DOMAIN, None, "m1", 100).unwrap().join("\n");
     assert!(log.contains("write-denied"), "{log}");
     assert!(!log.contains("write-escaped"));
     assert!(log.contains("homes: 0"), "{log}");
@@ -117,18 +117,21 @@ fn app_service_runs_sandboxed_and_restarts() {
     // Restarts after a crash.
     b.sh("pkill -9 -u m1 python3");
     b.wait("restart after crash", 30, || {
-        let s = status(cfg, DOMAIN, None).unwrap();
+        let s = status(cfg, DOMAIN, None, "m1").unwrap();
         (s.is_running() && s.pid != Some(pid) && s.restarts >= 1).then_some(())
     });
     b.wait("http after crash", 30, || http(&b, port, "/index.html"));
 
     // Stop / start / restart.
-    stop(cfg, DOMAIN, None).unwrap();
-    assert_eq!(status(cfg, DOMAIN, None).unwrap().active_state, "inactive");
+    stop(cfg, DOMAIN, None, "m1").unwrap();
+    assert_eq!(
+        status(cfg, DOMAIN, None, "m1").unwrap().active_state,
+        "inactive"
+    );
     assert!(http(&b, port, "/").is_none());
-    start(cfg, DOMAIN, None).unwrap();
+    start(cfg, DOMAIN, None, "m1").unwrap();
     b.wait("http after start", 30, || http(&b, port, "/index.html"));
-    restart(cfg, DOMAIN, None).unwrap();
+    restart(cfg, DOMAIN, None, "m1").unwrap();
     b.wait("http after restart", 30, || http(&b, port, "/index.html"));
 
     // Update: new command and port; the unit is rewritten and restarted.
@@ -143,8 +146,8 @@ fn app_service_runs_sandboxed_and_restarts() {
     assert!(http(&b, port, "/").is_none());
 
     // Remove: stopped, files gone.
-    remove(cfg, DOMAIN, None).unwrap();
-    assert!(!status(cfg, DOMAIN, None).unwrap().installed);
+    remove(cfg, DOMAIN, None, "m1").unwrap();
+    assert!(!status(cfg, DOMAIN, None, "m1").unwrap().installed);
     assert!(http(&b, port2, "/").is_none());
     assert!(!env_path.exists());
 }
