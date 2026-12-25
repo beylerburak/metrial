@@ -7,6 +7,10 @@
 //! Every adapter checks before it calls a core read, and core writes check again, so a
 //! missing adapter rule cannot open a hole. Records of other customers answer `NotFound`
 //! (their existence is not revealed); admin-only operations answer `Forbidden`.
+//!
+//! One exception to "staff reach every record": the panel's own disaster-recovery snapshots
+//! (backups of subscription [`PANEL_SUBSCRIPTION`]) hold the panel database and master key, so
+//! only admins may reach them ([`panel_data`], applied here to every backup addressed by id).
 
 use super::{Actor, Core, CoreError, CoreResult};
 
@@ -98,6 +102,19 @@ impl Target {
     }
 }
 
+/// The `subscription_id` of the panel's own backups. No subscription has this id.
+pub const PANEL_SUBSCRIPTION: i64 = 0;
+
+/// What belongs to the panel itself (by its `subscription_id`) is the admin's alone; every real
+/// subscription passes here (ownership is [`check`]'s job).
+pub fn panel_data(actor: &Actor, subscription_id: i64) -> CoreResult<()> {
+    if subscription_id == PANEL_SUBSCRIPTION {
+        require_admin(actor)
+    } else {
+        Ok(())
+    }
+}
+
 /// Admin-only operations (plans, customers, users, tokens, server, subscription lifecycle).
 pub fn require_admin(actor: &Actor) -> CoreResult<()> {
     if actor.is_admin() {
@@ -127,9 +144,21 @@ pub fn deny_staff(actor: &Actor) -> CoreResult<()> {
 }
 
 /// Ok when `actor` may reach `target`. Operators (admins and staff) pass without a query
-/// (the operation itself reports a missing record); a customer gets `NotFound` for anything
-/// not theirs.
+/// (the operation itself reports a missing record), except that a backup is looked up for
+/// staff, to keep the panel's own from them; a customer gets `NotFound` for anything not theirs.
 pub async fn check(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
+    if let Target::Backup(id) = target
+        && actor.is_staff()
+    {
+        let owner: Option<i64> =
+            sqlx::query_scalar("SELECT subscription_id FROM backups WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&core.db)
+                .await?;
+        if let Some(subscription_id) = owner {
+            panel_data(actor, subscription_id)?;
+        }
+    }
     let Some(customer_id) = actor.customer_scope() else {
         return Ok(());
     };
@@ -308,6 +337,12 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        // A backup is looked up for staff (it may be the panel's), so without a database
+        // the check fails closed. Admins still need none.
+        assert!(backup(&core, &staff, 1).await.is_err());
+        assert!(backup(&core, &Actor::Cli, 1).await.is_ok());
+        assert!(panel_data(&staff, 1).is_ok() && panel_data(&Actor::Cli, 0).is_ok());
+        assert_eq!(panel_data(&staff, 0), Err(CoreError::forbidden()));
         // A customer check does query (and fails here, never passes).
         assert!(subscription(&core, &customer(), 1).await.is_err());
     }

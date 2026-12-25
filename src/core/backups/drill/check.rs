@@ -25,9 +25,6 @@ fn remote(e: io::Error) -> CoreError {
     CoreError::conflict(e.to_string())
 }
 
-/// Longest directory nesting accepted in a snapshot tree.
-const MAX_DEPTH: usize = 512;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Files,
@@ -93,7 +90,7 @@ impl<'i> Walk<'i> {
         dir: &str,
         depth: usize,
     ) -> io::Result<()> {
-        if depth > MAX_DEPTH {
+        if depth > repo::tree::MAX_TREE_DEPTH {
             return Err(repo::err("the backup has folders nested too deeply"));
         }
         for n in repo::tree::read_tree(r, id)? {

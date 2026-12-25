@@ -237,8 +237,10 @@ What it **cannot** do:
 - write or read arbitrary files: configs are rendered by the helper from typed values into fixed
   folders (`/etc/nginx/metrial.d`, PHP pool folders, `/etc/systemd/system/metrial-*`,
   `/etc/metrial/mail`, the TLS store), customer files are only touched as the customer;
-- read TLS private keys, the ACME account key, `/etc/shadow`, root's files, other services'
-  configuration or the system journal (logs come through narrow helper requests);
+- read `/etc/shadow`, root's files, other services' configuration or the system journal (logs
+  come through narrow helper requests). `/etc/metrial` and the certificate store (TLS private
+  keys and the ACME account key included) are **not** out of its reach: it cannot open them
+  itself, but `panel.export_state` hands it a copy of both (see above);
 - load kernel firewall rules other than the panel's rendered `inet metrial` and
   `inet metrial_loopback` tables;
 - change `sshd`, PAM, sudoers, cron, systemd units outside `metrial-*`, or the panel binary.

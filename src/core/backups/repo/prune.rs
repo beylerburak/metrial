@@ -2,7 +2,7 @@
 //! blob are deleted, packs with more than half unused bytes are rewritten, and the indexes are
 //! replaced by one. The caller holds the subscription's backup lock (no concurrent writer).
 use super::pack::{Reader, Writer};
-use super::tree::read_tree;
+use super::tree::{read_tree, within_depth};
 use super::{BlobId, IndexBlob, IndexPack, Repo, blob_id, hex};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -27,13 +27,19 @@ impl PruneStats {
     }
 }
 
-fn mark(r: &mut Reader, id: &str, used: &mut HashSet<BlobId>) -> io::Result<()> {
+pub(super) fn mark(
+    r: &mut Reader,
+    id: &str,
+    used: &mut HashSet<BlobId>,
+    depth: usize,
+) -> io::Result<()> {
+    within_depth(depth)?;
     if !used.insert(blob_id(id)?) {
         return Ok(()); // a shared subtree is walked once
     }
     for n in read_tree(r, id)? {
         if let Some(sub) = &n.subtree {
-            mark(r, sub, used)?;
+            mark(r, sub, used, depth + 1)?;
         }
         for c in &n.content {
             used.insert(blob_id(c)?);
@@ -50,7 +56,7 @@ pub fn prune(repo: &Repo, rt: Handle, tmp: &Path) -> io::Result<PruneStats> {
     {
         let mut reader = Reader::new(repo, &index, rt.clone(), tmp);
         for (_, s) in &snapshots {
-            mark(&mut reader, &s.tree, &mut used)?;
+            mark(&mut reader, &s.tree, &mut used, 0)?;
         }
     }
     let stored: HashMap<String, u64> = rt.block_on(repo.store.list("data"))?.into_iter().collect();

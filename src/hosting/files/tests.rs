@@ -734,3 +734,14 @@ fn skipped_list_is_capped_and_formatted() {
     s.add(Path::new(&"x".repeat(1000)));
     assert_eq!(s.paths[0].len(), 256);
 }
+#[test]
+fn a_backup_takes_no_path_a_restore_would_refuse() {
+    let (_t, f) = fixture();
+    let deepest = vec!["d"; MAX_DEPTH].join("/");
+    f.create_dir_all(&deepest).unwrap();
+    let mut tar = Vec::new();
+    f.backup_to(&mut tar, &[]).unwrap();
+    f.restore_from(&tar[..], None).unwrap();
+    f.create_dir(&format!("{deepest}/d")).unwrap();
+    assert!(f.backup_to(Vec::new(), &[]).is_err());
+}

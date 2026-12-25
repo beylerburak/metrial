@@ -43,6 +43,13 @@ impl ReservedNames {
         })
     }
 
+    /// Without a mail migration's aliases: the old server's host name may well be a domain
+    /// that is being imported or restored.
+    fn server_only(mut self) -> Self {
+        self.mail_aliases.clear();
+        self
+    }
+
     pub(crate) fn check(&self, names: &[String]) -> CoreResult<()> {
         for name in names {
             let pattern = normalize(name);
@@ -67,12 +74,24 @@ impl ReservedNames {
     }
 }
 
-pub(crate) async fn check_domain(core: &Core, name: &str, www: bool) -> CoreResult<()> {
+/// Refuses a new domain on a name the server itself answers on (it would take over, or
+/// break, the panel's own virtual host). Imports and restores pass `mail_aliases = false`.
+pub(crate) async fn check_domain(
+    core: &Core,
+    name: &str,
+    www: bool,
+    mail_aliases: bool,
+) -> CoreResult<()> {
     let mut names = vec![name.to_string()];
     if www {
         names.push(format!("www.{name}"));
     }
-    ReservedNames::load(core).await?.check(&names)
+    let reserved = ReservedNames::load(core).await?;
+    if mail_aliases {
+        reserved.check(&names)
+    } else {
+        reserved.server_only().check(&names)
+    }
 }
 
 #[cfg(test)]
@@ -108,6 +127,17 @@ mod tests {
         ] {
             assert!(reserved.check(&[name.into()]).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn recovery_ignores_mail_aliases_but_not_server_names() {
+        let reserved = ReservedNames {
+            server: vec!["panel.example.com".into()],
+            mail_aliases: vec!["old.example.net".into()],
+        }
+        .server_only();
+        assert!(reserved.check(&["old.example.net".into()]).is_ok());
+        assert!(reserved.check(&["panel.example.com".into()]).is_err());
     }
 
     #[test]

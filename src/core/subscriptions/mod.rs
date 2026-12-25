@@ -258,9 +258,7 @@ async fn open(
         return Err(CoreError::invalid("invalid domain"));
     }
     let www = crate::hosting::apex::default_www(&domain);
-    if check_reservation {
-        super::domains::reservation::check_domain(core, &domain, www).await?;
-    }
+    super::domains::reservation::check_domain(core, &domain, www, check_reservation).await?;
     let php_enabled = s.php_enabled.unwrap_or(true);
     let starts_at = s.starts_at.unwrap_or_else(today);
     term::validate(starts_at, s.ends_at)?;

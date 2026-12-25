@@ -39,6 +39,11 @@ impl From<zip::result::ZipError> for FilesError {
     }
 }
 
+/// Most components a path may have: what the file engine lists, copies, backs up and restores,
+/// and what bounds the recursion over a backup repository's trees. Real sites (nested
+/// `node_modules` included) stay far below it.
+pub const MAX_DEPTH: usize = 128;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Limits {
     pub text_bytes: u64,
@@ -54,7 +59,7 @@ impl Default for Limits {
             upload_bytes: 10 * 1024 * 1024 * 1024,
             archive_bytes: 1024 * 1024 * 1024,
             entries: 100_000,
-            depth: 128,
+            depth: MAX_DEPTH,
         }
     }
 }

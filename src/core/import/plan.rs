@@ -173,6 +173,42 @@ pub struct ImportPlan {
     /// An earlier run left a subscription behind: the run continues it.
     pub resume_subscription: Option<i64>,
     pub ready: bool,
+    /// [`source_digest`] of the inventory this plan was made from.
+    #[serde(default)]
+    pub source_digest: String,
+}
+
+/// Identifies what a run would create from `inv`. Sizes, secrets, the certificate's text and
+/// the notes are left out: they change, or are only read by a run, without changing that. So is
+/// the order of lists, which the source does not promise.
+pub fn source_digest(inv: &Inventory) -> String {
+    use sha2::Digest;
+    let mut inv = inv.clone();
+    inv.files_bytes = 0;
+    inv.databases_bytes = 0;
+    inv.unsupported.clear();
+    inv.certificate = inv.certificate.map(|_| String::new());
+    // Passwords are not serialized at all.
+    for mailbox in inv.mail.iter_mut().flat_map(|m| &mut m.mailboxes) {
+        mailbox.size_bytes = None;
+    }
+    let mut value = serde_json::to_value(&inv).expect("an inventory is plain data");
+    sort_lists(&mut value);
+    sha2::Sha256::digest(value.to_string().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn sort_lists(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Array(items) => {
+            items.iter_mut().for_each(sort_lists);
+            items.sort_by_cached_key(ToString::to_string);
+        }
+        serde_json::Value::Object(map) => map.values_mut().for_each(sort_lists),
+        _ => {}
+    }
 }
 
 fn item(step: &str, action: &str, label: impl Into<String>, detail: Option<String>) -> PlanItem {
@@ -602,6 +638,7 @@ pub fn build(
         cron_jobs: inv.cron.len(),
     };
     ImportPlan {
+        source_digest: source_digest(inv),
         source_id,
         key: inv.key.clone(),
         ready: conflicts.is_empty(),
@@ -846,6 +883,46 @@ mod tests {
             mysql_enabled: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_digest_follows_what_would_be_created() {
+        let base = inv();
+        let digest = source_digest(&base);
+        // What a run reads differently, or what only changes size, is the same import.
+        let mut same = base.clone();
+        same.files_bytes += 1;
+        same.databases_bytes += 1;
+        same.unsupported.push("a note".into());
+        same.mail[0].mailboxes[0].size_bytes = Some(9);
+        same.mail[0].mailboxes[0].password = Some("secret".into());
+        same.mail[0].mailboxes[0].password_problem = Some("none".into());
+        assert_eq!(source_digest(&same), digest);
+        let changes: [fn(&mut Inventory); 4] = [
+            |i| i.databases.push(i.databases[0].clone()),
+            |i| i.mail[0].mailboxes[0].forwards[0] = "other@y.test".into(),
+            |i| i.domains[0].name = "panel.example".into(),
+            |i| {
+                i.cron.push(crate::core::import::model::SourceCron {
+                    schedule: "* * * * *".into(),
+                    command: "true".into(),
+                })
+            },
+        ];
+        for change in changes {
+            let mut other = base.clone();
+            change(&mut other);
+            assert_ne!(source_digest(&other), digest);
+        }
+        let mut two = base.clone();
+        two.domains.push(SourceDomain {
+            name: "a.example".into(),
+            kind: DomainKind::Alias,
+            docroot: None,
+        });
+        let mut reordered = two.clone();
+        reordered.domains.reverse();
+        assert_eq!(source_digest(&two), source_digest(&reordered));
     }
 
     #[test]

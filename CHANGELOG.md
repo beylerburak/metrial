@@ -203,6 +203,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stay as plain customer files and are never opened by root again. See
   [privilege-separation.md](docs/privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)
   for the audit of every other place root touches a home.
+- The panel's own disaster-recovery snapshots are for admins only. Staff could reach them like a
+  subscription's backups; download, removal, the recovery key, pruning and MCP now refuse, and
+  staff no longer see them in backup lists or the action log.
+- A crafted compose file could crash the panel through deeply nested variable defaults. Nesting is
+  now limited to 32 and the expanded text of one file to 4 MiB.
+- A tampered or unusually deep backup repository could crash the panel or make it use a very large
+  amount of memory when restored, tested or pruned. Folder depth and the key derivation cost read
+  from a repository are now capped, and a backup no longer accepts paths that a restore refuses
+  (more than 128 components).
+- A crafted database dump on a server being imported could crash the panel or exhaust its memory.
+  The importer rewrites dump lines in a loop and holds at most 1 MiB of a line at a time.
+- Imports and backup restores (including a restore into a new domain) refuse the server's own host
+  names: the panel, its aliases, the database UI, webmail and mail hosts.
+- An import stops if the source changed between planning and running, and reuses a plan only by its
+  exact name (a numeric plan name was read as a plan id).
 
 ## [0.1.0] - Unreleased
 

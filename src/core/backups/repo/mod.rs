@@ -3,6 +3,8 @@
 //! plain `io::Result`; the async store calls are bridged with the runtime handle in the
 //! blocking workers (one per run).
 pub mod chunker;
+#[cfg(test)]
+mod depth_tests;
 mod pack;
 mod prune;
 pub mod tree;
@@ -109,8 +111,15 @@ impl Kdf {
         t: 2,
         p: 1,
     };
+    /// Most cost a key file may ask for. The file is read from the repository, which may be the
+    /// customer's; metrial has only ever written [`Kdf::STANDARD`].
+    const MAX: Kdf = Kdf {
+        m: 64 * 1024,
+        t: 4,
+        p: 4,
+    };
     fn key(&self, password: &str, salt: &[u8]) -> io::Result<[u8; 32]> {
-        if self.m > 1024 * 1024 || self.t > 16 || self.p > 4 {
+        if self.m > Self::MAX.m || self.t > Self::MAX.t || self.p > Self::MAX.p {
             return Err(err("key derivation cost out of range"));
         }
         let params =
