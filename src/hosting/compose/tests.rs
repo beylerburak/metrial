@@ -1089,3 +1089,25 @@ volumes:
     assert_eq!(vols("web"), ["backups"]);
     assert!(vols("plain").is_empty());
 }
+
+#[test]
+fn hostile_nesting_and_expansion_are_refused() {
+    // Nesting inside one value, far past what a stack overflow needs.
+    let deep = format!("{}x{}", "${A:-".repeat(30_000), "}".repeat(30_000));
+    let e = run(&format!("services:\n  web:\n    image: \"{deep}\"\n"), &[]).unwrap_err();
+    assert!(e.contains("nested"), "{e}");
+    // Deeply nested YAML stops in the parser.
+    for (open, close) in [("[", "]"), ("{a: ", "}")] {
+        let yaml = format!("x-a: {}1{}\n", open.repeat(20_000), close.repeat(20_000));
+        let e = run(&yaml, &[]).unwrap_err();
+        assert!(e.contains("not valid YAML"), "{e}");
+    }
+    // Aliases of one large scalar, few enough to pass the alias ratio check.
+    let yaml = format!(
+        "x-a: &a \"{}\"\nx-b: [{}]\nservices:\n  web:\n    image: nginx\n",
+        "y".repeat(100_000),
+        ["*a"; 99].join(", ")
+    );
+    let e = run(&yaml, &[]).unwrap_err();
+    assert!(e.contains("more than 4 MiB"), "{e}");
+}

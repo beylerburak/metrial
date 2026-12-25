@@ -196,6 +196,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The panel's own disaster-recovery snapshots are for admins only. Staff could reach them like a
   subscription's backups; download, removal, the recovery key, pruning and MCP now refuse, and
   staff no longer see them in backup lists or the action log.
+- A crafted compose file could crash the panel through deeply nested variable defaults. Nesting is
+  now limited to 32 and the expanded text of one file to 4 MiB.
 
 ## [0.1.0] - Unreleased
 
