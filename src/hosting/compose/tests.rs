@@ -855,6 +855,7 @@ fn cfg() -> (ContainerConfig, SystemdConfig) {
             podman: "/usr/bin/podman".into(),
             network: crate::hosting::container::network::Backend::Slirp4netns,
             unit_seccomp: true,
+            old_podman: false,
         },
         SystemdConfig {
             unit_dir: "/etc/systemd/system".into(),

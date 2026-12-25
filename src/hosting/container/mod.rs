@@ -72,6 +72,8 @@ pub struct ContainerConfig {
     pub podman: String,
     /// The rootless network backend (`METRIAL_CONTAINER_NETWORK`, see [`network`]).
     pub network: network::Backend,
+    /// Podman's `build` takes no backend names (see [`network::old_podman`]).
+    pub old_podman: bool,
     /// systemd applies its seccomp options without `NoNewPrivileges` (see
     /// [`seccomp_without_nnp`]).
     pub unit_seccomp: bool,
@@ -115,13 +117,24 @@ impl ContainerConfig {
                 "var/containers"
             },
         ));
+        let podman = var("METRIAL_PODMAN", "/usr/bin/podman");
         Self {
             enabled: std::env::var("METRIAL_CONTAINERS").is_ok_and(|v| v == "1"),
             // Units name it, so it must be absolute (the dev default is relative).
             storage_dir: std::path::absolute(&storage_dir).unwrap_or(storage_dir),
-            podman: var("METRIAL_PODMAN", "/usr/bin/podman"),
-            network: network::from_env().backend,
+            network: network::from_env(&podman).backend,
+            old_podman: network::old_podman(&podman),
+            podman,
             unit_seccomp: unit_seccomp(),
+        }
+    }
+
+    /// ` --network ...` of a rootless `podman build`.
+    pub(crate) fn build_network_flag(&self) -> String {
+        if self.old_podman {
+            " --network private".into()
+        } else {
+            self.network.flag()
         }
     }
 
@@ -481,7 +494,7 @@ pub fn render_build(
             let ctx = under(&spec.home, context);
             let mut cmd = format!(
                 "{p} build --pull=missing --force-rm{} --tag {} --file {}",
-                cfg.network.flag(),
+                cfg.build_network_flag(),
                 built_image(&spec.domain),
                 exec_quote(&under(&ctx, dockerfile).to_string_lossy()),
             );
@@ -897,7 +910,7 @@ pub fn doctor_checks(system: bool) -> Vec<super::doctor::Check> {
             .param("tools", missing.join(", ")),
         );
     }
-    let net = network::from_env();
+    let net = network::from_env(&cfg.podman);
     let msg = format!("{} ({})", net.backend.as_str(), net.reason);
     out.push(if net.doubtful {
         Check::warn(

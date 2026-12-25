@@ -12,6 +12,9 @@
 //! unless AppArmor is enabled and a `pasta` profile is loaded in enforce mode (or pasta is not
 //! installed), then slirp4netns. The backend is passed explicitly (`--network <backend>`) to every
 //! rootless `pod create`, `run` and `build`, so a user's own `containers.conf` cannot change it.
+//!
+//! Podman 4.3 (Debian 12) has no pasta support, and its `build` takes no backend names: there the
+//! backend is slirp4netns and builds get `--network private`, which is slirp4netns too.
 
 use std::path::Path;
 
@@ -58,9 +61,39 @@ impl Setting {
     }
 }
 
+/// The first Podman (of those the supported distributions ship) that knows `pasta` and takes the
+/// backend's name for `build`: Ubuntu 24.04's. Debian 12 has 4.3.
+const PODMAN_WITH_BACKENDS: (u32, u32) = (4, 9);
+
+/// Whether `podman --version` prints a Podman older than [`PODMAN_WITH_BACKENDS`]. Not installed
+/// or unreadable: no (the doctor reports a missing Podman).
+fn is_old(version: &str) -> bool {
+    let Some(v) = version.trim().strip_prefix("podman version ") else {
+        return false;
+    };
+    let mut parts = v.split('.').map(str::parse::<u32>);
+    match (parts.next(), parts.next()) {
+        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) < PODMAN_WITH_BACKENDS,
+        _ => false,
+    }
+}
+
+/// [`is_old`] for the Podman binary `podman`, asked once per process.
+pub fn old_podman(podman: &str) -> bool {
+    static CELL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CELL.get_or_init(|| {
+        std::process::Command::new(podman)
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| is_old(&String::from_utf8_lossy(&o.stdout)))
+    })
+}
+
 /// What the host offers (read by [`Host::probe`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Host {
+    /// Podman without pasta support (see [`old_podman`]).
+    pub old_podman: bool,
     /// `/sys/module/apparmor/parameters/enabled` is `Y`.
     pub apparmor: bool,
     /// The `pasta` profile is loaded in enforce mode (`/sys/kernel/security/apparmor/profiles`).
@@ -83,13 +116,14 @@ fn have(bin: &str) -> bool {
 }
 
 impl Host {
-    pub fn probe() -> Self {
+    pub fn probe(podman: &str) -> Self {
         let apparmor = std::fs::read_to_string("/sys/module/apparmor/parameters/enabled")
             .is_ok_and(|v| v.trim() == "Y");
         let pasta_enforced = apparmor
             && std::fs::read_to_string("/sys/kernel/security/apparmor/profiles")
                 .is_ok_and(|p| pasta_enforced(&p));
         Self {
+            old_podman: old_podman(podman),
             apparmor,
             pasta_enforced,
             have_pasta: have("pasta"),
@@ -125,6 +159,9 @@ pub fn choose(setting: Option<Setting>, host: &Host) -> Choice {
             let mut doubtful = !installed;
             if !installed {
                 reason.push_str(&format!(", but {} is not installed", b.as_str()));
+            } else if b == Backend::Pasta && host.old_podman {
+                reason.push_str(", but this Podman does not support pasta");
+                doubtful = true;
             } else if b == Backend::Pasta && host.pasta_enforced {
                 reason
                     .push_str(", but AppArmor's pasta profile may block metrial's runtime folders");
@@ -137,7 +174,21 @@ pub fn choose(setting: Option<Setting>, host: &Host) -> Choice {
             }
         }
         Setting::Auto => {
-            let (backend, why, doubtful) = if host.pasta_enforced {
+            let (backend, why, doubtful) = if host.old_podman {
+                if host.have_slirp {
+                    (
+                        Backend::Slirp4netns,
+                        "this Podman does not support pasta",
+                        false,
+                    )
+                } else {
+                    (
+                        Backend::Slirp4netns,
+                        "this Podman does not support pasta and slirp4netns is not installed",
+                        true,
+                    )
+                }
+            } else if host.pasta_enforced {
                 if host.have_slirp {
                     (
                         Backend::Slirp4netns,
@@ -180,9 +231,9 @@ pub fn choose(setting: Option<Setting>, host: &Host) -> Choice {
 }
 
 /// The choice for this host from the environment.
-pub fn from_env() -> Choice {
+pub fn from_env(podman: &str) -> Choice {
     let setting = Setting::parse(&std::env::var("METRIAL_CONTAINER_NETWORK").unwrap_or_default());
-    choose(setting, &Host::probe())
+    choose(setting, &Host::probe(podman))
 }
 
 #[cfg(test)]
@@ -191,6 +242,7 @@ mod tests {
 
     fn host(pasta_enforced: bool, have_pasta: bool, have_slirp: bool) -> Host {
         Host {
+            old_podman: false,
             apparmor: pasta_enforced,
             pasta_enforced,
             have_pasta,
@@ -249,6 +301,22 @@ mod tests {
         let c = choose(Some(Setting::Auto), &host(false, false, true));
         assert_eq!(c.backend, Backend::Slirp4netns);
         assert!(choose(Some(Setting::Auto), &host(false, false, false)).doubtful);
+    }
+
+    #[test]
+    fn old_podman_never_gets_pasta_by_itself() {
+        assert!(is_old("podman version 4.3.1\n"));
+        assert!(!is_old("podman version 4.9.3\n"));
+        assert!(!is_old("podman version 5.4.2\n"));
+        assert!(!is_old(""));
+        let h = Host {
+            old_podman: true,
+            ..host(false, true, true)
+        };
+        let c = choose(Some(Setting::Auto), &h);
+        assert_eq!(c.backend, Backend::Slirp4netns);
+        assert!(!c.doubtful, "{}", c.reason);
+        assert!(choose(Some(Setting::Fixed(Backend::Pasta)), &h).doubtful);
     }
 
     #[test]

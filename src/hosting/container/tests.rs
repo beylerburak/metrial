@@ -7,6 +7,7 @@ fn cfg() -> ContainerConfig {
         podman: "/usr/bin/podman".into(),
         network: network::Backend::Slirp4netns,
         unit_seccomp: true,
+        old_podman: false,
     }
 }
 
@@ -224,6 +225,7 @@ fn disabled_or_dev_mode() {
         podman: "/usr/bin/podman".into(),
         network: network::Backend::Slirp4netns,
         unit_seccomp: true,
+        old_podman: false,
     };
     let mut s = spec();
     s.home = root.path().join("home");
@@ -340,4 +342,15 @@ fn debian_12_units_have_no_option_that_implies_no_new_privileges() {
     }
     assert!(old.contains("ProtectSystem=strict\n"));
     assert!(old.contains("CapabilityBoundingSet=~CAP_SYS_MODULE\n"));
+}
+
+#[test]
+fn builds_on_podman_43_do_not_name_the_backend() {
+    let build = |cfg: &ContainerConfig| render_build(cfg, &sd(), &spec()).unwrap();
+    assert!(build(&cfg()).contains(" --network slirp4netns "));
+    let old = ContainerConfig {
+        old_podman: true,
+        ..cfg()
+    };
+    assert!(build(&old).contains(" --network private "));
 }
