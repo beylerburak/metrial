@@ -130,6 +130,8 @@ step_plans() {
   plans_disaster_recovery "$panel_backup"
 
   m backup-plan update "E2E nightly" --enabled off >/dev/null
+  # The suspend and TLS steps look for the site step's own page.
+  m files put "$SITE" /root/e2e-files/index.html httpdocs/index.html >/dev/null
   # The plan allows 5 mailboxes; the mail and spam steps create their own five on $SITE.
   m mailbox remove "pl@$SITE" --yes >/dev/null 2>&1
   [ -n "$had_url" ] || m settings unset public_url >/dev/null
