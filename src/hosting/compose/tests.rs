@@ -854,6 +854,7 @@ fn cfg() -> (ContainerConfig, SystemdConfig) {
             storage_dir: "/var/lib/metrial/containers".into(),
             podman: "/usr/bin/podman".into(),
             network: crate::hosting::container::network::Backend::Slirp4netns,
+            unit_seccomp: true,
         },
         SystemdConfig {
             unit_dir: "/etc/systemd/system".into(),

@@ -72,6 +72,35 @@ pub struct ContainerConfig {
     pub podman: String,
     /// The rootless network backend (`METRIAL_CONTAINER_NETWORK`, see [`network`]).
     pub network: network::Backend,
+    /// systemd applies its seccomp options without `NoNewPrivileges` (see
+    /// [`seccomp_without_nnp`]).
+    pub unit_seccomp: bool,
+}
+
+/// First systemd (of those the installer supports) whose seccomp options do not imply
+/// `NoNewPrivileges` for a unit with `User=`: Ubuntu 24.04. Debian 12 has 252, where they do.
+const SECCOMP_WITHOUT_NNP: u32 = 255;
+
+/// Whether this systemd (`systemctl --version`) can filter system calls of a unit that needs the
+/// setuid `newuidmap`. Without systemd (dev mode) the units are only rendered: yes.
+fn seccomp_without_nnp(version: &str) -> bool {
+    version
+        .strip_prefix("systemd ")
+        .and_then(|v| v.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|v| v.parse::<u32>().ok())
+        .is_none_or(|v| v >= SECCOMP_WITHOUT_NNP)
+}
+
+fn unit_seccomp() -> bool {
+    static CELL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CELL.get_or_init(|| {
+        std::process::Command::new("systemctl")
+            .arg("--version")
+            .output()
+            .map_or(true, |o| {
+                seccomp_without_nnp(&String::from_utf8_lossy(&o.stdout))
+            })
+    })
 }
 
 impl ContainerConfig {
@@ -92,6 +121,7 @@ impl ContainerConfig {
             storage_dir: std::path::absolute(&storage_dir).unwrap_or(storage_dir),
             podman: var("METRIAL_PODMAN", "/usr/bin/podman"),
             network: network::from_env().backend,
+            unit_seccomp: unit_seccomp(),
         }
     }
 
@@ -382,9 +412,21 @@ pub(crate) fn prepare_rootful(cfg: &ContainerConfig, user: &str, system: bool) -
 /// `/proc` and `/sys`, which the kernel refuses when they are partly covered) and no
 /// `RestrictSUIDSGID` (image layers carry setuid files). The container itself runs in the
 /// user's namespace, so it holds no more than the user does.
+///
+/// `ProtectKernelModules`, `LockPersonality` and `RestrictAddressFamilies` install seccomp filters.
+/// On Debian 12 (systemd 252) that implies `NoNewPrivileges` for a unit with `User=` and
+/// `newuidmap` fails, so there only the parts that work without a filter are set.
 pub(crate) fn service_base(cfg: &ContainerConfig, user: &str, home: &Path) -> io::Result<String> {
     let home = safe_abs(home)?;
     let dir = safe_abs(&cfg.user_dir(user))?;
+    let kernel = if cfg.unit_seccomp {
+        "ProtectKernelModules=yes\n\
+LockPersonality=yes\n\
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n"
+    } else {
+        "CapabilityBoundingSet=~CAP_SYS_MODULE\n\
+InaccessiblePaths=-/usr/lib/modules\n"
+    };
     Ok(format!(
         "User={user}\n\
 Group={user}\n\
@@ -395,9 +437,7 @@ ReadWritePaths={home} {dir} /run/{RUN_BASE}/{user}\n\
 BindPaths={home}\n\
 PrivateTmp=yes\n\
 ProtectHome=tmpfs\n\
-ProtectKernelModules=yes\n\
-LockPersonality=yes\n\
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n",
+{kernel}",
         slice = slice_name(user),
     ))
 }

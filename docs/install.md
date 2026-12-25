@@ -554,6 +554,10 @@ Distribution notes:
   is combined with `PrivateDevices` or `ProtectKernelTunables`, even if it is in the bounding set.
   The helper service therefore sets `AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_NET_ADMIN`
   (cleared again by the switch to a customer's user), so switching to customer users works.
+- **Debian 12 (systemd 252):** seccomp-based options (`ProtectKernelModules`, `LockPersonality`,
+  `RestrictAddressFamilies`) imply `NoNewPrivileges` there for a unit with `User=`, which stops the
+  setuid `newuidmap` of rootless Podman. Container units leave them out on such a systemd (the
+  capability and the module folder stay closed); Debian 13 and Ubuntu 24.04 keep them.
 - **Debian 13:** Debian's nginx (1.26) includes `sites-enabled/*`; the installer removes the
   `sites-enabled/default` link so `nginx -t` does not fail with a duplicate default server.
 - Package and service names are the same on all three: `php<version>-fpm` and `/etc/php/<version>/fpm`,
