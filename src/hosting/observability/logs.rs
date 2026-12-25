@@ -312,13 +312,14 @@ pub fn as_log_user<T: Send, F: FnOnce() -> io::Result<T> + Send>(
 pub fn journal(
     cfg: &crate::hosting::systemd::SystemdConfig,
     domain: &str,
+    user: &str,
     cursor: &str,
     n: usize,
 ) -> io::Result<(Vec<String>, String)> {
     if !crate::hosting::valid_domain(domain) {
         return Err(io::Error::other("invalid domain"));
     }
-    let unit = crate::hosting::runtime::unit_name(domain);
+    let unit = crate::hosting::runtime::live_unit(cfg, domain, None, user)?;
     let n = n.clamp(1, 1000).to_string();
     let mut args = vec!["-u", &unit, "-n", &n, "--no-pager", "-o", "json"];
     if !cursor.is_empty() {

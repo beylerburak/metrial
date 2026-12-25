@@ -115,7 +115,11 @@ pub enum Req {
         start: bool,
     },
     /// Build and app journal of a domain.
-    Logs { domain: String, lines: usize },
+    Logs {
+        user: String,
+        domain: String,
+        lines: usize,
+    },
     /// Stops the user's Podman, removes its unit and image storage (subscription removal).
     Purge { user: String },
 }
@@ -161,14 +165,19 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             let report = container::install(&cfg, sd, ctx.hosting.system, &spec, build, start)?;
             Done::value(&report)
         }
-        Req::Logs { domain, lines } => {
+        Req::Logs {
+            user,
+            domain,
+            lines,
+        } => {
             if !valid_domain(&domain) {
                 return Err(Fault::refused("domain", &domain));
             }
+            super::units::owner_ok(ctx, &user)?;
             if !(1..=MAX_LOG_LINES).contains(&lines) {
                 return Err(Fault::refused("line count", &lines.to_string()));
             }
-            Done::value(&container::logs(sd, &domain, lines)?)
+            Done::value(&container::logs(sd, &domain, &user, lines)?)
         }
         Req::Purge { user } => {
             if !account::customer_name(&user) {
@@ -198,8 +207,14 @@ impl Host {
         .map_err(io::Error::from)
     }
 
-    pub fn container_logs(&self, domain: &str, lines: usize) -> io::Result<Vec<String>> {
+    pub fn container_logs(
+        &self,
+        user: &str,
+        domain: &str,
+        lines: usize,
+    ) -> io::Result<Vec<String>> {
         self.call(Request::Containers(Req::Logs {
+            user: user.into(),
             domain: domain.into(),
             lines,
         }))
@@ -352,6 +367,7 @@ mod tests {
             refused(
                 &c,
                 Req::Logs {
+                    user: "m5".into(),
                     domain: d.into(),
                     lines: 10,
                 },
@@ -361,8 +377,19 @@ mod tests {
             refused(
                 &c,
                 Req::Logs {
+                    user: "m5".into(),
                     domain: "a.test".into(),
                     lines,
+                },
+            );
+        }
+        for user in ["root", "www-data", "m1;id", "../m1"] {
+            refused(
+                &c,
+                Req::Logs {
+                    user: user.into(),
+                    domain: "a.test".into(),
+                    lines: 10,
                 },
             );
         }

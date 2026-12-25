@@ -69,11 +69,11 @@ pub async fn follow_logs(
     query.validate().map_err(CoreError::invalid)?;
     access::domain(core, actor, id).await?;
     if query.kind.as_deref() == Some("node") {
-        let (_, name, _) = identity(core, id).await?;
+        let (_, name, user) = identity(core, id).await?;
         let host = core.host();
         return blocking("follow journal", move || {
             let (lines, next) =
-                host.logs_journal(&name, &cursor.inode, query.lines.unwrap_or(200))?;
+                host.logs_journal(&user, &name, &cursor.inode, query.lines.unwrap_or(200))?;
             cursor.inode = next;
             Ok((
                 Logs {

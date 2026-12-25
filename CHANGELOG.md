@@ -193,7 +193,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A unit that an older version wrote under such a name is now stopped, removed, shown and logged
   for the subscription it belongs to, also for an addon domain, before the app is set up again.
   Setting it up stops the old unit only once the new one is in place (for a container, once the
-  image is built), and starts the old one again if the new one cannot start.
+  image is built), and starts the old one again if the new one cannot start. The followed app
+  log, container logs and the unit name shown for a process read the same unit.
 - Customer vhosts now check symlinks from the subscription home down, including the document
   root itself, so one subscription cannot have nginx serve another's files. The vhost no longer
   takes its document root from a resolved link after a PHP change or a resume. Existing vhosts are

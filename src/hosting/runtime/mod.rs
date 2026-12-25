@@ -160,6 +160,17 @@ fn current_id(
     Ok(former_unit(cfg, domain, process, user).unwrap_or(id))
 }
 
+/// The name of the unit that is (domain, process) of `user`'s subscription right now: what
+/// status, logs and the journal read. Another site's unit is never named.
+pub fn live_unit(
+    cfg: &SystemdConfig,
+    domain: &str,
+    process: Option<&str>,
+    user: &str,
+) -> io::Result<String> {
+    Ok(unit_of(&current_id(cfg, domain, process, user)?))
+}
+
 /// Moves from the former unit to the new one, which is already written and loaded. Both want the
 /// same port, so the old one stops only now, and comes back when the new one cannot start.
 pub(super) fn replace_former(
@@ -493,21 +504,26 @@ pub fn status(
     process: Option<&str>,
     user: &str,
 ) -> io::Result<AppStatus> {
-    let name = unit_of(&current_id(cfg, domain, process, user)?);
+    let name = live_unit(cfg, domain, process, user)?;
     if !cfg.unit_path(&name).exists() {
         return Ok(AppStatus::not_installed());
     }
+    let former = (name != unit_of(&unit_id(domain, process)?)).then(|| name.clone());
     let prop = format!("--property={}", status::PROPERTIES);
     let Some(show) = cfg.ctl_output(&["show", "--timestamp=unix", &prop, &name])? else {
         return Ok(AppStatus {
             installed: true,
+            unit: former,
             ..AppStatus::not_installed()
         });
     };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    Ok(status::parse(&show, now))
+    Ok(AppStatus {
+        unit: former,
+        ..status::parse(&show, now)
+    })
 }
 
 /// The last `lines` (1..=1000) log lines of the service, oldest first. Empty in dev mode.
@@ -518,7 +534,7 @@ pub fn logs(
     user: &str,
     lines: usize,
 ) -> io::Result<Vec<String>> {
-    let unit = unit_of(&current_id(cfg, domain, process, user)?);
+    let unit = live_unit(cfg, domain, process, user)?;
     let n = lines.clamp(1, 1000).to_string();
     let out = cfg.journal_output(&["-u", &unit, "-n", &n, "--no-pager", "-o", "short-iso"])?;
     Ok(out.map_or_else(Vec::new, |o| {
@@ -899,6 +915,59 @@ mod process_tests {
         write_file(&env, "SECRET=1\n", 0o600).unwrap();
         remove(&cfg, "b.test-api", None, "m3").unwrap();
         assert!(!exists(&old) && !env.exists());
+    }
+
+    /// Status, the app log, the followed journal and container logs read the unit that is this
+    /// site's now, under whichever name, and never another subscription's.
+    #[test]
+    fn logs_and_status_read_the_unit_under_its_former_name() {
+        use crate::hosting::{container, observability};
+        let tmp = tempfile::tempdir().unwrap();
+        let log = tmp.path().join("log");
+        let fake = tmp.path().join("journalctl");
+        std::fs::write(&fake, format!("echo \"$*\" >> {}\n", log.display())).unwrap();
+        let cfg = dev_cfg(tmp.path());
+        let reading = SystemdConfig {
+            enabled: true,
+            journalctl: format!("sh {}", fake.display()),
+            systemctl: "true".into(),
+            ..dev_cfg(tmp.path())
+        };
+        let read = |user: &str| {
+            let _ = std::fs::remove_file(&log);
+            self::logs(&reading, "a.test-api", None, user, 10).unwrap();
+            observability::journal(&reading, "a.test-api", user, "", 10).unwrap();
+            container::logs(&reading, "a.test-api", user, 10).unwrap();
+            std::fs::read_to_string(&log).unwrap()
+        };
+        let (former, new) = (
+            "metrial-app-a.test-api.service",
+            "metrial-app-a.test-api_.service",
+        );
+        write_former(&cfg, &spec("a.test-api", None, "m2", "/v/main.test"));
+        assert_eq!(
+            status(&reading, "a.test-api", None, "m2").unwrap().unit,
+            Some(former.into())
+        );
+        let seen = read("m2");
+        assert_eq!(seen.matches(former).count(), 3, "{seen}");
+        assert!(!seen.contains(new), "{seen}");
+        // Another subscription asks for the same name: not that unit.
+        assert!(
+            !status(&reading, "a.test-api", None, "m3")
+                .unwrap()
+                .installed
+        );
+        let seen = read("m3");
+        assert!(!seen.contains(former), "{seen}");
+        assert_eq!(seen.matches(new).count(), 3, "{seen}");
+        // Set up again: the new name everywhere.
+        install(&cfg, &spec("a.test-api", None, "m2", "/v/main.test"), true).unwrap();
+        assert_eq!(
+            status(&reading, "a.test-api", None, "m2").unwrap().unit,
+            None
+        );
+        assert!(!read("m2").contains(former));
     }
 
     /// The old unit stops only once the new one is in place, and comes back if that fails to

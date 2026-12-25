@@ -209,6 +209,9 @@ pub struct AppStatus {
     pub restarts: u32,
     /// Whether systemd was asked (false in dev mode).
     pub live: bool,
+    /// The unit's name while it is still the former one.
+    #[serde(skip)]
+    pub(crate) unit: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -359,6 +362,7 @@ fn status_view(s: host::AppStatus, live: bool) -> AppStatus {
         uptime_secs: s.uptime_secs,
         restarts: s.restarts,
         live,
+        unit: s.unit,
     }
 }
 
@@ -515,7 +519,7 @@ pub async fn logs(core: &Core, domain_id: i64, lines: Option<usize>) -> CoreResu
     let is_container = s.is_container();
     let lines = blocking("reading the app log failed", move || {
         if is_container {
-            hosting.container_logs(&name, n)
+            hosting.container_logs(&user, &name, n)
         } else {
             hosting.app_logs(&user, &name, None, n)
         }

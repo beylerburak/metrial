@@ -809,12 +809,13 @@ fn remove_exactly(base: &Path, dir: &Path, user: &str) -> io::Result<()> {
 }
 
 /// The last `lines` of the build and app journals (one stream, oldest first). Empty in dev mode.
-pub fn logs(sd: &SystemdConfig, domain: &str, lines: usize) -> io::Result<Vec<String>> {
+pub fn logs(sd: &SystemdConfig, domain: &str, user: &str, lines: usize) -> io::Result<Vec<String>> {
     if !valid_domain(domain) {
         return Err(invalid("domain", domain));
     }
     let n = lines.clamp(1, 1000).to_string();
-    let (app, build) = (unit_name(domain), build_unit(domain));
+    let app = runtime::live_unit(sd, domain, None, user)?;
+    let build = build_unit(domain);
     let args = [
         "-u",
         &build,

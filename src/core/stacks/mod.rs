@@ -485,6 +485,7 @@ fn status_view(s: AppStatus, live: bool) -> super::apps::AppStatus {
         uptime_secs: s.uptime_secs,
         restarts: s.restarts,
         live,
+        unit: None,
     }
 }
 

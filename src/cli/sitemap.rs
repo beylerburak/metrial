@@ -196,6 +196,7 @@ mod tests {
             uptime_secs: None,
             restarts: 0,
             live: true,
+            unit: None,
         }
     }
 

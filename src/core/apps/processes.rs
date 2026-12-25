@@ -113,7 +113,10 @@ impl Proc {
                 .map(host::upstream),
             running: self.running,
             routes: self.routes.clone(),
-            unit: unit(domain, &self.name),
+            unit: status
+                .as_ref()
+                .and_then(|s| s.unit.clone())
+                .unwrap_or_else(|| unit(domain, &self.name)),
             status,
         }
     }

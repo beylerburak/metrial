@@ -262,8 +262,8 @@ fn disabled_or_dev_mode() {
     purge(&cfg, &sd, "m5").unwrap();
     assert!(!root.path().join("containers/m5").exists());
     assert!(!root.path().join("units/metrial-podman-m5.service").exists());
-    assert!(logs(&sd, "app.example.com", 10).unwrap().is_empty());
-    assert!(logs(&sd, "a b", 10).is_err());
+    assert!(logs(&sd, "app.example.com", "m5", 10).unwrap().is_empty());
+    assert!(logs(&sd, "a b", "m5", 10).is_err());
 }
 
 #[test]

@@ -100,6 +100,8 @@ pub enum Req {
     },
     /// The unit journal of a node app, after `cursor` (empty: from the end).
     Journal {
+        /// The subscription's user (see the unit requests).
+        user: String,
         domain: String,
         cursor: String,
         lines: usize,
@@ -308,18 +310,20 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             Done::unit()
         }
         Req::Journal {
+            user,
             domain,
             cursor,
             lines,
         } => {
             account::check_domain(&domain)?;
+            super::units::owner_ok(ctx, &user)?;
             if !valid_cursor(&cursor) {
                 return Err(Fault::refused("journal cursor", &cursor));
             }
             if !(1..=1000).contains(&lines) {
                 return Err(Fault::refused("line count", &lines.to_string()));
             }
-            let (lines, next) = obs::journal(&ctx.systemd, &domain, &cursor, lines)?;
+            let (lines, next) = obs::journal(&ctx.systemd, &domain, &user, &cursor, lines)?;
             Done::value(&(fit(lines), next))
         }
     }
@@ -538,11 +542,13 @@ impl Host {
 
     pub fn logs_journal(
         &self,
+        user: &str,
         domain: &str,
         cursor: &str,
         lines: usize,
     ) -> Result<(Vec<String>, String), Fault> {
         self.call(Request::Logs(Req::Journal {
+            user: user.into(),
             domain: domain.into(),
             cursor: cursor.into(),
             lines,
@@ -638,6 +644,7 @@ mod tests {
             assert_refused(
                 &ctx,
                 Req::Journal {
+                    user: "m5".into(),
                     domain: bad.into(),
                     cursor: String::new(),
                     lines: 10,
@@ -779,6 +786,7 @@ mod tests {
             assert_refused(
                 &ctx,
                 Req::Journal {
+                    user: "m5".into(),
                     domain: "a.test".into(),
                     cursor,
                     lines: 10,
@@ -789,6 +797,7 @@ mod tests {
             assert_refused(
                 &ctx,
                 Req::Journal {
+                    user: "m5".into(),
                     domain: "a.test".into(),
                     cursor: String::new(),
                     lines,

@@ -18,6 +18,9 @@ pub struct AppStatus {
     pub uptime_secs: Option<u64>,
     /// Automatic restarts since the last manual start.
     pub restarts: u32,
+    /// The unit's name while it is still the one an older version gave it.
+    #[serde(default)]
+    pub unit: Option<String>,
 }
 
 impl AppStatus {
@@ -30,6 +33,7 @@ impl AppStatus {
             memory_bytes: None,
             uptime_secs: None,
             restarts: 0,
+            unit: None,
         }
     }
 
@@ -60,6 +64,7 @@ pub fn parse(show: &str, now: u64) -> AppStatus {
         memory_bytes: get("MemoryCurrent").parse().ok(),
         uptime_secs: started.map(|s| now.saturating_sub(s)),
         restarts: get("NRestarts").parse().unwrap_or(0),
+        unit: None,
     }
 }
 

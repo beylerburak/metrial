@@ -289,7 +289,7 @@ fn unit_ok(domain: &str, process: &Option<String>) -> Result<(), Fault> {
 }
 
 /// The owner named with a unit: none (empty) for a subscription without an account yet.
-fn owner_ok(ctx: &Ctx, user: &str) -> Result<(), Fault> {
+pub(super) fn owner_ok(ctx: &Ctx, user: &str) -> Result<(), Fault> {
     match user {
         "" => Ok(()),
         user => user_or_gone(ctx, user),
