@@ -239,6 +239,12 @@ async fn run_steps(core: &Core, actor: &Actor, id: i64, entry: &mut Entry) -> St
     let source = creds.source();
     let (inv, secrets) = source.inventory(&session, &plan.key, true).await?;
     pin(core, plan.source_id, &session).await?;
+    // What gets created is what was planned: the source is read again here.
+    if super::plan::source_digest(&inv) != plan.source_digest {
+        return Err(Stop::Failed(CoreError::conflict(
+            "the source changed after this import was planned: nothing was imported, plan it and start it again",
+        )));
+    }
     let mut ctx = Ctx {
         core,
         actor,
@@ -466,7 +472,7 @@ async fn step_plan(ctx: &mut Ctx<'_>) -> StepResult {
         return Ok(());
     }
     // A plan an earlier attempt created under this name is reused.
-    if let Ok(existing) = plans::find(ctx.core, &p.name).await {
+    if let Some(existing) = plans::find_by_name(ctx.core, &p.name).await? {
         ctx.plan_id = Some(existing.id);
         ctx.log(format!("using plan #{} {}", existing.id, existing.name))
             .await;

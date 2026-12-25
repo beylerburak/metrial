@@ -18,8 +18,8 @@ UI (Tools & Settings › Migration › Import from Plesk), CLI (`metrial import 
    the panel imported it already. The list is cached on the source row.
 3. **Plan** one subscription: what is created (customer, plan, subscription, domains, databases,
    mailboxes, aliases, cron jobs), what is copied (files, dumps, maildirs, certificate), what is
-   rewritten, **conflicts** (blocking: the domain exists here, a chosen plan is too small, no
-   MariaDB configured), **warnings** (PHP version not installed here, no customer email) and
+   rewritten, **conflicts** (blocking: the domain exists here or is a name the server itself
+   answers on, a chosen plan is too small, no MariaDB configured), **warnings** (PHP version not installed here, no customer email) and
    what is **not migrated**. The plan reads the source without secrets and changes nothing.
 4. **Run** in the background: a fixed list of steps with status and a log each (UI polls,
    `metrial import plesk status <run>`), action-log entries for every change (the ordinary core
@@ -51,6 +51,11 @@ its subscription is still here, the plan has one conflict, "<domain> was importe
 subscription #S) ...", and `run` (every surface) is refused with it. This does not depend on the
 domain check or on an older failed run that a resume could pick up. Deleting that subscription
 allows a fresh import.
+
+**What runs is what was planned.** The run reads the source again (now with passwords and the
+certificate key) and stops before creating anything when what it would create differs from the plan
+made at start: a domain, database, mailbox, forwarder, cron job or setting was added or changed in
+between. Sizes may differ. Start the import again to plan it anew.
 
 ## Source contract (read-only)
 

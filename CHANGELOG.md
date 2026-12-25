@@ -204,6 +204,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (more than 128 components).
 - A crafted database dump on a server being imported could crash the panel or exhaust its memory.
   The importer rewrites dump lines in a loop and holds at most 1 MiB of a line at a time.
+- Imports and backup restores (including a restore into a new domain) refuse the server's own host
+  names: the panel, its aliases, the database UI, webmail and mail hosts.
+- An import stops if the source changed between planning and running, and reuses a plan only by its
+  exact name (a numeric plan name was read as a plan id).
 
 ## [0.1.0] - Unreleased
 

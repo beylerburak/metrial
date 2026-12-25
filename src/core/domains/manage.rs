@@ -271,9 +271,7 @@ async fn add_with_reservation(
 
 async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreResult<DomainView> {
     let new = check(&input)?;
-    if check_reservation {
-        super::reservation::check_domain(core, &new.name, new.www).await?;
-    }
+    super::reservation::check_domain(core, &new.name, new.www, check_reservation).await?;
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(super::NAMES_LOCK)

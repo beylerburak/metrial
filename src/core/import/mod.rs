@@ -8,6 +8,8 @@
 //! See `docs/import.md`.
 
 pub(crate) mod cert;
+#[cfg(test)]
+mod guard_tests;
 pub(crate) mod htaccess;
 pub mod model;
 mod php;
@@ -533,7 +535,17 @@ pub async fn plan(
     let (inv, _) = creds.source().inventory(&session, &key, false).await?;
     pin(core, source_id, &session).await?;
     let snap = plan::snapshot(core, source_id, &inv).await?;
-    Ok(plan::build(source_id, &inv, &snap, options))
+    let mut built = plan::build(source_id, &inv, &snap, options);
+    // Said now, not halfway through the run: the server's own names are no one's domain.
+    let names = std::iter::once((&inv.key, crate::hosting::apex::default_www(&inv.key)))
+        .chain(inv.domains.iter().map(|d| (&d.name, false)));
+    for (name, www) in names {
+        if let Err(e) = super::domains::reservation::check_domain(core, name, www, false).await {
+            built.conflicts.push(e.to_string());
+            built.ready = false;
+        }
+    }
+    Ok(built)
 }
 
 /// A run in a list.

@@ -212,6 +212,14 @@ pub async fn find(core: &Core, key: &str) -> CoreResult<Plan> {
     row.ok_or_else(|| CoreError::not_found("plan"))
 }
 
+/// The plan with exactly this name ([`find`] reads a number as an id).
+pub(crate) async fn find_by_name(core: &Core, name: &str) -> CoreResult<Option<Plan>> {
+    Ok(sqlx::query_as("SELECT * FROM plans WHERE name = $1")
+        .bind(name.trim())
+        .fetch_optional(&core.db)
+        .await?)
+}
+
 pub async fn create(core: &Core, actor: &Actor, input: NewPlan) -> CoreResult<Plan> {
     crate::core::access::require_admin(actor)?;
     let mut log = Entry::new("plan.create");
