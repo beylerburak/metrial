@@ -22,7 +22,7 @@ use super::super::{MailRecord, apply, lock_mail};
 use super::sources;
 use crate::core::{Actor, Core, CoreError, CoreResult, access, actions::Entry, as_id, blocking};
 use crate::hosting::{
-    mail::{ImapSync, remote::Tls, staged::SshTarget},
+    mail::{ImapSync, Layout, remote::Tls, staged::SshTarget},
     valid_domain,
 };
 
@@ -456,14 +456,20 @@ async fn steps(
     let domain_id = r
         .domain_id
         .ok_or_else(|| (CoreError::conflict("the hosted domain is gone"), Vec::new()))?;
-    let locals: Vec<String> = sqlx::query_scalar(
-        "SELECT local_part FROM mailboxes WHERE domain_id = $1 ORDER BY local_part",
+    let locals: Vec<(String, String)> = sqlx::query_as(
+        "SELECT local_part, client_layout FROM mailboxes WHERE domain_id = $1 ORDER BY local_part",
     )
     .bind(domain_id)
     .fetch_all(&core.db)
     .await
     .map_err(|e| (e.into(), vec![]))?;
-    let addresses: Vec<String> = locals.iter().map(|l| format!("{l}@{}", r.name)).collect();
+    let addresses: Vec<(String, Layout)> = locals
+        .iter()
+        .map(|(local, layout)| {
+            let layout = Layout::parse(layout).unwrap_or_default();
+            (format!("{local}@{}", r.name), layout)
+        })
+        .collect();
     log.detail("mailboxes", addresses.len());
     if method.incremental() {
         copy_all(core, id, "copy", &addresses, method).await?;
@@ -517,11 +523,11 @@ async fn copy_all(
     core: &Core,
     id: i64,
     pass: &str,
-    addresses: &[String],
+    addresses: &[(String, Layout)],
     method: &Method,
 ) -> Result<Report, (CoreError, Report)> {
     let mut report = Vec::new();
-    for (i, address) in addresses.iter().enumerate() {
+    for (i, (address, layout)) in addresses.iter().enumerate() {
         progress(
             core,
             id,
@@ -531,8 +537,9 @@ async fn copy_all(
         let result = match method {
             Method::Imap(sync) => {
                 let (host, address, sync) = (core.host(), address.clone(), sync.clone());
+                let layout = *layout;
                 blocking("copying the mailbox failed", move || {
-                    host.mail_sync_imap(&address, &sync)
+                    host.mail_sync_imap(&address, &sync, layout)
                 })
                 .await
             }

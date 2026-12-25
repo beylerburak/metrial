@@ -73,6 +73,7 @@ pub enum Req {
     SyncImap {
         address: String,
         source: mail::ImapSync,
+        layout: mail::Layout,
     },
     /// Cutover from a staged tree: `rsync --delete` of one domain from the old server.
     StagingSync {
@@ -276,7 +277,11 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             mail::set_hostname(&ctx.mail, &name)?;
             Done::unit()
         }
-        Req::SyncImap { address, source } => {
+        Req::SyncImap {
+            address,
+            source,
+            layout,
+        } => {
             let Some((local, domain)) = validate::split_address(&address) else {
                 return Err(Fault::refused("address", &address));
             };
@@ -285,7 +290,7 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             if source.check().is_err() {
                 return Err(Fault::refused("sync source", &source.host));
             }
-            mail::sync_imap(&ctx.mail, &address, &source)?;
+            mail::sync_imap(&ctx.mail, &address, &source, layout)?;
             Done::unit()
         }
         Req::StagingSync {
@@ -448,10 +453,16 @@ impl Host {
     }
 
     /// Copies one mailbox from an old server (may take long: a whole mailbox).
-    pub fn mail_sync_imap(&self, address: &str, source: &mail::ImapSync) -> io::Result<()> {
+    pub fn mail_sync_imap(
+        &self,
+        address: &str,
+        source: &mail::ImapSync,
+        layout: mail::Layout,
+    ) -> io::Result<()> {
         self.run(super::Request::Mail(Req::SyncImap {
             address: address.to_string(),
             source: source.clone(),
+            layout,
         }))
     }
 
@@ -607,6 +618,7 @@ mod tests {
                 Request::Mail(Req::SyncImap {
                     address: address.into(),
                     source,
+                    layout: mail::Layout::Plesk,
                 }),
                 vec![],
             )

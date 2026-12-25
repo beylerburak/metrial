@@ -113,6 +113,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Container sites, compose stacks and backups of their volumes work on Debian 12. Its systemd (252)
   turned the units' seccomp options into `NoNewPrivileges`, which stops rootless Podman's setuid
   `newuidmap` ("write to uid_map failed: Operation not permitted"); the units leave them out there.
+- Moving a Plesk server's mail over IMAP works on Dovecot 2.3 (Debian 12, Ubuntu 24.04). The cutover of
+  a mailbox in Plesk's folder layout stopped with "INBOX can't be deleted".
 - Backups and exports of MariaDB databases work again on MariaDB older than 11.3 (Debian 12, Ubuntu
   24.04), and of databases whose views call stored functions; stored routines are included on every
   server version, and the export fails rather than leave one out.

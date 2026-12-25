@@ -262,9 +262,30 @@ fn inbox_uidvalidity(args: &[String]) -> Option<u64> {
         .find_map(|w| w.strip_prefix("uidvalidity=")?.parse().ok())
 }
 
+/// `doveadm` options of the copy for a mailbox in Plesk's layout. Dovecot 2.3's dsync cannot fill
+/// INBOX in a namespace with the prefix `INBOX.` ("INBOX can't be deleted") and reads the source's
+/// folders as `INBOX.INBOX.*`. The copy therefore runs without the prefix on either side, which
+/// wins over the userdb's; the Maildir is the same with and without it.
+fn layout_args(dovecot: super::Dovecot, layout: Layout) -> &'static [&'static str] {
+    match (dovecot, layout) {
+        (super::Dovecot::V23, Layout::Plesk) => &[
+            "-o",
+            "imapc_list_prefix=INBOX",
+            "-o",
+            "namespace/inbox/prefix=",
+        ],
+        _ => &[],
+    }
+}
+
 /// Copies `address` from the source into its Maildir here. The mailbox must be a Dovecot user
 /// here (a local mailbox, or one of a remote domain in the `staging` userdb). No-op in dev mode.
-pub fn sync_imap(cfg: &MailConfig, address: &str, source: &remote::ImapSync) -> io::Result<()> {
+pub fn sync_imap(
+    cfg: &MailConfig,
+    address: &str,
+    source: &remote::ImapSync,
+    layout: Layout,
+) -> io::Result<()> {
     let Some((local, domain)) = validate::split_address(address) else {
         return Err(invalid("address", address));
     };
@@ -299,6 +320,7 @@ pub fn sync_imap(cfg: &MailConfig, address: &str, source: &remote::ImapSync) -> 
         .arg("-c")
         .arg(&path)
         .args(["-o", &format!("imapc_user={user}")])
+        .args(layout_args(cfg.dovecot, layout))
         .args(["backup", "-R", "-u", &user, "imapc:"])
         .output();
     let _ = fs::remove_file(&path);
@@ -345,14 +367,23 @@ mod tests {
             password: "x".into(),
         };
         let cfg = MailConfig::dev();
-        assert!(sync_imap(&cfg, "a b@x.test", &s).is_err());
-        assert!(sync_imap(&cfg, "../x@x.test", &s).is_err());
-        assert!(sync_imap(&cfg, "a@x.test", &s).is_ok());
+        assert!(sync_imap(&cfg, "a b@x.test", &s, Layout::Plesk).is_err());
+        assert!(sync_imap(&cfg, "../x@x.test", &s, Layout::Plesk).is_err());
+        assert!(sync_imap(&cfg, "a@x.test", &s, Layout::Plesk).is_ok());
         let bad = remote::ImapSync {
             host: "x y".into(),
             ..s
         };
-        assert!(sync_imap(&cfg, "a@x.test", &bad).is_err());
+        assert!(sync_imap(&cfg, "a@x.test", &bad, Layout::Plesk).is_err());
+    }
+
+    #[test]
+    fn a_plesk_mailbox_is_copied_without_the_prefix_on_dovecot_23() {
+        use super::super::Dovecot;
+        let args = layout_args(Dovecot::V23, Layout::Plesk);
+        assert!(args.contains(&"imapc_list_prefix=INBOX"));
+        assert!(args.contains(&"namespace/inbox/prefix="));
+        assert!(layout_args(Dovecot::V23, Layout::Metrial).is_empty());
     }
 
     #[test]
