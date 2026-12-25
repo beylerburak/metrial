@@ -1,4 +1,5 @@
 use super::{CertificateInfo, TlsError, invalid};
+use rustls::pki_types::pem::{PemObject, SectionKind};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::sign::CertifiedKey;
 use x509_parser::prelude::*;
@@ -92,20 +93,18 @@ type Bundle = (Vec<PrivateKeyDer<'static>>, Vec<CertificateDer<'static>>);
 fn read_bundle(blobs: &[&str]) -> Result<Bundle, TlsError> {
     let (mut keys, mut certs): Bundle = (Vec::new(), Vec::new());
     for blob in blobs {
-        for item in rustls_pemfile::read_all(&mut blob.as_bytes()) {
-            let key: PrivateKeyDer<'static> =
-                match item.map_err(|_| invalid("unreadable PEM block"))? {
-                    rustls_pemfile::Item::X509Certificate(c) => {
-                        if !certs.contains(&c) {
-                            certs.push(c);
-                        }
-                        continue;
-                    }
-                    rustls_pemfile::Item::Pkcs1Key(k) => k.into(),
-                    rustls_pemfile::Item::Pkcs8Key(k) => k.into(),
-                    rustls_pemfile::Item::Sec1Key(k) => k.into(),
-                    _ => continue,
-                };
+        for item in <(SectionKind, Vec<u8>)>::pem_slice_iter(blob.as_bytes()) {
+            let (kind, der) = item.map_err(|_| invalid("unreadable PEM block"))?;
+            if kind == SectionKind::Certificate {
+                let cert = CertificateDer::from(der);
+                if !certs.contains(&cert) {
+                    certs.push(cert);
+                }
+                continue;
+            }
+            let Some(key) = PrivateKeyDer::from_pem(kind, der) else {
+                continue;
+            };
             if !keys.iter().any(|k| k.secret_der() == key.secret_der()) {
                 keys.push(key);
             }
@@ -333,7 +332,7 @@ fn issuer_name(leaf: &X509Certificate) -> String {
 /// the bundle (a non-CA one first), so an unordered chain or extra blocks still find it.
 /// `None` when the bundle has no readable certificate.
 pub fn leaf_der(pem: &str) -> Option<Vec<u8>> {
-    let ders: Vec<CertificateDer> = rustls_pemfile::certs(&mut pem.as_bytes())
+    let ders: Vec<CertificateDer> = CertificateDer::pem_slice_iter(pem.as_bytes())
         .filter_map(Result::ok)
         .collect();
     let parsed: Vec<(usize, X509Certificate)> = ders

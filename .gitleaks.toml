@@ -1,0 +1,25 @@
+# Known false positives in history, allowed by rule, path and value so they survive a history
+# rewrite. A new test-only literal is better marked inline with `gitleaks:allow`.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Module doc comment of crypto.rs names the cipher, not a key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^src/core/crypto\.rs$''']
+regexes = ['''^XChaCha20-Poly1305$''']
+
+[[allowlists]]
+description = "Malformed Adminer token in a test, and the old ignore file that quoted it"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^src/core/databases/adminer\.rs$''', '''^\.gitleaksignore$''']
+regexes = ['''^0123456789abcdef\.00$''']
+
+[[allowlists]]
+description = "Throwaway key of the self-signed rich.example certificate in the Plesk fixture"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^tests/fixtures/plesk/inventory-rich\.txt$''']
+regexes = ['''MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgRefKDtR0LAVnWjno''']

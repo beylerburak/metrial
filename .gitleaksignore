@@ -1,6 +1,0 @@
-# Fingerprints gitleaks ignores (format: file:rule:line). Keep each entry explained.
-# src/core/crypto.rs:1 - generic-api-key on line 1, a module doc comment (//! Secrets at rest...), no key value.
-src/core/crypto.rs:generic-api-key:1
-# tests/fixtures/plesk/inventory-rich.txt:87 - synthetic PEM private key in a hand-written Plesk inventory fixture (rich.example domain, see tests/fixtures/plesk/README.md). Not a real key.
-tests/fixtures/plesk/inventory-rich.txt:private-key:87
-# Test-only literals that look like keys are marked inline with `gitleaks:allow` instead of listed here.

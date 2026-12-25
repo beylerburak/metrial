@@ -1,5 +1,7 @@
 use super::*;
 use crate::hosting::HostingConfig;
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject;
 use std::{fs, path::Path};
 
 fn fixture(names: &[&str]) -> (String, String) {
@@ -572,7 +574,7 @@ fn issued_chain(names: &[&str]) -> (String, String, String, String, String) {
 }
 
 fn ders(pem: &str) -> Vec<Vec<u8>> {
-    rustls_pemfile::certs(&mut pem.as_bytes())
+    CertificateDer::pem_slice_iter(pem.as_bytes())
         .map(|c| c.unwrap().as_ref().to_vec())
         .collect()
 }
