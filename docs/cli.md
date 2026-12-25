@@ -372,7 +372,7 @@ A subscription has its main domain plus additional **domains**, **subdomains** (
 | `GET/POST /api/mail/remote-domains`, `GET/PUT/DELETE /api/mail/remote-domains/:id`, `POST /api/mail/remote-domains/:id/{cutover,rollback}` | Domains whose mail is still on an old server (`{name, source}`); cutover runs in the background; rollback and delete take `{"confirm": "<domain>"}`. |
 | `GET/POST /api/import/sources`, `DELETE /api/import/sources/:id`, `POST /api/import/sources/:id/test` | Import sources (admin only): `{host, port?, username?, jump?, name?, private_key?}`; answers the source with its `public_key` and `reachable`. See [import.md](import.md). |
 | `GET /api/import/sources/:id/discovery`, `POST /api/import/sources/:id/discover` | The source's subscriptions (cached / asked now). |
-| `POST /api/import/sources/:id/plan`, `POST /api/import/sources/:id/runs` | Plan one `{key, options?}`; start runs `{keys, options?}` (answers `[{key, run, error}]`). |
+| `POST /api/import/sources/:id/plan`, `POST /api/import/sources/:id/runs` | Plan one `{key, options?}` (answers a `digest`); start runs `{keys, options?, approved: {key: digest}}` (answers `[{key, run, error, plan_changed}]`; a key without a digest is not started). |
 | `GET /api/import/runs[?source_id=]`, `GET /api/import/runs/:id`, `POST /api/import/runs/:id/cancel`, `POST /api/import/runs/:id/resume` | Runs with steps, logs and the cutover checklist. |
 | `PUT /api/domains/:id/ssl` | Upload `{private_key, certificate}` (PEM). |
 | `PATCH /api/domains/:id/ssl` | `{force_https?, hsts?, http3?, auto_renew?}`. With `auto_renew` off a temporary self-signed certificate is only regenerated, never replaced by Let's Encrypt, and a stored renewal error raises no attention item (mail-only domains, sites served elsewhere). |
@@ -400,6 +400,10 @@ metrial import plesk connect --host <host> [--jump user@host[:port]] [--private-
 metrial import plesk discover [--cached] | plan <domain> [--customer ..] [--plan ..] [--no-files|--no-databases|--no-mail]
 metrial import plesk run <domain>... [--wait] [--approved <digest>] | status [<run>] | cancel <run> | resume <run> [--wait]
 ```
+
+`import plesk run` is always held to a plan: the one `--approved` names, else the one it makes
+(and prints) first. `--json` answers `[{run, domain, digest}]`, with `--wait` the finished runs
+with `plan.digest`.
 
 The matching HTTP endpoints (`/api/import/...`) are listed in the Domains and SSL table above.
 

@@ -36,7 +36,8 @@ pub enum ImportOp {
         keys: Vec<String>,
         options: Opts,
         wait: bool,
-        /// The digest of the preview that was read; without it the plan is printed.
+        /// The digest of the preview that was read; without it the run is held to the plan
+        /// made (and shown) now.
         approved: Option<String>,
     },
     Status {
@@ -48,6 +49,15 @@ pub enum ImportOp {
         run: i64,
         wait: bool,
     },
+}
+
+/// What `run --json` answers for each run it queued.
+#[derive(serde::Serialize)]
+struct StartedRun {
+    run: i64,
+    domain: String,
+    /// The plan the run is held to.
+    digest: String,
 }
 
 #[derive(Debug, PartialEq, Default)]
@@ -530,36 +540,55 @@ pub async fn run(core: &Core, op: ImportOp, as_json: bool) -> CoreResult<()> {
         } => {
             let id = source_id(core, source.as_deref()).await?;
             let opts = options(core, &o).await?;
-            let mut started = Vec::new();
+            let mut wanted = Vec::with_capacity(keys.len());
             for key in keys {
-                // Nothing approved beforehand: the plan is printed and the run held to it.
-                let approved = match &approved {
-                    Some(digest) => Some(digest.clone()),
-                    None if as_json => None,
+                // Nothing read beforehand: the plan is made now, shown, and the run held to it.
+                let digest = match &approved {
+                    Some(digest) => digest.clone(),
                     None => {
                         let p = import::plan(core, actor, id, &key, opts.clone()).await?;
-                        print!("{}", plan_text(&p));
-                        Some(p.digest)
+                        if !as_json {
+                            print!("{}", plan_text(&p));
+                        }
+                        p.digest
                     }
                 };
-                let r = import::start_approved(
-                    core,
-                    actor,
-                    id,
-                    &key,
-                    opts.clone(),
-                    approved.as_deref(),
-                )
-                .await?;
-                if !as_json {
-                    println!("run #{} queued for {}", r.run.id, r.run.source_key);
+                wanted.push((key, Some(digest)));
+            }
+            let results = import::start_approved_many(core, actor, id, &wanted, opts).await?;
+            let mut started = Vec::new();
+            let mut refused = Vec::new();
+            for ((key, digest), r) in wanted.iter().zip(results) {
+                match r {
+                    Ok(r) => started.push(StartedRun {
+                        run: r.run.id,
+                        domain: r.run.source_key,
+                        digest: digest.clone().unwrap_or_default(),
+                    }),
+                    Err(e) => refused.push((key, e)),
                 }
-                started.push(r.run.id);
+            }
+            if !as_json {
+                for s in &started {
+                    println!("run #{} queued for {}", s.run, s.domain);
+                }
+            }
+            if !refused.is_empty() {
+                // The runs that did start go on; say so where `--json` keeps stdout for the error.
+                if as_json {
+                    for s in &started {
+                        eprintln!("run #{} queued for {} ({})", s.run, s.domain, s.digest);
+                    }
+                }
+                for (key, e) in refused.iter().skip(1) {
+                    eprintln!("error: {key}: {e}");
+                }
+                return Err(refused.remove(0).1);
             }
             if wait {
                 let mut done = Vec::new();
-                for run in started {
-                    done.push(import::wait(core, run).await?);
+                for s in started {
+                    done.push(import::wait(core, s.run).await?);
                 }
                 let failed = done.iter().any(|r| r.run.status != "done");
                 if as_json {

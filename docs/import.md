@@ -253,23 +253,32 @@ mailing lists. The plan lists every such item per subscription.
 | `metrial import plesk sources` / `test` / `remove --yes` | `import_sources`, `import_test`, `import_remove` | `GET /api/import/sources`, `POST .../{id}/test`, `DELETE .../{id}` |
 | `metrial import plesk discover [--cached]` | `import_discover` | `POST /api/import/sources/{id}/discover`, `GET .../{id}/discovery` |
 | `metrial import plesk plan <domain> [--customer] [--plan] [--no-files] [--no-databases] [--no-mail]` | `import_plan` | `POST /api/import/sources/{id}/plan` |
-| `metrial import plesk run <domain>... [same options] [--wait] [--approved <digest>]` | `import_run` | `POST /api/import/sources/{id}/runs` (`{keys, options}`) |
+| `metrial import plesk run <domain>... [same options] [--wait] [--approved <digest>]` | `import_run` | `POST /api/import/sources/{id}/runs` (`{keys, options, approved}`) |
 | `metrial import plesk status [<run>]` | `import_status` | `GET /api/import/runs[?source_id=]`, `GET /api/import/runs/{id}` |
 | `metrial import plesk cancel <run>` / `resume <run> [--wait]` | `import_cancel`, `import_resume` | `POST /api/import/runs/{id}/cancel`, `.../resume` |
 
 Admin only on every surface (customers never see the importer).
 
 **A run is bound to the plan that was read.** The plan carries a `digest` over what would be
-created (customer, plan, items, conflicts, choices and the source data; not sizes). A start is
-refused when the plan made then has another one:
+created (customer, plan, items, conflicts, choices and the source data; not sizes). Every start
+names one, and is refused when the plan made at that moment has another; nothing is remembered in
+the panel process, so a restart changes nothing.
 
-- CLI: `run --approved <digest>` (printed by `plan`); without it `run` prints the plan and holds
-  the run to what it printed (`--json`: the run returns the plan it uses).
-- Web, HTTP and MCP: the panel holds a start to the plan it last showed the same user for that
-  domain and those options. After a panel restart, or for a domain that was never shown, the
-  plan made at start is used.
-- `resume` is refused when the source data differs from that of the run it continues: make the
-  plan again and start from it.
+- CLI: `run --approved <digest>` (printed by `plan`, one domain). Without it `run` makes the plan
+  first, prints it and holds the run to it. With `--json` it prints no plan but says which one it
+  used: without `--wait` it answers `[{"run", "domain", "digest"}]`, with `--wait` the runs, each
+  with its `plan.digest`.
+- HTTP: `{keys, options?, approved: {"<key>": "<digest>"}}`, the digests from `.../plan` with the
+  same options. Each key answers `{key, run, error, plan_changed}`: a key without a digest is not
+  started, and `plan_changed` says to make its plan again.
+- MCP: `import_run` requires `approved`, the `digest` of `import_plan`.
+- Web: the plan sheet and the start dialog send the digest of the plan they show; when it changed,
+  they read the new plan and say so.
+- `resume` needs no digest and is refused when the source data differs from that of the run it
+  continues: make the plan again and start from it.
+
+The plans of all domains named in one start are made and checked before the first run is queued,
+so a customer or service plan that two of them share does not count as a change.
 
 ## Code
 

@@ -929,11 +929,7 @@ mod tests {
 
     #[test]
     fn a_start_is_held_to_the_approved_preview() {
-        use crate::core::{Actor, import::approval};
-        let actor = Actor::Staff {
-            id: 7,
-            email: "a@panel.test".into(),
-        };
+        use crate::core::{CoreError, import::approval, import::is_changed};
         let shown = build(1, &inv(), &snap(), ImportOptions::default());
         assert_eq!(shown.digest, shown.approval_digest());
         // More mail and bigger files meanwhile: the same import.
@@ -942,6 +938,7 @@ mod tests {
         grown.mail[0].mailboxes[0].size_bytes = Some(1 << 30);
         let grown = build(1, &grown, &snap(), ImportOptions::default());
         assert_eq!(grown.digest, shown.digest);
+        approval::check(&grown, &shown.digest).unwrap();
         // Another database on the source, or another customer chosen here, is not.
         let mut more = inv();
         more.databases.push(more.databases[0].clone());
@@ -951,17 +948,18 @@ mod tests {
         moved.digest = moved.approval_digest();
         for other in [&more, &moved] {
             assert_ne!(other.digest, shown.digest);
-            // Named by the caller.
-            let e = approval::check(&actor, other, Some(&shown.digest)).unwrap_err();
+            let e = approval::check(other, &shown.digest).unwrap_err();
             assert!(e.to_string().contains("differs from the one"), "{e}");
+            assert!(is_changed(&e));
         }
-        approval::check(&actor, &grown, Some(&shown.digest)).unwrap();
-        // Not named: nothing to hold it to until a preview was shown, then that one.
-        approval::check(&actor, &more, None).unwrap();
-        approval::preview(&actor, &shown);
-        approval::check(&actor, &grown, None).unwrap();
-        assert!(approval::check(&actor, &more, None).is_err());
-        approval::check(&Actor::Cli, &more, None).unwrap();
+        // A start must name one.
+        assert_eq!(approval::required(Some(" abc ")).unwrap(), "abc");
+        for none in [None, Some(""), Some("  ")] {
+            let e = approval::required(none).unwrap_err();
+            assert!(e.to_string().contains("make the plan"), "{e}");
+            assert!(!is_changed(&e));
+        }
+        assert!(!is_changed(&CoreError::conflict("cannot import a.test")));
     }
 
     #[test]

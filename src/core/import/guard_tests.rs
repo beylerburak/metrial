@@ -3,7 +3,7 @@
 use crate::core::{Actor, Core, CoreError, domains, plans, subscriptions};
 use std::sync::Arc;
 
-async fn core() -> Option<Core> {
+pub(crate) async fn core() -> Option<Core> {
     let url = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL")?;
     let db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(4)
@@ -77,4 +77,27 @@ async fn a_plan_named_like_a_number_is_found_by_its_name() {
         .execute(&core.db)
         .await
         .unwrap();
+}
+
+/// Without a digest nothing is started, and the source is not even asked (there is none here).
+#[tokio::test]
+async fn an_import_needs_an_approved_plan() {
+    use crate::core::import::{self, ImportOptions};
+    let Some(core) = core().await else { return };
+    let options = ImportOptions::default;
+    for approved in [None, Some("  ")] {
+        let e = import::start_approved(&core, &Actor::Cli, 1, "a.test", options(), approved)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("make the plan"), "{e}");
+    }
+    let wanted = [("a.test".to_string(), None), ("b.test".to_string(), None)];
+    let results = import::start_approved_many(&core, &Actor::Cli, 1, &wanted, options())
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 2);
+    for r in results {
+        let e = r.unwrap_err();
+        assert!(e.to_string().contains("make the plan"), "{e}");
+    }
 }

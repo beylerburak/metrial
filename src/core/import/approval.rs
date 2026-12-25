@@ -1,50 +1,30 @@
-//! A run is bound to the preview the admin approved, not only to the plan made when it starts.
-//! The preview carries [`ImportPlan::digest`]; a start sends it back. A start that names none
-//! (the web dialog, MCP) is held to the preview this panel process last showed the same actor
-//! for the same subscription and choices, when there is one.
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
+//! A run starts only from a preview the caller has read: the preview carries
+//! [`ImportPlan::digest`] and every start sends it back. The plan made again at start must have
+//! the same one. Nothing is remembered here, so a panel restart cannot lose the binding.
+use super::ImportPlan;
+use crate::core::{CoreError, CoreResult};
 
-use super::{ImportOptions, ImportPlan};
-use crate::core::{Actor, CoreError, CoreResult};
+/// How the refusal of a plan that changed ends; see [`is_changed`].
+const CHANGED: &str = "nothing was started, make the plan again, read it and start from it";
 
-/// Previews kept (admins only make them; the map is emptied when it gets this long).
-const KEPT: usize = 1000;
-
-static SHOWN: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
-
-fn slot(actor: &Actor, source_id: i64, key: &str, options: &ImportOptions) -> String {
-    serde_json::json!([actor, source_id, key, options]).to_string()
+/// The digest a start names; `Err` without one.
+pub(super) fn required(approved: Option<&str>) -> CoreResult<&str> {
+    approved
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .ok_or_else(|| {
+            CoreError::invalid(
+                "no approved plan: make the plan, read it and start with its digest (`approved`)",
+            )
+        })
 }
 
-fn shown() -> std::sync::MutexGuard<'static, HashMap<String, String>> {
-    SHOWN.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Remembers that `actor` was shown `plan`.
-pub(super) fn preview(actor: &Actor, plan: &ImportPlan) {
-    let mut shown = shown();
-    if shown.len() >= KEPT {
-        shown.clear();
-    }
-    shown.insert(
-        slot(actor, plan.source_id, &plan.key, &plan.options),
-        plan.digest.clone(),
-    );
-}
-
-/// `Err` when `plan`, made for this start, is not what was approved: `approved` when the caller
-/// sent a digest, else the preview last shown to `actor`.
-pub(super) fn check(actor: &Actor, plan: &ImportPlan, approved: Option<&str>) -> CoreResult<()> {
-    let expected = match approved {
-        Some(digest) => Some(digest.trim().to_string()),
-        None => shown()
-            .get(&slot(actor, plan.source_id, &plan.key, &plan.options))
-            .cloned(),
-    };
-    match expected {
-        Some(d) if d != plan.digest => Err(changed(&plan.key)),
-        _ => Ok(()),
+/// `Err` when `plan`, made for this start, is not the one `approved` names.
+pub(super) fn check(plan: &ImportPlan, approved: &str) -> CoreResult<()> {
+    if plan.digest == approved {
+        Ok(())
+    } else {
+        Err(changed(&plan.key))
     }
 }
 
@@ -52,6 +32,11 @@ pub(super) fn check(actor: &Actor, plan: &ImportPlan, approved: Option<&str>) ->
 pub(super) fn changed(key: &str) -> CoreError {
     CoreError::conflict(format!(
         "{key}: the import plan differs from the one that was approved (the source or this panel \
-         changed since): nothing was started, make the plan again, read it and start from it"
+         changed since): {CHANGED}"
     ))
+}
+
+/// Whether `error` says the plan changed since it was read (a caller then shows the new one).
+pub fn is_changed(error: &CoreError) -> bool {
+    matches!(error, CoreError::Conflict(m) if m.ends_with(CHANGED))
 }

@@ -8,9 +8,10 @@
 //! See `docs/import.md`.
 
 mod approval;
+pub use approval::is_changed;
 pub(crate) mod cert;
 #[cfg(test)]
-mod guard_tests;
+pub(crate) mod guard_tests;
 pub(crate) mod htaccess;
 pub mod model;
 mod php;
@@ -518,21 +519,8 @@ pub async fn discover(core: &Core, actor: &Actor, source_id: i64) -> CoreResult<
 }
 
 /// The preview of one subscription of the source. Reads the source (no secrets) and the panel;
-/// changes nothing. What it shows is what a later [`start`] is held to.
+/// changes nothing. A start names its [`ImportPlan::digest`].
 pub async fn plan(
-    core: &Core,
-    actor: &Actor,
-    source_id: i64,
-    key: &str,
-    options: ImportOptions,
-) -> CoreResult<ImportPlan> {
-    let built = make_plan(core, actor, source_id, key, options).await?;
-    approval::preview(actor, &built);
-    Ok(built)
-}
-
-/// The plan as it is now.
-async fn make_plan(
     core: &Core,
     actor: &Actor,
     source_id: i64,
@@ -657,20 +645,10 @@ pub async fn run(core: &Core, id: i64) -> CoreResult<RunView> {
     })
 }
 
-/// Starts (queues) the import of one subscription. The plan is made again right now, must be
-/// free of conflicts and must be the preview the actor was shown (see [`approval`]). An earlier
-/// failed or cancelled run of the same subscription is continued: what it created is reused.
-pub async fn start(
-    core: &Core,
-    actor: &Actor,
-    source_id: i64,
-    key: &str,
-    options: ImportOptions,
-) -> CoreResult<RunView> {
-    start_approved(core, actor, source_id, key, options, None).await
-}
-
-/// [`start`] bound to the preview whose [`ImportPlan::digest`] is `approved`.
+/// Starts (queues) the import of one subscription from the preview whose
+/// [`ImportPlan::digest`] is `approved`; refused without one. The plan is made again right now,
+/// must be that one and free of conflicts. An earlier failed or cancelled run of the same
+/// subscription is continued: what it created is reused.
 pub async fn start_approved(
     core: &Core,
     actor: &Actor,
@@ -679,27 +657,60 @@ pub async fn start_approved(
     options: ImportOptions,
     approved: Option<&str>,
 ) -> CoreResult<RunView> {
-    begin(core, actor, source_id, key, options, |plan| {
-        approval::check(actor, plan, approved)
-    })
-    .await
+    access::require_admin(actor)?;
+    let planned = approved_plan(core, actor, source_id, key, options, approved).await;
+    queue(core, actor, key, planned).await
 }
 
-/// Makes the plan, lets `approved` refuse it, and queues the run.
-async fn begin(
+/// [`start_approved`] for several subscriptions (`(key, approved)`): every plan is made and
+/// checked before the first run is queued, so that one run of the batch cannot change what
+/// another's preview showed (a customer or plan they share). One result per wanted key.
+pub async fn start_approved_many(
+    core: &Core,
+    actor: &Actor,
+    source_id: i64,
+    wanted: &[(String, Option<String>)],
+    options: ImportOptions,
+) -> CoreResult<Vec<CoreResult<RunView>>> {
+    access::require_admin(actor)?;
+    let mut planned = Vec::with_capacity(wanted.len());
+    for (key, approved) in wanted {
+        let approved = approved.as_deref();
+        planned.push(approved_plan(core, actor, source_id, key, options.clone(), approved).await);
+    }
+    let mut out = Vec::with_capacity(wanted.len());
+    for ((key, _), planned) in wanted.iter().zip(planned) {
+        out.push(queue(core, actor, key, planned).await);
+    }
+    Ok(out)
+}
+
+/// The plan made now, when it is the approved one.
+async fn approved_plan(
     core: &Core,
     actor: &Actor,
     source_id: i64,
     key: &str,
     options: ImportOptions,
-    approved: impl FnOnce(&ImportPlan) -> CoreResult<()>,
+    approved: Option<&str>,
+) -> CoreResult<ImportPlan> {
+    let digest = approval::required(approved)?;
+    let built = plan(core, actor, source_id, key, options).await?;
+    approval::check(&built, digest)?;
+    Ok(built)
+}
+
+/// Queues the run of a plan that may start and logs the start (or why there is none).
+async fn queue(
+    core: &Core,
+    actor: &Actor,
+    key: &str,
+    planned: CoreResult<ImportPlan>,
 ) -> CoreResult<RunView> {
-    access::require_admin(actor)?;
     let mut log = Entry::new("import.start");
     log.label(key.trim());
     let result = async {
-        let plan = make_plan(core, actor, source_id, key, options.clone()).await?;
-        approved(&plan)?;
+        let plan = planned?;
         if !plan.ready {
             return Err(CoreError::conflict(format!(
                 "cannot import {}: {}",
@@ -732,18 +743,15 @@ pub async fn resume(core: &Core, actor: &Actor, run_id: i64) -> CoreResult<RunVi
     let options: ImportOptions = serde_json::from_value(old.options).unwrap_or_default();
     // Continuing is continuing what was approved: from the same source data.
     let was = old.plan["source_digest"].as_str().map(str::to_string);
-    begin(
-        core,
-        actor,
-        old.run.source_id,
-        &old.run.source_key,
-        options,
-        |plan| match was {
+    access::require_admin(actor)?;
+    let key = &old.run.source_key;
+    let planned = plan(core, actor, old.run.source_id, key, options)
+        .await
+        .and_then(|plan| match was {
             Some(was) if was != plan.source_digest => Err(approval::changed(&plan.key)),
-            _ => Ok(()),
-        },
-    )
-    .await
+            _ => Ok(plan),
+        });
+    queue(core, actor, key, planned).await
 }
 
 /// Asks a queued or running run to stop. It stops after the current item (a transfer is

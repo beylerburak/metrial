@@ -202,6 +202,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial import plesk plan <domain> [--customer <id|email>] [--plan <id|name>]
                                  [--no-files] [--no-databases] [--no-mail]
        metrial import plesk run <domain>... [same options] [--wait] [--approved <plan digest>]
+                                 without --approved: held to the plan it makes and prints first
        metrial import plesk status [<run id>]        runs, or one run with its steps and checklist
        metrial import plesk cancel|resume <run id> [--wait]   (see docs/import.md)
        metrial ssl upload <domain> --key <file> --cert <file>

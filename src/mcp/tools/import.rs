@@ -49,12 +49,13 @@ pub fn all() -> Vec<Tool> {
         Tool::new("import_discover", Write, "List the subscriptions on the source (domain, customer, plan, size, databases, mailboxes, PHP, already imported). cached=true returns the last list without asking the source.")
             .optional("source", source())
             .optional("cached", boolean("Return the stored list (default false).")),
-        Tool::new("import_plan", Read, "Plan the import of one source subscription: customer and plan mapping, what is created and copied, conflicts (blocking), warnings and what is not migrated. Reads the source, changes nothing.")
+        Tool::new("import_plan", Read, "Plan the import of one source subscription: customer and plan mapping, what is created and copied, conflicts (blocking), warnings and what is not migrated. Reads the source, changes nothing. Returns a digest: import_run starts only with it.")
             .param("domain", string("Main domain of the subscription on the source."))
             .optional("source", source())
             .pipe(options),
-        Tool::new("import_run", Write, "Start importing one source subscription in the background (only when its plan has no conflicts). Returns the run; follow it with import_status. An earlier failed or cancelled run of the same subscription is continued.")
+        Tool::new("import_run", Write, "Start importing one source subscription in the background. First make the plan with import_plan, read it, and pass its digest as approved (with the same domain and options): the run starts only when its plan has no conflicts and is still that one. Returns the run; follow it with import_status. An earlier failed or cancelled run of the same subscription is continued.")
             .param("domain", string("Main domain of the subscription on the source."))
+            .param("approved", string("digest of the import_plan result that was read."))
             .optional("source", source())
             .pipe(options),
         Tool::new("import_status", Read, "Without run: the latest import runs. With run: its steps, logs and, when finished, the cutover checklist (hosts line, DNS records, mail settings, what was not migrated).")
@@ -104,6 +105,8 @@ struct Discover {
 #[serde(deny_unknown_fields)]
 struct One {
     domain: String,
+    /// `import_run` only.
+    approved: Option<String>,
     source: Option<Key>,
     customer: Option<Key>,
     plan: Option<Key>,
@@ -197,7 +200,8 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             let a: One = parse(args)?;
             let id = source_id(core, &a.source).await?;
             let o = opts(core, &a).await?;
-            out(import::start(core, actor, id, &a.domain, o).await?)
+            let approved = a.approved.as_deref();
+            out(import::start_approved(core, actor, id, &a.domain, o, approved).await?)
         }
         "import_status" => {
             let a: Status = parse(args)?;
@@ -223,5 +227,46 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         _ => Err(crate::core::CoreError::Internal(format!(
             "tool {name} is not handled"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn import_run_asks_for_the_approved_digest() {
+        let tool = all().into_iter().find(|t| t.name == "import_run").unwrap();
+        let schema = tool.describe();
+        let required = schema["inputSchema"]["required"].as_array().unwrap();
+        assert!(required.contains(&json!("approved")), "{required:?}");
+    }
+
+    #[tokio::test]
+    async fn import_run_without_an_approved_plan_is_refused() {
+        let Some(core) = import::guard_tests::core().await else {
+            return;
+        };
+        let name = format!("approval-{}", chrono::Utc::now().timestamp_micros());
+        sqlx::query(
+            "INSERT INTO import_sources (kind, name, host, private_key, public_key)
+             VALUES ('plesk', $1, 'old.test', 'x', 'x')",
+        )
+        .bind(&name)
+        .execute(&core.db)
+        .await
+        .unwrap();
+        let args = json!({ "domain": "a.test", "source": name });
+        let e = dispatch(&core, &Actor::Cli, "import_run", args)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("make the plan"), "{e}");
+        sqlx::query("DELETE FROM import_sources WHERE name = $1")
+            .bind(&name)
+            .execute(&core.db)
+            .await
+            .unwrap();
     }
 }

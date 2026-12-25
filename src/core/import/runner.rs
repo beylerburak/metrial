@@ -68,7 +68,7 @@ pub async fn reap(core: &Core) -> CoreResult<()> {
 }
 
 /// Creates the run and its steps (status `queued`).
-pub async fn create(core: &Core, actor: &Actor, plan: &ImportPlan) -> CoreResult<i64> {
+pub(super) async fn create(core: &Core, actor: &Actor, plan: &ImportPlan) -> CoreResult<i64> {
     reap(core).await?;
     let mut tx = core.db.begin().await?;
     let id: i64 = sqlx::query_scalar(
