@@ -396,6 +396,7 @@ async fn customer_session_matrix_against_a_database() {
                 .await;
                 assert_eq!(s, StatusCode::FORBIDDEN, "{m} {p}: {body}");
             }
+            // No record the scope check covers: see the test of nested and own records below.
             Some(Scope::Own) => continue,
             Some(scope) => {
                 for ids in [&f.other, &f.platform] {
@@ -1455,4 +1456,224 @@ async fn parallel_login_guesses_do_not_outrun_the_limiter() {
         .filter(|(status, _)| *status == StatusCode::UNAUTHORIZED)
         .count();
     assert_eq!(checked, 5, "guesses that got as far as the password");
+}
+
+/// Records of one customer that a path parameter names without the scope check covering it: a
+/// second parameter under an owned record, or an `{id}` of a [`Scope::Own`] route.
+struct Named {
+    cookie: String,
+    session: String,
+    block: i64,
+    rewrite: i64,
+    upload: String,
+    process: String,
+    /// The domain a path of the customer's stack is routed on.
+    routed_domain: i64,
+}
+
+async fn named(f: &Fixture, app: &Router, ids: &Ids, tag: &str) -> Named {
+    let db = &f.core.db;
+    let customer: i64 = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+        .bind(ids.subscription)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    let (user, cookie) = login(&f.core, tag, "customer", Some(customer)).await;
+    // A second session to be the record, so ending it leaves the cookie working.
+    let second = super::session::create(db, user, Default::default())
+        .await
+        .ok()
+        .unwrap();
+    let session = super::session::token_id(&second)[..16].to_string();
+    let (s, list) = call_json(app, Method::GET, "/api/account/sessions", &cookie, "").await;
+    assert!(
+        s == StatusCode::OK && list.to_string().contains(&session),
+        "{list}"
+    );
+    let block = sqlx::query_scalar(
+        "INSERT INTO domain_block_rules (domain_id, path, match_kind, status)
+         VALUES ($1, '/blocked', 'exact', 403) RETURNING id",
+    )
+    .bind(ids.domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let rewrite = sqlx::query_scalar(
+        "INSERT INTO domain_rewrite_rules (domain_id, position, match_kind, pattern, action, target)
+         VALUES ($1, 0, 'exact', '/old', 'rewrite', '/new') RETURNING id",
+    )
+    .bind(ids.domain)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let upload = format!(".metrial-files-{tag}");
+    sqlx::query(
+        "INSERT INTO file_uploads (id, subscription_id, path, size) VALUES ($1, $2, 'a.txt', 10)",
+    )
+    .bind(&upload)
+    .bind(ids.subscription)
+    .execute(db)
+    .await
+    .unwrap();
+    let process = format!("w-{tag}");
+    sqlx::query(
+        "INSERT INTO site_processes (domain_id, name, command, workdir, running)
+         VALUES ($1, $2, 'node w.js', 'httpdocs', false)",
+    )
+    .bind(ids.domain)
+    .bind(&process)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO compose_routes (domain_id, stack_id, service, container_port, port)
+         VALUES ($1, $2, 'web', 80, 20999)",
+    )
+    .bind(ids.domain)
+    .bind(ids.stack)
+    .execute(db)
+    .await
+    .unwrap();
+    Named {
+        cookie,
+        session,
+        block,
+        rewrite,
+        upload,
+        process,
+        routed_domain: ids.domain,
+    }
+}
+
+/// `route` addressed at `record`, under the record of `parent` its `{id}` names. `None` when the
+/// route's extra parameter is no one's record. A route this does not know fails the test: add
+/// the record to [`Named`].
+fn address(route: &str, scope: Scope, parent: &Ids, record: &Named) -> Option<String> {
+    // A name from the engine's catalog; the database itself is the `{id}`.
+    if route == "/databases/{id}/extensions/{name}" {
+        return None;
+    }
+    let mut path = route.to_string();
+    if scope == Scope::Own {
+        assert!(
+            route == "/account/sessions/{id}",
+            "{route}: an Own route with a parameter needs a record here"
+        );
+        path = path.replace("{id}", &record.session);
+    } else {
+        path = path.replace("{id}", &id_for(scope, parent).to_string());
+    }
+    if route.starts_with("/domains/{id}/protection/blocks/") {
+        path = path.replace("{rule}", &record.block.to_string());
+    }
+    if route.starts_with("/domains/{id}/protection/rewrites/") {
+        path = path.replace("{rule}", &record.rewrite.to_string());
+    }
+    if route.starts_with("/domains/{id}/app/processes/") {
+        path = path.replace("{name}", &record.process);
+    }
+    if route.starts_with("/subscriptions/{id}/files/uploads/") {
+        path = path.replace("{upload}", &record.upload);
+    }
+    if route.starts_with("/stacks/{id}/routes/") {
+        path = path.replace("{domain}", &record.routed_domain.to_string());
+    }
+    assert!(
+        !path.contains('{'),
+        "{route}: a path parameter needs a record here"
+    );
+    if route == "/subscriptions/{id}/files/uploads/{upload}" {
+        path.push_str("?offset=0");
+    }
+    Some(format!("/api{path}"))
+}
+
+/// The main matrix puts another customer's record in `{id}`. Here the caller's own record is in
+/// `{id}` and the other customer's in the second parameter, or `{id}` names something the route
+/// check does not look at.
+#[tokio::test]
+async fn customers_are_refused_other_customers_records_on_every_route_with_an_id() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the nested record matrix");
+        return;
+    };
+    let f = fixture(&url).await;
+    let app = app(f.core.clone(), None);
+    let theirs = named(&f, &app, &f.other, &format!("b{}", f.tag)).await;
+    // Processes are looked up on node sites only.
+    for domain in [f.own.domain, f.other.domain] {
+        sqlx::query("INSERT INTO site_runtimes (domain_id, runtime, port) VALUES ($1, 'node', 1024 + $1 % 60000)")
+            .bind(domain)
+            .execute(&f.core.db)
+            .await
+            .unwrap();
+    }
+    let routes: Vec<(Method, String, Scope)> = protected_routes()
+        .into_iter()
+        .filter_map(|(m, p)| customer_scope(&m, &p).map(|s| (m, p, s)))
+        .filter(|(_, p, s)| p.contains('{') && (*s == Scope::Own || p.matches('{').count() > 1))
+        .collect();
+    assert!(routes.len() > 10, "only {} routes", routes.len());
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.own, &theirs) else {
+            continue;
+        };
+        let (s, body) = status(&app, m, &uri, Some(&f.cookie)).await;
+        // PUT names a process of the caller's own domain, a new one if need be: it may answer
+        // anything, the other customer's process is checked below.
+        if (m.as_str(), p.as_str()) != ("PUT", "/domains/{id}/app/processes/{name}") {
+            assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}: {body}");
+        }
+    }
+    let untouched: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM domain_block_rules WHERE id = $1)
+            AND EXISTS (SELECT 1 FROM domain_rewrite_rules WHERE id = $2)
+            AND EXISTS (SELECT 1 FROM file_uploads WHERE id = $3 AND received = 0)
+            AND EXISTS (SELECT 1 FROM site_processes
+                        WHERE domain_id = $4 AND name = $5 AND command = 'node w.js' AND NOT running)
+            AND EXISTS (SELECT 1 FROM compose_routes WHERE domain_id = $4)
+            AND EXISTS (SELECT 1 FROM sessions WHERE starts_with(id, $6))",
+    )
+    .bind(theirs.block)
+    .bind(theirs.rewrite)
+    .bind(&theirs.upload)
+    .bind(f.other.domain)
+    .bind(&theirs.process)
+    .bind(&theirs.session)
+    .fetch_one(&f.core.db)
+    .await
+    .unwrap();
+    assert!(
+        untouched,
+        "a refused request changed the other customer's records"
+    );
+    // Their owner gets past "not found" with the same addresses, so the refusals above were
+    // about ownership.
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.other, &theirs) else {
+            continue;
+        };
+        // Removing comes last: the other methods of the same record need it.
+        if *m == Method::DELETE {
+            continue;
+        }
+        let (s, body) = status(&app, m, &uri, Some(&theirs.cookie)).await;
+        assert!(
+            s != StatusCode::NOT_FOUND && s != StatusCode::FORBIDDEN,
+            "{m} {uri}: {s} {body}"
+        );
+    }
+    for (m, p, scope) in &routes {
+        let Some(uri) = address(p, *scope, &f.other, &theirs) else {
+            continue;
+        };
+        if *m != Method::DELETE {
+            continue;
+        }
+        let (s, body) = status(&app, m, &uri, Some(&theirs.cookie)).await;
+        assert!(
+            s != StatusCode::NOT_FOUND && s != StatusCode::FORBIDDEN,
+            "{m} {uri}: {s} {body}"
+        );
+    }
 }
