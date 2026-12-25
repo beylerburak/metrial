@@ -83,6 +83,8 @@ export type PlanItem = {
 export type ImportPlan = {
   source_id: number
   key: string
+  /** Send it back when starting: the run is held to this plan. */
+  digest: string
   options: {
     customer_id: number | null
     plan_id: number | null
@@ -210,4 +212,6 @@ export type StartResult = {
   key: string
   run: RunView | null
   error: string | null
+  /** Not started: the plan is no longer the one that was sent. */
+  plan_changed: boolean
 }

@@ -67,15 +67,18 @@ export function fetchPlan({
 export function startRuns({
   sourceId,
   keys,
+  approved,
   options,
 }: {
   sourceId: number
   keys: string[]
+  /** Key -> digest of the plan that was shown. */
+  approved: Record<string, string>
   options?: ImportOptions
 }): Promise<StartResult[]> {
   return apiRequest<StartResult[]>(`/import/sources/${sourceId}/runs`, {
     method: "POST",
-    body: { keys, options },
+    body: { keys, approved, options },
   })
 }
 

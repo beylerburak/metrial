@@ -1,5 +1,6 @@
 import {
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryKey,
@@ -29,6 +30,7 @@ import {
   testSource,
 } from "../api"
 import { isActive } from "../lib/format"
+import { limiter } from "../lib/limit"
 import { importMessages } from "../messages"
 import type { ImportOptions, RunSummary } from "../types"
 
@@ -68,19 +70,47 @@ export function useRun(id: number) {
   })
 }
 
-/** The plan reads the source over SSH, so it is only fetched while the peek is open. */
+/** A plan reads the source over SSH: a few at a time, or the server turns them away. */
+const planTurn = limiter(3)
+
+function planQuery(
+  sourceId: number,
+  key: string | null,
+  options: ImportOptions
+) {
+  return {
+    queryKey: ["import", "plan", sourceId, key, options],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      planTurn(() => {
+        signal.throwIfAborted()
+        return fetchPlan({ sourceId, key: key as string, options })
+      }),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  }
+}
+
+/** Only fetched while the peek is open. */
 export function usePlan(
   sourceId: number,
   key: string | null,
   options: ImportOptions
 ) {
   return useQuery({
-    queryKey: ["import", "plan", sourceId, key, options],
-    queryFn: () => fetchPlan({ sourceId, key: key as string, options }),
+    ...planQuery(sourceId, key, options),
     enabled: key !== null,
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
+  })
+}
+
+/** One plan per key, for starting several at once. */
+export function usePlans(
+  sourceId: number,
+  keys: string[],
+  options: ImportOptions
+) {
+  return useQueries({
+    queries: keys.map((key) => planQuery(sourceId, key, options)),
   })
 }
 

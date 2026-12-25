@@ -185,6 +185,11 @@ export const importMessages = defineMessages({
       started: (n: number) =>
         n === 1 ? "Import started" : `${n} imports started`,
       someFailed: (key: string, error: string) => `${key}: ${error}`,
+      planChanged: (key: string) =>
+        `${key}: the plan changed since you read it, so nothing was started. Check the new plan and import again.`,
+      changed: "Plan changed",
+      showPlan: "Show plan",
+      hidePlan: "Hide plan",
     },
     steps: {
       customer: "Customer",
@@ -509,6 +514,11 @@ export const importMessages = defineMessages({
       started: (n: number) =>
         n === 1 ? "Aktarım başladı" : `${n} aktarım başladı`,
       someFailed: (key: string, error: string) => `${key}: ${error}`,
+      planChanged: (key: string) =>
+        `${key}: plan, sen okuduktan sonra değişti; hiçbir şey başlatılmadı. Yeni planı kontrol edip yeniden aktar.`,
+      changed: "Plan değişti",
+      showPlan: "Planı göster",
+      hidePlan: "Planı gizle",
     },
     steps: {
       customer: "Müşteri",
