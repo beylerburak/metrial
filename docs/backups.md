@@ -51,6 +51,11 @@ The file worker, compressor and dump clients use idle I/O priority and nice 19. 
 dumps use configured admin clients; imports use database credentials and the subscription's
 Linux identity. No shell is used to construct these commands.
 
+A path may have at most 128 components (the file manager's limit, far beyond what a site with
+nested `node_modules` uses): a backup with a deeper one fails, because it could not be restored.
+Restores, restore tests and pruning stop at the same depth, so a tampered repository cannot
+crash the panel.
+
 ### Unreadable paths
 
 A folder or file the subscription user may not read (permission denied: for example an empty

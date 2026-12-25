@@ -117,7 +117,8 @@ fn pack<W: Write>(
         return Ok(());
     }
     *count += 1;
-    if *count > 1_000_000 || depth > 128 {
+    // `depth` is 0 for an entry of the home: more components than a restore takes are refused.
+    if *count > 1_000_000 || depth >= MAX_DEPTH {
         return Err(FilesError::Limit("backup entries/depth".into()));
     }
     // Links (pnpm/node_modules, deploy trees) and sockets/FIFOs (container volumes) are not

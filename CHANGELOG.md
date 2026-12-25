@@ -198,6 +198,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   staff no longer see them in backup lists or the action log.
 - A crafted compose file could crash the panel through deeply nested variable defaults. Nesting is
   now limited to 32 and the expanded text of one file to 4 MiB.
+- A tampered or unusually deep backup repository could crash the panel or make it use a very large
+  amount of memory when restored, tested or pruned. Folder depth and the key derivation cost read
+  from a repository are now capped, and a backup no longer accepts paths that a restore refuses
+  (more than 128 components).
 
 ## [0.1.0] - Unreleased
 

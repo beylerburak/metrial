@@ -3,6 +3,7 @@
 //! The way back: tar streams, staging files for the restore code, or plain folders.
 use super::pack::{Reader, Writer};
 use super::{BlobId, blob_id, err, hex};
+use crate::hosting::files::MAX_DEPTH;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,19 @@ pub struct Node {
 #[derive(Serialize, Deserialize)]
 struct Tree {
     entries: Vec<Node>,
+}
+
+/// Deepest tree below a snapshot's root: a path of [`MAX_DEPTH`] components and the
+/// `mail/<address>/` above it. A repository may be the customer's (their destination), so every
+/// walk over its trees stops here instead of overflowing the stack.
+pub const MAX_TREE_DEPTH: usize = MAX_DEPTH + 2;
+
+/// `Err` once a walk is `depth` trees below where it started and may go no further.
+pub(super) fn within_depth(depth: usize) -> io::Result<()> {
+    if depth > MAX_TREE_DEPTH {
+        return Err(err("the backup has folders nested too deeply"));
+    }
+    Ok(())
 }
 
 fn valid_entry_name(n: &str) -> bool {
@@ -141,6 +155,13 @@ pub fn tar_tree<R: Read>(
         let name = names.last().expect("non-empty").clone();
         if skip(&name) {
             continue;
+        }
+        // Nothing is stored that the file engine would refuse to restore.
+        if names.len() > MAX_DEPTH {
+            return Err(err(format!(
+                "a folder is nested more than {MAX_DEPTH} deep, it could not be restored: {}",
+                names[..8].join("/")
+            )));
         }
         let parent = path.parent().unwrap_or(Path::new("")).to_path_buf();
         // Close directories the stream has left.
@@ -266,6 +287,7 @@ pub fn write_tar<W: Write>(
     tar: &mut tar::Builder<W>,
     only: Option<&Path>,
 ) -> io::Result<()> {
+    within_depth(prefix.components().count())?;
     for n in read_tree(r, id)? {
         let path = prefix.join(&n.name);
         if let Some(only) = only
@@ -362,6 +384,11 @@ fn create(path: &Path) -> io::Result<std::fs::File> {
 
 /// Restores a whole snapshot into a new folder (disaster recovery without a panel).
 pub fn extract_to_dir(r: &mut Reader, id: &str, dir: &Path) -> io::Result<u64> {
+    extract_below(r, id, dir, 0)
+}
+
+fn extract_below(r: &mut Reader, id: &str, dir: &Path, depth: usize) -> io::Result<u64> {
+    within_depth(depth)?;
     let mut count = 0;
     std::fs::create_dir_all(dir)?;
     for n in read_tree(r, id)? {
@@ -369,7 +396,7 @@ pub fn extract_to_dir(r: &mut Reader, id: &str, dir: &Path) -> io::Result<u64> {
         if n.kind == "dir" {
             std::fs::create_dir(&path)?;
             if let Some(sub) = &n.subtree {
-                count += extract_to_dir(r, sub, &path)?;
+                count += extract_below(r, sub, &path, depth + 1)?;
             }
         } else {
             let mut out = create(&path)?;
