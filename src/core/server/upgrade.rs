@@ -148,13 +148,12 @@ async fn release(
     let gid = state::panel_gid();
     state::ensure_dir(&dir, gid).map_err(file_error)?;
     let busy = || CoreError::conflict("an update is already running");
-    let _lock = if requested.is_some() {
-        state::run_lock(&dir).map_err(file_error)?
-    } else {
-        state::try_run_lock(&dir)
-            .map_err(file_error)?
-            .ok_or_else(busy)?
-    };
+    // The shell also yields to a run the panel has just launched.
+    if requested.is_none() && state::busy(&dir).map_err(file_error)? {
+        return Err(busy());
+    }
+    // Waits a moment: a status probe holds the lock for an instant.
+    let _lock = state::run_lock(&dir).map_err(|_| busy())?;
     let launched = match requested {
         Some(version) => Some(
             state::read(&dir)
@@ -176,9 +175,7 @@ async fn release(
         (None, Err(e)) => return Err(CoreError::conflict(e.clone())),
     };
     let record = |run: &Run| {
-        let mut recorded = state::read(&dir);
-        recorded.run = Some(run.clone());
-        if let Err(e) = state::write(&dir, gid, &recorded) {
+        if let Err(e) = state::update(&dir, gid, |recorded| recorded.run = Some(run.clone())) {
             eprintln!("update: cannot record the run: {e}");
         }
     };

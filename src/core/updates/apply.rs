@@ -105,17 +105,17 @@ pub async fn authorize(
     dir: &Path,
     requested: Option<Version>,
 ) -> Result<Plan, String> {
-    let mut recorded = state::read(dir);
-    let seen = recorded
-        .highest_seen
-        .as_deref()
-        .and_then(|v| v.parse().ok());
-    let fetched = fetch::manifest(source, seen).await?;
+    let seen = |state: &state::State| -> Option<Version> {
+        state.highest_seen.as_deref().and_then(|v| v.parse().ok())
+    };
+    let fetched = fetch::manifest(source, seen(&state::read(dir))).await?;
     let newest = fetched.manifest.newest().version;
-    if Some(newest) > seen {
-        recorded.highest_seen = Some(newest.to_string());
-        state::write(dir, state::panel_gid(), &recorded).map_err(|e| e.to_string())?;
-    }
+    state::update(dir, state::panel_gid(), |recorded| {
+        if Some(newest) > seen(recorded) {
+            recorded.highest_seen = Some(newest.to_string());
+        }
+    })
+    .map_err(|e| e.to_string())?;
     decide(
         &fetched.manifest,
         requested,
