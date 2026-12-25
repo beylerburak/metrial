@@ -120,22 +120,27 @@ pub enum Req {
         start: bool,
     },
     AppRunning {
+        /// The subscription\'s user: whose unit under a former name may be acted on.
+        user: String,
         domain: String,
         #[serde(default)]
         process: Option<String>,
         running: bool,
     },
     AppRemove {
+        user: String,
         domain: String,
         #[serde(default)]
         process: Option<String>,
     },
     AppStatus {
+        user: String,
         domain: String,
         #[serde(default)]
         process: Option<String>,
     },
     AppLogs {
+        user: String,
         domain: String,
         #[serde(default)]
         process: Option<String>,
@@ -182,36 +187,56 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             Done::unit()
         }
         Req::AppRunning {
+            user,
             domain,
             process,
             running,
         } => {
             unit_ok(&domain, &process)?;
-            runtime::set_running(sd, &domain, process.as_deref(), running)?;
+            owner_ok(ctx, &user)?;
+            runtime::set_running(sd, &domain, process.as_deref(), &user, running)?;
             Done::unit()
         }
-        Req::AppRemove { domain, process } => {
+        Req::AppRemove {
+            user,
+            domain,
+            process,
+        } => {
             unit_ok(&domain, &process)?;
-            runtime::remove(sd, &domain, process.as_deref())?;
+            owner_ok(ctx, &user)?;
+            runtime::remove(sd, &domain, process.as_deref(), &user)?;
             if process.is_none() {
                 crate::hosting::container::remove_build(sd, &domain)?;
             }
             Done::unit()
         }
-        Req::AppStatus { domain, process } => {
+        Req::AppStatus {
+            user,
+            domain,
+            process,
+        } => {
             unit_ok(&domain, &process)?;
-            Done::value(&runtime::status(sd, &domain, process.as_deref())?)
+            owner_ok(ctx, &user)?;
+            Done::value(&runtime::status(sd, &domain, process.as_deref(), &user)?)
         }
         Req::AppLogs {
+            user,
             domain,
             process,
             lines,
         } => {
             unit_ok(&domain, &process)?;
+            owner_ok(ctx, &user)?;
             if !(1..=MAX_LOG_LINES).contains(&lines) {
                 return Err(Fault::refused("line count", &lines.to_string()));
             }
-            Done::value(&runtime::logs(sd, &domain, process.as_deref(), lines)?)
+            Done::value(&runtime::logs(
+                sd,
+                &domain,
+                process.as_deref(),
+                &user,
+                lines,
+            )?)
         }
         Req::CronInstall { job, enabled } => {
             let home = home_of(ctx, &job.main, &job.user)?;
@@ -263,6 +288,14 @@ fn unit_ok(domain: &str, process: &Option<String>) -> Result<(), Fault> {
     }
 }
 
+/// The owner named with a unit: none (empty) for a subscription without an account yet.
+fn owner_ok(ctx: &Ctx, user: &str) -> Result<(), Fault> {
+    match user {
+        "" => Ok(()),
+        user => user_or_gone(ctx, user),
+    }
+}
+
 /// An existing panel-managed customer account (names only in development).
 fn existing_user(ctx: &Ctx, user: &str) -> Result<(), Fault> {
     account::customer(&ctx.hosting, user).map(|_| ())
@@ -295,29 +328,39 @@ impl Host {
         self.run(Request::Units(Req::AppInstall { spec, start }))
     }
 
-    /// `process`: `None` for the site's main app, else one of its extra processes.
+    /// `process`: `None` for the site's main app, else one of its extra processes. `user` is
+    /// the subscription's, here and below.
     pub fn app_running(
         &self,
+        user: &str,
         domain: &str,
         process: Option<&str>,
         running: bool,
     ) -> io::Result<()> {
         self.run(Request::Units(Req::AppRunning {
+            user: user.into(),
             domain: domain.into(),
             process: process.map(String::from),
             running,
         }))
     }
 
-    pub fn app_remove(&self, domain: &str, process: Option<&str>) -> io::Result<()> {
+    pub fn app_remove(&self, user: &str, domain: &str, process: Option<&str>) -> io::Result<()> {
         self.run(Request::Units(Req::AppRemove {
+            user: user.into(),
             domain: domain.into(),
             process: process.map(String::from),
         }))
     }
 
-    pub fn app_status(&self, domain: &str, process: Option<&str>) -> io::Result<AppStatus> {
+    pub fn app_status(
+        &self,
+        user: &str,
+        domain: &str,
+        process: Option<&str>,
+    ) -> io::Result<AppStatus> {
         self.call(Request::Units(Req::AppStatus {
+            user: user.into(),
             domain: domain.into(),
             process: process.map(String::from),
         }))
@@ -326,11 +369,13 @@ impl Host {
 
     pub fn app_logs(
         &self,
+        user: &str,
         domain: &str,
         process: Option<&str>,
         lines: usize,
     ) -> io::Result<Vec<String>> {
         self.call(Request::Units(Req::AppLogs {
+            user: user.into(),
             domain: domain.into(),
             process: process.map(String::from),
             lines,
@@ -418,9 +463,9 @@ mod tests {
     fn app() -> AppSpecWire {
         AppSpecWire {
             main: "a.test".into(),
+            user: "m5".into(),
             domain: "app.a.test".into(),
             process: None,
-            user: "m5".into(),
             workdir: "httpdocs".into(),
             command: "node server.js".into(),
             env: BTreeMap::from([("NODE_ENV".into(), "production".into())]),
@@ -517,6 +562,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppRunning {
+                    user: "m5".into(),
                     domain: d.into(),
                     process: None,
                     running: true,
@@ -525,6 +571,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppRemove {
+                    user: "m5".into(),
                     domain: d.into(),
                     process: None,
                 },
@@ -532,6 +579,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppStatus {
+                    user: "m5".into(),
                     domain: d.into(),
                     process: None,
                 },
@@ -539,6 +587,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppLogs {
+                    user: "m5".into(),
                     domain: d.into(),
                     process: None,
                     lines: 10,
@@ -549,6 +598,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppStatus {
+                    user: "m5".into(),
                     domain: "app.a.test".into(),
                     process: Some(p.into()),
                 },
@@ -556,8 +606,28 @@ mod tests {
             refused(
                 &c,
                 Req::AppRemove {
+                    user: "m5".into(),
                     domain: "app.a.test".into(),
                     process: Some(p.into()),
+                },
+            );
+        }
+        // The owner named with a unit is a customer account, or nothing.
+        for user in ["root", "www-data", "m1;id", "../m1"] {
+            refused(
+                &c,
+                Req::AppRemove {
+                    user: user.into(),
+                    domain: "app.a.test".into(),
+                    process: None,
+                },
+            );
+            refused(
+                &c,
+                Req::AppStatus {
+                    user: user.into(),
+                    domain: "app.a.test".into(),
+                    process: None,
                 },
             );
         }
@@ -565,6 +635,7 @@ mod tests {
             refused(
                 &c,
                 Req::AppLogs {
+                    user: "m5".into(),
                     domain: "app.a.test".into(),
                     process: None,
                     lines,
@@ -574,6 +645,7 @@ mod tests {
         let e = dispatch(
             &c,
             Request::Units(Req::AppStatus {
+                user: "m5".into(),
                 domain: "app.a.test".into(),
                 process: None,
             }),
@@ -774,6 +846,7 @@ mod tests {
             run(
                 &c,
                 Req::AppStatus {
+                    user: "m5".into(),
                     domain: "app.a.test".into(),
                     process: None,
                 },
@@ -786,6 +859,7 @@ mod tests {
         run(
             &c,
             Req::AppRunning {
+                user: "m5".into(),
                 domain: "app.a.test".into(),
                 process: None,
                 running: false,
@@ -795,6 +869,7 @@ mod tests {
         let logs = run(
             &c,
             Req::AppLogs {
+                user: "m5".into(),
                 domain: "app.a.test".into(),
                 process: None,
                 lines: 20,
@@ -805,6 +880,7 @@ mod tests {
         run(
             &c,
             Req::AppRemove {
+                user: "m5".into(),
                 domain: "app.a.test".into(),
                 process: None,
             },

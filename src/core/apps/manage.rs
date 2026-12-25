@@ -444,14 +444,14 @@ async fn control(core: &Core, log: &mut Entry, domain_id: i64, verb: Verb) -> Co
     let hosting = core.host();
     match verb {
         Verb::Stop => {
-            let name = d.name.clone();
+            let (user, name) = (owner.sys_user.clone(), d.name.clone());
             blocking("stopping the app failed", move || {
-                hosting.app_running(&name, None, false)
+                hosting.app_running(&user, &name, None, false)
             })
             .await?;
             if s.is_node() {
                 let names = procs.iter().map(|p| p.name.clone()).collect();
-                processes::halt_all(core, &d.name, names, false).await?;
+                processes::halt_all(core, &owner.sys_user, &d.name, names, false).await?;
             }
         }
         Verb::Start | Verb::Restart if s.is_container() => {
@@ -467,9 +467,9 @@ async fn control(core: &Core, log: &mut Entry, domain_id: i64, verb: Verb) -> Co
             slice::ensure(core, &owner).await?;
             let restart = verb == Verb::Restart;
             blocking("starting the app failed", move || {
-                let domain = spec.domain.clone();
+                let (user, domain) = (spec.user.clone(), spec.domain.clone());
                 hosting.app_install(spec, restart)?;
-                hosting.app_running(&domain, None, true)
+                hosting.app_running(&user, &domain, None, true)
             })
             .await?;
             // The site's processes start (restart) with it; stopped ones stay stopped.

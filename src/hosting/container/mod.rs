@@ -687,8 +687,9 @@ pub fn install(
     if !sd.unit_path(&slice_name(&spec.user)).exists() {
         sd.ensure_slice(&spec.user, &Limits::default())?;
     }
-    // A unit under the name an older version gave this site would keep the port.
-    let was_running = runtime::retire_former(sd, &spec.domain, None, &spec.user)?;
+    // A unit under the name an older version gave this site holds the port and keeps serving
+    // until the new one can start: nothing replaces it while the image may still fail to build.
+    let former = runtime::former_unit(sd, &spec.domain, None, &spec.user);
     write_file(
         &sd.env_dir
             .join(env_file_name(&runtime::main_id(&spec.domain))),
@@ -697,10 +698,16 @@ pub fn install(
     )?;
     sd.write_unit(&holder_unit(&spec.user), &holder)?;
     sd.write_unit(&build_unit(&spec.domain), &builder)?;
-    sd.write_unit(&unit_name(&spec.domain), &app)?;
-    sd.daemon_reload()?;
     let name = unit_name(&spec.domain);
-    sd.ctl(&["enable", &name])?;
+    let write_app = || {
+        sd.write_unit(&name, &app)?;
+        sd.daemon_reload()?;
+        sd.ctl(&["enable", &name])
+    };
+    match former {
+        None => write_app()?,
+        Some(_) => sd.daemon_reload()?,
+    }
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -730,8 +737,13 @@ pub fn install(
             return Ok(report);
         }
     }
-    if start || was_running {
-        sd.ctl(&["restart", &name])?;
+    match former {
+        Some(old) => {
+            write_app()?;
+            runtime::replace_former(sd, &old, &runtime::main_id(&spec.domain), start)?;
+        }
+        None if start => sd.ctl(&["restart", &name])?,
+        None => {}
     }
     Ok(report)
 }
