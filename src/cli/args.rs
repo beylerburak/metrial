@@ -35,6 +35,9 @@ const SWITCHES: &[&str] = &[
     "build",
     "value-stdin",
     "rollback",
+    "check",
+    "latest",
+    "no-db-backup",
     "attention",
     "all",
 ];
