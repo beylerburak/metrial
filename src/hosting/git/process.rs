@@ -34,15 +34,20 @@ impl Output {
     }
 }
 
-/// Builds the command line. As a user it is `runuser -u U -- env -i K=V... program args...`:
-/// `env -i` is what guarantees the root environment (database URL, ...) never reaches the child.
+/// Builds the command line. As a user it is `runuser -u U -- env -i K=V... program args...`.
+/// `runuser` itself starts with a cleared environment too (only `PATH`, to find it and `env`):
+/// what it starts already runs as the user, who can read `/proc/<pid>/environ` of it, so the
+/// root environment (database URL, ...) must not even reach `env`.
 pub fn command(sandbox: &Sandbox, program: &str, args: &[&str]) -> Command {
     let envs = sandbox.env.iter().map(|(k, v)| format!("{k}={v}"));
     let mut cmd;
     match sandbox.as_user {
         Some(user) => {
             cmd = Command::new("runuser");
-            cmd.args(["-u", user, "--", "env", "-i"]).args(envs);
+            cmd.env_clear()
+                .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+                .args(["-u", user, "--", "env", "-i"])
+                .args(envs);
             cmd.arg(program);
         }
         None => {
@@ -289,6 +294,9 @@ mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         assert_eq!(cmd.get_program(), "runuser");
+        // Nothing of our own environment reaches `runuser` or the `env` it runs as the user.
+        assert!(format!("{cmd:?}").starts_with("env -i "), "{cmd:?}");
+        assert_eq!(cmd.get_envs().map(|(k, _)| k).collect::<Vec<_>>(), ["PATH"]);
         assert_eq!(
             args,
             [

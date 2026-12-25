@@ -187,7 +187,7 @@ fn redirect_returns_url_and_keeps_challenge() {
 }
 
 /// The directive every server block with a customer docroot carries (and nobody else).
-const NO_SYMLINKS: &str = "disable_symlinks if_not_owner from=$document_root;";
+const NO_SYMLINKS: &str = "disable_symlinks if_not_owner \"from=";
 
 #[test]
 fn every_docroot_variant_refuses_foreign_symlinks() {
@@ -205,6 +205,9 @@ fn every_docroot_variant_refuses_foreign_symlinks() {
     prepare(&env.cfg, &c).unwrap();
     // Static site, plain HTTP: before any location, so every one inherits it.
     let out = render(&env.cfg, &c).unwrap();
+    let home = fs::canonicalize(env.root.join("vhosts/example.com")).unwrap();
+    // Anchored at the home, not at the docroot, which the customer can replace with a link.
+    assert!(out.contains(&format!("{NO_SYMLINKS}{}\";", home.display())));
     assert_eq!(out.matches(NO_SYMLINKS).count(), 1);
     assert!(out.find(NO_SYMLINKS).unwrap() < out.find("location").unwrap());
     // Both server blocks serve files (HTTPS) or redirect from the same docroot (HTTP).
@@ -326,6 +329,37 @@ fn refuses_symlinked_docroot_and_bad_values() {
     let mut missing = conf("x.test", files("x"));
     missing.main = "nohome.test".into();
     assert!(prepare(&env.cfg, &missing).is_err());
+}
+
+/// The customer turned the docroot (or a folder on the way to it) into a link to another
+/// tenant, a file, or removed the way to it: the vhost is still rendered (an old one would stay in
+/// place otherwise), naming the path inside the home, never the link's target.
+#[test]
+fn a_replaced_docroot_still_renders_the_path_inside_the_home() {
+    let env = Env::new("replaced");
+    let home = fs::canonicalize(env.root.join("vhosts/example.com")).unwrap();
+    let outside = env.root.join("vhosts/other.test/httpdocs");
+    fs::create_dir_all(&outside).unwrap();
+    fs::remove_dir_all(home.join("httpdocs")).unwrap();
+    symlink(&outside, home.join("httpdocs")).unwrap();
+    fs::write(home.join("file"), "x").unwrap();
+    symlink(env.root.join("vhosts/other.test"), home.join("app")).unwrap();
+    symlink("nowhere/at/all", home.join("dangling")).unwrap();
+    for rel in [
+        "httpdocs",
+        "file",
+        "app/httpdocs",
+        "file/sub",
+        "dangling/sub",
+    ] {
+        let out = render(&env.cfg, &conf("example.com", files(rel))).unwrap();
+        assert!(
+            out.contains(&format!("root \"{}/{rel}\";", home.display())),
+            "{rel}: {out}"
+        );
+        assert!(out.contains(&format!("{NO_SYMLINKS}{}\";", home.display())));
+        assert!(!out.contains("other.test"), "{rel}");
+    }
 }
 
 #[test]

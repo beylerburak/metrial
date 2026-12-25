@@ -244,12 +244,20 @@ fn a_stale_vhost_is_one_that_names_other_log_files() {
         format!("server {{\n    root \"/d\";\n    disable_symlinks if_not_owner from=$document_root;\n{logs}}}\n"),
     )
     .unwrap();
+    // The former form did not check the docroot itself.
+    assert!(vhost_stale(&cfg, "a.test", "a.test").unwrap());
+    let guard = crate::hosting::nginx::disable_symlinks(std::path::Path::new("/h"));
+    fs::write(
+        &conf,
+        format!("server {{\n    root \"/d\";\n    {guard}\n{logs}}}\n"),
+    )
+    .unwrap();
     assert!(!vhost_stale(&cfg, "a.test", "a.test").unwrap());
     // `access_log_query off` names no log file on purpose.
     fs::write(
         &conf,
         format!(
-            "server {{\n    root \"/d\";\n    disable_symlinks if_not_owner from=$document_root;\n    {}\n}}\n",
+            "server {{\n    root \"/d\";\n    {guard}\n    {}\n}}\n",
             crate::hosting::nginx::ACCESS_LOG_OFF
         ),
     )

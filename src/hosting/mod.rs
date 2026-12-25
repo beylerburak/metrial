@@ -25,6 +25,7 @@ pub mod panel;
 pub mod php;
 mod php_site;
 pub mod runtime;
+pub(crate) mod safe;
 pub mod security;
 pub mod services;
 mod site;

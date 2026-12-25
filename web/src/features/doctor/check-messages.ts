@@ -147,6 +147,15 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       hint: (p) =>
         `add \`include ${p.dir}/*.conf;\` to the http block (the installer writes /etc/nginx/conf.d/metrial.conf)`,
     },
+    "nginx.symlinks.ok": {
+      message: () =>
+        "every document root is protected against foreign symlinks",
+    },
+    "nginx.symlinks.stale": {
+      message: (p) => `vhosts with outdated symlink protection: ${p.domains}`,
+      hint: () =>
+        "restart the panel (systemctl restart metrial), which renders them again, and check its action log for errors",
+    },
     "php.fpm.none": {
       message: () => "no PHP-FPM versions found: PHP sites cannot be enabled",
       hint: () =>
@@ -751,6 +760,16 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: (p) => `nginx ${p.dir} klasörünü içe almıyor`,
       hint: (p) =>
         `http bloğuna \`include ${p.dir}/*.conf;\` ekle (kurulum betiği /etc/nginx/conf.d/metrial.conf dosyasını yazar)`,
+    },
+    "nginx.symlinks.ok": {
+      message: () =>
+        "tüm belge kökleri yabancı sembolik bağlantılara karşı korunuyor",
+    },
+    "nginx.symlinks.stale": {
+      message: (p) =>
+        `sembolik bağlantı koruması eski olan vhost'lar: ${p.domains}`,
+      hint: () =>
+        "paneli yeniden başlat (systemctl restart metrial); vhost'lar yeniden oluşturulur, ardından işlem günlüğünde hata olup olmadığına bak",
     },
     "php.fpm.none": {
       message: () =>

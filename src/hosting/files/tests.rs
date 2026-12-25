@@ -745,3 +745,148 @@ fn a_backup_takes_no_path_a_restore_would_refuse() {
     f.create_dir(&format!("{deepest}/d")).unwrap();
     assert!(f.backup_to(Vec::new(), &[]).is_err());
 }
+
+/// What a worker thread may do to files, as a list of yes/no answers.
+fn access_probes(base: &std::path::Path) -> Vec<(&'static str, bool)> {
+    use std::os::unix::fs::PermissionsExt;
+    let can_read = |p: &str| fs::read(base.join(p)).is_ok();
+    let can_write = |p: &str| fs::write(base.join(p), "x").is_ok();
+    vec![
+        ("read own private", can_read("own/private")),
+        ("write own", can_write("own/new")),
+        ("read by primary group", can_read("group/mine")),
+        ("read other tenant", can_read("other/secret")),
+        ("read root file", can_read("root/secret")),
+        ("read root group file", can_read("root/group-secret")),
+        ("enter root folder", fs::read_dir(base.join("root")).is_ok()),
+        ("write root folder", can_write("open/new")),
+        (
+            "chmod root file",
+            fs::set_permissions(base.join("open/file"), fs::Permissions::from_mode(0o777)).is_ok(),
+        ),
+        (
+            "chown own file away",
+            std::os::unix::fs::chown(base.join("own/private"), Some(0), None).is_ok(),
+        ),
+    ]
+}
+
+/// Run only inside the disposable mt-files-* Docker container; see docker-test.sh. The worker's
+/// file access is what the user's own would be, and no process of the user can signal it.
+#[test]
+#[ignore = "requires disposable root Docker container with m42001 and m42002"]
+fn docker_worker_cannot_be_signalled_by_its_user() {
+    use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+    use std::{process::Command, sync::mpsc};
+    // SAFETY: geteuid has no preconditions.
+    assert_eq!(unsafe { libc::geteuid() }, 0);
+    let (uid, gid) = identity::resolve("m42001").unwrap();
+    let other = identity::resolve("m42002").unwrap();
+    let base = std::path::Path::new("/probe");
+    for (folder, owner, mode) in [
+        ("", (0, 0), 0o755),
+        ("own", (uid, gid), 0o700),
+        ("group", (0, gid), 0o750),
+        ("other", other, 0o700),
+        ("root", (0, 0), 0o700),
+        ("open", (0, 0), 0o755),
+    ] {
+        let p = base.join(folder);
+        fs::create_dir_all(&p).unwrap();
+        std::os::unix::fs::chown(&p, Some(owner.0), Some(owner.1)).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    for (file, owner, mode) in [
+        ("own/private", (uid, gid), 0o600),
+        ("group/mine", (0, gid), 0o640),
+        ("other/secret", other, 0o600),
+        ("root/secret", (0, 0), 0o600),
+        ("root/group-secret", (0, 0), 0o640),
+        ("open/file", (0, 0), 0o644),
+    ] {
+        let p = base.join(file);
+        fs::write(&p, "secret").unwrap();
+        std::os::unix::fs::chown(&p, Some(owner.0), Some(owner.1)).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    // The shell's builtin `kill`, run as the user in a session of its own like a customer's
+    // process (within one session the kernel lets anyone send SIGCONT).
+    let signal = |signal: &str, tid: i64| {
+        let mut sh = Command::new("sh");
+        sh.args(["-c", &format!("kill {signal} {tid}")])
+            .uid(uid)
+            .gid(gid);
+        // SAFETY: setsid is async-signal-safe.
+        unsafe {
+            sh.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        sh.status().unwrap().success()
+    };
+    // `full`: the former switch (real, effective and saved uid), as the comparison.
+    let run = |full: bool| {
+        let (ready, started) = mpsc::channel();
+        let (finish, finished) = mpsc::channel::<()>();
+        let worker = std::thread::spawn(move || {
+            if full {
+                // SAFETY: raw credential syscalls of this throwaway thread only.
+                unsafe {
+                    libc::syscall(libc::SYS_setgroups, 0, std::ptr::null::<libc::gid_t>());
+                    libc::syscall(libc::SYS_setresgid, gid, gid, gid);
+                    libc::syscall(libc::SYS_setresuid, uid, uid, uid);
+                }
+            } else {
+                identity::drop_thread(uid, gid).unwrap();
+            }
+            let status = fs::read_to_string("/proc/thread-self/status").unwrap();
+            // SAFETY: gettid has no preconditions.
+            let tid = unsafe { libc::syscall(libc::SYS_gettid) };
+            ready.send((tid, status, access_probes(base))).unwrap();
+            let _ = finished.recv();
+        });
+        let (tid, status, probes) = started.recv().unwrap();
+        let reachable = signal("-0", tid);
+        // STOP and KILL only against the protected worker: they would take the test down.
+        if !full {
+            assert!(!signal("-STOP", tid), "SIGSTOP accepted");
+            assert!(!signal("-CONT", tid), "SIGCONT accepted");
+            assert!(!signal("-KILL", tid), "SIGKILL accepted");
+        }
+        finish.send(()).unwrap();
+        worker.join().unwrap();
+        (reachable, status, probes)
+    };
+    let (full_reachable, _, full_probes) = run(true);
+    assert!(full_reachable, "the comparison must show the signal path");
+    let (reachable, status, probes) = run(false);
+    assert!(!reachable, "the user's processes can signal the worker");
+    assert_eq!(probes, full_probes, "file access differs");
+    let allowed: Vec<_> = probes.iter().filter(|p| p.1).map(|p| p.0).collect();
+    assert_eq!(
+        allowed,
+        ["read own private", "write own", "read by primary group"]
+    );
+    let line = |key: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .unwrap()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let uid = uid.to_string();
+    // real, effective, saved, filesystem
+    assert_eq!(line("Uid:"), ["0", &uid, "0", &uid]);
+    assert!(line("Gid:").iter().all(|g| *g == gid.to_string()));
+    assert!(line("Groups:").is_empty());
+    for set in ["CapInh:", "CapPrm:", "CapEff:", "CapAmb:"] {
+        assert_eq!(line(set), ["0000000000000000"], "{set}");
+    }
+    assert_eq!(line("NoNewPrivs:"), ["1"]);
+    // The process itself is untouched.
+    // SAFETY: geteuid has no preconditions.
+    assert_eq!(unsafe { libc::geteuid() }, 0);
+}

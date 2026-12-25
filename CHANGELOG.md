@@ -147,6 +147,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   panel request internal hosts and see their status and redirects, or make it buffer a large body.
   A name that only resolves to a private address on the server is now reported unreachable, but its
   certificate is still ordered.
+- Two sites can no longer end up with the same systemd unit name for their app or process: a
+  domain that could be read as another domain plus a process name gets a distinct name, and the
+  helper refuses to write over a unit that belongs to a different subscription and site. Ordinary
+  domain names keep their unit names.
+- Customer vhosts now check symlinks from the subscription home down, including the document
+  root itself, so one subscription cannot have nginx serve another's files. The vhost no longer
+  takes its document root from a resolved link after a PHP change or a resume. Existing vhosts are
+  rendered again at the first start after the upgrade, and `metrial doctor` reports any that were
+  not.
+- The final `rsync` of a staged mail cutover (root, from another server) takes only plain files and
+  folders, gives them private modes and its own ownership, and writes only below
+  `/var/lib/metrial/mail-staging`, which is now kept `root` 0700 and reached without following
+  symlinks. An existing staging folder that is a symlink, or owned by another user, is refused.
+- Preparing a local backup destination no longer changes ownership or permissions through paths
+  the panel user can rearrange: the root helper walks them without following links and acts only
+  below folders that are root's alone. A folder the panel user can create itself is left to it.
+- A subscription's processes can no longer signal the helper thread that works on its files (or
+  the `vmail` one): it takes the user's effective and filesystem identity and no capabilities,
+  and keeps the helper's real and saved uid.
+- Programs started for a subscription user through `runuser` (git deployments) no longer begin
+  with the helper's environment, which the user could read for a moment.
+- A git deployment reads the workspace files of the working copy as the subscription user, confined
+  to its home, instead of as root; a FIFO there no longer blocks the deployment.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

@@ -283,7 +283,7 @@ fn steps(
             spec.subdir, spec.branch
         )));
     }
-    *ws = workspace::resolve(&site.repo, &spec.subdir);
+    *ws = workspace::resolve_as_user(cfg, &paths.base, &spec.sys_user, &site.repo, &spec.subdir);
     if let Some(w) = ws.as_ref() {
         runner.log.line(&format!(
             "\nWorkspace: {} of {} package(s) are dependencies of {}{}{}",

@@ -29,7 +29,10 @@ pub fn change_php(
     .validate()?;
     settings.validate()?;
     let base = fs::canonicalize(cfg.vhosts_root.join(domain))?;
-    let docroot = fs::canonicalize(base.join("httpdocs"))?;
+    // Never resolved: the customer owns `httpdocs` and may have made it a link, which nginx
+    // checks itself (following it here would render the target as the docroot).
+    let docroot = base.join("httpdocs");
+    fs::symlink_metadata(&docroot)?;
     super::observability::prepare_logs(cfg, domain, domain, sys_user)?;
     // nginx's and FPM's logs are in the root-owned tree, never in the home.
     let logs = super::observability::sitelogs::domain_dir(cfg, domain, domain)?;
@@ -44,6 +47,7 @@ pub fn change_php(
         let conf = nginx::render(&nginx::Vhost {
             domain,
             docroot: &docroot,
+            home: &base,
             logs: &logs,
             php_socket: socket,
         });
@@ -149,6 +153,37 @@ mod tests {
         change_php(&cfg, "a.test", "m1", Some("8.3"), None, &more).unwrap();
         assert!(!pool83.exists());
         assert!(fs::read_to_string(&vhost).unwrap().contains("return 403;"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// `httpdocs` replaced by a link to another tenant: neither a PHP change nor a resume renders
+    /// the link's target (nginx refuses the link itself, anchored at the home).
+    #[test]
+    fn a_linked_docroot_is_never_resolved_into_the_vhost() {
+        let (root, cfg) = setup("linked");
+        let other = root.join("vhosts/b.test/httpdocs");
+        fs::create_dir_all(&other).unwrap();
+        let docroot = root.join("vhosts/a.test/httpdocs");
+        fs::remove_dir(&docroot).unwrap();
+        std::os::unix::fs::symlink(&other, &docroot).unwrap();
+        let home = fs::canonicalize(root.join("vhosts/a.test")).unwrap();
+        let check = || {
+            let conf = fs::read_to_string(root.join("nginx/a.test.conf")).unwrap();
+            assert!(conf.contains(&format!("root {}/httpdocs;", home.display())));
+            assert!(conf.contains(&nginx::disable_symlinks(&home)));
+            assert!(!conf.contains("b.test"));
+        };
+        let s = PhpSettings::default();
+        change_php(&cfg, "a.test", "m1", None, Some("8.3"), &s).unwrap();
+        check();
+        fs::remove_file(root.join("nginx/a.test.conf")).unwrap();
+        let spec = SiteSpec {
+            domain: "a.test".into(),
+            sys_user: "m1".into(),
+            php_version: None,
+        };
+        crate::hosting::resume(&cfg, &spec).unwrap();
+        check();
         let _ = fs::remove_dir_all(&root);
     }
 

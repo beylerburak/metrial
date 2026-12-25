@@ -6,7 +6,8 @@
 //! homes hidden) and restarted on failure. The app must listen on `$PORT` (injected, with
 //! `HOST=127.0.0.1`); nginx reverse-proxies to [`upstream`]. A site's extra processes (a
 //! worker, a second server) are `metrial-app-<domain>-<process>.service`, the same unit with
-//! an optional port of their own (see [`valid_process`]). Environment variables live in a
+//! an optional port of their own (see [`valid_process`]); [`unit_id`] keeps the names of
+//! different sites apart. Environment variables live in a
 //! root-only `EnvironmentFile` (see [`SystemdConfig::env_dir`]), never in the unit.
 
 use std::{
@@ -70,21 +71,122 @@ pub fn valid_process(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// The unit id of a site's main app (`<domain>`) or one of its processes
-/// (`<domain>-<process>`), validated.
+/// Whether `domain` reads like another domain's process: its last label is `<label>-<process
+/// name>`, so `a.test-api` is also how `a.test`'s process `api` is named. No public top-level
+/// domain does, except a few internationalised ones.
+fn reads_as_process(domain: &str) -> bool {
+    let last = domain.rsplit('.').next().unwrap_or(domain);
+    last.match_indices('-')
+        .any(|(i, _)| i > 0 && !last[..i].ends_with('-') && valid_process(&last[i + 1..]))
+}
+
+/// The id of the main app: the domain, with a `_` (which no domain or process name has) after
+/// one that [`reads_as_process`].
+pub(super) fn main_id(domain: &str) -> String {
+    if reads_as_process(domain) {
+        format!("{domain}_")
+    } else {
+        domain.to_string()
+    }
+}
+
+/// The unit id of a site's main app or one of its processes, validated. No two (domain, process)
+/// pairs share one: it is `<domain>` and `<domain>-<process>`, except for a domain that
+/// [`reads_as_process`], whose units are `<domain>_` and `<domain>_<process>`.
 pub fn unit_id(domain: &str, process: Option<&str>) -> io::Result<String> {
     if !valid_domain(domain) {
         return Err(invalid("domain", domain));
     }
     match process {
-        None => Ok(domain.to_string()),
-        Some(p) if valid_process(p) => Ok(format!("{domain}-{p}")),
+        None => Ok(main_id(domain)),
+        Some(p) if valid_process(p) => {
+            let separator = if reads_as_process(domain) { '_' } else { '-' };
+            Ok(format!("{domain}{separator}{p}"))
+        }
         Some(p) => Err(invalid("process name", p)),
     }
 }
 
+/// The id older versions gave (domain, process), where it is not [`unit_id`] any more.
+fn former_id(domain: &str, process: Option<&str>) -> Option<String> {
+    reads_as_process(domain).then(|| match process {
+        None => domain.to_string(),
+        Some(p) => format!("{domain}-{p}"),
+    })
+}
+
+/// Whether the unit text writes to the home named `domain` (the subscription's main domain).
+fn writes_home_of(unit: &str, domain: &str) -> bool {
+    unit.lines()
+        .filter_map(|l| l.strip_prefix("ReadWritePaths="))
+        .filter_map(|paths| paths.split_whitespace().next())
+        .any(|home| Path::new(home).file_name().is_some_and(|n| n == domain))
+}
+
+/// The id to act on: [`unit_id`], or the former one while only that unit exists and it is
+/// demonstrably this domain's (a main domain's: it writes that home). A former id may otherwise
+/// be another site's unit, which is left alone.
+fn current_id(cfg: &SystemdConfig, domain: &str, process: Option<&str>) -> io::Result<String> {
+    let id = unit_id(domain, process)?;
+    if cfg.unit_path(&unit_of(&id)).exists() {
+        return Ok(id);
+    }
+    Ok(former_id(domain, process)
+        .filter(|old| {
+            std::fs::read_to_string(cfg.unit_path(&unit_of(old)))
+                .is_ok_and(|unit| writes_home_of(&unit, domain))
+        })
+        .unwrap_or(id))
+}
+
+/// Stops and removes the unit (and environment file) `user` has under the former id of (domain,
+/// process), before the new one is installed: both would want the same port. Returns whether it
+/// was running.
+pub(super) fn retire_former(
+    cfg: &SystemdConfig,
+    domain: &str,
+    process: Option<&str>,
+    user: &str,
+) -> io::Result<bool> {
+    let Some(old) = former_id(domain, process) else {
+        return Ok(false);
+    };
+    let name = unit_of(&old);
+    let ours = std::fs::read_to_string(cfg.unit_path(&name))
+        .is_ok_and(|unit| unit.lines().any(|l| l == format!("User={user}")));
+    if !ours {
+        return Ok(false);
+    }
+    let running = cfg.enabled && cfg.ctl(&["is-active", "--quiet", &name]).is_ok();
+    remove_unit_of(cfg, &old)?;
+    Ok(running)
+}
+
+/// Refuses to write over a unit that is another site's: other user and other home. (A unit left
+/// behind for this very site name is replaced.)
+fn refuse_foreign_unit(cfg: &SystemdConfig, spec: &AppSpec, name: &str) -> io::Result<()> {
+    let Ok(unit) = std::fs::read_to_string(cfg.unit_path(name)) else {
+        return Ok(());
+    };
+    let home = spec.home.to_string_lossy();
+    let same_user = unit.lines().any(|l| l == format!("User={}", spec.user));
+    let same_home = unit
+        .lines()
+        .filter_map(|l| l.strip_prefix("ReadWritePaths="))
+        .any(|paths| paths.split_whitespace().next() == Some(&*home));
+    if same_user || same_home {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!(
+            "the service name {name} is taken by another site; remove that site's app (or the leftover unit file) first"
+        ),
+    ))
+}
+
 pub fn unit_name(domain: &str) -> String {
-    format!("metrial-app-{domain}.service")
+    unit_of(&main_id(domain))
 }
 
 fn unit_of(id: &str) -> String {
@@ -251,12 +353,14 @@ pub fn install(cfg: &SystemdConfig, spec: &AppSpec, start: bool) -> io::Result<(
         cfg.ensure_slice(&spec.user, &Limits::default())?;
     }
     let id = unit_id(&spec.domain, spec.process.as_deref())?;
-    write_file(&cfg.env_dir.join(env_file_name(&id)), &env, 0o600)?;
     let name = unit_of(&id);
+    refuse_foreign_unit(cfg, spec, &name)?;
+    let was_running = retire_former(cfg, &spec.domain, spec.process.as_deref(), &spec.user)?;
+    write_file(&cfg.env_dir.join(env_file_name(&id)), &env, 0o600)?;
     cfg.write_unit(&name, &unit)?;
     cfg.daemon_reload()?;
     cfg.ctl(&["enable", &name])?;
-    if start {
+    if start || was_running {
         cfg.ctl(&["restart", &name])?;
     }
     Ok(())
@@ -290,7 +394,7 @@ pub fn set_running(
     process: Option<&str>,
     running: bool,
 ) -> io::Result<()> {
-    let id = unit_id(domain, process)?;
+    let id = current_id(cfg, domain, process)?;
     let verb = if running { "enable" } else { "disable" };
     cfg.ctl(&[verb, "--now", &unit_of(&id)])
 }
@@ -302,18 +406,21 @@ fn ctl_unit(
     domain: &str,
     process: Option<&str>,
 ) -> io::Result<()> {
-    let id = unit_id(domain, process)?;
+    let id = current_id(cfg, domain, process)?;
     cfg.ctl(&[verb, &unit_of(&id)])
 }
 
 /// Stops the service and removes its unit and environment file. Missing pieces are fine.
 pub fn remove(cfg: &SystemdConfig, domain: &str, process: Option<&str>) -> io::Result<()> {
-    let id = unit_id(domain, process)?;
-    let name = unit_of(&id);
+    remove_unit_of(cfg, &current_id(cfg, domain, process)?)
+}
+
+fn remove_unit_of(cfg: &SystemdConfig, id: &str) -> io::Result<()> {
+    let name = unit_of(id);
     if cfg.unit_path(&name).exists() {
         let _ = cfg.ctl(&["disable", "--now", &name]);
     }
-    let env = super::systemd::remove_file(&cfg.env_dir.join(env_file_name(&id)))?;
+    let env = super::systemd::remove_file(&cfg.env_dir.join(env_file_name(id)))?;
     if cfg.remove_unit(&name)? || env {
         cfg.daemon_reload()?;
         let _ = cfg.ctl(&["reset-failed", &name]);
@@ -323,7 +430,7 @@ pub fn remove(cfg: &SystemdConfig, domain: &str, process: Option<&str>) -> io::R
 
 /// Active state, pid, memory and uptime. In dev mode only whether the unit file exists.
 pub fn status(cfg: &SystemdConfig, domain: &str, process: Option<&str>) -> io::Result<AppStatus> {
-    let name = unit_of(&unit_id(domain, process)?);
+    let name = unit_of(&current_id(cfg, domain, process)?);
     if !cfg.unit_path(&name).exists() {
         return Ok(AppStatus::not_installed());
     }
@@ -347,7 +454,7 @@ pub fn logs(
     process: Option<&str>,
     lines: usize,
 ) -> io::Result<Vec<String>> {
-    let unit = unit_of(&unit_id(domain, process)?);
+    let unit = unit_of(&current_id(cfg, domain, process)?);
     let n = lines.clamp(1, 1000).to_string();
     let out = cfg.journal_output(&["-u", &unit, "-n", &n, "--no-pager", "-o", "short-iso"])?;
     Ok(out.map_or_else(Vec::new, |o| {
@@ -557,5 +664,102 @@ mod process_tests {
         assert_eq!(unit_id("a.test", Some("api")).unwrap(), "a.test-api");
         assert!(unit_id("a.test", Some("../x")).is_err());
         assert!(unit_id("a test", Some("api")).is_err());
+    }
+
+    /// `a.test` + process `api` and a domain `a.test-api` must never share a unit.
+    #[test]
+    fn unit_ids_of_different_sites_never_collide() {
+        assert_eq!(unit_id("a.test-api", None).unwrap(), "a.test-api_");
+        assert_eq!(
+            unit_id("a.test-api", Some("web")).unwrap(),
+            "a.test-api_web"
+        );
+        assert_eq!(unit_name("a.test-api"), "metrial-app-a.test-api_.service");
+        // Internationalised names that cannot be read as a process keep theirs.
+        assert_eq!(unit_id("a.xn--p1ai", None).unwrap(), "a.xn--p1ai");
+        assert_eq!(unit_id("a-b.test", Some("c")).unwrap(), "a-b.test-c");
+        let domains = [
+            "a.test",
+            "a.test-api",
+            "a.test-api-web",
+            "a.test-web",
+            "a.xn--p1ai",
+            "a.xn--p1ai-api",
+            "b.a.test",
+            "a-b.test",
+        ];
+        let processes = [None, Some("api"), Some("web"), Some("api-web")];
+        let mut seen = std::collections::BTreeMap::new();
+        for d in domains {
+            for p in processes {
+                let id = unit_id(d, p).unwrap();
+                assert_eq!(seen.insert(id.clone(), (d, p)), None, "{id}: {d} {p:?}");
+            }
+        }
+    }
+
+    fn spec(domain: &str, process: Option<&str>, user: &str, home: &str) -> AppSpec {
+        AppSpec {
+            domain: domain.into(),
+            process: process.map(String::from),
+            user: user.into(),
+            home: home.into(),
+            workdir: ".".into(),
+            command: "node server.js".into(),
+            env: BTreeMap::new(),
+            port: Some(20123),
+            limits: Limits::default(),
+        }
+    }
+
+    /// Existing installs: units named by an older version are found, moved on the next install,
+    /// and another site's is neither touched nor written over.
+    #[test]
+    fn former_unit_names_are_moved_and_foreign_units_left_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = SystemdConfig {
+            unit_dir: tmp.path().join("units"),
+            env_dir: tmp.path().join("env"),
+            ..SystemdConfig::dev()
+        };
+        let unit = |id: &str| cfg.unit_path(&unit_of(id));
+        let text = |id: &str| std::fs::read_to_string(unit(id)).unwrap();
+        // `a.test`'s process `api`, under the name both versions use.
+        let victim = spec("a.test", Some("api"), "m1", "/v/a.test");
+        install(&cfg, &victim, true).unwrap();
+        let before = text("a.test-api");
+
+        // The other site: nothing of its own reaches that unit.
+        assert!(!status(&cfg, "a.test-api", None).unwrap().installed);
+        remove(&cfg, "a.test-api", None).unwrap();
+        set_running(&cfg, "a.test-api", None, false).unwrap();
+        install(&cfg, &spec("a.test-api", None, "m2", "/v/a.test-api"), true).unwrap();
+        remove(&cfg, "a.test-api", None).unwrap();
+        assert_eq!(text("a.test-api"), before);
+
+        // Its unit as an older version wrote it (the victim has none here).
+        remove(&cfg, "a.test", Some("api")).unwrap();
+        install(&cfg, &spec("a.test-api", None, "m2", "/v/a.test-api"), true).unwrap();
+        let former = text("a.test-api_").replace("a.test-api_", "a.test-api");
+        remove(&cfg, "a.test-api", None).unwrap();
+        std::fs::write(unit("a.test-api"), &former).unwrap();
+        assert!(status(&cfg, "a.test-api", None).unwrap().installed);
+        // `a.test` may not write over it.
+        let e = install(&cfg, &victim, true).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(text("a.test-api"), former);
+        // The next install of its owner moves it.
+        install(&cfg, &spec("a.test-api", None, "m2", "/v/a.test-api"), true).unwrap();
+        assert!(!unit("a.test-api").exists());
+        assert!(unit("a.test-api_").exists());
+        remove(&cfg, "a.test-api", None).unwrap();
+        // Removing a site whose unit was never moved removes that one.
+        std::fs::write(unit("a.test-api"), &former).unwrap();
+        remove(&cfg, "a.test-api", None).unwrap();
+        assert!(!unit("a.test-api").exists());
+        // A leftover unit of the same site name (its subscription is gone) is replaced.
+        install(&cfg, &victim, true).unwrap();
+        install(&cfg, &spec("a.test", Some("api"), "m9", "/v/a.test"), true).unwrap();
+        assert!(text("a.test-api").contains("User=m9\n"));
     }
 }

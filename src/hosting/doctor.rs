@@ -104,6 +104,7 @@ pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
     out.push(env_file());
     out.extend(super::container::doctor_checks(cfg.system));
     out.extend(nginx(cfg));
+    out.extend(vhost_symlinks(cfg));
     out.push(php_fpm(cfg));
     out.push(systemd());
     if cfg.system {
@@ -412,6 +413,47 @@ fn nginx(cfg: &HostingConfig) -> Vec<Check> {
         });
     }
     out
+}
+
+/// Vhosts serving a customer's docroot without the current symlink protection: rendered by an
+/// older version and not rendered again. `None` when the vhost folder cannot be read (the
+/// `dirs.nginx_sites` check says so).
+fn vhost_symlinks(cfg: &HostingConfig) -> Option<Check> {
+    let mut stale: Vec<String> = fs::read_dir(&cfg.nginx_sites)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let domain = entry
+                .file_name()
+                .to_str()?
+                .strip_suffix(".conf")?
+                .to_owned();
+            let conf = fs::read_to_string(entry.path()).ok()?;
+            crate::hosting::nginx::lacks_symlink_protection(&conf, &cfg.webmail_root)
+                .then_some(domain)
+        })
+        .collect();
+    stale.sort();
+    if stale.is_empty() {
+        return Some(
+            Check::pass(
+                "nginx.symlinks",
+                "every document root is protected against foreign symlinks",
+            )
+            .key("nginx.symlinks.ok"),
+        );
+    }
+    let domains = capped_list(&stale);
+    Some(
+        Check::bad(
+            cfg.system,
+            "nginx.symlinks",
+            format!("vhosts with outdated symlink protection: {domains}"),
+            "restart the panel (systemctl restart metrial), which renders them again, and check its action log for errors",
+        )
+        .key("nginx.symlinks.stale")
+        .param("domains", domains),
+    )
 }
 
 fn php_fpm(cfg: &HostingConfig) -> Check {
@@ -808,6 +850,34 @@ roundcube-core       webmail\n postfix   mail server\n";
         let c = broken_packages_check(&pk);
         assert_eq!(c.status, Status::Warn);
         assert!(c.message.contains("roundcube-core"));
+    }
+
+    #[test]
+    fn vhosts_with_the_former_symlink_setting_are_reported() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = HostingConfig {
+            nginx_sites: tmp.path().to_path_buf(),
+            ..HostingConfig::dev()
+        };
+        let guard = crate::hosting::nginx::disable_symlinks(Path::new("/v/a.test"));
+        fs::write(
+            tmp.path().join("a.test.conf"),
+            format!("server {{\n    root /v/a.test/httpdocs;\n    {guard}\n}}\n"),
+        )
+        .unwrap();
+        assert_eq!(vhost_symlinks(&cfg).unwrap().status, Status::Pass);
+        fs::write(
+            tmp.path().join("old.test.conf"),
+            "server {\n    root /v/old.test/httpdocs;\n    disable_symlinks if_not_owner from=$document_root;\n}\n",
+        )
+        .unwrap();
+        let check = vhost_symlinks(&cfg).unwrap();
+        assert_ne!(check.status, Status::Pass);
+        assert_eq!(
+            check.params.get("domains").map(String::as_str),
+            Some("old.test")
+        );
+        assert_eq!(check.key.as_deref(), Some("nginx.symlinks.stale"));
     }
 
     #[test]

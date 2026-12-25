@@ -17,8 +17,11 @@ Extends [backups.md](backups.md); Google Drive operator setup is in
   can always use it; its archives and snapshots count against the plan's backup quota. Remote
   destinations do not count. Only admins create other `local` destinations: a folder below `/srv`, `/mnt`, `/media`,
   `/backup`, `/backups` or `/var/backups` (`LOCAL_ROOTS`; the web process may write only there,
-  `ReadWritePaths=` of metrial.service). On add and on a path change the helper creates the
-  folder (0700, no links on the way) and hands it to the `metrial` user; an existing folder must
+  `ReadWritePaths=` of metrial.service). On add and on a path change the helper prepares the
+  folder, walking the path by descriptors without following links. It acts only where the
+  `metrial` user cannot act itself, and only below folders owned by `root` and writable by nobody
+  else: it creates a missing folder there (0700, owned by `metrial`) or takes over an empty one.
+  Below a folder `metrial` can write, the panel creates the rest itself. An existing folder must
   be empty or already belong to `metrial`, so a folder with other files is never handed over.
   A `local` destination outside these roots works from the root CLI only; give it a folder
   below these roots so scheduled and panel runs can write.
