@@ -59,12 +59,17 @@ if a concurrent swap defeats an earlier explicit metadata check. Files are opene
 
 In system mode the constructor resolves the validated subscription account with `id`
 (no shell, cleared environment); UID/GID zero are refused. Each worker uses Linux **raw
-syscalls** to clear supplementary groups and set all real/effective/saved GIDs and UIDs,
-then sets `PR_SET_NO_NEW_PRIVS`. Failures abort that worker before customer I/O. Raw
-syscalls are essential: libc's NPTL credential wrappers would change **all** process
-threads. Worker credentials are never restored or pooled; the thread exits. Caller
-credentials remain intact. Root (or the equivalent credential-switching capabilities)
-is required in system mode. Dev mode uses the current user against the configured
+syscalls** to clear supplementary groups, set all GIDs and the **effective** (and so filesystem)
+UID, empty every capability set and set `PR_SET_NO_NEW_PRIVS`. Failures abort that worker before
+customer I/O. The **real and saved UID stay the helper's**: `kill(2)` allows a signal when the
+sender's real or effective UID equals the target's real or saved UID, and a `SIGKILL`/`SIGSTOP`
+aimed at one thread hits the whole process, so a worker with all three UIDs switched could be
+signalled by the customer's own processes. File permission checks use the filesystem UID, GIDs
+and groups only, so access is exactly the subscription user's. Because the real UID is still the
+helper's, a worker starts no processes and uses no `access(2)`-style check. Raw syscalls are
+essential: libc's NPTL credential wrappers would change **all** process threads. Worker
+credentials are never restored or pooled; the thread exits. Caller credentials remain intact.
+Root (or the equivalent credential-switching capabilities) is required in system mode. Dev mode uses the current user against the configured
 `var/vhosts` tree. This is a filesystem/identity boundary, not a sandbox for executing
 untrusted code; no external customer commands run in these workers.
 

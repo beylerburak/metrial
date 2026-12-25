@@ -188,11 +188,21 @@ touches something under a home:
 | Provisioning, resume, PHP changes | Folders under the home are created/chowned through `O_NOFOLLOW` descriptors (`site.rs`), `canonicalize` only reads and the result is no longer rendered as a log path. Safe. |
 | Site removal | `remove_dir_all` of the home after `guard::site_dir` proved it is `<vhosts>/<domain>`; Rust's version never follows symlinks while deleting. The log tree is removed with it. Safe. |
 | Git deploy, builds, releases, `rm -rf` of a checkout | All run as the site user (`runuser`, transient units, `swap`). Safe. |
-| Files, archives, backups, restore, imports | Cap-std engine on a thread that dropped to the subscription's uid/gid. Safe. |
+| Files, archives, backups, restore, imports | Cap-std engine on a thread with the subscription's effective and filesystem uid, gid, no supplementary groups and no capabilities; its real and saved uid stay root, so the subscription's own processes cannot signal it (see below). Safe. |
 | App, cron, container and compose units | `User=<m id>`; env files are root-only under `/etc/metrial/app-env`; output goes to the journal. `WorkingDirectory=` inside the home is a `chdir` of a process that runs as the user, `BindPaths=`/`ReadWritePaths=` name the home itself (a child of the root-owned vhosts root), no file is opened or written by root. Safe. |
 | SSH, SFTP | Keys are read from `/etc/metrial/ssh/keys/<user>` (never `~/.ssh`); the chroot jail is root-owned and the home is bind-mounted into it from the guarded path. Safe. |
 | Mail | Mailboxes are in `/var/vmail` (own user), never in a home. Safe. |
 | Panel-owned pools and scripts (phpMyAdmin, webmail) | Their logs are in `/var/log/metrial-adminer` and `/var/log/metrial-webmail`, owned by the tools' own service users and opened by their workers as those users; no customer owns or can influence any component. Safe. |
+
+**Why a worker thread keeps root as its real uid.** `kill(2)` allows a signal when the sender's
+real or effective uid equals the target's real or saved uid, and `SIGKILL` or `SIGSTOP` sent to
+one thread takes the whole process with it. A helper thread with all three uids switched to
+`m<id>` could therefore be killed or stopped by that customer's own processes, and the root helper
+with it. So the file workers (and the `vmail` ones) switch the effective uid only, which the
+filesystem uid follows: every file permission check is the user's, while the real and saved uid
+stay root. Leaving euid 0 empties the effective capabilities and the worker empties the other sets
+too (`CAP_DAC_OVERRIDE` is not held). Such a thread must not start a process or ask `access(2)`,
+which would answer for root; it ends after its one job.
 
 ## What a compromised web process can still do (residual risk)
 
