@@ -539,6 +539,17 @@ and hand it whatever the process was started with:
 
 What the statements themselves may do is bounded by the database account they run as.
 
+## Restoring from a destination the customer controls
+
+A backup destination may be the customer's own bucket or drive, so what comes back can be
+anything, an endless stream or a small archive that unpacks to fill the disk included:
+
+- A download stops at the size the backup recorded (older records without one: at the free disk
+  space) and repository packs at their largest size; the partial file is removed.
+- A restore writes at most the free space of the backup folder's disk, less a margin (1 GiB, or a
+  tenth of the free space when that is smaller), across all the files it unpacks, and fails with
+  an error when the backup needs more. Restore tests keep their own, smaller budget.
+
 ## Outbound requests to customer-supplied hosts
 
 Customers choose some hosts the panel connects to. Each such feature resolves the host, refuses

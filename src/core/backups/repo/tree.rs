@@ -3,7 +3,9 @@
 //! The way back: tar streams, staging files for the restore code, or plain folders.
 use super::pack::{Reader, Writer};
 use super::{BlobId, blob_id, err, hex};
+use crate::core::backups::drill::space::Capped;
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -307,7 +309,16 @@ pub struct Selection {
 
 /// Writes the archive staging layout (`home.tar`, `db-<id>.sql`, `mail-<address>.tar`,
 /// `manifest.json`) for the selection.
-pub fn materialize(r: &mut Reader, root: &str, stage: &Path, sel: &Selection) -> io::Result<()> {
+pub fn materialize(
+    r: &mut Reader,
+    root: &str,
+    stage: &Path,
+    sel: &Selection,
+    budget: u64,
+) -> io::Result<()> {
+    // Shared by all files: a snapshot unpacks to far more than it takes at the destination.
+    let left = Cell::new(budget);
+    let create = |path: &Path| create(path).map(|file| Capped::new(file, &left));
     let top = read_tree(r, root)?;
     if let Some(m) = find(&top, "manifest.json") {
         let mut out = create(&stage.join("manifest.json"))?;

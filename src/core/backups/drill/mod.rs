@@ -7,7 +7,7 @@ mod check;
 mod job;
 mod overview;
 mod scratch;
-mod space;
+pub(super) mod space;
 mod sql;
 mod status;
 

@@ -142,6 +142,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clients no longer inherit the panel's environment and its database admin logins. PostgreSQL
   imports now need a `psql` from August 2025 or later. Upgrade, and change the database admin
   passwords if people you do not trust could import files.
+- Downloading and restoring a backup is bounded by its recorded size and the free disk space, so a
+  changed object at the destination can no longer fill the server's disk.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP
