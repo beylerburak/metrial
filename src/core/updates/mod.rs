@@ -28,7 +28,7 @@ use super::{
     notifications::{self, NewNotification},
     server::version,
 };
-use crate::privsep::{Fault, Kind};
+use crate::privsep::Kind;
 
 pub const NOTIFICATION: &str = "system.update_available";
 
@@ -366,12 +366,19 @@ async fn request(core: &Core, actor: &Actor, asked: &str, log: &mut Entry) -> Co
             "{wanted} is not the available version"
         )));
     }
+    // One request at a time: the record of who asked for the running update stays its own.
+    static REQUESTING: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+    let _one_at_a_time = REQUESTING.lock().await;
+    let busy = || CoreError::conflict("an update is already running");
     if current_run(core)
         .await
         .is_some_and(|run| run.state == RunState::Running)
     {
-        return Err(CoreError::conflict("an update is already running"));
+        return Err(busy());
     }
+    // An earlier update that ended but is not in the action log yet.
+    finalize(core).await;
+    let before = setting(core, REQUESTED_KEY).await?;
     let requested = Requested {
         version: wanted.to_string(),
         actor: actor.clone(),
@@ -388,20 +395,20 @@ async fn request(core: &Core, actor: &Actor, asked: &str, log: &mut Entry) -> Co
     let answer = tokio::task::spawn_blocking(move || host.update_install(&version))
         .await
         .map_err(|e| CoreError::Internal(e.to_string()))?;
-    match answer {
-        Ok(run) => Ok(run),
-        Err(Fault {
-            kind: Kind::AlreadyExists,
-            ..
-        }) => {
-            // The running update's own request stays; this one is dropped with it.
-            Err(CoreError::conflict("an update is already running"))
-        }
-        Err(e) => {
+    let fault = match answer {
+        Ok(run) => return Ok(run),
+        Err(fault) => fault,
+    };
+    match before {
+        Some(before) => set_setting(core, REQUESTED_KEY, &before).await?,
+        None => {
             delete_setting(core, REQUESTED_KEY).await?;
-            Err(CoreError::conflict(e.message))
         }
     }
+    Err(match fault.kind {
+        Kind::AlreadyExists => busy(),
+        _ => CoreError::conflict(fault.message),
+    })
 }
 
 /// Writes the action log entry of a finished update the panel asked for, once: the panel that

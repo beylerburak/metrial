@@ -65,6 +65,49 @@ mod tests {
     /// `-- compatible-with-previous-release: <why>` line.
     const FIRST_RELEASE: i64 = 61;
 
+    /// What in a migration would break the previous release's binary.
+    fn breaking(sql: &str) -> Vec<&'static str> {
+        let code: String = sql
+            .lines()
+            .map(|line| line.split("--").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_uppercase();
+        let mut found = Vec::new();
+        for statement in code.split(';') {
+            let words: Vec<&str> = statement.split_whitespace().collect();
+            let text = words.join(" ");
+            for step in [
+                "DROP TABLE",
+                "DROP COLUMN",
+                "DROP TYPE",
+                "RENAME ",
+                "SET NOT NULL",
+                "SET DATA TYPE",
+                "TRUNCATE",
+            ] {
+                if text.contains(step) {
+                    found.push(step);
+                }
+            }
+            if words
+                .windows(4)
+                .any(|w| w[0] == "ALTER" && w[1] == "COLUMN" && w[3] == "TYPE")
+            {
+                found.push("ALTER COLUMN TYPE");
+            }
+            // The old binary inserts rows without the new column.
+            if text.contains("ADD COLUMN")
+                && text.contains("NOT NULL")
+                && !text.contains("DEFAULT")
+                && !text.contains("GENERATED")
+            {
+                found.push("ADD COLUMN NOT NULL without DEFAULT");
+            }
+        }
+        found
+    }
+
     #[test]
     fn migrations_after_the_first_release_are_additive() {
         for migration in sqlx::migrate!().iter() {
@@ -74,31 +117,30 @@ mod tests {
             {
                 continue;
             }
-            let code: String = sql
-                .lines()
-                .map(|line| line.split("--").next().unwrap_or(""))
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_uppercase()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            for breaking in [
-                "DROP TABLE",
-                "DROP COLUMN",
-                "DROP TYPE",
-                "RENAME ",
-                "SET NOT NULL",
-                " TYPE ",
-                "TRUNCATE",
-            ] {
-                assert!(
-                    !code.contains(breaking),
-                    "migration {} has `{}`: the previous release must still run",
-                    migration.version,
-                    breaking.trim()
-                );
-            }
+            assert_eq!(
+                breaking(sql),
+                Vec::<&str>::new(),
+                "migration {}: the previous release must still run",
+                migration.version
+            );
+        }
+    }
+
+    #[test]
+    fn recognises_breaking_steps() {
+        assert!(breaking("CREATE TYPE x AS ENUM ('a'); CREATE TABLE t (y x NOT NULL);").is_empty());
+        assert!(
+            breaking("ALTER TABLE t ADD COLUMN a int NOT NULL DEFAULT 0; -- DROP TABLE").is_empty()
+        );
+        for sql in [
+            "DROP TABLE t;",
+            "alter table t\n  drop column a;",
+            "ALTER TABLE t RENAME TO u;",
+            "ALTER TABLE t ALTER COLUMN a TYPE bigint;",
+            "ALTER TABLE t ALTER COLUMN a SET NOT NULL;",
+            "ALTER TABLE t ADD COLUMN a int NOT NULL;",
+        ] {
+            assert!(!breaking(sql).is_empty(), "{sql}");
         }
     }
 }
