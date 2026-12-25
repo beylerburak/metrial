@@ -587,7 +587,7 @@ fn firewall(cfg: &HostingConfig) -> Option<Check> {
         return Some(Check::fail(
             "firewall.boot",
             "the panel's firewall policy is enabled but its rules are not loaded",
-            "systemctl restart metrial-firewall (loads the last confirmed policy); re-run install.sh if the unit is missing",
+            "systemctl restart metrial-firewall (loads the last confirmed policy); run the installer again if the unit is missing",
         )
         .key("firewall.boot.not_loaded"));
     }
@@ -603,7 +603,7 @@ fn firewall(cfg: &HostingConfig) -> Option<Check> {
         Check::fail(
             "firewall.boot",
             "rules are loaded but nothing restores them after a reboot",
-            "re-run install.sh (it enables metrial-firewall.service)",
+            "run the installer again (it enables metrial-firewall.service)",
         )
         .key("firewall.boot.not_persistent")
     })

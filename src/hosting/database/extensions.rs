@@ -67,7 +67,7 @@ impl PgExtension {
     pub fn missing_hint(self) -> String {
         match self {
             PgExtension::Vector => "pgvector is not installed on the database server; install \
-                 the postgresql-<major>-pgvector package (scripts/install.sh --with-pgvector)"
+                 the postgresql-<major>-pgvector package (run the installer again with --with-pgvector)"
                 .into(),
             other => format!(
                 "{} is not available on the database server; install PostgreSQL's contrib \

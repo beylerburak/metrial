@@ -79,6 +79,29 @@ Build the binary on the oldest system you deploy to (glibc): a binary built on U
 does not run on Debian 12. `docker run --rm -v "$PWD:/src" -w /src rust:1-bookworm cargo build --release`
 gives one that runs on all three.
 
+## Running the installer again
+
+Where `metrial doctor`, the panel or the CLI say "run the installer again", run `get.sh` on the
+server with the options you installed with, plus the one the hint names (`--mail`,
+`--containers`, `--with-pgvector`, ...). The installer is idempotent: packages are only added,
+and the secrets and settings in `/etc/metrial/metrial.env` are kept. Repeat `--no-webmail`,
+`--no-spam` and `--no-db-ui` if you used them.
+
+`get.sh` installs the latest release unless told otherwise. To change the server without
+upgrading, pass the installed version with `--version`:
+
+```sh
+metrial --version   # the installed version, e.g. 0.1.0
+curl -fsSL https://github.com/beylerburak/metrial/releases/latest/download/get.sh |
+  sudo bash -s -- --version 0.1.0 --hostname panel.example.com --mail
+```
+
+With a source checkout or an extracted release archive, run `scripts/install.sh` with the same
+options instead; without `--binary` it keeps the installed executable.
+
+`--mail` adds ClamAV only when at least 4 GB of memory is available. To add it anyway, run
+`scripts/mail-setup.sh --hostname <mail name> --antivirus` from an extracted release archive.
+
 ## Upgrading
 
 Run `metrial --version` to see the installed version, commit and UTC build date.

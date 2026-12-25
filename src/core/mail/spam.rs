@@ -347,7 +347,7 @@ pub async fn set_server(core: &Core, actor: &Actor, ch: ServerChanges) -> CoreRe
             let s = status(core, Vec::new()).await?;
             if !s.redis {
                 return Err(CoreError::invalid(
-                    "greylisting needs rspamd's Redis: run mail-setup.sh again",
+                    "greylisting needs rspamd's Redis: run the installer again with --mail",
                 ));
             }
         }

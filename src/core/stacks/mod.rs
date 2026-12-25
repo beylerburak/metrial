@@ -449,7 +449,7 @@ pub(crate) async fn install(
 ) -> CoreResult<()> {
     if !available() {
         return Err(CoreError::conflict(
-            "containers are not enabled on this server (scripts/install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     slice::ensure(core, owner).await?;

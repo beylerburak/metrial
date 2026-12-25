@@ -195,7 +195,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
         `nginx refused the new panel address, so the panel stays on ${p.before}. Details: ${p.error}`
     ),
     panel_not_managed:
-      "The panel's web server config is not managed yet: run install.sh once more.",
+      "The panel's web server config is not managed yet: run the installer again.",
     invalid_panel_host:
       "Enter a fully qualified name such as panel.example.com.",
     panel_host_taken: withParams(
@@ -460,7 +460,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
         `nginx yeni panel adresini kabul etmedi; panel ${p.before} adresinde kalıyor. Ayrıntı: ${p.error}`
     ),
     panel_not_managed:
-      "Panelin web sunucusu ayarı henüz yönetilmiyor: install.sh'yi bir kez daha çalıştır.",
+      "Panelin web sunucusu ayarı henüz yönetilmiyor: kurulum betiğini yeniden çalıştır.",
     invalid_panel_host: "panel.example.com gibi tam bir alan adı gir.",
     panel_host_taken: withParams(
       ["host"],

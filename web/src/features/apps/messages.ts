@@ -35,7 +35,7 @@ export const appsMessages = defineMessages({
         `Requests go to ${service}:${port}. Change the route in the Stacks section; node and container settings don't apply.`,
     },
     containersOff:
-      "Containers are not installed on this server (run install.sh --containers).",
+      "Containers are not installed on this server (run the installer again with --containers).",
     phpOff: "PHP is off for this subscription, so files are served as static.",
     states: {
       active: "Running",
@@ -319,7 +319,7 @@ export const appsMessages = defineMessages({
         `İstekler ${service}:${port} adresine gider. Yönlendirmeyi Stack'ler bölümünden değiştir; node ve konteyner ayarları geçerli değil.`,
     },
     containersOff:
-      "Bu sunucuda konteyner desteği kurulu değil (install.sh --containers çalıştır).",
+      "Bu sunucuda konteyner desteği kurulu değil (kurulum betiğini --containers ile yeniden çalıştır).",
     phpOff:
       "Bu abonelikte PHP kapalı, bu yüzden dosyalar statik olarak sunulur.",
     states: {

@@ -368,7 +368,7 @@ async fn configure(core: &Core, log: &mut Entry, mut change: RuntimeChange) -> C
     }
     if next.is_container() && !current.is_container() && !container::available() {
         return Err(CoreError::conflict(
-            "containers are not enabled on this server (scripts/install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     if next.is_app() && next.port.is_none() {

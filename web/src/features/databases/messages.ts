@@ -174,7 +174,7 @@ export const databasesMessages = defineMessages({
         `${name} is removed from ${db}. This is refused while columns, indexes or functions still use it.`,
       missingHint: (name: string) =>
         name === "vector"
-          ? "pgvector is not installed on the database server (install.sh --with-pgvector)."
+          ? "pgvector is not installed on the database server (run the installer again with --with-pgvector)."
           : "Not installed on the database server.",
       descriptions: {
         vector: "Vector type and similarity search (pgvector)",
@@ -417,7 +417,7 @@ export const databasesMessages = defineMessages({
         `${name}, ${db} veritabanından kaldırılır. Sütunlar, indeksler veya fonksiyonlar hâlâ kullanıyorsa reddedilir.`,
       missingHint: (name: string) =>
         name === "vector"
-          ? "pgvector veritabanı sunucusunda kurulu değil (install.sh --with-pgvector)."
+          ? "pgvector veritabanı sunucusunda kurulu değil (kurulum betiğini --with-pgvector ile yeniden çalıştır)."
           : "Veritabanı sunucusunda kurulu değil.",
       descriptions: {
         vector: "Vektör tipi ve benzerlik araması (pgvector)",

@@ -469,13 +469,13 @@ pub fn apply(paths: &PanelPaths, p: &PanelHost) -> io::Result<bool> {
     p.validate()?;
     if paths.reload && !paths.locations.is_file() {
         return Err(io::Error::other(format!(
-            "{} is missing: run install.sh once more so the panel can manage its vhost",
+            "{} is missing: run the installer again so the panel can manage its vhost",
             paths.locations.display()
         )));
     }
     if paths.reload && p.db_ui.is_some() && !paths.dbui_locations.is_file() {
         return Err(io::Error::other(format!(
-            "{} is missing: run install.sh once more so phpMyAdmin and pgweb can move to their own host",
+            "{} is missing: run the installer again so phpMyAdmin and pgweb can move to their own host",
             paths.dbui_locations.display()
         )));
     }

@@ -203,7 +203,7 @@ pub fn doctor(cfg: &MailConfig) -> Vec<Check> {
                     Check::warn(
                         "mail.tls.sni",
                         format!("cannot read the Postfix SNI map: {e}"),
-                        "install postfix (scripts/mail-setup.sh)",
+                        "install postfix: run the installer again with --mail",
                     )
                     .key("mail.tls.sni.unknown")
                     .param("error", e),

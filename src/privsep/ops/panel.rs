@@ -139,7 +139,7 @@ fn current(ctx: &Ctx, paths: &PanelPaths) -> Result<PanelHost, Fault> {
         }),
         None => Err(Fault::new(
             Kind::Invalid,
-            "the panel's vhost is not managed yet: run install.sh once more (it writes /etc/metrial/panel-host.env)",
+            "the panel's vhost is not managed yet: run the installer again (it writes /etc/metrial/panel-host.env)",
         )),
     }
 }

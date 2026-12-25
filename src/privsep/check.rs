@@ -91,7 +91,7 @@ fn panel_process() -> Check {
         return Check::fail(
             id,
             format!("the panel process {pid} runs as root (uids {:?})", s.uids),
-            "re-run install.sh: metrial.service must run as User=metrial",
+            "run the installer again: metrial.service must run as User=metrial",
         )
         .key("privsep.panel.root")
         .param("pid", pid)
@@ -104,7 +104,7 @@ fn panel_process() -> Check {
                 "the panel process {pid} has capabilities (CapEff {:x}, CapPrm {:x}, CapAmb {:x})",
                 s.cap_eff, s.cap_prm, s.cap_amb
             ),
-            "re-run install.sh: metrial.service must have an empty CapabilityBoundingSet",
+            "run the installer again: metrial.service must have an empty CapabilityBoundingSet",
         )
         .key("privsep.panel.capabilities")
         .param("pid", pid)
@@ -148,7 +148,7 @@ fn helper(socket: &Path) -> Check {
         Err(e) => Check::fail(
             id,
             e.message.clone(),
-            "systemctl status metrial-helper; re-run install.sh if the unit is missing",
+            "systemctl status metrial-helper; run the installer again if the unit is missing",
         )
         .key("privsep.helper.unreachable")
         .param("error", e.message),
@@ -162,7 +162,7 @@ fn socket_modes(socket: &Path) -> Check {
         return Check::fail(
             id,
             format!("there is no {PANEL_USER} user"),
-            "re-run install.sh",
+            "run the installer again",
         )
         .key("privsep.socket.no_user")
         .param("user", PANEL_USER);

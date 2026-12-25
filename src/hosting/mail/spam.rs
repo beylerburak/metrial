@@ -556,7 +556,7 @@ pub fn doctor(mail: bool, installed: bool) -> Vec<Check> {
         return vec![Check::warn(
             "mail.spam",
             "no spam filtering: incoming mail is not scanned",
-            "run scripts/mail-setup.sh (without --no-spam), then set METRIAL_SPAM=1 in metrial.env",
+            "run the installer again with --mail (without --no-spam)",
         )];
     }
     let mut out = Vec::new();
@@ -587,7 +587,7 @@ pub fn doctor(mail: bool, installed: bool) -> Vec<Check> {
         Check::fail(
             "mail.spam.milter",
             "Postfix does not use rspamd's milter",
-            "run scripts/mail-setup.sh again",
+            "run the installer again with --mail",
         )
     });
     let active = |unit: &str| {
@@ -600,7 +600,7 @@ pub fn doctor(mail: bool, installed: bool) -> Vec<Check> {
         Check::warn(
             "mail.spam.redis",
             "rspamd has no Redis: no neural network, rate limits or greylisting",
-            "run scripts/mail-setup.sh again",
+            "run the installer again with --mail",
         )
     } else if active("redis-server@rspamd") {
         Check::pass("mail.spam.redis", "rspamd's Redis runs (socket only)")
@@ -616,7 +616,7 @@ pub fn doctor(mail: bool, installed: bool) -> Vec<Check> {
             Check::warn(
                 "mail.spam.antivirus",
                 "no antivirus (ClamAV needs about 1.3 GB of memory)",
-                "run scripts/mail-setup.sh --antivirus",
+                "run the installer again with --mail (adds ClamAV when 4 GB of memory is available)",
             )
         } else if active("clamav-daemon") {
             Check::pass("mail.spam.antivirus", "ClamAV scans attachments")
@@ -646,7 +646,7 @@ pub fn doctor(mail: bool, installed: bool) -> Vec<Check> {
         Check::warn(
             "mail.spam.resolver",
             "rspamd uses the system resolver: blocklists like Spamhaus refuse public resolvers",
-            "run scripts/mail-setup.sh without --no-resolver",
+            "run the installer again with --mail",
         )
     });
     out

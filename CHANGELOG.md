@@ -102,8 +102,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- `install.sh --binary-url` now requires `--binary-sha256` and refuses a download that does not
-  match.
+- `install.sh --binary-url` now requires `--binary-sha256`; the download is checked before
+  anything changes on the server.
+- Hints that named `install.sh` or a setup script now say to run the installer again, with the
+  option needed ([docs/install.md](docs/install.md#running-the-installer-again)).
 - The flow map (Site map, stack peek) no longer shows React Flow's attribution link.
 
 ### Fixed
