@@ -42,7 +42,7 @@ COPY index.html /www/index.html
 CMD [\"sh\", \"-c\", \"id -u > /data/uid.txt; printf %s \\\"\$TOKEN\\\" > /data/token.txt; echo container-started; exec httpd -f -v -p \$PORT -h /www\"]
 D
     echo '$1' > index.html
-    git add -A && git -c user.email=e2e@e2e.test -c user.name=e2e commit -qm '$1'
+    git add -A && git -c user.email=e2e@e2e.test -c user.name=e2e commit -q --allow-empty -m '$1'
     if [ -d /srv/e2e-ct.git ]; then git push -q /srv/e2e-ct.git main; else git clone -q --bare . /srv/e2e-ct.git; fi
     chmod -R a+rX /srv/e2e-ct.git
     # git refuses a repository owned by someone else (safe.directory): the clone runs as the user.
