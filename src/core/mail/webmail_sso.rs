@@ -133,7 +133,7 @@ fn refusal(core: &Core, t: &Target, secret_ok: bool) -> Option<&'static str> {
         Some("webmail is not set up on this server")
     } else if !secret_ok {
         Some(
-            "webmail single sign-on is not set up on this server; run scripts/webmail-setup.sh again",
+            "webmail single sign-on is not set up on this server; run the installer again with --mail",
         )
     } else if !t.mail_enabled {
         Some("mail is not enabled for this domain")

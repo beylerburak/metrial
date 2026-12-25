@@ -619,7 +619,7 @@ pub fn install(
     if !cfg.enabled {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "containers are not enabled on this server (install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     spec.validate()?;
@@ -797,7 +797,7 @@ pub fn doctor_checks(system: bool) -> Vec<super::doctor::Check> {
         return vec![
             Check::pass(
                 "containers",
-                "container runtime off (install.sh --containers enables it)",
+                "container runtime off (run the installer again with --containers to enable it)",
             )
             .key("containers.off"),
         ];
@@ -819,7 +819,7 @@ pub fn doctor_checks(system: bool) -> Vec<super::doctor::Check> {
             Check::fail(
                 "containers.podman",
                 format!("{} not found", cfg.podman),
-                "install Podman: scripts/install.sh --containers",
+                "install Podman: run the installer again with --containers",
             )
             .key("containers.podman.missing")
             .param("podman", &cfg.podman),
@@ -910,7 +910,7 @@ pub fn doctor_checks(system: bool) -> Vec<super::doctor::Check> {
                 Check::fail(
                     "containers.storage",
                     format!("{} is missing", cfg.storage_dir.display()),
-                    "re-run scripts/install.sh --containers",
+                    "run the installer again with --containers",
                 )
                 .key("containers.storage.missing")
                 .param("path", cfg.storage_dir.display()),

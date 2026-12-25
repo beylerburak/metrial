@@ -137,7 +137,7 @@ fn status_text(s: &SetupStatus) -> String {
                 if s.panel.managed {
                     ""
                 } else {
-                    " (vhost not managed: re-run install.sh)"
+                    " (vhost not managed: run the installer again)"
                 }
             ),
             "mail_host" => format!(

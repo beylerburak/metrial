@@ -9,6 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Install without compiling: `curl -fsSL .../releases/latest/download/get.sh | sudo bash -s --
+  --hostname ...` downloads the release for the server's architecture, verifies it against
+  `SHA256SUMS` and runs the installer it contains (`--version X.Y.Z` for a given release). Release
+  archives now include the installer's scripts, and releases are built for aarch64 as well as
+  x86_64 (the end-to-end suite runs on x86_64), with a build provenance attestation when the
+  repository is public.
 - Restore test overview for admins and staff: which subscriptions' backups are proven
   restorable, without opening each one. API `GET /api/backups/drills` (staff route, customers get
   `403`), `metrial backup drills --all [--status failed|untested|passed]` (DOMAIN, STATE, TESTED, CHECKED), MCP
@@ -96,6 +102,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `install.sh --binary-url` now requires `--binary-sha256`; the download is checked before
+  anything changes on the server.
+- Hints that named `install.sh` or a setup script now say to run the installer again, with the
+  option needed ([docs/install.md](docs/install.md#running-the-installer-again)).
 - The flow map (Site map, stack peek) no longer shows React Flow's attribution link.
 
 ### Fixed

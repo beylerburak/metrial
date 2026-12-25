@@ -221,7 +221,7 @@ async fn create_in(core: &Core, log: &mut Entry, input: NewStack) -> CoreResult<
     }
     if !available() {
         return Err(CoreError::conflict(
-            "containers are not enabled on this server (scripts/install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     let mut tx = core.db.begin().await?;

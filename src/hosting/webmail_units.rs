@@ -89,7 +89,7 @@ pub fn doctor() -> Vec<Check> {
                 "webmail.timers",
                 format!("{unit} failed: {error}"),
                 format!(
-                    "journalctl -u {unit}; run scripts/webmail-setup.sh again, then systemctl reset-failed {unit}"
+                    "journalctl -u {unit}; run the installer again with --mail, then systemctl reset-failed {unit}"
                 ),
             )
             .key("webmail.timers.failed")

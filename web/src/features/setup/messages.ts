@@ -201,7 +201,7 @@ export const setupMessages = defineMessages({
     mail: {
       notInstalledLead: "Mail isn't installed on this server.",
       notInstalledText:
-        "This step is for servers with the mail stack. To add it, run install.sh --mail on the server.",
+        "This step is for servers with the mail stack. To add it, run the installer again on the server with --mail.",
       name: "Mail server name",
       namePlaceholder: "mail.example.com",
       nameHint:
@@ -483,7 +483,7 @@ export const setupMessages = defineMessages({
     mail: {
       notInstalledLead: "Bu sunucuda posta kurulu değil.",
       notInstalledText:
-        "Bu adım posta altyapısı olan sunucular için. Eklemek için sunucuda install.sh --mail çalıştır.",
+        "Bu adım posta altyapısı olan sunucular için. Eklemek için sunucuda kurulum betiğini --mail ile yeniden çalıştır.",
       name: "Posta sunucusu adı",
       namePlaceholder: "mail.example.com",
       nameHint:

@@ -148,7 +148,7 @@ pub async fn pgvector_check(cfg: &DatabaseConfig) -> Option<Check> {
                 "db.pgvector",
                 "pgvector is not installed: customers cannot enable the vector extension",
                 format!(
-                    "scripts/install.sh --with-pgvector, or apt install postgresql-{major}-pgvector"
+                    "run the installer again with --with-pgvector, or apt install postgresql-{major}-pgvector"
                 ),
             )
             .key("db.pgvector.missing")

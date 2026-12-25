@@ -83,12 +83,12 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "env.file.ok": { message: (p) => `${p.path} (mode 600)` },
     "containers.off": {
       message: () =>
-        "container runtime off (install.sh --containers enables it)",
+        "container runtime off (run the installer again with --containers to enable it)",
     },
     "containers.podman.ok": { message: (p) => p.version },
     "containers.podman.missing": {
       message: (p) => `${p.podman} not found`,
-      hint: () => "install Podman: scripts/install.sh --containers",
+      hint: () => "install Podman: run the installer again with --containers",
     },
     "containers.uidmap.ok": { message: () => "newuidmap and newgidmap found" },
     "containers.uidmap.missing": {
@@ -118,7 +118,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "containers.storage.ok": { message: (p) => p.path },
     "containers.storage.missing": {
       message: (p) => `${p.path} is missing`,
-      hint: () => "re-run scripts/install.sh --containers",
+      hint: () => "run the installer again with --containers",
     },
     "nginx.installed.missing": {
       message: () => "nginx is not installed",
@@ -170,7 +170,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () =>
         "the panel's firewall policy is enabled but its rules are not loaded",
       hint: () =>
-        "systemctl restart metrial-firewall (loads the last confirmed policy); re-run install.sh if the unit is missing",
+        "systemctl restart metrial-firewall (loads the last confirmed policy); run the installer again if the unit is missing",
     },
     "firewall.boot.ok": {
       message: () =>
@@ -179,7 +179,8 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "firewall.boot.not_persistent": {
       message: () =>
         "rules are loaded but nothing restores them after a reboot",
-      hint: () => "re-run install.sh (it enables metrial-firewall.service)",
+      hint: () =>
+        "run the installer again (it enables metrial-firewall.service)",
     },
     "network.loopback_isolation.not_applied": {
       message: () => "tenants' app ports on loopback are not isolated yet",
@@ -247,13 +248,14 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "privsep.panel.root": {
       message: (p) =>
         `the panel process ${p.pid} runs as root (uids ${p.uids})`,
-      hint: () => "re-run install.sh: metrial.service must run as User=metrial",
+      hint: () =>
+        "run the installer again: metrial.service must run as User=metrial",
     },
     "privsep.panel.capabilities": {
       message: (p) =>
         `the panel process ${p.pid} has capabilities (CapEff ${p.cap_eff}, CapPrm ${p.cap_prm}, CapAmb ${p.cap_amb})`,
       hint: () =>
-        "re-run install.sh: metrial.service must have an empty CapabilityBoundingSet",
+        "run the installer again: metrial.service must have an empty CapabilityBoundingSet",
     },
     "privsep.panel.ok": {
       message: (p) =>
@@ -269,7 +271,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "privsep.helper.unreachable": {
       message: (p) => p.error,
       hint: () =>
-        "systemctl status metrial-helper; re-run install.sh if the unit is missing",
+        "systemctl status metrial-helper; run the installer again if the unit is missing",
     },
     "privsep.helper.unavailable": {
       message: (p) => p.error,
@@ -277,7 +279,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "privsep.socket.no_user": {
       message: (p) => `there is no ${p.user} user`,
-      hint: () => "re-run install.sh",
+      hint: () => "run the installer again",
     },
     "privsep.socket.missing": {
       message: (p) => `${p.path} is missing`,
@@ -357,7 +359,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "mail.tls.sni.unknown": {
       message: (p) => `cannot read the Postfix SNI map: ${p.error}`,
-      hint: () => "install postfix (scripts/mail-setup.sh)",
+      hint: () => "install postfix: run the installer again with --mail",
     },
     "db.migrations.newer": {
       message: (p) =>
@@ -377,7 +379,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () =>
         "pgvector is not installed: customers cannot enable the vector extension",
       hint: (p) =>
-        `scripts/install.sh --with-pgvector, or apt install postgresql-${p.major}-pgvector`,
+        `run the installer again with --with-pgvector, or apt install postgresql-${p.major}-pgvector`,
     },
     "systemd.failed_units.ok": { message: () => "no failed units" },
     "systemd.failed_units.some": {
@@ -682,12 +684,13 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "env.file.ok": { message: (p) => `${p.path} (mod 600)` },
     "containers.off": {
       message: () =>
-        "konteyner çalışma ortamı kapalı (install.sh --containers açar)",
+        "konteyner çalışma ortamı kapalı (açmak için kurulum betiğini --containers ile yeniden çalıştır)",
     },
     "containers.podman.ok": { message: (p) => p.version },
     "containers.podman.missing": {
       message: (p) => `${p.podman} bulunamadı`,
-      hint: () => "Podman'i kur: scripts/install.sh --containers",
+      hint: () =>
+        "Podman'i kur: kurulum betiğini --containers ile yeniden çalıştır",
     },
     "containers.uidmap.ok": { message: () => "newuidmap ve newgidmap bulundu" },
     "containers.uidmap.missing": {
@@ -718,7 +721,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "containers.storage.ok": { message: (p) => p.path },
     "containers.storage.missing": {
       message: (p) => `${p.path} yok`,
-      hint: () => "scripts/install.sh --containers komutunu yeniden çalıştır",
+      hint: () => "kurulum betiğini --containers ile yeniden çalıştır",
     },
     "nginx.installed.missing": {
       message: () => "nginx kurulu değil",
@@ -773,7 +776,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () =>
         "panelin güvenlik duvarı politikası etkin ama kuralları yüklü değil",
       hint: () =>
-        "systemctl restart metrial-firewall (son onaylanan politikayı yükler); birim yoksa install.sh'ı yeniden çalıştır",
+        "systemctl restart metrial-firewall (son onaylanan politikayı yükler); birim yoksa kurulum betiğini yeniden çalıştır",
     },
     "firewall.boot.ok": {
       message: () =>
@@ -783,7 +786,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () =>
         "kurallar yüklü ama yeniden başlatmadan sonra geri yükleyen bir şey yok",
       hint: () =>
-        "install.sh'ı yeniden çalıştır (metrial-firewall.service'i etkinleştirir)",
+        "kurulum betiğini yeniden çalıştır (metrial-firewall.service'i etkinleştirir)",
     },
     "network.loopback_isolation.not_applied": {
       message: () =>
@@ -853,13 +856,13 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: (p) =>
         `${p.pid} numaralı panel süreci root olarak çalışıyor (uid'ler ${p.uids})`,
       hint: () =>
-        "install.sh'ı yeniden çalıştır: metrial.service User=metrial ile çalışmalı",
+        "kurulum betiğini yeniden çalıştır: metrial.service User=metrial ile çalışmalı",
     },
     "privsep.panel.capabilities": {
       message: (p) =>
         `${p.pid} numaralı panel sürecinin yetkileri var (CapEff ${p.cap_eff}, CapPrm ${p.cap_prm}, CapAmb ${p.cap_amb})`,
       hint: () =>
-        "install.sh'ı yeniden çalıştır: metrial.service boş bir CapabilityBoundingSet'e sahip olmalı",
+        "kurulum betiğini yeniden çalıştır: metrial.service boş bir CapabilityBoundingSet'e sahip olmalı",
     },
     "privsep.panel.ok": {
       message: (p) =>
@@ -876,7 +879,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "privsep.helper.unreachable": {
       message: (p) => p.error,
       hint: () =>
-        "systemctl status metrial-helper; birim yoksa install.sh'ı yeniden çalıştır",
+        "systemctl status metrial-helper; birim yoksa kurulum betiğini yeniden çalıştır",
     },
     "privsep.helper.unavailable": {
       message: (p) => p.error,
@@ -884,7 +887,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "privsep.socket.no_user": {
       message: (p) => `${p.user} kullanıcısı yok`,
-      hint: () => "install.sh'ı yeniden çalıştır",
+      hint: () => "kurulum betiğini yeniden çalıştır",
     },
     "privsep.socket.missing": {
       message: (p) => `${p.path} yok`,
@@ -966,7 +969,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "mail.tls.sni.unknown": {
       message: (p) => `Postfix SNI haritası okunamadı: ${p.error}`,
-      hint: () => "postfix'i kur (scripts/mail-setup.sh)",
+      hint: () => "postfix'i kur: kurulum betiğini --mail ile yeniden çalıştır",
     },
     "db.migrations.newer": {
       message: (p) =>
@@ -986,7 +989,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: () =>
         "pgvector kurulu değil: müşteriler vector eklentisini etkinleştiremez",
       hint: (p) =>
-        `scripts/install.sh --with-pgvector ya da apt install postgresql-${p.major}-pgvector`,
+        `kurulum betiğini --with-pgvector ile yeniden çalıştır ya da apt install postgresql-${p.major}-pgvector`,
     },
     "systemd.failed_units.ok": { message: () => "başarısız birim yok" },
     "systemd.failed_units.some": {

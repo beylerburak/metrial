@@ -280,7 +280,7 @@ fn list_text(s: &SubscriptionSpam) -> String {
     }
     let mut out = t.render();
     if !s.installed {
-        out.push_str("spam filtering is not installed on this server (mail-setup.sh)\n");
+        out.push_str("spam filtering is not installed on this server (run the installer again with --mail)\n");
     }
     out
 }

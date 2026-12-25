@@ -176,7 +176,7 @@ export const mailMessages = defineMessages({
       starttls: "STARTTLS",
       port: (port: number, security: string) => `Port ${port}, ${security}`,
       webmail:
-        "Webmail is not available on this server. An admin can install it with install.sh --mail.",
+        "Webmail is not available on this server. An admin can add it by running the installer again with --mail.",
       webmailAvailable:
         "Webmail (Roundcube) runs at webmail.<your domain>; open it with the Open webmail button.",
     },
@@ -384,7 +384,7 @@ export const mailMessages = defineMessages({
         version: "Version",
         domains: "Domains with webmail",
         unavailable:
-          "Webmail is not set up on this server. Install it with install.sh --mail.",
+          "Webmail is not set up on this server. Run the installer again with --mail to add it.",
         disabledHint:
           "Webmail is switched off (METRIAL_WEBMAIL is not set). Changes are saved but no webmail is served.",
         notRunning:
@@ -576,7 +576,7 @@ export const mailMessages = defineMessages({
       starttls: "STARTTLS",
       port: (port: number, security: string) => `Port ${port}, ${security}`,
       webmail:
-        "Bu sunucuda web postası yok. Yönetici install.sh --mail ile kurabilir.",
+        "Bu sunucuda web postası yok. Yönetici kurulum betiğini --mail ile yeniden çalıştırarak ekleyebilir.",
       webmailAvailable:
         "Web postası (Roundcube) webmail.<alan adın> adresinde çalışır; Web postasını aç düğmesiyle aç.",
     },
@@ -787,7 +787,7 @@ export const mailMessages = defineMessages({
         version: "Sürüm",
         domains: "Web postası olan alan adları",
         unavailable:
-          "Bu sunucuda web postası kurulu değil. install.sh --mail ile kur.",
+          "Bu sunucuda web postası kurulu değil. Eklemek için kurulum betiğini --mail ile yeniden çalıştır.",
         disabledHint:
           "Web postası kapalı (METRIAL_WEBMAIL ayarlı değil). Değişiklikler kaydedilir ama web postası sunulmaz.",
         notRunning:

@@ -533,7 +533,7 @@ pub fn install(
     if !cfg.enabled {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "containers are not enabled on this server (install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     let w = st.wire;

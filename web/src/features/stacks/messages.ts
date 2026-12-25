@@ -8,7 +8,7 @@ export const stacksMessages = defineMessages({
     description:
       "Docker Compose stacks run as rootless Podman pods under the subscription's user. Route a domain to one of their services.",
     containersOff:
-      "Podman is not enabled on this server, so stacks can't run (run install.sh --containers).",
+      "Podman is not enabled on this server, so stacks can't run (run the installer again with --containers).",
     newStack: "New stack",
     search: "Search stacks",
     empty: "No stacks yet",
@@ -179,7 +179,7 @@ export const stacksMessages = defineMessages({
     description:
       "Docker Compose stack'leri, aboneliğin kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.",
     containersOff:
-      "Bu sunucuda Podman etkin değil, stack'ler çalışamaz (install.sh --containers çalıştır).",
+      "Bu sunucuda Podman etkin değil, stack'ler çalışamaz (kurulum betiğini --containers ile yeniden çalıştır).",
     newStack: "Yeni stack",
     search: "Stack ara",
     empty: "Henüz stack yok",

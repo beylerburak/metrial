@@ -440,7 +440,7 @@ pub(crate) fn check_tier(owner: &Owner, c: &ContainerSettings) -> CoreResult<()>
     )))
 }
 
-pub(crate) const TRUSTED_OFF: &str = "trusted containers are not enabled on this server: set METRIAL_CONTAINERS_TRUSTED=1 (scripts/install.sh --containers --trusted-containers)";
+pub(crate) const TRUSTED_OFF: &str = "trusted containers are not enabled on this server: run the installer again with --trusted-containers (it sets METRIAL_CONTAINERS_TRUSTED=1)";
 
 /// The helper's description of a container site. Invalid values answer `Invalid`.
 /// `docroot` (relative to the home) is the build context when the settings leave it empty.
@@ -516,7 +516,7 @@ pub(super) async fn install(
 ) -> CoreResult<()> {
     if !available() {
         return Err(CoreError::conflict(
-            "containers are not enabled on this server (scripts/install.sh --containers)",
+            "containers are not enabled on this server (run the installer again with --containers)",
         ));
     }
     crate::core::slice::ensure(core, owner).await?;
