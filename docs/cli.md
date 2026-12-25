@@ -15,6 +15,7 @@ Conventions:
 
 - [Errors](#errors)
 - [Server, dashboard and search](#server-dashboard-and-search)
+- [Updates](#updates)
 - [Action log](#action-log)
 - [Logins, roles, access and tokens](#logins-roles-and-access)
 - [Plans, customers, terms and notifications](#plans-customers-terms-and-notifications)
@@ -59,6 +60,28 @@ Search ignores case and accents (`cafe` finds `Café`, `istanbul` finds `İstanb
 `settings get` prints one effective panel setting. With `--stored`, it prints only a database
 override. JSON output and the admin-only MCP tool `settings_get` return `{key, value, source}`.
 Secret settings always have `value: null`.
+
+## Updates
+
+```sh
+metrial upgrade --check [--json]           # ask for the release list now
+metrial changelog [version] [--json]       # release notes; new, installed or older
+metrial upgrade --auto-check on|off        # the daily check
+sudo metrial upgrade --latest [--no-db-backup] [--json]
+                                           # install the newest signed release
+sudo metrial upgrade --file <path> [--sha256 <hex>] | --url <https URL> --sha256 <hex>
+sudo metrial upgrade --rollback
+```
+
+| Request | Effect |
+|---|---|
+| `GET /api/updates` | `check_enabled`, `can_install`, `checked_at`, `check_error`, `current` (`version`, `commit`, `built`), `latest`, `available`, `releases` (`version`, `date`, `notes` in markdown, `state` new/installed/older), `run` (`version`, `from`, `state` running/succeeded/failed, `started_at`, `finished_at`, `error`). |
+| `POST /api/updates/check` | Asks the release server now (at most every 30 seconds); same answer. |
+| `POST /api/updates/install` `{"version"}` | `202` with `run.state` `running`; `409` while an update runs or when the version is not the available one. |
+| `PUT /api/updates` `{"check_enabled"}` | Switches the daily check. |
+
+Admins only. MCP: `update_status` (`check: true` asks now), `update_settings`, `update_install`
+(`confirm: true`). See [updates.md](updates.md).
 
 ## Action log
 

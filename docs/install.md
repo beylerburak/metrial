@@ -104,56 +104,32 @@ options instead; without `--binary` it keeps the installed executable.
 
 ## Upgrading
 
-Run `metrial --version` to see the installed version, commit and UTC build date.
-The Dashboard's server card shows the same information for the running panel.
-Download the [release](#releases) archive for the server's architecture and `SHA256SUMS` into the
-same directory, and verify the archive before extracting it.
+`metrial --version` shows the installed version, commit and UTC build date; the Dashboard's
+server card shows the same for the running panel.
+
+The panel tells you about new releases and installs them (**Settings → Updates**). From the
+shell:
 
 ```sh
-archive=metrial-1.2.3-x86_64-linux.tar.gz  # Use the downloaded archive's name.
-sha256sum -c --ignore-missing SHA256SUMS &&
-  mkdir metrial-new && tar -xzf "$archive" -C metrial-new &&
-  cd metrial-new && sudo metrial upgrade --file ./metrial
+metrial upgrade --check            # is there a new release?
+metrial changelog                  # what changed
+sudo metrial upgrade --latest      # install it
 ```
 
-`metrial upgrade` replaces only the executable, and keeps the previous one for rollback. Running
-`get.sh` again with the options you installed with also installs the latest release (or
-`--version`) and applies that release's installer to the server configuration, but keeps no
-rollback copy.
+The release list is signed and the download verified; the panel database is dumped first, and a
+version that does not start is rolled back. `sudo metrial upgrade --rollback` goes back by hand.
+Sites, databases and mail keep running. [updates.md](updates.md) has the details: what is
+checked and sent, turning the check off, signing, failures, restoring the database dump, and
+upgrading a server without GitHub access (`--file`, `--url`).
 
-A server running a build from before `metrial upgrade` existed has no such command yet: run the
-new binary itself once, with the panel's environment loaded (the `/usr/local/bin/metrial` wrapper
-normally does this):
+`metrial upgrade` replaces the program only. When a release's notes ask for it, or to change
+what is installed, [run the installer again](#running-the-installer-again): running `get.sh`
+with the options you installed with applies the latest release's installer to the server
+configuration (it keeps no rollback copy).
 
-```sh
-sudo sh -c 'set -a; . /etc/metrial/metrial.env; set +a; ./metrial upgrade --file ./metrial'
-```
-
-For an installation that predates the upgrade command, re-run `scripts/install.sh --binary
-./metrial` with the verified executable and your existing install options to enable it.
-
-Use the extracted Linux executable with `--file`. If you have a checksum for the executable
-itself, pass it with `--sha256 <hex>`. A direct HTTPS URL to an executable requires that
-checksum. The checksum of the release archive applies to the archive.
-
-```sh
-sudo metrial upgrade --url 'https://downloads.example.com/metrial' --sha256 '<binary-sha256>'
-```
-
-On an existing system installation, the command prints the old and new versions, saves the
-old executable as `/usr/local/lib/metrial/metrial.prev`, and restarts the helper and panel in
-that order. If either service fails to start or the local panel health check fails, it
-restores the old executable and restarts both services again.
-
-```sh
-sudo metrial upgrade --rollback
-```
-
-An explicit rollback swaps the two executables and restarts both services. If the health check
-fails during this recovery step, the selected executable stays installed and the command
-reports the failure. Rollback restores the executable only. Back up the panel before installing
-a release with database migrations. The action log records upgrades and rollbacks when the
-panel database is reachable.
+A server running a build from before `metrial upgrade` existed has no such command yet: re-run
+`scripts/install.sh --binary ./metrial` with a verified executable and your existing install
+options.
 
 ## Options
 

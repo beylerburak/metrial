@@ -3,6 +3,7 @@
 ## Using metrial
 
 - [Installing metrial on a server](install.md): installer options, first-run setup, `metrial doctor`
+- [Updates](updates.md): the update check, installing releases, signing, rollback
 - [Features](features.md): an overview of what the panel does
 - [Hosting model](hosting-model.md): subscriptions, users, runtimes per site
 - [CLI reference](cli.md): every `metrial <noun> <verb>` command and the HTTP API

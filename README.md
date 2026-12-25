@@ -127,11 +127,9 @@ Run `metrial help` for the full command list, or see [docs/cli.md](docs/cli.md).
 
 ## Upgrading
 
-Check the installed build with `metrial --version`. Tagged GitHub releases provide x86_64 and
-aarch64 Linux archives and `SHA256SUMS`. Verify and extract the archive, then run
-`sudo metrial upgrade --file ./metrial`. Running `get.sh` again with the options you installed
-with also installs the latest release. See [the upgrade guide](docs/install.md#upgrading) for the
-difference, HTTPS downloads and rollback.
+The panel shows new releases with their notes and installs them (**Settings → Updates**), or
+from the shell: `metrial upgrade --check`, `sudo metrial upgrade --latest`. Releases are signed,
+and a version that does not start is rolled back. See [Updates](docs/updates.md).
 
 ## Configuration
 

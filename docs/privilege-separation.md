@@ -166,6 +166,8 @@ Every request validates at the helper with the existing hosting validators. Shar
 | `mail.set_hostname` | name | `valid_domain`; Postfix `myhostname` via `postconf -e`, `/etc/mailname`, the self-signed fallback pair for the name |
 | `panel.export_state` | none; fd: write end for a tar stream | exactly one descriptor; the configuration folder (`/etc/metrial`) and the certificate store are the helper's own paths; directories and regular files only (links and special files left out); the stream goes into the panel's encrypted backup repository ([backup-plans.md](backup-plans.md)) |
 | `panel.backup_folder` | path of a `local` backup destination | below the destination roots, outside system and customer areas; walked from `/` with `O_NOFOLLOW`; root creates (`mkdirat`, `fchown` to the panel user) or takes over (empty only) a folder only below a folder owned by root and writable by nobody else, and does nothing where the panel user can create it itself |
+| `update.state` | – | server install only; answers the last upgrade run, marking one whose process is gone as failed |
+| `update.install` | version | a stable `X.Y.Z` and nothing else; the helper fetches the release list from its own addresses, verifies it with the built-in keys, requires the version to be the list's newest and newer than the installed one, then starts `metrial __update-apply <version>` in the transient unit `metrial-update`, which verifies again, checks the download's SHA-256, dumps the panel database, swaps the program and restores it when the health check fails ([updates.md](updates.md)) |
 
 ## Root never opens a path a customer can influence
 
@@ -256,7 +258,8 @@ What it **cannot** do:
   itself, but `panel.export_state` hands it a copy of both (see above);
 - load kernel firewall rules other than the panel's rendered `inet metrial` and
   `inet metrial_loopback` tables;
-- change `sshd`, PAM, sudoers, cron, systemd units outside `metrial-*`, or the panel binary.
+- change `sshd`, PAM, sudoers, cron or systemd units outside `metrial-*`;
+- replace the panel binary with anything but the newest signed release, or downgrade it.
 
 ## Files and permissions
 
@@ -271,6 +274,7 @@ What it **cannot** do:
 | `/etc/metrial/pgweb.secret`, `pgweb.env` | `root:metrial` 640, root 600 | pgweb's connect token: the web process checks it, systemd hands it to pgweb; created by `pgweb-setup.sh` |
 | `/var/lib/metrial/backups/` | `metrial:metrial`, 700 | archives and staging (web process only) |
 | `/var/lib/metrial/tls/`, `security/`, `sftp/` | root | helper only |
+| `/var/lib/metrial/update/` | `root:metrial` 750; `state.json` 640; `dumps/` root 700; locks root 600 | the upgrade's record (the panel reads it) and the database dumps (root only) |
 | `/var/log/metrial/sites/` | root, 755; `<main>/` and `<main>/<domain>/` `root:m<id>` 750; `*.log` `root:m<id>` 640 | nginx's and PHP-FPM's root masters write the logs, the subscription user reads them through its group; created by the helper, never by or for the customer |
 | `/var/lib/metrial/containers/` | root 711; `<user>/` the customer's, 700 | rootless Podman image storage of each user (helper creates and purges, Podman writes as the customer) |
 | everything else the panel writes (`/etc/nginx/metrial.d`, `/etc/php/*/fpm/pool.d`, `/etc/systemd/system/metrial-*`, `/etc/metrial/{mail,ssh,app-env}`, `/var/www/vhosts`) | unchanged (root or the customer) | helper only |

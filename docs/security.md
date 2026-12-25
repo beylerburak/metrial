@@ -632,6 +632,27 @@ that is the client address (behind Cloudflare with the real-IP file enabled, ngi
 the peer address with `CF-Connecting-IP`, see [cloudflare.md](cloudflare.md)). Apps behind further
 proxies should trust exactly as many trailing entries as they have trusted hops, and no more.
 
+## Updates
+
+The panel can install a new release, so this path is built so that controlling the panel does
+not mean controlling what root installs ([updates.md](updates.md)):
+
+- the panel's request to the root helper holds a version number only. Address, keys, checksum and
+  download are the helper's own;
+- the helper verifies the Ed25519 signature of the release list (two built-in keys) before
+  parsing it, installs only its newest release, only when newer than the installed one, checks
+  the download's SHA-256 and that it reports that version. No downgrade, no unsigned program;
+- the newest release seen is recorded in a root-owned file; an older list is refused;
+- the test overrides for the address and key come only from the root-owned environment file.
+  `metrial` run as root ignores `.env` files, so a file lying in the current directory cannot
+  change what `upgrade` trusts;
+- a check sends nothing about the server but a `metrial/<version>` User-Agent, and can be
+  switched off.
+
+What remains: whoever holds a release signing key, or controls the build that signs, controls
+what updated servers run. A compromised panel can start an update to the newest signed release,
+or switch the daily check off.
+
 ## Known limitations
 
 - Tenants share one network namespace. Their app ports are guarded (see
