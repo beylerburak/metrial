@@ -420,23 +420,6 @@ pub struct Bootstrap {
     pub mail_hostname: Option<String>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn installer_values_are_checked() {
-        assert!(bootstrap_ok("public_ipv4", "5.6.7.8"));
-        assert!(!bootstrap_ok("public_ipv4", "10.0.0.7"));
-        assert!(!bootstrap_ok("public_ipv6", "fd7a:115c:a1e0::1"));
-        assert!(bootstrap_ok("mail_hostname", "Mail.Example.com."));
-        assert!(!bootstrap_ok("mail_hostname", "server1"));
-        assert!(bootstrap_ok("acme_email", "a@b.example"));
-        assert!(!bootstrap_ok("acme_email", "nope"));
-        assert!(!bootstrap_ok("public_url", "https://x"));
-    }
-}
-
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct BootstrapReport {
     pub saved: Vec<String>,
@@ -522,5 +505,22 @@ pub async fn renew_panel_certificate(core: &Core, actor: &Actor) -> CoreResult<b
             }
             log.finish(core, actor, renewed).await
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installer_values_are_checked() {
+        assert!(bootstrap_ok("public_ipv4", "5.6.7.8"));
+        assert!(!bootstrap_ok("public_ipv4", "10.0.0.7"));
+        assert!(!bootstrap_ok("public_ipv6", "fd7a:115c:a1e0::1"));
+        assert!(bootstrap_ok("mail_hostname", "Mail.Example.com."));
+        assert!(!bootstrap_ok("mail_hostname", "server1"));
+        assert!(bootstrap_ok("acme_email", "a@b.example"));
+        assert!(!bootstrap_ok("acme_email", "nope"));
+        assert!(!bootstrap_ok("public_url", "https://x"));
     }
 }
