@@ -132,6 +132,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The panel's PostgreSQL admin sessions no longer take name resolution from settings or objects a
+  database's owner controls, extensions are installed out of the owner's reach, and restore tests
+  count rows without admin rights. Upgrade if you host PostgreSQL databases for others.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

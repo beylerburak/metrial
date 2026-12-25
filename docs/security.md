@@ -488,6 +488,29 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   the account expires on its own (12 hours at most) and the sweep that already drops expired web
   UI accounts (at start and every 30 seconds) removes it.
 
+## The panel's admin sessions in customer databases
+
+A customer owns their database: they can create views, functions and operators in `public` and
+store settings with `ALTER DATABASE ... SET` that apply to every later session there. So the
+panel assumes that whatever a superuser session resolves or evaluates in such a database is the
+customer's choice:
+
+- Every session logged in with the admin URL is opened with the startup options
+  `search_path=pg_catalog` and `role=none`, which outrank stored database and role settings, and
+  catalogue names are schema-qualified. This covers the extension list, enabling and disabling
+  extensions, restore tests and the cleanup of temporary accounts.
+- `CREATE EXTENSION` runs the extension's script in the schema it installs into, so it installs
+  into a new schema of the panel's own and moves the extension to `public` in the same
+  transaction. An object of the same name in `public` refuses the install.
+- Reading customer tables can evaluate customer code (PostgreSQL calls the functions of an index
+  expression while planning a query). A restore test therefore counts PostgreSQL rows logged in
+  as a temporary account of the scratch database; `SET ROLE` from the admin session would not do,
+  because that code could undo it. On MariaDB/MySQL, where a base table evaluates nothing, the
+  scratch account loses `EVENT` before counting, so no event of the restored dump can put a view
+  in a table's place.
+- Restores and imports log in as the database's own user, never as the admin, and dumps as a
+  temporary account (above). The database web UI logs in with a temporary account too.
+
 ## Outbound requests to customer-supplied hosts
 
 Customers choose some hosts the panel connects to. Each such feature resolves the host, refuses

@@ -12,6 +12,8 @@ mod hashes;
 mod mysql;
 mod name;
 mod postgres;
+#[cfg(test)]
+mod security_tests;
 mod server;
 pub mod temp;
 #[cfg(test)]

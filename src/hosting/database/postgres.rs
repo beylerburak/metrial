@@ -1,7 +1,9 @@
 //! PostgreSQL engine. Each database gets an owner role of the same name; `PUBLIC` loses
 //! `CONNECT` so no other customer role can enter.
 
-use sqlx::{Connection, PgConnection, Row};
+use std::str::FromStr;
+
+use sqlx::{ConnectOptions, PgConnection, Row, postgres::PgConnectOptions};
 
 use super::{
     ClientCommand, CreatedDatabase, DatabaseConfig, DatabaseEngine, DatabaseInfo, DbError,
@@ -11,6 +13,10 @@ use super::{
     temp::{self, TempAccount},
     url::AdminUrl,
 };
+
+/// Never searched by a session of the panel: a database's owner can create objects in `public`
+/// and point the database's `search_path` there.
+const SEARCH_PATH: (&str, &str) = ("search_path", "pg_catalog");
 
 #[derive(Clone)]
 pub struct PgEngine {
@@ -34,8 +40,31 @@ impl PgEngine {
         })
     }
 
+    /// The options of every session logged in with the admin URL. Startup options outrank what
+    /// a database or role owner stored with `ALTER DATABASE/ROLE ... SET`, so a customer cannot
+    /// choose how the panel's statements resolve names, or the role they run as, in their
+    /// database.
+    fn admin_options(&self) -> Result<PgConnectOptions, DbError> {
+        Ok(PgConnectOptions::from_str(&self.admin_url)?.options([SEARCH_PATH, ("role", "none")]))
+    }
+
     pub(super) async fn connect(&self) -> Result<PgConnection, DbError> {
-        Ok(PgConnection::connect(&self.admin_url).await?)
+        Ok(self.admin_options()?.connect().await?)
+    }
+
+    /// A session of `account` in `db`: for work that evaluates what a customer stored, which a
+    /// superuser session must not do (`SET ROLE` would not help, the code can undo it).
+    pub(super) async fn connect_as(
+        &self,
+        db: &str,
+        account: &TempAccount,
+    ) -> Result<PgConnection, DbError> {
+        let options = PgConnectOptions::from_str(&self.admin_url)?
+            .username(&account.user)
+            .password(&account.password)
+            .database(db)
+            .options([SEARCH_PATH]);
+        Ok(options.connect().await?)
     }
 
     /// Server version, e.g. `17.2`.
@@ -49,14 +78,16 @@ impl PgEngine {
     }
 
     async fn exists(conn: &mut PgConnection, name: &str) -> Result<bool, DbError> {
-        let dbs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pg_database WHERE datname = $1")
-            .bind(name)
-            .fetch_one(&mut *conn)
-            .await?;
-        let roles: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pg_roles WHERE rolname = $1")
-            .bind(name)
-            .fetch_one(&mut *conn)
-            .await?;
+        let dbs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pg_catalog.pg_database WHERE datname = $1")
+                .bind(name)
+                .fetch_one(&mut *conn)
+                .await?;
+        let roles: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pg_catalog.pg_roles WHERE rolname = $1")
+                .bind(name)
+                .fetch_one(&mut *conn)
+                .await?;
         Ok(dbs > 0 || roles > 0)
     }
 
@@ -96,7 +127,7 @@ impl PgEngine {
         let mut updated = 0;
         for (user, limit) in accounts {
             let present: i64 =
-                sqlx::query_scalar("SELECT COUNT(*) FROM pg_roles WHERE rolname = $1")
+                sqlx::query_scalar("SELECT COUNT(*) FROM pg_catalog.pg_roles WHERE rolname = $1")
                     .bind(user)
                     .fetch_one(&mut conn)
                     .await?;
@@ -144,10 +175,11 @@ impl PgEngine {
         let user = temp::new_name(expires_at)?;
         let password = name::generate_password();
         let mut conn = self.connect().await?;
-        let dbs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pg_database WHERE datname = $1")
-            .bind(db)
-            .fetch_one(&mut conn)
-            .await?;
+        let dbs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pg_catalog.pg_database WHERE datname = $1")
+                .bind(db)
+                .fetch_one(&mut conn)
+                .await?;
         if dbs == 0 {
             return Err(DbError::NotFound(db.into()));
         }
@@ -182,17 +214,19 @@ impl PgEngine {
         let mut conn = self.connect().await?;
         let q = quote_pg(user);
         let owners: Vec<String> = sqlx::query_scalar(
-            "SELECT g.rolname::text FROM pg_auth_members m \
-             JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member \
+            "SELECT g.rolname::text FROM pg_catalog.pg_auth_members m \
+             JOIN pg_catalog.pg_roles g ON g.oid = m.roleid JOIN pg_catalog.pg_roles u ON u.oid = m.member \
              WHERE u.rolname = $1",
         )
         .bind(user)
         .fetch_all(&mut conn)
         .await?;
-        sqlx::query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1")
-            .bind(user)
-            .execute(&mut conn)
-            .await?;
+        sqlx::query(
+            "SELECT pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE usename = $1",
+        )
+        .bind(user)
+        .execute(&mut conn)
+        .await?;
         for owner in owners {
             // Cleaning up needs a connection to that database; it may be gone already.
             let Ok(mut db_conn) = self.connect_to(&owner).await else {
@@ -212,19 +246,18 @@ impl PgEngine {
     }
 
     pub(super) async fn connect_to(&self, db: &str) -> Result<PgConnection, DbError> {
-        use std::str::FromStr;
-        let options = sqlx::postgres::PgConnectOptions::from_str(&self.admin_url)?.database(db);
-        Ok(sqlx::ConnectOptions::connect(&options).await?)
+        Ok(self.admin_options()?.database(db).connect().await?)
     }
 
     /// Every temporary role on the server (expired or not).
     pub async fn list_temp(&self) -> Result<Vec<String>, DbError> {
         let mut conn = self.connect().await?;
-        let users: Vec<String> =
-            sqlx::query_scalar("SELECT rolname::text FROM pg_roles WHERE rolname LIKE $1")
-                .bind(format!("{}%", escape_like(temp::PREFIX)))
-                .fetch_all(&mut conn)
-                .await?;
+        let users: Vec<String> = sqlx::query_scalar(
+            "SELECT rolname::text FROM pg_catalog.pg_roles WHERE rolname LIKE $1",
+        )
+        .bind(format!("{}%", escape_like(temp::PREFIX)))
+        .fetch_all(&mut conn)
+        .await?;
         Ok(users
             .into_iter()
             .filter(|u| temp::expiry_of(u).is_some())
@@ -236,8 +269,8 @@ impl PgEngine {
         check_owned(owner, db)?;
         let mut conn = self.connect().await?;
         let users: Vec<String> = sqlx::query_scalar(
-            "SELECT u.rolname::text FROM pg_auth_members m \
-             JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member \
+            "SELECT u.rolname::text FROM pg_catalog.pg_auth_members m \
+             JOIN pg_catalog.pg_roles g ON g.oid = m.roleid JOIN pg_catalog.pg_roles u ON u.oid = m.member \
              WHERE g.rolname = $1 AND u.rolname LIKE $2",
         )
         .bind(db)
@@ -368,7 +401,7 @@ impl DatabaseEngine for PgEngine {
         }
         let mut conn = self.connect().await?;
         let rows = sqlx::query(
-            "SELECT datname::text, pg_database_size(datname)::bigint FROM pg_database \
+            "SELECT datname::text, pg_database_size(datname)::bigint FROM pg_catalog.pg_database \
              WHERE NOT datistemplate AND datname LIKE $1 ORDER BY datname",
         )
         .bind(format!("{}%", escape_like(&format!("{owner}_"))))

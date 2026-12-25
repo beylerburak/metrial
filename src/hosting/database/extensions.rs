@@ -4,6 +4,11 @@
 //! connected to the customer's database; the objects land in its `public` schema and, like
 //! every type and function, are usable by the customer's role through the default `PUBLIC`
 //! grants.
+//!
+//! The session's `search_path` is `pg_catalog` (see `PgEngine::admin_options`). An extension's
+//! script searches the schema it installs into, and the customer can create objects in
+//! `public`: so the script runs in a new schema of the panel's own and the finished extension
+//! is then moved to `public` (all the allowlisted ones are relocatable).
 
 use serde::{Serialize, Serializer};
 use sqlx::{PgConnection, Row};
@@ -77,10 +82,13 @@ impl PgExtension {
         }
     }
 
-    fn create_sql(self) -> String {
+    /// One query, so one transaction: `schema` never becomes visible to anyone else, and an
+    /// object of the same name in `public` refuses the whole install.
+    fn create_sql(self, schema: &str) -> String {
+        let (name, schema) = (quote_pg(self.name()), quote_pg(schema));
         format!(
-            "CREATE EXTENSION IF NOT EXISTS {} WITH SCHEMA public",
-            quote_pg(self.name())
+            "CREATE SCHEMA {schema}; CREATE EXTENSION {name} WITH SCHEMA {schema}; \
+             ALTER EXTENSION {name} SET SCHEMA public; DROP SCHEMA {schema}"
         )
     }
 
@@ -117,10 +125,11 @@ const DEPENDENT_OBJECTS: &str = "2BP01";
 impl PgEngine {
     async fn database_exists(&self, db: &str) -> Result<bool, DbError> {
         let mut conn = self.connect().await?;
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pg_database WHERE datname = $1")
-            .bind(db)
-            .fetch_one(&mut conn)
-            .await?;
+        let n: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pg_catalog.pg_database WHERE datname = $1")
+                .bind(db)
+                .fetch_one(&mut conn)
+                .await?;
         Ok(n > 0)
     }
 
@@ -135,14 +144,14 @@ impl PgEngine {
     async fn states(conn: &mut PgConnection) -> Result<Vec<ExtensionState>, DbError> {
         let names: Vec<String> = PgExtension::ALL.iter().map(|e| e.name().into()).collect();
         let available = sqlx::query(
-            "SELECT name::text, default_version FROM pg_available_extensions \
+            "SELECT name::text, default_version FROM pg_catalog.pg_available_extensions \
              WHERE name = ANY($1)",
         )
         .bind(&names)
         .fetch_all(&mut *conn)
         .await?;
         let installed = sqlx::query(
-            "SELECT extname::text, extversion FROM pg_extension WHERE extname = ANY($1)",
+            "SELECT extname::text, extversion FROM pg_catalog.pg_extension WHERE extname = ANY($1)",
         )
         .bind(&names)
         .fetch_all(&mut *conn)
@@ -175,7 +184,7 @@ impl PgEngine {
             .fetch_one(&mut conn)
             .await?;
         let version: Option<Option<String>> = sqlx::query_scalar(
-            "SELECT default_version FROM pg_available_extensions WHERE name = $1",
+            "SELECT default_version FROM pg_catalog.pg_available_extensions WHERE name = $1",
         )
         .bind(ext.name())
         .fetch_optional(&mut conn)
@@ -205,8 +214,20 @@ impl PgEngine {
         if !before.available {
             return Err(DbError::Conflict(ext.missing_hint()));
         }
-        super::raw_sql(&ext.create_sql()).execute(&mut conn).await?;
-        state_of(Self::states(&mut conn).await?, ext)
+        let mut random = [0u8; 8];
+        getrandom::fill(&mut random).map_err(|e| DbError::Server(e.to_string()))?;
+        let schema = format!("mt_ext_{:016x}", u64::from_be_bytes(random));
+        let created = super::raw_sql(&ext.create_sql(&schema))
+            .execute(&mut conn)
+            .await;
+        let after = state_of(Self::states(&mut conn).await?, ext)?;
+        // Another request may have installed it in the meantime.
+        if let Err(e) = created
+            && after.installed_version.is_none()
+        {
+            return Err(e.into());
+        }
+        Ok(after)
     }
 
     /// Removes `ext` from `db`; not installed is fine. Refused while objects depend on it.
@@ -269,8 +290,9 @@ mod tests {
     #[test]
     fn statements_quote_the_name_and_never_cascade() {
         assert_eq!(
-            PgExtension::UuidOssp.create_sql(),
-            "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\" WITH SCHEMA public"
+            PgExtension::UuidOssp.create_sql("mt_ext_1"),
+            "CREATE SCHEMA \"mt_ext_1\"; CREATE EXTENSION \"uuid-ossp\" WITH SCHEMA \"mt_ext_1\"; \
+             ALTER EXTENSION \"uuid-ossp\" SET SCHEMA public; DROP SCHEMA \"mt_ext_1\""
         );
         assert_eq!(
             PgExtension::Vector.drop_sql(),

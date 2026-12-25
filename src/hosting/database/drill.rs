@@ -10,7 +10,7 @@
 
 use sqlx::Row;
 
-use super::{CreatedDatabase, DatabaseEngine, DatabaseService, DbError, Engine};
+use super::{CreatedDatabase, DatabaseEngine, DatabaseService, DbError, Engine, TempAccount};
 
 /// The owner the engines create scratch databases under.
 pub const OWNER: &str = "mt";
@@ -132,56 +132,85 @@ impl DatabaseService {
         Ok(count.max(0) as u64)
     }
 
-    /// Rows in all base tables of a scratch database, counted exactly (`COUNT(*)` per table, as
-    /// the server's admin: the names come from the catalogue and are quoted).
+    /// Rows in all base tables of a scratch database, counted exactly (`COUNT(*)` per table; the
+    /// names come from the catalogue and are quoted).
+    ///
+    /// Counting must not run anything the backup brought in. PostgreSQL does that while it plans
+    /// a query (the functions of an index expression), so it counts as a temporary account of
+    /// the scratch database, never as the admin. MariaDB/MySQL run nothing for a base table:
+    /// there the events of the restored dump are stopped first, so that none can put a view in a
+    /// table's place between the listing and the count.
     pub async fn drill_rows(&self, engine: Engine, name: &str) -> Result<u64, DbError> {
         check_name(name)?;
-        let mut total: i64 = 0;
         match engine {
-            Engine::Mysql => {
-                let e = self.mysql.as_ref().ok_or(DbError::Disabled(engine))?;
-                let mut conn = e.connect().await?;
-                let tables: Vec<String> = sqlx::query_scalar(
-                    "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
-                     WHERE table_schema = ? AND table_type IN ('BASE TABLE', 'SYSTEM VERSIONED')",
-                )
-                .bind(name)
-                .fetch_all(&mut conn)
-                .await?;
-                for table in tables {
-                    let sql = format!(
-                        "SELECT CAST(COUNT(*) AS SIGNED) FROM {}.{}",
-                        super::name::quote_mysql(name),
-                        super::name::quote_mysql(&table)
-                    );
-                    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-                        .fetch_one(&mut conn)
-                        .await?;
-                    total = total.saturating_add(n);
-                }
-            }
+            Engine::Mysql => self.mysql_drill_rows(name).await,
             Engine::Postgres => {
-                let e = self.postgres.as_ref().ok_or(DbError::Disabled(engine))?;
-                let mut conn = e.connect_to(name).await?;
-                let tables: Vec<(String, String)> = sqlx::query_as(
-                    "SELECT table_schema::text, table_name::text FROM information_schema.tables \
-                     WHERE table_type = 'BASE TABLE' \
-                     AND table_schema NOT IN ('pg_catalog', 'information_schema')",
-                )
-                .fetch_all(&mut conn)
-                .await?;
-                for (schema, table) in tables {
-                    let sql = format!(
-                        "SELECT COUNT(*)::bigint FROM {}.{}",
-                        super::name::quote_pg(&schema),
-                        super::name::quote_pg(&table)
-                    );
-                    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-                        .fetch_one(&mut conn)
-                        .await?;
-                    total = total.saturating_add(n);
+                let account = self
+                    .create_temp(engine, OWNER, name, super::temp::dump_expiry())
+                    .await?;
+                let total = self.postgres_drill_rows(name, &account).await;
+                if let Err(e) = self.drop_temp(engine, &account.user).await {
+                    // The sweep drops it when its expiry passes.
+                    eprintln!("restore test: cannot drop {}: {e}", account.user);
                 }
+                total
             }
+        }
+    }
+
+    async fn mysql_drill_rows(&self, name: &str) -> Result<u64, DbError> {
+        let e = self
+            .mysql
+            .as_ref()
+            .ok_or(DbError::Disabled(Engine::Mysql))?;
+        e.stop_drill_events(name).await?;
+        let mut conn = e.connect().await?;
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
+             WHERE table_schema = ? AND table_type IN ('BASE TABLE', 'SYSTEM VERSIONED')",
+        )
+        .bind(name)
+        .fetch_all(&mut conn)
+        .await?;
+        let mut total: i64 = 0;
+        for table in tables {
+            let sql = format!(
+                "SELECT CAST(COUNT(*) AS SIGNED) FROM {}.{}",
+                super::name::quote_mysql(name),
+                super::name::quote_mysql(&table)
+            );
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .fetch_one(&mut conn)
+                .await?;
+            total = total.saturating_add(n);
+        }
+        Ok(total.max(0) as u64)
+    }
+
+    async fn postgres_drill_rows(&self, name: &str, account: &TempAccount) -> Result<u64, DbError> {
+        let e = self
+            .postgres
+            .as_ref()
+            .ok_or(DbError::Disabled(Engine::Postgres))?;
+        let mut conn = e.connect_as(name, account).await?;
+        let tables: Vec<(String, String)> = sqlx::query_as(
+            "SELECT table_schema::text, table_name::text FROM information_schema.tables \
+             WHERE table_type = 'BASE TABLE' \
+             AND table_schema NOT IN ('pg_catalog', 'information_schema')",
+        )
+        .fetch_all(&mut conn)
+        .await?;
+        let mut total: i64 = 0;
+        for (schema, table) in tables {
+            let sql = format!(
+                "SELECT COUNT(*)::bigint FROM {}.{}",
+                super::name::quote_pg(&schema),
+                super::name::quote_pg(&table)
+            );
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .fetch_one(&mut conn)
+                .await?;
+            total = total.saturating_add(n);
         }
         Ok(total.max(0) as u64)
     }

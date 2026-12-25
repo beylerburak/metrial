@@ -350,6 +350,28 @@ impl MysqlEngine {
         Self::kill_connections(&mut conn, user).await
     }
 
+    /// Takes `EVENT` from the account of a restore test's scratch database: an event only runs
+    /// while its definer holds it, so from here on nothing of the restored dump runs by itself.
+    pub(super) async fn stop_drill_events(&self, user: &str) -> Result<(), DbError> {
+        super::drill::check_name(user)?;
+        let mut conn = self.connect().await?;
+        let hosts: Vec<String> =
+            sqlx::query_scalar("SELECT CAST(Host AS CHAR) FROM mysql.user WHERE User = ?")
+                .bind(user)
+                .fetch_all(&mut conn)
+                .await?;
+        let db = quote_mysql(&escape_like(user));
+        for host in hosts.iter().filter(|h| valid_user_host(h)) {
+            super::raw_sql(&format!(
+                "REVOKE EVENT ON {db}.* FROM {}",
+                account_at(user, host)
+            ))
+            .execute(&mut conn)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// A database with its account (rights on that database only). The account's host is the
     /// configured one, or the panel's own (see [`Self::panel_host`]) for a restore test's
     /// scratch database.
