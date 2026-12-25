@@ -500,8 +500,8 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   of its tables unless one is `FORCE ROW LEVEL SECURITY`. `--enable-row-security` is not used: a
   dump is complete or it fails with `pg_dump`'s error, never silently partial. A customer who
   forces RLS on their own tables has to lift it (or dump as their own role) to export.
-- **MariaDB/MySQL:** a user with `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT` plus the right
-  to see stored routines (`SHOW CREATE ROUTINE` on MariaDB, `EXECUTE` on MySQL) on that database
+- **MariaDB/MySQL:** a user with `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, EXECUTE`
+  (`EXECUTE` because a view that calls a function cannot be described without it) on that database
   only, no write, DDL or grant right. Its login is a `--defaults-extra-file` (`[client]` user and
   password) in a new `0600` file removed after the dump, so the password is in neither the
   arguments nor the environment. `--single-transaction` is kept.
@@ -510,10 +510,72 @@ machinery of the database web UI logins), dumps as it and drops it when the dump
   one (the server reached over TCP in a container or on another machine, where an account for
   `localhost` never matches); never a wildcard, and customers' own accounts are not changed. A
   temporary account is dropped at every host it exists for.
+- **Stored routines:** MariaDB 11.3+ shows their text with `SHOW CREATE ROUTINE` on the one
+  database, which the dump account gets. Older MariaDB (Debian 12 and Ubuntu 24.04 ship 10.11)
+  and MySQL only have rights that cover every database (`SELECT ON mysql.proc`, `SHOW_ROUTINE`),
+  so there, and only for a database that has routines, a second account gets that right and
+  `LOCK TABLES` (nothing it can read tables or views with). It writes the routines alone at the
+  head of the dump and is dropped at once; its login is in a `0600` file of the panel's user, and
+  no client ever runs with it as a customer's Linux user. A routine missing from that output
+  fails the dump.
 - **Cleanup:** the account is dropped when the dump finishes (success or error), when its
   command cannot start, and when an abandoned dump is dropped. If the panel dies in between,
   the account expires on its own (12 hours at most) and the sweep that already drops expired web
   UI accounts (at start and every 30 seconds) removes it.
+
+## The panel's admin sessions in customer databases
+
+A customer owns their database: they can create views, functions and operators in `public` and
+store settings with `ALTER DATABASE ... SET` that apply to every later session there. So the
+panel assumes that whatever a superuser session resolves or evaluates in such a database is the
+customer's choice:
+
+- Every session logged in with the admin URL is opened with the startup options
+  `search_path=pg_catalog` and `role=none`, which outrank stored database and role settings, and
+  catalogue names are schema-qualified. This covers the extension list, enabling and disabling
+  extensions, restore tests and the cleanup of temporary accounts.
+- `CREATE EXTENSION` runs the extension's script in the schema it installs into, so it installs
+  into a new schema of the panel's own and moves the extension to `public` in the same
+  transaction. An object of the same name in `public` refuses the install.
+- Reading customer tables can evaluate customer code (PostgreSQL calls the functions of an index
+  expression while planning a query). A restore test therefore counts PostgreSQL rows logged in
+  as a temporary account of the scratch database; `SET ROLE` from the admin session would not do,
+  because that code could undo it. On MariaDB/MySQL, where a base table evaluates nothing, the
+  scratch account loses `EVENT` before counting, so no event of the restored dump can put a view
+  in a table's place.
+- Restores and imports log in as the database's own user, never as the admin, and dumps as a
+  temporary account (above). The database web UI logs in with a temporary account too.
+
+## Importing SQL files
+
+An uploaded SQL file (an import, a restored backup) is fed to `psql` or `mariadb`/`mysql`, which
+run as the subscription's Linux user. Those clients also obey commands of their own that run
+shell commands and read or write files, which would give a subscription without shell access one,
+and hand it whatever the process was started with:
+
+- **Environment:** every database client, under `runuser` or not, starts with an empty
+  environment plus `PATH`, a fixed `LANG`, its own login variable (`PGPASSWORD`, `MYSQL_PWD`)
+  and, for customer work, `HOME=/nonexistent`, so no option file the customer wrote is read. The
+  panel's and the root helper's variables (admin URLs, `DATABASE_URL`) are never passed on.
+- **`psql`:** the root helper feeds the file behind `\restrict <random key>`, which refuses every
+  backslash command (`\!`, `\copy`, `\i`, `\o`, `\setenv`, `\connect`, ...); the pair of
+  `\restrict` lines `pg_dump` writes itself is left out. This needs `psql` 13.22, 14.19, 15.14,
+  16.10, 17.6 or newer; with an older one an import is refused.
+- **`mariadb`/`mysql`:** `--binary-mode` leaves only the charset and delimiter commands (no
+  `\!`, `system`, `source`, `tee`), and `--local-infile=0` sends no local file to the server.
+
+What the statements themselves may do is bounded by the database account they run as.
+
+## Restoring from a destination the customer controls
+
+A backup destination may be the customer's own bucket or drive, so what comes back can be
+anything, an endless stream or a small archive that unpacks to fill the disk included:
+
+- A download stops at the size the backup recorded (older records without one: at the free disk
+  space) and repository packs at their largest size; the partial file is removed.
+- A restore writes at most the free space of the backup folder's disk, less a margin (1 GiB, or a
+  tenth of the free space when that is smaller), across all the files it unpacks, and fails with
+  an error when the backup needs more. Restore tests keep their own, smaller budget.
 
 ## Outbound requests to customer-supplied hosts
 

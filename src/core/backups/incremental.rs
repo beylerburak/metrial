@@ -465,9 +465,10 @@ pub(super) async fn stage(
         .map_err(internal)?;
     let rt = tokio::runtime::Handle::current();
     let target = stage.path().to_path_buf();
+    let budget = super::room()?;
     crate::core::blocking("read snapshot", move || {
         let mut r = Reader::new(&repo, &index, rt, scratch.path());
-        repo::materialize(&mut r, &snap.tree, &target, &sel)
+        repo::materialize(&mut r, &snap.tree, &target, &sel, budget)
     })
     .await
     .map_err(|e| match e {

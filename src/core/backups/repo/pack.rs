@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use tokio::runtime::Handle;
 
 pub const PACK_TARGET: u64 = 16 * 1024 * 1024;
+/// The most of a pack that is downloaded: one is closed at [`PACK_TARGET`], so it holds that
+/// and one more blob (no more than the largest repository object).
+const MAX_PACK: u64 = 2 * super::MAX_OBJECT as u64;
 /// A backup lists its uploaded packs in an index at least this often, so an interrupted run
 /// (restart, network error) is resumed by the next one instead of uploading everything again.
 pub const CHECKPOINT_BYTES: u64 = 1024 * 1024 * 1024;
@@ -269,7 +272,7 @@ impl<'a> Reader<'a> {
         let target = path.clone();
         let _ = std::fs::remove_file(&path);
         self.rt
-            .block_on(async move { store.get_file(&name, &target).await })?;
+            .block_on(async move { store.get_file(&name, &target, MAX_PACK).await })?;
         self.cached.push_back(n);
         Ok(path)
     }

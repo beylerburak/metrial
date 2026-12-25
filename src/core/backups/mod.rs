@@ -272,18 +272,39 @@ async fn fetch(core: &Core, b: &Backup) -> CoreResult<tokio::fs::File> {
             .map_err(internal);
     }
     std::fs::create_dir_all(root()).map_err(internal)?;
+    let max = download_limit(b.size_bytes, room()?)?;
     // The folder goes away at once; the open file stays readable until it is closed.
     let tmp = tempfile::tempdir_in(root()).map_err(internal)?;
     let path = tmp.path().join("download.tar.zst");
     let got = match at {
-        ArchiveAt::Remote(store, name) => store.get_file(&name, &path).await,
+        ArchiveAt::Remote(store, name) => store.get_file(&name, &path, max).await,
         _ => match crate::hosting::backup::S3::from_env() {
-            Ok(s3) => s3.get(b.id, &path).await,
+            Ok(s3) => s3.get(b.id, &path, max).await,
             Err(e) => Err(e),
         },
     };
     got.map_err(|e| CoreError::conflict(e.to_string()))?;
     tokio::fs::File::open(path).await.map_err(internal)
+}
+
+/// How much the backup folder's disk may still take for a download or a restore.
+fn room() -> CoreResult<u64> {
+    let free = drill::space::free_bytes(&root()).map_err(internal)?;
+    Ok(drill::space::restore_budget(free))
+}
+
+/// The most to download for an archive: its recorded size is its exact length. Records without
+/// one (0) are only bounded by the room on the disk.
+fn download_limit(recorded: i64, room: u64) -> CoreResult<u64> {
+    match u64::try_from(recorded).ok().filter(|n| *n > 0) {
+        Some(size) if size > room => Err(CoreError::conflict(format!(
+            "not enough free disk space on the server: the backup is {} and {} can be used",
+            drill::space::human(size),
+            drill::space::human(room)
+        ))),
+        Some(size) => Ok(size),
+        None => Ok(room),
+    }
 }
 
 /// A removed backup; `warning` is set when a forced removal could not reach the remote data.
@@ -427,60 +448,74 @@ async fn stage_archive(
     sel: &repo::Selection,
 ) -> CoreResult<tempfile::TempDir> {
     let source = fetch(core, b).await?.into_std().await;
+    // Measured with the downloaded copy already on the disk.
+    let budget = room()?;
     let sel = sel.clone();
     super::blocking("read backup", move || {
         let stage = tempfile::Builder::new()
             .prefix(".restore-")
             .tempdir_in(root())?;
-        let mut tar = tar::Archive::new(zstd::Decoder::new(source)?);
-        let mut homes = 0;
-        for entry in tar.entries()? {
-            let mut e = entry?;
-            let name = e
-                .path()?
-                .to_str()
-                .ok_or_else(|| std::io::Error::other("non UTF-8 archive path"))?
-                .to_string();
-            let db = name
-                .strip_prefix("db-")
-                .and_then(|n| n.strip_suffix(".sql"))
-                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|n| n.parse::<i64>().ok());
-            let mailbox = name
-                .strip_prefix("mail-")
-                .and_then(|n| n.strip_suffix(".tar"))
-                .filter(|n| store::valid_name(n) && n.contains('@') && !n.contains('/'));
-            let wanted = match (name.as_str(), db, mailbox) {
-                ("home.tar", _, _) => sel.files,
-                (_, Some(id), _) => {
-                    sel.all_databases || sel.databases.as_ref().is_some_and(|d| d.contains(&id))
-                }
-                (_, _, Some(addr)) => sel.all_mail || sel.mailboxes.iter().any(|m| m == addr),
-                _ => false,
-            };
-            if !wanted {
-                continue;
-            }
-            if !e.header().entry_type().is_file() {
-                return Err(std::io::Error::other("invalid archive entry"));
-            }
-            if name == "home.tar" {
-                homes += 1;
-                if homes > 1 {
-                    return Err(std::io::Error::other("invalid home archive"));
-                }
-            }
-            std::io::copy(
-                &mut e,
-                &mut std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(stage.path().join(&name))?,
-            )?;
-        }
+        unpack(source, stage.path(), &sel, budget)?;
         Ok(stage)
     })
     .await
+}
+
+/// Writes the parts of an archive (`.tar.zst`) that `sel` names into `stage`, `budget` bytes in
+/// all at most: a small archive can unpack to any size, and it may come from a destination its
+/// customer controls.
+fn unpack(
+    source: impl std::io::Read,
+    stage: &std::path::Path,
+    sel: &repo::Selection,
+    budget: u64,
+) -> std::io::Result<()> {
+    let left = std::cell::Cell::new(budget);
+    let mut tar = tar::Archive::new(zstd::Decoder::new(source)?);
+    let mut homes = 0;
+    for entry in tar.entries()? {
+        let mut e = entry?;
+        let name = e
+            .path()?
+            .to_str()
+            .ok_or_else(|| std::io::Error::other("non UTF-8 archive path"))?
+            .to_string();
+        let db = name
+            .strip_prefix("db-")
+            .and_then(|n| n.strip_suffix(".sql"))
+            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|n| n.parse::<i64>().ok());
+        let mailbox = name
+            .strip_prefix("mail-")
+            .and_then(|n| n.strip_suffix(".tar"))
+            .filter(|n| store::valid_name(n) && n.contains('@') && !n.contains('/'));
+        let wanted = match (name.as_str(), db, mailbox) {
+            ("home.tar", _, _) => sel.files,
+            (_, Some(id), _) => {
+                sel.all_databases || sel.databases.as_ref().is_some_and(|d| d.contains(&id))
+            }
+            (_, _, Some(addr)) => sel.all_mail || sel.mailboxes.iter().any(|m| m == addr),
+            _ => false,
+        };
+        if !wanted {
+            continue;
+        }
+        if !e.header().entry_type().is_file() {
+            return Err(std::io::Error::other("invalid archive entry"));
+        }
+        if name == "home.tar" {
+            homes += 1;
+            if homes > 1 {
+                return Err(std::io::Error::other("invalid home archive"));
+            }
+        }
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(stage.join(&name))?;
+        std::io::copy(&mut e, &mut drill::space::Capped::new(file, &left))?;
+    }
+    Ok(())
 }
 
 /// Restore to an existing subscription or a newly provisioned clone. Each restored
@@ -747,5 +782,58 @@ mod remove_tests {
     fn remote_success_has_no_warning() {
         assert_eq!(after_remote_delete(true, Ok(()), "x").unwrap(), None);
         assert_eq!(after_remote_delete(false, Ok(()), "x").unwrap(), None);
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::{download_limit, repo, unpack};
+
+    /// A `.tar.zst` with a `home.tar` and one dump of `size` zero bytes each.
+    fn archive(size: u64) -> Vec<u8> {
+        let mut tar = tar::Builder::new(zstd::Encoder::new(Vec::new(), 3).unwrap());
+        for name in ["home.tar", "db-1.sql"] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(size);
+            header.set_mode(0o600);
+            let zeros = std::io::Read::take(std::io::repeat(0), size);
+            tar.append_data(&mut header, name, zeros).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn unpacking_stops_at_the_budget() {
+        let size = 8 << 20;
+        let bomb = archive(size);
+        assert!(bomb.len() < 64 * 1024, "{}", bomb.len());
+        let all = repo::Selection {
+            files: true,
+            all_databases: true,
+            ..Default::default()
+        };
+        let stage = tempfile::tempdir().unwrap();
+        // The budget is for all the files together: one of the two fits.
+        let error = unpack(bomb.as_slice(), stage.path(), &all, size + 1).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::StorageFull);
+        let used: u64 = std::fs::read_dir(stage.path())
+            .unwrap()
+            .map(|f| f.unwrap().metadata().unwrap().len())
+            .sum();
+        assert!(used <= size + 1, "{used}");
+        let stage = tempfile::tempdir().unwrap();
+        unpack(bomb.as_slice(), stage.path(), &all, 2 * size).unwrap();
+        let dump = std::fs::metadata(stage.path().join("db-1.sql")).unwrap();
+        assert_eq!(dump.len(), size);
+    }
+
+    #[test]
+    fn a_download_is_bounded_by_the_recorded_size_and_the_disk() {
+        assert_eq!(download_limit(500, 1000).unwrap(), 500);
+        // A record without a size.
+        assert_eq!(download_limit(0, 1000).unwrap(), 1000);
+        assert_eq!(download_limit(-1, 1000).unwrap(), 1000);
+        let error = download_limit(2000, 1000).unwrap_err().to_string();
+        assert!(error.contains("not enough free disk space"), "{error}");
     }
 }

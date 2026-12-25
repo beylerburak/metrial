@@ -87,27 +87,32 @@ impl Store {
         }
     }
 
-    /// Downloads `name` to the new file `path`.
-    pub async fn get_file(&self, name: &str, path: &Path) -> io::Result<()> {
+    /// Downloads `name` to the new file `path`, at most `max` bytes (the object may have been
+    /// replaced at the destination).
+    pub async fn get_file(&self, name: &str, path: &Path, max: u64) -> io::Result<()> {
         check(name)?;
         match self {
             Store::Local(base) => {
                 let source = Self::local(base, name)?;
                 let path = path.to_path_buf();
                 tokio::task::spawn_blocking(move || {
-                    let mut input = std::fs::File::open(source)?;
+                    use std::io::Read;
+                    let input = std::fs::File::open(source)?;
+                    if input.metadata()?.len() > max {
+                        return Err(err("the stored file is larger than expected"));
+                    }
                     let mut out = std::fs::OpenOptions::new()
                         .write(true)
                         .create_new(true)
                         .open(path)?;
-                    std::io::copy(&mut input, &mut out)?;
+                    std::io::copy(&mut input.take(max), &mut out)?;
                     Ok(())
                 })
                 .await
                 .map_err(|_| err("copy worker"))?
             }
-            Store::S3(s) => s.get_object(name, path).await,
-            Store::Drive(d) => d.get_file(name, path).await,
+            Store::S3(s) => s.get_object(name, path, max).await,
+            Store::Drive(d) => d.get_file(name, path, max).await,
         }
     }
 

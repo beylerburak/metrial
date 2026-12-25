@@ -110,6 +110,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Backups and exports of MariaDB databases work again on MariaDB older than 11.3 (Debian 12, Ubuntu
+  24.04), and of databases whose views call stored functions; stored routines are included on every
+  server version, and the export fails rather than leave one out.
 - Server disk use now matches `df`. It was used / size, which counts the blocks reserved for root
   as free space nobody can write (a server showed 79% while `df` said 83%). Each disk in
   `metrial server status`, `GET /api/server/status` and MCP `server_status` now has `percent`,
@@ -170,6 +173,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with the helper's environment, which the user could read for a moment.
 - A git deployment reads the workspace files of the working copy as the subscription user, confined
   to its home, instead of as root; a FIFO there no longer blocks the deployment.
+- The panel's PostgreSQL admin sessions no longer take name resolution from settings or objects a
+  database's owner controls, extensions are installed out of the owner's reach, and restore tests
+  count rows without admin rights. Upgrade if you host PostgreSQL databases for others.
+- Importing an SQL file no longer lets it use the database client's own commands, and database
+  clients no longer inherit the panel's environment and its database admin logins. PostgreSQL
+  imports now need a `psql` from August 2025 or later. Upgrade, and change the database admin
+  passwords if people you do not trust could import files.
+- Downloading and restoring a backup is bounded by its recorded size and the free disk space, so a
+  changed object at the destination can no longer fill the server's disk.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

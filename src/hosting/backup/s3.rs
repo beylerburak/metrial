@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncReadExt;
 fn err(message: impl std::fmt::Display) -> io::Error {
     io::Error::other(message.to_string())
 }
@@ -494,27 +494,16 @@ impl S3 {
         }
         result
     }
-    pub async fn get(&self, id: i64, path: &std::path::Path) -> io::Result<()> {
-        self.get_key(&self.key(id), path).await
+    /// Downloads to a new file of at most `max` bytes.
+    pub async fn get(&self, id: i64, path: &std::path::Path, max: u64) -> io::Result<()> {
+        self.get_key(&self.key(id), path, max).await
     }
-    pub async fn get_object(&self, name: &str, path: &std::path::Path) -> io::Result<()> {
-        self.get_key(&self.object(name), path).await
+    pub async fn get_object(&self, name: &str, path: &std::path::Path, max: u64) -> io::Result<()> {
+        self.get_key(&self.object(name), path, max).await
     }
-    async fn get_key(&self, key: &str, path: &std::path::Path) -> io::Result<()> {
-        let mut response = self.request(Method::GET, key, &[], Vec::new()).await?;
-        let mut file = tokio::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(path)
-            .await?;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| err("S3 download interrupted"))?
-        {
-            file.write_all(&chunk).await?;
-        }
-        file.sync_all().await
+    async fn get_key(&self, key: &str, path: &std::path::Path, max: u64) -> io::Result<()> {
+        let response = self.request(Method::GET, key, &[], Vec::new()).await?;
+        super::save_download(response, path, max, "S3").await
     }
     pub async fn delete(&self, id: i64) -> io::Result<()> {
         self.request(Method::DELETE, &self.key(id), &[], Vec::new())
@@ -620,6 +609,63 @@ mod tests {
             ..S3Config::default()
         }
     }
+    /// A bucket whose owner answers one download with `headers` and then `chunks` times 64 KiB
+    /// (chunked when `headers` names no length).
+    fn hostile_bucket(headers: &'static str, chunks: usize) -> S3 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            let _ = c.read(&mut [0u8; 4096]);
+            let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n\r\n");
+            let chunked = headers.contains("chunked");
+            let data = vec![0u8; 64 * 1024];
+            let _ = c.write_all(head.as_bytes());
+            for _ in 0..chunks {
+                let sent = if chunked {
+                    c.write_all(b"10000\r\n")
+                        .and_then(|()| c.write_all(&data))
+                        .and_then(|()| c.write_all(b"\r\n"))
+                } else {
+                    c.write_all(&data)
+                };
+                if sent.is_err() {
+                    return;
+                }
+            }
+            if chunked {
+                let _ = c.write_all(b"0\r\n\r\n");
+            }
+        });
+        S3::new(cfg(&endpoint)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_download_stops_at_its_limit_and_leaves_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("download");
+        let max = 1 << 20;
+        // A stream that never ends, and a length that says it is too large.
+        for (headers, chunks) in [
+            ("Transfer-Encoding: chunked", usize::MAX),
+            ("Content-Length: 1099511627776", usize::MAX),
+        ] {
+            let got = hostile_bucket(headers, chunks)
+                .get_object("a.tar.zst", &path, max)
+                .await;
+            let message = got.unwrap_err().to_string();
+            assert!(message.contains("larger than expected"), "{message}");
+            assert!(!path.exists());
+        }
+        // Exactly the limit is a whole download.
+        hostile_bucket("Transfer-Encoding: chunked", 16)
+            .get_object("a.tar.zst", &path, max)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), max);
+    }
+
     #[test]
     fn owner_decides_the_trust() {
         assert_eq!(Trust::of_owner(None), Trust::Trusted);

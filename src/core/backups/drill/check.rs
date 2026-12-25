@@ -187,7 +187,9 @@ pub(super) async fn incremental(
                 databases: Some(db_ids.clone()),
                 ..Selection::default()
             };
-            repo::materialize(&mut r, &snap.tree, &stage, &sel)?;
+            // The manifest is written along with the dumps.
+            let room = budget.saturating_add(16 << 20);
+            repo::materialize(&mut r, &snap.tree, &stage, &sel, room)?;
             Ok(Integrity {
                 chunks: Some(chunks),
                 files: walk.files,

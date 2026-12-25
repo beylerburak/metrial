@@ -128,7 +128,7 @@ async fn run_import<R: AsyncRead + Unpin>(
         log.detail("extensions", e.enabled.join(","));
     }
     result.map_err(|e| match e {
-        DbError::Client(msg) => CoreError::invalid(format!("import failed: {}", short(&msg))),
+        DbError::Client(msg) => import_failed(&msg),
         other => db_error(other),
     })?;
     get(core, input.id).await
@@ -177,9 +177,20 @@ pub(crate) async fn import_drill<R: AsyncRead + Unpin>(
     )
     .await
     .map_err(|e| match e {
-        DbError::Client(msg) => CoreError::invalid(format!("import failed: {}", short(&msg))),
+        DbError::Client(msg) => import_failed(&msg),
         other => db_error(other),
     })
+}
+
+fn import_failed(message: &str) -> CoreError {
+    // The file is fed behind `\restrict` (see `hosting::database`), which older clients lack.
+    if message.contains("invalid command \\restrict") {
+        return CoreError::invalid(
+            "import failed: the psql on this server is too old to import a file safely; \
+             upgrade it (13.22, 14.19, 15.14, 16.10, 17.6 or newer)",
+        );
+    }
+    CoreError::invalid(format!("import failed: {}", short(message)))
 }
 
 /// Where a PostgreSQL import enables allowlisted extensions (see `import_filter`).
