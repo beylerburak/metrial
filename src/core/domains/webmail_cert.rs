@@ -388,6 +388,9 @@ async fn order(
     if probe.blocks_order() {
         return Err(super::probe::unreachable_error(&probe));
     }
+    // A good answer only proves that one new worker runs: the old ones accept requests until
+    // nginx has told them to stop, and the CA's request must not reach one of them.
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     let contact = acme_contact(core).await;
     let h = core.host();
     tls_blocking(move || h.tls_issue(&request, contact.as_deref())).await

@@ -115,6 +115,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `newuidmap` ("write to uid_map failed: Operation not permitted"); the units leave them out there.
   Its Podman (4.3) also got options it does not know: containers now use slirp4netns there instead
   of pasta, builds name no network backend, and rootful (`trusted`) pods start.
+- The first certificate of `webmail.<domain>` no longer fails now and then when it is ordered right
+  after mail was switched on: the CA could still reach an nginx worker from before the reload.
 - Moving a Plesk server's mail over IMAP works on Dovecot 2.3 (Debian 12, Ubuntu 24.04). The cutover of
   a mailbox in Plesk's folder layout stopped with "INBOX can't be deleted".
 - Backups and exports of MariaDB databases work again on MariaDB older than 11.3 (Debian 12, Ubuntu
