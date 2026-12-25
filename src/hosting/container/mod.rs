@@ -565,7 +565,7 @@ WantedBy=multi-user.target\n",
 }
 
 fn env_path(sd: &SystemdConfig, domain: &str) -> io::Result<String> {
-    let p = sd.env_dir.join(env_file_name(domain));
+    let p = sd.env_dir.join(env_file_name(&runtime::main_id(domain)));
     let s = p.to_string_lossy().into_owned();
     if s.contains(char::is_whitespace) || s.contains('%') {
         return Err(invalid("environment file path", &s));
@@ -634,7 +634,14 @@ pub fn install(
     if !sd.unit_path(&slice_name(&spec.user)).exists() {
         sd.ensure_slice(&spec.user, &Limits::default())?;
     }
-    write_file(&sd.env_dir.join(env_file_name(&spec.domain)), &env, 0o600)?;
+    // A unit under the name an older version gave this site would keep the port.
+    let was_running = runtime::retire_former(sd, &spec.domain, None, &spec.user)?;
+    write_file(
+        &sd.env_dir
+            .join(env_file_name(&runtime::main_id(&spec.domain))),
+        &env,
+        0o600,
+    )?;
     sd.write_unit(&holder_unit(&spec.user), &holder)?;
     sd.write_unit(&build_unit(&spec.domain), &builder)?;
     sd.write_unit(&unit_name(&spec.domain), &app)?;
@@ -670,7 +677,7 @@ pub fn install(
             return Ok(report);
         }
     }
-    if start {
+    if start || was_running {
         sd.ctl(&["restart", &name])?;
     }
     Ok(report)

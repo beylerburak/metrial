@@ -19,7 +19,7 @@ use crate::core::{
 };
 use crate::hosting::{
     domains::{MAX_ROUTES, valid_route_path},
-    runtime::valid_process,
+    runtime::{self, valid_process},
     systemd::{Limits, valid_command},
 };
 use crate::privsep::ops::units::AppSpecWire;
@@ -95,7 +95,8 @@ pub struct ProcessChange {
 }
 
 pub(super) fn unit(domain: &str, name: &str) -> String {
-    format!("metrial-app-{domain}-{name}.service")
+    let id = runtime::unit_id(domain, Some(name)).unwrap_or_else(|_| format!("{domain}-{name}"));
+    format!("metrial-app-{id}.service")
 }
 
 impl Proc {
