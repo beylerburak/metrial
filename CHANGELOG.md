@@ -208,6 +208,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check and now also opens through the panel's aliases.
 - The webmail certificate endpoints (`/api/domains/{id}/mail/webmail-cert` and `/issue`) are
   admin only, as in MCP. Customers, and staff, could reach them before and order certificates.
+- An open web terminal and a followed domain log end when the session is signed out or revoked,
+  the login disabled, its role changed or its access removed. Before, they stayed open.
 
 ## [0.1.0] - Unreleased
 

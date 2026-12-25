@@ -66,8 +66,9 @@ The ed25519 host-key fingerprint is read from the host; dev mode reports unavail
 (the request Host, so the panel's aliases work, or `METRIAL_PUBLIC_URL`). Missing/cross-site Origin is rejected,
 including CSRF upgrades. Only active `ssh` plans may connect. Binary frames are terminal
 input/output; JSON text `{cols,rows}` resizes the PTY. Maximum two PTYs per subscription across
-panel and CLI processes, 16 KiB incoming frames, 15 minutes idle without input. Suspension/policy is
-rechecked every two seconds. Each session logs `terminal.start` and `terminal.end`, never
+panel and CLI processes, 16 KiB incoming frames, 15 minutes idle without input. Suspension/policy, the
+session (not ended or expired, its login enabled, same role) and the access to the subscription are
+rechecked every two seconds, and the terminal closes when one no longer holds. Each session logs `terminal.start` and `terminal.end`, never
 keystrokes or output. Disconnect kills the process group and reaps the shell. In dev mode
 it runs as the current user under the guarded `var/vhosts/<domain>` home; no system changes.
 

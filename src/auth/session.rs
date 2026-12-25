@@ -130,6 +130,13 @@ pub async fn lookup(db: &PgPool, token: &str) -> ApiResult<Option<UserRow>> {
     Ok(row)
 }
 
+/// Whether the session behind `token` is still live (not ended or expired, its login enabled)
+/// and still acts as `actor`. [`super::require_auth`] ran only when a long-lived stream opened,
+/// so the stream rechecks with this; access to the record is checked separately.
+pub async fn still_acts_as(db: &PgPool, token: &str, actor: &Actor) -> bool {
+    matches!(lookup(db, token).await, Ok(Some(user)) if user.actor() == *actor)
+}
+
 pub fn token_from_headers(headers: &HeaderMap) -> Option<String> {
     headers
         .get_all(header::COOKIE)

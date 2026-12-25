@@ -1309,3 +1309,124 @@ async fn own_password_and_totp_cannot_be_reset_without_the_current_password() {
             .unwrap();
     }
 }
+
+/// Opens the web terminal over a real socket; returns it after the `101`.
+async fn open_terminal(
+    addr: std::net::SocketAddr,
+    subscription: i64,
+    cookie: &str,
+) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request = format!(
+        "GET /api/subscriptions/{subscription}/terminal HTTP/1.1\r\nHost: {addr}\r\n\
+         Origin: http://{addr}\r\nCookie: metrial_session={cookie}\r\nConnection: Upgrade\r\n\
+         Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    );
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(socket.read_u8().await.unwrap());
+    }
+    assert!(head.starts_with(b"HTTP/1.1 101"), "{head:?}");
+    socket
+}
+
+/// Whether the server ends the connection within `seconds`.
+async fn closes(socket: &mut tokio::net::TcpStream, seconds: u64) -> bool {
+    use tokio::io::AsyncReadExt;
+    tokio::time::timeout(std::time::Duration::from_secs(seconds), async {
+        let mut buf = [0; 4096];
+        while matches!(socket.read(&mut buf).await, Ok(n) if n > 0) {}
+    })
+    .await
+    .is_ok()
+}
+
+/// The open terminal and the followed log outlive the request that was authorized: both end
+/// when the session, the login or the access they were opened with is gone.
+#[tokio::test]
+async fn revoked_access_ends_open_streams() {
+    use futures_util::StreamExt;
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the stream revocation test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let vhosts = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vhosts.path().join(format!("a{}.matrix.test", f.tag))).unwrap();
+    let mut config = crate::hosting::HostingConfig::dev();
+    config.vhosts_root = vhosts.path().to_path_buf();
+    let db = f.core.db.clone();
+    let core = Core::new(db.clone(), Arc::new(config));
+    sqlx::query(
+        "UPDATE plans SET shell_access = 'ssh'
+         WHERE id = (SELECT plan_id FROM subscriptions WHERE id = $1)",
+    )
+    .bind(f.own.subscription)
+    .execute(&db)
+    .await
+    .unwrap();
+    let customer: i64 = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+        .bind(f.own.subscription)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let state = AppState::new(core);
+    let app: Router = Router::new()
+        .nest("/api", super::api_routes(&state))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+
+    for (n, revoke) in [
+        // Signed out, or the session revoked from the account page.
+        "DELETE FROM sessions WHERE user_id = $1",
+        "UPDATE users SET disabled_at = now() WHERE id = $1",
+        // The subscription moved to another customer.
+        "UPDATE subscriptions SET customer_id = NULL WHERE $1 > 0 AND id = $2",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (user, cookie) = login(
+            &f.core,
+            &format!("stream{n}-{}", f.tag),
+            "customer",
+            Some(customer),
+        )
+        .await;
+        let mut terminal = open_terminal(addr, f.own.subscription, &cookie).await;
+        assert!(!closes(&mut terminal, 3).await, "{revoke}: closed early");
+        let req = Request::builder()
+            .uri(format!("/api/domains/{}/logs/follow", f.own.domain))
+            .header(header::COOKIE, format!("metrial_session={cookie}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let mut log = res.into_body().into_data_stream();
+        assert!(log.next().await.is_some(), "{revoke}: no first event");
+
+        let query = sqlx::query(*revoke).bind(user);
+        let query = if revoke.contains("$2") {
+            query.bind(f.own.subscription)
+        } else {
+            query
+        };
+        query.execute(&db).await.unwrap();
+
+        assert!(
+            closes(&mut terminal, 10).await,
+            "{revoke}: terminal stays open"
+        );
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while log.next().await.is_some() {}
+        })
+        .await;
+        assert!(ended.is_ok(), "{revoke}: the log is still followed");
+    }
+}

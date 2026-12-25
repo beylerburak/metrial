@@ -1,13 +1,15 @@
 use crate::{
+    auth::session,
     core::{
         Actor, Core,
         observability::{self as obs, LogQuery, UptimeConfig},
     },
-    error::ApiResult,
+    error::{ApiError, ApiResult},
 };
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
+    http::HeaderMap,
     response::sse::{Event, KeepAlive, Sse},
 };
 use futures_util::stream;
@@ -35,17 +37,23 @@ pub async fn follow(
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
     Query(q): Query<LogQuery>,
+    headers: HeaderMap,
 ) -> ApiResult<Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>>> {
+    let token = session::token_from_headers(&headers).ok_or(ApiError::Unauthorized)?;
     let (initial, cursor) =
         obs::follow_logs(&core, &actor, id, q.clone(), obs::LogCursor::default()).await?;
     let events = stream::unfold(
-        (core, actor, q, cursor, Some(initial)),
-        move |(core, actor, q, cursor, initial)| async move {
+        (core, actor, token, q, cursor, Some(initial)),
+        move |(core, actor, token, q, cursor, initial)| async move {
             let snapshot = initial.is_some();
             let (result, cursor) = if let Some(initial) = initial {
                 (initial, cursor)
             } else {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                // Signed out, revoked or disabled since; the poll checks the domain itself.
+                if !session::still_acts_as(&core.db, &token, &actor).await {
+                    return None;
+                }
                 obs::follow_logs(&core, &actor, id, q.clone(), cursor)
                     .await
                     .ok()?
@@ -54,7 +62,7 @@ pub async fn follow(
                 .event(if snapshot { "snapshot" } else { "lines" })
                 .json_data(result.lines)
                 .ok()?;
-            Some((Ok(event), (core, actor, q, cursor, None)))
+            Some((Ok(event), (core, actor, token, q, cursor, None)))
         },
     );
     Ok(Sse::new(events).keep_alive(KeepAlive::default()))
