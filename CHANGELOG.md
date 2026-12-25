@@ -110,6 +110,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `metrial ... | head` ends quietly when the reader closes the pipe instead of printing a panic.
 - Container sites, compose stacks and backups of their volumes work on Debian 12. Its systemd (252)
   turned the units' seccomp options into `NoNewPrivileges`, which stops rootless Podman's setuid
   `newuidmap` ("write to uid_map failed: Operation not permitted"); the units leave them out there.

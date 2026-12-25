@@ -24,8 +24,22 @@ use std::sync::Arc;
 use crate::core::{Core, CoreError};
 use state::AppState;
 
+/// `metrial ... | head`: the reader closed the pipe, which `println!` turns into a panic. End
+/// quietly with the shell's status for SIGPIPE instead; every other panic is reported as usual.
+fn quiet_broken_pipe() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = info.payload_as_str().unwrap_or_default();
+        if text.starts_with("failed printing to std") && text.contains("Broken pipe") {
+            std::process::exit(141);
+        }
+        report(info);
+    }));
+}
+
 #[tokio::main]
 async fn main() {
+    quiet_broken_pipe();
     // Watchdog is deliberately database/dotenv independent.
     let raw: Vec<String> = std::env::args().collect();
     // Run as a site user by git deployments to switch a release live; touches nothing else.
