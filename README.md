@@ -13,6 +13,11 @@ and every change is recorded in an action log.
   <img alt="metrial web panel" src="docs/assets/screenshot-light.png">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-overview-dark.png">
+  <img alt="metrial overview page" src="docs/assets/screenshot-overview-light.png">
+</picture>
+
 ## Features
 
 - **Hosting model** — plans, customers and subscriptions with limits (disk, traffic, domains,
