@@ -128,8 +128,7 @@ fn under_runuser_a_client_sees_only_its_own_variables() {
 
 #[tokio::test]
 async fn postgres_owner_cannot_plant_catalog_names_for_the_admin() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = pg_service(&admin);
@@ -176,8 +175,7 @@ async fn postgres_owner_cannot_plant_catalog_names_for_the_admin() {
 /// Needs a server that has pgvector.
 #[tokio::test]
 async fn postgres_extension_scripts_run_away_from_the_owners_objects() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = pg_service(&admin);
@@ -290,8 +288,7 @@ async fn postgres_extension_scripts_run_away_from_the_owners_objects() {
 
 #[tokio::test]
 async fn postgres_restore_test_counts_rows_without_the_admins_rights() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = pg_service(&admin);
@@ -323,8 +320,7 @@ async fn postgres_restore_test_counts_rows_without_the_admins_rights() {
 
 #[tokio::test]
 async fn psql_runs_no_client_commands_from_an_imported_file() {
-    let Some(admin) = env("METRIAL_TEST_PG_URL") else {
-        eprintln!("skipped: METRIAL_TEST_PG_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_PG_URL") else {
         return;
     };
     let svc = pg_service(&admin);
@@ -413,8 +409,7 @@ fn mysql_service(admin: &str) -> DatabaseService {
 /// The client may run in a container: the temporary directory has to be shared with it.
 #[tokio::test]
 async fn mysql_runs_no_client_commands_from_an_imported_file() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = mysql_service(&admin);
@@ -485,8 +480,7 @@ async fn mysql_runs_no_client_commands_from_an_imported_file() {
 #[tokio::test]
 async fn mysql_restore_test_stops_the_dumps_events_before_counting() {
     use sqlx::MySqlConnection;
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = mysql_service(&admin);

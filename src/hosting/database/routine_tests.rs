@@ -30,8 +30,7 @@ async fn run(conn: &mut MySqlConnection, sql: &str) {
 
 #[tokio::test]
 async fn mysql_dump_restores_routines_triggers_views_and_events() {
-    let Some(admin) = env("METRIAL_TEST_MYSQL_URL") else {
-        eprintln!("skipped: METRIAL_TEST_MYSQL_URL not set");
+    let Some(admin) = crate::test_env::server_url("METRIAL_TEST_MYSQL_URL") else {
         return;
     };
     let svc = DatabaseService::new(&DatabaseConfig {
