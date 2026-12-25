@@ -8,16 +8,19 @@ use axum::{
 use serde::Deserialize;
 
 use crate::core::{
-    Actor, Core,
+    Actor, Core, conceal,
     cron::{self, CronChanges, CronJob, CronJobView, CronPreview, CronRun, NewCronJob},
 };
 use crate::error::ApiResult;
 
 pub async fn list(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Vec<CronJobView>>> {
-    Ok(Json(cron::list(&core, id).await?))
+    Ok(Json(
+        conceal::view(&core, &actor, cron::list(&core, id).await?).await?,
+    ))
 }
 
 pub async fn create(
@@ -31,8 +34,14 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(job)))
 }
 
-pub async fn get(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<CronJobView>> {
-    Ok(Json(cron::get(&core, id).await?))
+pub async fn get(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<CronJobView>> {
+    Ok(Json(
+        conceal::view(&core, &actor, cron::get(&core, id).await?).await?,
+    ))
 }
 
 pub async fn update(

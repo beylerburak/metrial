@@ -47,7 +47,7 @@ pub struct Resource {
     pub memory_bytes: i64,
 }
 pub async fn resources(core: &Core, actor: &Actor, id: i64) -> CoreResult<Vec<Resource>> {
-    access::subscription(core, actor, id).await?;
+    access::view_subscription(core, actor, id).await?;
     Ok(sqlx::query_as("SELECT sampled_at,cpu_percent,memory_bytes FROM resource_samples WHERE subscription_id=$1 AND sampled_at>now()-interval '24 hours' ORDER BY sampled_at").bind(id).fetch_all(&core.db).await?)
 }
 

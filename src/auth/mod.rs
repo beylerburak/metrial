@@ -2,12 +2,14 @@ mod account;
 pub mod client_ip;
 pub mod limiter;
 #[cfg(test)]
-mod matrix_tests;
+pub(crate) mod matrix_tests;
 pub mod origin;
 mod password;
 pub mod policy;
 mod routes;
 pub mod session;
+#[cfg(test)]
+pub(crate) mod trusted_tests;
 
 use axum::{
     Router,

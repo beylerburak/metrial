@@ -184,8 +184,8 @@ pub async fn dispatch(
     args: Value,
 ) -> Option<CoreResult<Value>> {
     Some(match name {
-        "git_list" => list(core, args).await,
-        "git_show" => show(core, args).await,
+        "git_list" => list(core, actor, args).await,
+        "git_show" => show(core, actor, args).await,
         "git_connect" => connect(core, actor, args).await,
         "git_disconnect" => disconnect(core, actor, args).await,
         "git_deploy" => deploy(core, actor, args).await,
@@ -195,7 +195,7 @@ pub async fn dispatch(
         "git_env" => env(core, args).await,
         "git_env_set" => env_set(core, actor, args).await,
         "deployment_list" => deployments(core, args).await,
-        "deployment_show" => deployment(core, args).await,
+        "deployment_show" => deployment(core, actor, args).await,
         "subscription_tag" => tag(core, actor, args).await,
         "build_show" => build_show(core, args).await,
         "build_memory" => build_memory(core, actor, args).await,
@@ -223,14 +223,24 @@ async fn build_queue(core: &Core, args: Value) -> CoreResult<Value> {
     out(builds::queue(core).await?)
 }
 
-async fn list(core: &Core, args: Value) -> CoreResult<Value> {
+async fn list(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: SubArgs = parse(args)?;
-    out(git::list_sites(core, sub(core, &a.subscription).await?).await?)
+    out(crate::core::conceal::view(
+        core,
+        actor,
+        git::list_sites(core, sub(core, &a.subscription).await?).await?,
+    )
+    .await?)
 }
 
-async fn show(core: &Core, args: Value) -> CoreResult<Value> {
+async fn show(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: DomainArgs = parse(args)?;
-    out(git::show(core, dom(core, &a.domain).await?).await?)
+    out(crate::core::conceal::view(
+        core,
+        actor,
+        git::show(core, dom(core, &a.domain).await?).await?,
+    )
+    .await?)
 }
 
 async fn connect(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
@@ -325,9 +335,9 @@ async fn deployments(core: &Core, args: Value) -> CoreResult<Value> {
     }
 }
 
-async fn deployment(core: &Core, args: Value) -> CoreResult<Value> {
+async fn deployment(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: IdArgs = parse(args)?;
-    out(git::get_deployment(core, a.id).await?)
+    out(crate::core::conceal::view(core, actor, git::get_deployment(core, a.id).await?).await?)
 }
 
 async fn tag(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {

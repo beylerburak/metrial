@@ -9,15 +9,28 @@ use serde::Deserialize;
 use crate::core::{
     Actor, Core,
     apps::{self, AppLogs, AppView, EnvTarget, EnvValue, EnvVar, ProcessChange, RuntimeChange},
+    conceal,
 };
 use crate::error::ApiResult;
 
-pub async fn list(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<Vec<AppView>>> {
-    Ok(Json(apps::list(&core, id).await?))
+pub async fn list(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Vec<AppView>>> {
+    Ok(Json(
+        conceal::view(&core, &actor, apps::list(&core, id).await?).await?,
+    ))
 }
 
-pub async fn get(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<AppView>> {
-    Ok(Json(apps::get(&core, id).await?))
+pub async fn get(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<AppView>> {
+    Ok(Json(
+        conceal::view(&core, &actor, apps::get(&core, id).await?).await?,
+    ))
 }
 
 pub async fn set(

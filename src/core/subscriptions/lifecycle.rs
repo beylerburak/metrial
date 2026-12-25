@@ -69,6 +69,7 @@ enum Change {
 /// system user stay. Idempotent.
 pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
     crate::core::access::require_operator(actor)?;
+    crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.suspend").subscription(id);
     let result = change_status(core, &mut log, id, Change::Suspend).await;
     log.finish(core, actor, result).await
@@ -78,6 +79,7 @@ pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscrip
 /// extend it first (updating the end date resumes an expired subscription by itself).
 pub async fn resume(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
     crate::core::access::require_operator(actor)?;
+    crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.resume").subscription(id);
     let result = change_status(core, &mut log, id, Change::Resume).await;
     log.finish(core, actor, result).await

@@ -234,13 +234,24 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             let s = subscriptions::remove(core, actor, RemoveSubscription { id, confirm }).await?;
             show(as_json, &s, |s| format!("removed {}\n", s.domain));
         }
-        Op::SubscriptionTier { subscription, tier } => {
+        Op::SubscriptionTier {
+            subscription,
+            tier,
+            confirm,
+        } => {
             let id = subscriptions::resolve(core, &subscription).await?;
             let tier = crate::core::tiers::parse(&tier)?;
-            let s = crate::core::tiers::set_subscription_tier(core, actor, id, tier).await?;
-            show(as_json, &s, |s| {
+            let change =
+                crate::core::tiers::set_subscription_tier(core, actor, id, tier, confirm).await?;
+            show(as_json, &change, |c| {
+                let s = &c.subscription;
+                let remaining: String = c
+                    .remaining
+                    .iter()
+                    .map(|l| format!("still in place, {}: {}\n", l.kind, l.items.join(", ")))
+                    .collect();
                 format!(
-                    "{}: container tier {}{}\n",
+                    "{}: container tier {}{}\n{remaining}",
                     s.domain,
                     s.container_tier_effective,
                     if s.container_tier.is_none() {

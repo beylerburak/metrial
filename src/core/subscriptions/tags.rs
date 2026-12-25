@@ -44,6 +44,7 @@ pub async fn set_tags(
     tags: Vec<String>,
 ) -> CoreResult<Subscription> {
     crate::core::access::require_operator(actor)?;
+    crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.tags").subscription(id);
     let result = async {
         let tags = normalize_tags(tags)?;

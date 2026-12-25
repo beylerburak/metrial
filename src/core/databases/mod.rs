@@ -416,6 +416,18 @@ async fn drop_one(core: &Core, log: &mut Entry, input: RemoveDatabase) -> CoreRe
     Ok(removed)
 }
 
+/// Ends the web database UI sessions of a subscription's databases (their temporary accounts).
+pub(crate) async fn end_web_sessions(core: &Core, subscription_id: i64) -> CoreResult<()> {
+    let rows = sqlx::query_as::<_, Row>(concat!(select!(), " WHERE d.subscription_id = $1"))
+        .bind(subscription_id)
+        .fetch_all(&core.db)
+        .await?;
+    for row in &rows {
+        adminer::drop_for(core, row).await;
+    }
+    Ok(())
+}
+
 /// Drops on the server (already gone is fine), then deletes the row.
 async fn drop_row(core: &Core, row: &Row) -> CoreResult<()> {
     adminer::drop_for(core, row).await;

@@ -40,7 +40,7 @@ pub async fn renew_due(core: &Core, actor: &Actor) -> CoreResult<RenewReport> {
     if let Err(e) = super::ssl::refresh_names(core).await {
         eprintln!("tls: cannot refresh certificate names: {e}");
     }
-    let due: Vec<(i64, String, chrono::DateTime<Utc>, i64)> = sqlx::query_as(
+    let mut due: Vec<(i64, String, chrono::DateTime<Utc>, i64)> = sqlx::query_as(
         "SELECT c.domain_id, d.name, c.expires_at, d.subscription_id FROM certificates c
          JOIN domains d ON d.id = c.domain_id
          WHERE c.source = 'letsencrypt' AND c.auto_renew
@@ -48,6 +48,9 @@ pub async fn renew_due(core: &Core, actor: &Actor) -> CoreResult<RenewReport> {
     )
     .fetch_all(&core.db)
     .await?;
+    // Staff leave trusted subscriptions to the scheduled renewal and to admins.
+    let hidden = crate::core::access::hidden_subscriptions(core, actor).await?;
+    due.retain(|d| !hidden.contains(&d.3));
     let now = Utc::now().timestamp();
     let mut report = RenewReport {
         checked: due.len(),

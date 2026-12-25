@@ -135,6 +135,7 @@ fn check_mail_kind(kind: &str) -> CoreResult<()> {
 /// Stops accepting mail for a domain; mailboxes, aliases and stored mail stay.
 pub async fn disable(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<MailDomain> {
     access::require_operator(actor)?;
+    access::domain(core, actor, domain_id).await?;
     let mut log = start("mail.disable", domain_id);
     let result = switch(core, &mut log, domain_id, false).await;
     log.finish(core, actor, result).await?;

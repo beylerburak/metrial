@@ -369,7 +369,7 @@ impl Scope {
 /// included.
 pub async fn scope_for(core: &Core, actor: &Actor, only: Option<i64>) -> CoreResult<Scope> {
     if let Some(id) = only {
-        access::subscription(core, actor, id).await?;
+        access::view_subscription(core, actor, id).await?;
     }
     let visible = access::visible_subscriptions(core, actor).await?;
     Ok(Scope::for_visible(visible, only))

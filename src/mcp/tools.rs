@@ -42,6 +42,8 @@ use crate::core::{
 
 mod files;
 pub mod policy;
+#[cfg(test)]
+mod trusted_tests;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -246,9 +248,10 @@ fn core_tools() -> Vec<Tool> {
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email to move it to; null moves it to the platform owner (no customer)." }))
             .optional("starts_at", date("First day of the term."))
             .optional("ends_at", json!({ "type": ["string", "null"], "format": "date", "description": "Last day of the term (YYYY-MM-DD); null removes the end." })),
-        Tool::new("subscription_container_tier", Write, "Set a subscription's container tier (admins only): standard, extended, trusted or plan (follow the plan). trusted (rootful Podman, unconfined seccomp/AppArmor, any capability, host devices) is refused for a subscription that has a customer, and needs METRIAL_CONTAINERS_TRUSTED=1 on the server to take effect. Lowering is refused while a stack or container of the subscription needs more.")
+        Tool::new("subscription_container_tier", Write, "Set a subscription's container tier (admins only): standard, extended, trusted or plan (follow the plan). On a trusted subscription only admins write. trusted (rootful Podman, unconfined seccomp/AppArmor, any capability, host devices) is refused for a subscription that has a customer, and needs METRIAL_CONTAINERS_TRUSTED=1 on the server to take effect. Lowering is refused while a stack or container of the subscription needs more.")
             .param("subscription", subscription())
-            .param("tier", string("standard, extended, trusted or plan.")),
+            .param("tier", string("standard, extended, trusted or plan."))
+            .optional("confirm", boolean("Needed for trusted: without it the refusal lists what stays in place (keys, jobs, repositories, apps).")),
         Tool::new("subscription_check_expiry", Write, "Run the expiry job now (the server also runs it every 5 minutes): suspends active subscriptions whose term ended and notifies about those ending within 7 days."),
         Tool::new("subscription_suspend", Write, "Suspend a subscription: the site answers 503 and PHP stops; files stay. Reversible with subscription_resume.")
             .param("subscription", subscription()),
@@ -310,6 +313,8 @@ struct SubArgs {
 struct SubTierArgs {
     subscription: Key,
     tier: String,
+    #[serde(default)]
+    confirm: bool,
 }
 
 #[derive(Deserialize)]
@@ -655,7 +660,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             let a: SubTierArgs = parse(args)?;
             let tier = crate::core::tiers::parse(&a.tier)?;
             let id = sub(core, &a.subscription).await?;
-            out(crate::core::tiers::set_subscription_tier(core, actor, id, tier).await?)
+            out(crate::core::tiers::set_subscription_tier(core, actor, id, tier, a.confirm).await?)
         }
         "subscription_resume" => {
             let a: SubArgs = parse(args)?;

@@ -106,7 +106,7 @@ pub struct Firing {
 /// The monitors of a subscription, oldest first.
 pub async fn list(core: &Core, actor: &Actor, subscription_id: i64) -> CoreResult<Vec<Monitor>> {
     access::require_operator(actor)?;
-    access::subscription(core, actor, subscription_id).await?;
+    access::view_subscription(core, actor, subscription_id).await?;
     Ok(sqlx::query_as::<_, Monitor>(concat!(
         "SELECT ",
         columns!(),
@@ -209,6 +209,7 @@ pub async fn update(core: &Core, actor: &Actor, changes: MonitorChanges) -> Core
         access::require_operator(actor)?;
         let current = row(core, changes.id).await?;
         log.set_subscription(current.subscription_id);
+        access::subscription(core, actor, current.subscription_id).await?;
         log.label(current.describe());
         let metric = Metric::parse(&current.metric)
             .ok_or_else(|| CoreError::Internal(format!("unknown metric {}", current.metric)))?;
@@ -258,6 +259,7 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64) -> CoreResult<Monitor> 
         access::require_operator(actor)?;
         let monitor = row(core, id).await?;
         log.set_subscription(monitor.subscription_id);
+        access::subscription(core, actor, monitor.subscription_id).await?;
         log.detail("metric", &monitor.metric);
         log.detail("threshold", monitor.threshold);
         log.detail("duration_minutes", monitor.duration_minutes);

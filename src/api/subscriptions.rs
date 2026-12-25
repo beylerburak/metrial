@@ -105,19 +105,39 @@ pub async fn set_tags(
 pub struct ContainerTier {
     /// `standard`, `extended`, `trusted`; `plan` or `null` follows the plan.
     tier: Option<String>,
+    /// Needed for `trusted`; see [`trusted_leftovers`].
+    #[serde(default)]
+    confirm: bool,
 }
 
-/// `PUT /subscriptions/:id/container-tier` `{tier}` (admin only; `trusted` only without a
-/// customer).
+#[derive(serde::Serialize)]
+pub struct Leftovers {
+    remaining: Vec<crate::core::tiers::Leftover>,
+}
+
+/// `GET /subscriptions/:id/container-tier` (admins): what would stay in place if the
+/// subscription became `trusted`.
+pub async fn trusted_leftovers(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Leftovers>> {
+    Ok(Json(Leftovers {
+        remaining: crate::core::tiers::trusted_leftovers(&core, &actor, id).await?,
+    }))
+}
+
+/// `PUT /subscriptions/:id/container-tier` `{tier, confirm?}` (admin only; `trusted` only
+/// without a customer).
 pub async fn set_container_tier(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
     Json(body): Json<ContainerTier>,
-) -> ApiResult<Json<Subscription>> {
+) -> ApiResult<Json<crate::core::tiers::TierChange>> {
     let tier = crate::core::tiers::parse(body.tier.as_deref().unwrap_or("plan"))?;
     Ok(Json(
-        crate::core::tiers::set_subscription_tier(&core, &actor, id, tier).await?,
+        crate::core::tiers::set_subscription_tier(&core, &actor, id, tier, body.confirm).await?,
     ))
 }
 

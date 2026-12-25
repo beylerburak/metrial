@@ -23,7 +23,7 @@ use super::policy::{Scope, customer_scope, staff_scope, tests::protected_routes}
 use crate::core::{Actor, Core};
 use crate::state::AppState;
 
-fn app(core: Core, inject: Option<Actor>) -> Router {
+pub(crate) fn app(core: Core, inject: Option<Actor>) -> Router {
     let state = AppState::new(core.clone());
     let router = crate::api::router()
         .merge(super::account_router())
@@ -44,7 +44,7 @@ fn app(core: Core, inject: Option<Actor>) -> Router {
     Router::new().nest("/api", router).with_state(state)
 }
 
-fn concrete(path: &str, id: i64) -> String {
+pub(crate) fn concrete(path: &str, id: i64) -> String {
     let mut out = String::new();
     let mut rest = path;
     while let Some(open) = rest.find('{') {
@@ -61,7 +61,7 @@ fn concrete(path: &str, id: i64) -> String {
     out
 }
 
-async fn status(
+pub(crate) async fn status(
     app: &Router,
     method: &Method,
     uri: &str,
@@ -83,7 +83,7 @@ async fn status(
     (s, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn lazy_core() -> Core {
+pub(crate) fn lazy_core() -> Core {
     let db = sqlx::postgres::PgPoolOptions::new()
         .connect_lazy("postgres://nobody@127.0.0.1:1/none")
         .unwrap();
@@ -164,32 +164,33 @@ async fn staff_get_403_on_every_unlisted_route() {
     assert!(denied > 2 * 40, "only {denied} denials checked");
 }
 
-struct Fixture {
-    core: Core,
-    tag: String,
-    cookie: String,
-    own: Ids,
-    other: Ids,
+pub(crate) struct Fixture {
+    pub(crate) core: Core,
+    pub(crate) tag: String,
+    pub(crate) cookie: String,
+    pub(crate) own: Ids,
+    pub(crate) other: Ids,
     /// The platform owner's own subscription (no customer).
-    platform: Ids,
+    pub(crate) platform: Ids,
 }
 
 #[derive(Clone, Copy)]
-struct Ids {
-    subscription: i64,
-    domain: i64,
-    cron: i64,
-    database: i64,
-    deployment: i64,
-    backup: i64,
-    mailbox: i64,
-    alias: i64,
-    key: i64,
-    stack: i64,
-    destination: i64,
+pub(crate) struct Ids {
+    pub(crate) subscription: i64,
+    pub(crate) domain: i64,
+    pub(crate) cron: i64,
+    pub(crate) database: i64,
+    pub(crate) deployment: i64,
+    pub(crate) backup: i64,
+    pub(crate) mailbox: i64,
+    pub(crate) alias: i64,
+    pub(crate) key: i64,
+    pub(crate) stack: i64,
+    pub(crate) destination: i64,
+    pub(crate) monitor: i64,
 }
 
-async fn ids(core: &Core, customer: Option<i64>, plan: i64, tag: &str) -> Ids {
+pub(crate) async fn ids(core: &Core, customer: Option<i64>, plan: i64, tag: &str) -> Ids {
     let db = &core.db;
     let domain = format!("{tag}.matrix.test");
     let subscription: i64 = sqlx::query_scalar(
@@ -286,7 +287,16 @@ async fn ids(core: &Core, customer: Option<i64>, plan: i64, tag: &str) -> Ids {
     .fetch_one(db)
     .await
     .unwrap();
+    let monitor: i64 = sqlx::query_scalar(
+        "INSERT INTO monitors (subscription_id, metric, threshold, duration_minutes)
+         VALUES ($1, 'cpu_percent', 90, 5) RETURNING id",
+    )
+    .bind(subscription)
+    .fetch_one(db)
+    .await
+    .unwrap();
     Ids {
+        monitor,
         stack,
         destination,
         subscription,
@@ -301,7 +311,7 @@ async fn ids(core: &Core, customer: Option<i64>, plan: i64, tag: &str) -> Ids {
     }
 }
 
-async fn fixture(url: &str) -> Fixture {
+pub(crate) async fn fixture(url: &str) -> Fixture {
     let db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(4)
         .connect(url)
@@ -355,7 +365,7 @@ async fn fixture(url: &str) -> Fixture {
     }
 }
 
-fn id_for(scope: Scope, ids: &Ids) -> i64 {
+pub(crate) fn id_for(scope: Scope, ids: &Ids) -> i64 {
     match scope {
         Scope::Own => 0,
         Scope::Subscription => ids.subscription,
@@ -368,6 +378,7 @@ fn id_for(scope: Scope, ids: &Ids) -> i64 {
         Scope::MailAlias => ids.alias,
         Scope::Stack => ids.stack,
         Scope::BackupDestination => ids.destination,
+        Scope::Monitor => ids.monitor,
         Scope::Deny => unreachable!("admin-only routes have no scope"),
     }
 }
@@ -808,7 +819,8 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     let admin = Actor::Cli;
     // Core refuses trusted for a customer's subscription.
     let r =
-        tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Trusted)).await;
+        tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Trusted), true)
+            .await;
     assert!(matches!(r, Err(CoreError::Invalid(_))), "{r:?}");
     // So does the database.
     let db = sqlx::query("UPDATE subscriptions SET container_tier = 'trusted' WHERE id = $1")
@@ -829,19 +841,26 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
         customer_id,
         impersonator: None,
     };
-    let r = tiers::set_subscription_tier(core, &me, f.own.subscription, Some(Tier::Extended)).await;
+    let r = tiers::set_subscription_tier(core, &me, f.own.subscription, Some(Tier::Extended), true)
+        .await;
     assert_eq!(r.err(), Some(CoreError::forbidden()));
     // Extended is fine for a customer's subscription (an admin sets it).
-    let s = tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Extended))
-        .await
-        .unwrap();
-    assert_eq!(s.container_tier_effective, "extended");
-    // The platform's own subscription may be trusted ...
     let s =
-        tiers::set_subscription_tier(core, &admin, f.platform.subscription, Some(Tier::Trusted))
+        tiers::set_subscription_tier(core, &admin, f.own.subscription, Some(Tier::Extended), true)
             .await
             .unwrap();
-    assert_eq!(s.container_tier.as_deref(), Some("trusted"));
+    assert_eq!(s.subscription.container_tier_effective, "extended");
+    // The platform's own subscription may be trusted ...
+    let s = tiers::set_subscription_tier(
+        core,
+        &admin,
+        f.platform.subscription,
+        Some(Tier::Trusted),
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(s.subscription.container_tier.as_deref(), Some("trusted"));
     // ... but then it cannot go to a customer.
     let r = subscriptions::update(
         core,
@@ -855,10 +874,10 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     .await;
     assert!(matches!(r, Err(CoreError::Conflict(_))), "{r:?}");
     // Back to the plan's tier; both changes are in the action log.
-    let s = tiers::set_subscription_tier(core, &admin, f.platform.subscription, None)
+    let s = tiers::set_subscription_tier(core, &admin, f.platform.subscription, None, false)
         .await
         .unwrap();
-    assert_eq!(s.container_tier, None);
+    assert_eq!(s.subscription.container_tier, None);
     let logged: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM action_log WHERE action = 'subscription.container_tier' AND subscription_id = $1",
     )
@@ -869,7 +888,7 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     assert_eq!(logged, 2);
 }
 
-async fn call_json(
+pub(crate) async fn call_json(
     app: &Router,
     method: Method,
     uri: &str,
@@ -892,7 +911,12 @@ async fn call_json(
     (s, json)
 }
 
-async fn login(core: &Core, tag: &str, role: &str, customer: Option<i64>) -> (i64, String) {
+pub(crate) async fn login(
+    core: &Core,
+    tag: &str,
+    role: &str,
+    customer: Option<i64>,
+) -> (i64, String) {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO users (email, name, password_hash, role, customer_id)
          VALUES ($1, 'Matrix', '', $2, $3) RETURNING id",
@@ -1059,9 +1083,10 @@ async fn staff_session_and_tokens_against_a_database() {
     .await;
     assert_eq!(s, StatusCode::OK, "{v}");
     let staff_actor = row.actor();
-    let r = tiers::set_subscription_tier(&core, &staff_actor, platform, Some(Tier::Trusted)).await;
+    let r = tiers::set_subscription_tier(&core, &staff_actor, platform, Some(Tier::Trusted), true)
+        .await;
     assert_eq!(r.err(), Some(CoreError::forbidden()));
-    tiers::set_subscription_tier(&core, &Actor::Cli, platform, None)
+    tiers::set_subscription_tier(&core, &Actor::Cli, platform, None, false)
         .await
         .unwrap();
 

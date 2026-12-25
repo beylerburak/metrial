@@ -4,7 +4,7 @@ use crate::{
     privsep::ops::site::{AuthSpec, VhostSpec},
 };
 pub async fn protect_show(core: &Core, actor: &Actor, domain_id: i64) -> CoreResult<Protection> {
-    access::domain(core, actor, domain_id).await?;
+    access::view_domain(core, actor, domain_id).await?;
     super::super::domains::get(core, domain_id).await?;
     let value: Option<serde_json::Value> =
         sqlx::query_scalar("SELECT settings FROM domain_protection WHERE domain_id=$1")

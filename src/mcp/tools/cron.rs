@@ -105,11 +105,16 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "cron_list" => {
             let a: SubOnly = parse(args)?;
-            out(cron::list(core, sub(core, &a.subscription).await?).await?)
+            out(crate::core::conceal::view(
+                core,
+                actor,
+                cron::list(core, sub(core, &a.subscription).await?).await?,
+            )
+            .await?)
         }
         "cron_show" => {
             let a: IdOnly = parse(args)?;
-            out(cron::get(core, a.id).await?)
+            out(crate::core::conceal::view(core, actor, cron::get(core, a.id).await?).await?)
         }
         "cron_add" => {
             let a: AddArgs = parse(args)?;
