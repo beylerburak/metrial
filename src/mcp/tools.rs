@@ -25,6 +25,7 @@ mod server;
 mod setup;
 mod sitemap;
 mod stacks;
+mod updates;
 
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -169,6 +170,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(setup::all());
     tools.extend(dns::all());
     tools.extend(import::all());
+    tools.extend(updates::all());
     tools
 }
 
@@ -610,6 +612,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             out(subscriptions::get(core, sub(core, &a.subscription).await?).await?)
         }
         "subscription_map" => sitemap::dispatch(core, actor, args).await,
+        "update_status" | "update_install" => updates::dispatch(core, actor, name, args).await,
         "subscription_create" => {
             let a: CreateSubArgs = parse(args)?;
             let input = NewSubscription {

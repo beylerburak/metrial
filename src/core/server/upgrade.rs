@@ -23,7 +23,17 @@ use tokio::{
 };
 
 use crate::{
-    core::{Actor, Core, CoreError, CoreResult, actions::Entry},
+    core::{
+        Actor, Core, CoreError, CoreResult,
+        actions::Entry,
+        backups::panel::pg_env,
+        updates::{
+            apply::{self, Plan},
+            fetch,
+            manifest::{Source, Version},
+            state::{self, Run},
+        },
+    },
     hosting::HostingConfig,
 };
 
@@ -33,6 +43,9 @@ const BINARY: &str = "metrial";
 const STAGED: &str = "metrial.new";
 const PREVIOUS: &str = "metrial.prev";
 const UNITS: [&str; 2] = ["metrial-helper.service", "metrial.service"];
+/// Database dumps taken before upgrades that are kept.
+const KEPT_DUMPS: usize = 3;
+const DUMP_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, PartialEq)]
 pub enum Request {
@@ -44,7 +57,16 @@ pub enum Request {
         url: String,
         sha256: String,
     },
+    /// The newest release of the signed release list.
+    Latest,
     Rollback,
+}
+
+/// Where the new executable comes from.
+enum Candidate {
+    Given(Request),
+    /// A release the signed list allows (see `core::updates::apply`).
+    Release(Plan),
 }
 
 #[derive(Debug, Serialize)]
@@ -53,7 +75,7 @@ pub struct Change {
     pub to: String,
 }
 
-pub async fn run(request: Request) -> CoreResult<Change> {
+fn require_server() -> CoreResult<HostingConfig> {
     // SAFETY: geteuid has no arguments and just reads the process identity.
     if unsafe { libc::geteuid() } != 0 {
         return Err(CoreError::Forbidden("metrial upgrade requires root".into()));
@@ -64,6 +86,12 @@ pub async fn run(request: Request) -> CoreResult<Change> {
             "metrial upgrade requires system mode (METRIAL_SYSTEM=1)",
         ));
     }
+    Ok(cfg)
+}
+
+/// The shell's upgrade. `backup_database`: dump the panel database first (not for a rollback).
+pub async fn run(request: Request, backup_database: bool) -> CoreResult<Change> {
+    let cfg = require_server()?;
     let rollback = request == Request::Rollback;
     let mut log = Entry::new(if rollback {
         "system.rollback"
@@ -72,7 +100,18 @@ pub async fn run(request: Request) -> CoreResult<Change> {
     });
     log.set_target("system", "metrial");
     log.label("metrial");
-    let result = change(Path::new(INSTALL_DIR), request, &mut log).await;
+    let result = match request {
+        Request::Latest => release(None, backup_database, &mut log).await,
+        request => {
+            change(
+                Path::new(INSTALL_DIR),
+                Candidate::Given(request),
+                backup_database,
+                &mut log,
+            )
+            .await
+        }
+    };
 
     // Rollback must also work when the panel database has gone down.
     let pool = std::env::var("DATABASE_URL").ok().and_then(|url| {
@@ -91,7 +130,82 @@ pub async fn run(request: Request) -> CoreResult<Change> {
     }
 }
 
-async fn change(dir: &Path, request: Request, log: &mut Entry) -> CoreResult<Change> {
+/// The upgrade the panel asked for, inside its transient unit (`metrial __update-apply`). The
+/// outcome goes into the state file; the panel writes the action log entry, naming who asked.
+pub async fn unattended(version: Version) -> CoreResult<Change> {
+    require_server()?;
+    release(Some(version), true, &mut Entry::new("system.upgrade")).await
+}
+
+/// An upgrade to a release, recorded in the state file. `requested` is set when the run was
+/// launched (and already recorded) by the helper.
+async fn release(
+    requested: Option<Version>,
+    backup_database: bool,
+    log: &mut Entry,
+) -> CoreResult<Change> {
+    let dir = state::dir();
+    let gid = state::panel_gid();
+    state::ensure_dir(&dir, gid).map_err(file_error)?;
+    let busy = || CoreError::conflict("an update is already running");
+    let _lock = if requested.is_some() {
+        state::run_lock(&dir).map_err(file_error)?
+    } else {
+        state::try_run_lock(&dir)
+            .map_err(file_error)?
+            .ok_or_else(busy)?
+    };
+    let launched = match requested {
+        Some(version) => Some(
+            state::read(&dir)
+                .run
+                .filter(|run| {
+                    run.state == state::RunState::Running && run.version == version.to_string()
+                })
+                .ok_or_else(|| CoreError::conflict("no update to this version was requested"))?,
+        ),
+        None => None,
+    };
+
+    let source = Source::from_env();
+    let planned = apply::authorize(&source, &dir, requested).await;
+    let mut run = match (&launched, &planned) {
+        (Some(run), _) => run.clone(),
+        (None, Ok(plan)) => Run::started(plan.version, plan.from),
+        // The shell's request was refused: nothing ran.
+        (None, Err(e)) => return Err(CoreError::conflict(e.clone())),
+    };
+    let record = |run: &Run| {
+        let mut recorded = state::read(&dir);
+        recorded.run = Some(run.clone());
+        if let Err(e) = state::write(&dir, gid, &recorded) {
+            eprintln!("update: cannot record the run: {e}");
+        }
+    };
+    record(&run);
+    let result = match planned {
+        Ok(plan) => {
+            change(
+                Path::new(INSTALL_DIR),
+                Candidate::Release(plan),
+                backup_database,
+                log,
+            )
+            .await
+        }
+        Err(e) => Err(CoreError::conflict(e)),
+    };
+    run.finish(result.as_ref().map(|_| ()).map_err(ToString::to_string));
+    record(&run);
+    result
+}
+
+async fn change(
+    dir: &Path,
+    candidate_from: Candidate,
+    backup_database: bool,
+    log: &mut Entry,
+) -> CoreResult<Change> {
     let directory = fs::symlink_metadata(dir).map_err(file_error)?;
     if !directory.is_dir() || directory.uid() != 0 || directory.mode() & 0o022 != 0 {
         return Err(CoreError::invalid(
@@ -108,7 +222,7 @@ async fn change(dir: &Path, request: Request, log: &mut Entry) -> CoreResult<Cha
     let from = installed_version(&current).await;
     log.detail("from", &from);
     let health = Health::new()?;
-    let rollback = request == Request::Rollback;
+    let rollback = matches!(candidate_from, Candidate::Given(Request::Rollback));
     let to = if rollback {
         check_installed(&previous)?;
         let version = installed_version(&previous).await;
@@ -118,9 +232,29 @@ async fn change(dir: &Path, request: Request, log: &mut Entry) -> CoreResult<Cha
     } else {
         let temp = tempfile::tempdir_in(dir).map_err(file_error)?;
         let candidate = temp.path().join(BINARY);
-        stage(request, &candidate).await?;
+        let released = match candidate_from {
+            Candidate::Given(request) => {
+                stage(request, &candidate).await?;
+                None
+            }
+            Candidate::Release(plan) => {
+                stage_release(&plan, &candidate).await?;
+                Some(plan.version)
+            }
+        };
         let version = read_version(&candidate).await?;
+        // The signed list names the version; the file has to agree (no older binary under a
+        // newer number).
+        if released.is_some_and(|v| apply::parse_version_line(&version) != Some(v)) {
+            return Err(CoreError::invalid(
+                "the downloaded executable is not the released version",
+            ));
+        }
         log.detail("to", &version);
+        if backup_database {
+            let dump = back_up_database(&from).await?;
+            log.detail("database_backup", dump.display().to_string());
+        }
         replace(dir, &candidate, &temp.path().join(PREVIOUS)).map_err(file_error)?;
         version
     };
@@ -129,6 +263,90 @@ async fn change(dir: &Path, request: Request, log: &mut Entry) -> CoreResult<Cha
     let restore = (!rollback).then_some(previous.as_path());
     restart_or_restore(&current, restore, &versions, || health.restart()).await?;
     Ok(versions)
+}
+
+/// `pg_dump` of the panel database into the root-only dumps folder; the newest three stay.
+async fn back_up_database(from: &str) -> CoreResult<PathBuf> {
+    let failed = |e: String| {
+        internal(format!(
+            "the database backup before the upgrade failed, nothing was changed: {e}"
+        ))
+    };
+    let url =
+        std::env::var("DATABASE_URL").map_err(|_| failed("DATABASE_URL is not set".to_string()))?;
+    let env = pg_env(&url).map_err(failed)?;
+    let dir = state::dir();
+    state::ensure_dir(&dir, state::panel_gid()).map_err(file_error)?;
+    let dumps = state::dumps_dir(&dir).map_err(file_error)?;
+    let version =
+        apply::parse_version_line(from).map_or_else(|| "unknown".to_string(), |v| v.to_string());
+    let path = dumps.join(format!(
+        "panel-{}-{version}.dump",
+        chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ")
+    ));
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(file_error)?;
+    let mut cmd = Command::new("pg_dump");
+    cmd.args(["--format=custom", "--no-owner", "--no-privileges", "--file"])
+        .arg(&path)
+        .env_clear()
+        .envs(crate::hosting::database::client_environment().to_vec())
+        .envs(std::env::var_os("HOME").map(|home| ("HOME", home)))
+        .envs(env)
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    let outcome = match timeout(DUMP_TIMEOUT, cmd.output()).await {
+        Err(_) => Err("pg_dump timed out".to_string()),
+        Ok(Err(e)) => Err(format!("pg_dump: {e}")),
+        Ok(Ok(out)) if !out.status.success() => Err(format!(
+            "pg_dump: {}",
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .last()
+                .unwrap_or("failed")
+        )),
+        Ok(Ok(_)) => Ok(()),
+    };
+    if let Err(e) = outcome {
+        let _ = fs::remove_file(&path);
+        return Err(failed(e));
+    }
+    prune_dumps(&dumps, KEPT_DUMPS).map_err(file_error)?;
+    Ok(path)
+}
+
+/// Keeps the newest `keep` dumps (their names start with the time).
+fn prune_dumps(dir: &Path, keep: usize) -> io::Result<()> {
+    let mut dumps: Vec<PathBuf> = fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name().is_some_and(|name| {
+                let name = name.to_string_lossy();
+                name.starts_with("panel-") && name.ends_with(".dump")
+            })
+        })
+        .collect();
+    dumps.sort();
+    for old in dumps.iter().rev().skip(keep) {
+        fs::remove_file(old)?;
+    }
+    Ok(())
+}
+
+async fn stage_release(plan: &Plan, candidate: &Path) -> CoreResult<()> {
+    fetch::asset(&Source::from_env(), &plan.asset, candidate)
+        .await
+        .map_err(internal)?;
+    check_elf(candidate)?;
+    fs::set_permissions(candidate, fs::Permissions::from_mode(0o755)).map_err(file_error)?;
+    File::open(candidate)
+        .and_then(|file| file.sync_all())
+        .map_err(file_error)
 }
 
 async fn restart_or_restore(
@@ -219,7 +437,7 @@ async fn stage(request: Request, candidate: &Path) -> CoreResult<()> {
             }
             Some(digest)
         }
-        Request::Rollback => unreachable!(),
+        Request::Latest | Request::Rollback => unreachable!(),
     };
     file.flush().await.map_err(file_error)?;
     if let Some(digest) = digest {
@@ -373,6 +591,8 @@ impl Health {
     }
 
     async fn restart(&self) -> CoreResult<()> {
+        // A new version that kept crashing leaves the units in their start limit.
+        let _ = systemctl(Duration::from_secs(10), "reset-failed", &UNITS).await;
         // The installed units order the helper before the panel.
         if !systemctl(Duration::from_secs(90), "restart", &UNITS).await? {
             return Err(internal(
@@ -476,6 +696,30 @@ mod tests {
         exchange(&current, &previous).unwrap();
         assert_eq!(fs::read(&current).unwrap(), b"old");
         assert_eq!(fs::read(&previous).unwrap(), b"new");
+    }
+
+    #[test]
+    fn keeps_the_newest_dumps() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "panel-1-a.dump",
+            "panel-2-a.dump",
+            "panel-3-a.dump",
+            "panel-4-a.dump",
+            "x",
+        ] {
+            fs::write(dir.path().join(name), b"").unwrap();
+        }
+        prune_dumps(dir.path(), 3).unwrap();
+        let mut left: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["panel-2-a.dump", "panel-3-a.dump", "panel-4-a.dump", "x"]
+        );
     }
 
     #[tokio::test]

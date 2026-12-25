@@ -35,6 +35,7 @@ mod site;
 mod sitemap;
 mod stacks;
 mod terminal;
+mod updates;
 mod upgrade;
 mod users;
 
@@ -46,4 +47,5 @@ pub use parse::{Command, Op, USAGE, parse};
 pub use remote::run as remote;
 pub use run::run;
 pub use site::{deploy, site};
+pub use upgrade::apply as update_apply;
 pub use upgrade::run as upgrade;

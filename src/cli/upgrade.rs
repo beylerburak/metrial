@@ -1,12 +1,32 @@
-//! Root-only upgrades of the installed panel and helper.
+//! Upgrades of the installed panel and helper (root), and `--check` for new releases.
 
-use super::{args::Args, output::json, parse::Command};
-use crate::core::server::upgrade::{self, Request};
+use super::{
+    args::Args,
+    output::json,
+    parse::{Command, Op},
+};
+use crate::core::{
+    server::upgrade::{self, Request},
+    updates::manifest::Version,
+};
 
 pub(super) fn parse(raw: &[String]) -> Result<Command, String> {
     let mut args = Args::parse(raw)?;
     let as_json = args.switch("json")?;
-    let request = if args.switch("rollback")? {
+    if args.switch("check")? {
+        args.finish()?;
+        return Ok(Command::Run {
+            op: Op::UpdateCheck,
+            json: as_json,
+        });
+    }
+    let backup_database = !args.switch("no-db-backup")?;
+    let request = if args.switch("latest")? {
+        Request::Latest
+    } else if args.switch("rollback")? {
+        if !backup_database {
+            return Err("--rollback takes no database backup".into());
+        }
         Request::Rollback
     } else {
         let sha256 = args.value("sha256")?;
@@ -19,18 +39,45 @@ pub(super) fn parse(raw: &[String]) -> Result<Command, String> {
                 url,
                 sha256: sha256.ok_or("--url requires --sha256")?,
             },
-            _ => return Err("choose exactly one of --file, --url or --rollback".into()),
+            _ => {
+                return Err(
+                    "choose exactly one of --check, --latest, --file, --url or --rollback".into(),
+                );
+            }
         }
     };
     args.finish()?;
     Ok(Command::Upgrade {
         request,
+        backup_database,
         json: as_json,
     })
 }
 
-pub async fn run(request: Request, as_json: bool) -> bool {
-    match upgrade::run(request).await {
+/// `metrial __update-apply <version>`: what the panel's transient update unit runs.
+pub async fn apply(args: &[String]) -> bool {
+    let version = match args {
+        [version] => version.parse::<Version>().ok(),
+        _ => None,
+    };
+    let Some(version) = version else {
+        eprintln!("usage: metrial __update-apply <version> (started by the panel's helper)");
+        return false;
+    };
+    match upgrade::unattended(version).await {
+        Ok(change) => {
+            println!("{} → {}", change.from, change.to);
+            true
+        }
+        Err(e) => {
+            eprintln!("update: {e}");
+            false
+        }
+    }
+}
+
+pub async fn run(request: Request, backup_database: bool, as_json: bool) -> bool {
+    match upgrade::run(request, backup_database).await {
         Ok(change) => {
             if as_json {
                 print!("{}", json(&change));
@@ -76,6 +123,7 @@ mod tests {
                     path: "./metrial".into(),
                     sha256: None
                 },
+                backup_database: true,
                 json: false,
             })
         );
@@ -84,6 +132,22 @@ mod tests {
             command("upgrade --rollback"),
             Ok(Command::Upgrade {
                 request: Request::Rollback,
+                backup_database: true,
+                json: false
+            })
+        );
+        assert_eq!(
+            command("upgrade --latest --no-db-backup --json"),
+            Ok(Command::Upgrade {
+                request: Request::Latest,
+                backup_database: false,
+                json: true
+            })
+        );
+        assert_eq!(
+            command("upgrade --check"),
+            Ok(Command::Run {
+                op: Op::UpdateCheck,
                 json: false
             })
         );
@@ -94,6 +158,11 @@ mod tests {
             "upgrade --rollback --file ./metrial",
             "upgrade --rollback --sha256 abc",
             "upgrade --file ./metrial --file ./other",
+            "upgrade --check --latest",
+            "upgrade --latest --rollback",
+            "upgrade --latest --file ./metrial",
+            "upgrade --latest --sha256 abc",
+            "upgrade --rollback --no-db-backup",
         ] {
             assert!(command(invalid).is_err(), "{invalid}");
         }

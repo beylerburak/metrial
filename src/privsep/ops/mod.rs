@@ -35,6 +35,7 @@ pub mod site;
 pub mod stacks;
 pub mod tls;
 pub mod units;
+pub mod update;
 
 #[cfg(test)]
 pub(crate) mod test_script;
@@ -76,6 +77,7 @@ pub enum Request {
     Panel(panel::Req),
     Cloudflare(cloudflare::Req),
     Stacks(stacks::Req),
+    Update(update::Req),
 }
 
 impl Request {
@@ -166,6 +168,7 @@ pub fn dispatch(ctx: &Ctx, req: Request, fds: Vec<OwnedFd>) -> Result<Done, Faul
         Request::Panel(r) => panel::handle(ctx, r, fds),
         Request::Cloudflare(r) => cloudflare::handle(ctx, r, fds),
         Request::Stacks(r) => stacks::handle(ctx, r, fds),
+        Request::Update(r) => update::handle(ctx, r, fds),
     }
 }
 

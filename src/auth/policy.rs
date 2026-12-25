@@ -483,6 +483,7 @@ pub(crate) mod tests {
                 "/notification-channels",
                 "/services",
                 "/tokens",
+                "/updates",
             ]
             .iter()
             .any(|prefix| p == *prefix || p.starts_with(&format!("{prefix}/")))
@@ -612,6 +613,10 @@ pub(crate) mod tests {
             (Method::POST, "/backup-plans"),
             (Method::GET, "/notifications"),
             (Method::GET, "/mail/spam"),
+            (Method::GET, "/updates"),
+            (Method::PUT, "/updates"),
+            (Method::POST, "/updates/check"),
+            (Method::POST, "/updates/install"),
         ] {
             assert!(!staff_allows(m.clone(), p), "staff must not reach {m} {p}");
         }

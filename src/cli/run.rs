@@ -20,6 +20,15 @@ pub(super) fn show<T: Serialize>(as_json: bool, value: &T, human: impl FnOnce(&T
 pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
     let actor = &Actor::Cli;
     match op {
+        Op::UpdateCheck => {
+            let status = crate::core::updates::check(core, actor).await?;
+            show(as_json, &status, super::updates::check);
+            return Ok(status.check_error.is_none());
+        }
+        Op::Changelog { version } => {
+            let notes = crate::core::updates::notes(core, version.as_deref()).await?;
+            show(as_json, &notes, |notes| super::updates::changelog(notes));
+        }
         Op::Observability(op) => {
             super::observability::run(core, op, as_json).await?;
         }
