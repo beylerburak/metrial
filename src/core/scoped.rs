@@ -57,7 +57,9 @@ pub async fn backups(core: &Core, actor: &Actor, sub: Option<i64>) -> CoreResult
     if let Some(id) = sub {
         access::subscription(core, actor, id).await?;
     }
-    let all = backups::list(core, sub).await?;
+    let mut all = backups::list(core, sub).await?;
+    // The panel's own snapshots are listed for admins only.
+    all.retain(|b| access::panel_data(actor, b.subscription_id).is_ok());
     access::retain(core, actor, all, |b| Some(b.subscription_id)).await
 }
 
@@ -87,7 +89,9 @@ pub async fn actions(core: &Core, actor: &Actor, filter: &ActionFilter) -> CoreR
         return Err(CoreError::not_found("customer"));
     }
     match access::visible_subscriptions(core, actor).await? {
-        None => actions::list(core, filter).await,
+        None if actor.is_admin() => actions::list(core, filter).await,
+        // Staff: every subscription, but nothing about the panel's own backups.
+        None => actions::list_without_panel(core, filter).await,
         Some(ids) => actions::list_in(core, filter, Some(&ids)).await,
     }
 }

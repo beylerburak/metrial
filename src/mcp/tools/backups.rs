@@ -219,6 +219,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "backup_download" => {
             let a: Id = parse(args)?;
+            crate::core::access::backup(core, actor, a.id).await?;
             let b = backups::get(core, a.id).await?;
             out(json!({"url":format!("/api/backups/{}/download",b.id)}))
         }

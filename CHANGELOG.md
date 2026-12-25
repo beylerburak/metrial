@@ -193,6 +193,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stay as plain customer files and are never opened by root again. See
   [privilege-separation.md](docs/privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)
   for the audit of every other place root touches a home.
+- The panel's own disaster-recovery snapshots are for admins only. Staff could reach them like a
+  subscription's backups; download, removal, the recovery key, pruning and MCP now refuse, and
+  staff no longer see them in backup lists or the action log.
 
 ## [0.1.0] - Unreleased
 

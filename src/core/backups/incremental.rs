@@ -535,6 +535,7 @@ pub async fn collect(
     log.set_subscription(subscription_id);
     let result = async {
         access::subscription(core, actor, subscription_id).await?;
+        access::panel_data(actor, subscription_id)?;
         let dest = destinations::resolve(core, destination_id).await?;
         log.set_target("backup_destination", dest.id);
         destinations::usable_for(core, actor, &dest, subscription_id).await?;

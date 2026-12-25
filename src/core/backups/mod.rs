@@ -9,6 +9,8 @@ pub mod store;
 pub use archive::create;
 pub(crate) use archive::{RunOptions, create_with};
 pub mod panel;
+#[cfg(test)]
+mod panel_access_tests;
 pub mod plans;
 mod quota;
 mod schedule;

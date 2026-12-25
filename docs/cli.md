@@ -89,6 +89,7 @@ Logins have one of three roles:
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| The panel's own disaster-recovery snapshots (`backup list/download/remove/recovery-key/prune` of subscription 0) | yes | no | no |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |

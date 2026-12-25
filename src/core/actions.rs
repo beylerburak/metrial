@@ -173,12 +173,33 @@ pub async fn list_in(
     filter: &ActionFilter,
     only: Option<&[i64]>,
 ) -> CoreResult<ActionPage> {
+    query(core, filter, only, false).await
+}
+
+/// Like [`list`], without the entries about the panel's own backups (staff: see
+/// [`super::access::panel_data`]).
+pub async fn list_without_panel(core: &Core, filter: &ActionFilter) -> CoreResult<ActionPage> {
+    query(core, filter, None, true).await
+}
+
+async fn query(
+    core: &Core,
+    filter: &ActionFilter,
+    only: Option<&[i64]>,
+    hide_panel: bool,
+) -> CoreResult<ActionPage> {
     let limit = filter.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let mut q: QueryBuilder<Postgres> = QueryBuilder::new(
         "SELECT id, at, actor_kind, actor_label, action, target_type, target_id, target_label,
                 subscription_id, result, error, detail, host(ip) AS ip
          FROM action_log WHERE true",
     );
+    if hide_panel {
+        // `backup.panel` (the snapshot itself) carries no subscription.
+        q.push(" AND subscription_id IS DISTINCT FROM ")
+            .push_bind(super::access::PANEL_SUBSCRIPTION)
+            .push(" AND action <> 'backup.panel'");
+    }
     if let Some(ids) = only {
         q.push(" AND subscription_id = ANY(")
             .push_bind(ids.to_vec())
