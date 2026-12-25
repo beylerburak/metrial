@@ -7,7 +7,7 @@
 //! client, and the comment/drop lines are left out. Anything else is passed through unchanged
 //! (the client then fails as before). Lines inside `COPY ... FROM stdin` data are never touched.
 
-use crate::hosting::database::PgExtension;
+use crate::hosting::{database::PgExtension, lines::Piece};
 
 /// What to do with one line of a PostgreSQL import.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,9 +23,32 @@ pub enum Line {
 #[derive(Debug, Default)]
 pub struct Filter {
     in_copy: bool,
+    /// The line being read is left out.
+    dropping: bool,
 }
 
 impl Filter {
+    /// What to do with `piece`, the next bytes of the file ([`crate::hosting::lines`]). A line is
+    /// judged by its first piece, and only when that is the whole of it: the statements looked
+    /// for are short, and nothing inside a long row may be read as one (or as the end of a
+    /// `COPY` block). [`Line::Enable`] is answered once per line.
+    pub fn piece(&mut self, piece: &Piece) -> Line {
+        if !piece.first {
+            return if self.dropping {
+                Line::Skip
+            } else {
+                Line::Keep
+            };
+        }
+        let verdict = if piece.cut {
+            Line::Keep
+        } else {
+            self.line(piece.bytes)
+        };
+        self.dropping = verdict != Line::Keep;
+        verdict
+    }
+
     pub fn line(&mut self, raw: &[u8]) -> Line {
         let text = String::from_utf8_lossy(raw);
         let line = text.trim();
@@ -155,6 +178,30 @@ mod tests {
         ] {
             assert_eq!(one(l), Line::Keep, "{l}");
         }
+    }
+
+    #[test]
+    fn rows_longer_than_a_piece_stay_whole_and_are_not_read_as_statements() {
+        use crate::hosting::lines::{PIECE, Pieces};
+        let filler = "x".repeat(PIECE);
+        // The second piece of the first row is the end-of-data mark by itself, and the second
+        // of the last statement looks like a DROP that would be left out.
+        let input = format!(
+            "COPY public.t (body) FROM stdin;\n{filler}\\.\nDROP EXTENSION pg_trgm;\n\\.\n\
+             {filler}DROP EXTENSION pg_trgm;\nDROP EXTENSION pg_trgm;\n"
+        );
+        let (mut filter, mut pieces) = (Filter::default(), Pieces::default());
+        let (mut reader, mut kept) = (input.as_bytes(), Vec::new());
+        while let Some(piece) = pieces.next(&mut reader).unwrap() {
+            if filter.piece(&piece) == Line::Keep {
+                kept.extend_from_slice(piece.bytes);
+            }
+        }
+        let want = input
+            .strip_suffix("DROP EXTENSION pg_trgm;\n")
+            .unwrap()
+            .as_bytes();
+        assert!(kept == want);
     }
 
     #[test]

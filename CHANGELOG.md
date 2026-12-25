@@ -170,6 +170,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   disk. In every tar stream metrial reads (backups, imports, uploaded archives) the headers
   before an entry (long names, PAX records) are limited to 1 MiB; before, their declared length
   was read into memory.
+- A PostgreSQL import, a restore test, a panel restore and the completeness check of a
+  MariaDB/MySQL backup no longer hold a whole dump line in memory: lines (which a customer can
+  make as long as a row, up to about 1 GiB) pass in 1 MiB pieces, and only a line's beginning is
+  looked at or rewritten.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.

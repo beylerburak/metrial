@@ -18,6 +18,7 @@ pub mod git;
 pub(crate) mod guard;
 pub mod health;
 mod lifecycle;
+pub(crate) mod lines;
 pub mod mail;
 pub mod net;
 mod nginx;

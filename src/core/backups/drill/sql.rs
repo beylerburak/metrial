@@ -3,9 +3,10 @@
 //! global SUPER right, which the scratch account must never have. A restore test therefore
 //! imports a copy of the dump with those clauses removed (the objects then belong to the account
 //! that imports them); the staged dump is a scratch copy, the backup itself is not changed.
+use crate::hosting::lines::Pieces;
 use regex::bytes::Regex;
 use std::borrow::Cow;
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -28,7 +29,8 @@ pub(super) fn strip_definers(line: &[u8]) -> Cow<'_, [u8]> {
     definer().replace_all(line, &b""[..])
 }
 
-/// Writes `src` to `dst` (a new file) without the definer clauses, line by line.
+/// Writes `src` to `dst` (a new file) without the definer clauses, line by line in bounded
+/// pieces (the clauses are at the start of their statements).
 pub(super) fn strip_definers_file(src: &Path, dst: &Path) -> io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut input = io::BufReader::with_capacity(256 * 1024, std::fs::File::open(src)?);
@@ -40,13 +42,14 @@ pub(super) fn strip_definers_file(src: &Path, dst: &Path) -> io::Result<()> {
             .mode(0o600)
             .open(dst)?,
     );
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        if input.read_until(b'\n', &mut line)? == 0 {
-            break;
+    let mut pieces = Pieces::default();
+    while let Some(piece) = pieces.next(&mut input)? {
+        // Only a line's beginning is rewritten: a later piece may well be data.
+        if piece.first {
+            out.write_all(&strip_definers(piece.bytes))?;
+        } else {
+            out.write_all(piece.bytes)?;
         }
-        out.write_all(&strip_definers(&line))?;
     }
     out.flush()
 }
@@ -92,6 +95,21 @@ mod tests {
         ] {
             assert_eq!(strip(keep), keep);
         }
+    }
+
+    #[test]
+    fn long_lines_keep_their_data() {
+        use crate::hosting::lines::PIECE;
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dst) = (dir.path().join("a.sql"), dir.path().join("b.sql"));
+        let filler = "x".repeat(PIECE - "INSERT INTO t VALUES ('".len());
+        // The second piece of the row begins with what a definer clause looks like.
+        let row = format!("INSERT INTO t VALUES ('{filler}DEFINER=`a`@`b`{filler}');\n");
+        let view = format!("CREATE DEFINER=`a`@`b` VIEW v AS SELECT '{filler}{filler}';\n");
+        std::fs::write(&src, format!("{row}{view}")).unwrap();
+        strip_definers_file(&src, &dst).unwrap();
+        let out = std::fs::read_to_string(&dst).unwrap();
+        assert!(out == format!("{row}{}", view.replace("DEFINER=`a`@`b`", "")));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use super::import_filter::{Filter, Line};
 use super::{Database, db_error, get, row};
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 use crate::hosting::database::{DatabaseService, DbError, Dump, Engine, address_of};
+use crate::hosting::lines::Pieces;
 use crate::privsep::{
     Host, Kind,
     ops::database::{DrillImport, Import, ImportClient},
@@ -201,26 +202,23 @@ struct Extensions {
     enabled: Vec<&'static str>,
 }
 
-/// Copies `sql` into the client's pipe; with `extensions`, line by line through the filter.
+/// Copies `sql` into the client's pipe; with `extensions`, line by line (in bounded pieces)
+/// through the filter.
 async fn feed<R: AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin>(
     sql: &mut R,
     out: &mut W,
     extensions: Option<&mut Extensions>,
 ) -> std::io::Result<()> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncWriteExt, BufReader};
     let Some(ext) = extensions else {
         return tokio::io::copy(sql, out).await.map(|_| ());
     };
     let mut reader = BufReader::with_capacity(256 * 1024, sql);
     let mut filter = Filter::default();
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        if reader.read_until(b'\n', &mut line).await? == 0 {
-            break;
-        }
-        match filter.line(&line) {
-            Line::Keep => out.write_all(&line).await?,
+    let mut pieces = Pieces::default();
+    while let Some(piece) = pieces.next_async(&mut reader).await? {
+        match filter.piece(&piece) {
+            Line::Keep => out.write_all(piece.bytes).await?,
             Line::Skip => {}
             Line::Enable(e) => {
                 ext.svc
