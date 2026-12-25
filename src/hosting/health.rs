@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn disk_percent_matches_df() {
-        // a server on 2026-12-11: df said 83%; used / total gave 79%.
+        // Seen on a real server: df said 83%; used / total gave 79%.
         assert_eq!(use_percent(334_301_569_024, 71_009_951_744), 83);
         assert_eq!(use_percent(50, 50), 50);
         assert_eq!(use_percent(1, 999), 1);
