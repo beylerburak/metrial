@@ -331,8 +331,11 @@ in the background (the CLI waits; `state` and `progress` show where it is):
 **Staged** (method `staged`, `--staging-dir`): for a large server the maildirs are copied beforehand,
 e.g. `rsync -aHAX --numeric-ids` of Plesk's `/var/qmail/mailnames` into
 `/var/lib/metrial/mail-staging/<name>/` (root only; `staging_dir` must be below
-`/var/lib/metrial/mail-staging`). The cutover then: (1) with an import source, `rsync -aH
---numeric-ids --delete` (no ACLs/xattrs: the root helper cannot write SELinux labels) of the domain's tree (Dovecot index files left out) while the domain is still
+`/var/lib/metrial/mail-staging`). The helper keeps that folder `root` 0700 (it creates it, and tightens
+a looser one), refuses it when it belongs to someone else, and never goes through a symlink to, or
+below, it (use a bind mount to put it on another volume). The cutover then: (1) with an import source,
+`rsync -aH --delete` (only plain files and folders: no links, devices or special files; `D700,F600`, the
+helper's own ownership for new files; no ACLs/xattrs: the root helper cannot write SELinux labels) of the domain's tree (Dovecot index files left out) while the domain is still
 served by the source; (2) `final`: mail is held, the same rsync again (only the last minutes' changes);
 (3) every mailbox is emptied and its staged `Maildir` copied in the way the import copies maildirs
 (`dovecot-uidlist`, `dovecot-keywords`, `subscriptions` kept, so UIDVALIDITY, UIDs, flags and the POP3

@@ -137,6 +137,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   takes its document root from a resolved link after a PHP change or a resume. Existing vhosts are
   rendered again at the first start after the upgrade, and `metrial doctor` reports any that were
   not.
+- The final `rsync` of a staged mail cutover (root, from another server) takes only plain files and
+  folders, gives them private modes and its own ownership, and writes only below
+  `/var/lib/metrial/mail-staging`, which is now kept `root` 0700 and reached without following
+  symlinks. An existing staging folder that is a symlink, or owned by another user, is refused.
 - Tenants could connect to each other's apps directly: every Node app, extra process and stack route
   listens on a `127.0.0.1` port from the app pool, reachable by any local process. The root helper now
   loads its own nft table `inet metrial_loopback` (output hook, socket owner match): a new TCP

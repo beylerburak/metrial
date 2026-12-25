@@ -11,7 +11,13 @@ use std::{
     fmt,
     fs::{self, OpenOptions},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::{
+        fd::AsRawFd,
+        unix::{
+            fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+            process::CommandExt,
+        },
+    },
     path::{Component, Path, PathBuf},
     process::Command,
 };
@@ -21,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use super::{MailConfig, remote::valid_host, validate};
 use crate::hosting::{
     files::{FilesError, ImportReport, Limits},
-    guard, valid_domain,
+    safe, valid_domain,
     validate::invalid,
 };
 
@@ -44,6 +50,14 @@ pub fn valid_staging_dir(p: &str) -> bool {
             }),
             _ => false,
         })
+}
+
+/// A valid staging folder relative to [`STAGING_ROOT`].
+fn below_root(staging_dir: &str) -> PathBuf {
+    Path::new(staging_dir)
+        .strip_prefix(STAGING_ROOT)
+        .map(Path::to_path_buf)
+        .unwrap_or_default()
 }
 
 /// A remote path the old server keeps its maildirs in (`/var/qmail/mailnames`).
@@ -173,8 +187,92 @@ impl Drop for PrivateDir {
     }
 }
 
+/// Opens the folder `rel` below the staging root `root` (both below `anchor`, which is `/` on a
+/// server) without following a link anywhere on the way. Every folder above the staging root must
+/// be ours (root's) and writable by nobody else, and the staging root itself is kept 0700, so that
+/// below it only root can change anything. With `create` missing folders are made (0700) from the
+/// staging root down; without it a missing one is `NotFound`.
+fn staging_folder(anchor: &Path, root: &Path, rel: &Path, create: bool) -> io::Result<fs::File> {
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    let names = |p: &Path| {
+        p.components()
+            .map(|c| match c {
+                Component::Normal(n) => n.to_str().map(str::to_owned),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| invalid("staging folder", &p.display().to_string()))
+    };
+    let refuse = |what: &str| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("staging folder: {what}"),
+        )
+    };
+    let below = root
+        .strip_prefix(anchor)
+        .map_err(|_| invalid("staging folder", &root.display().to_string()))?;
+    let below = names(below)?;
+    let mut dir = safe::open_dir(anchor)?;
+    let mut shown = anchor.to_path_buf();
+    for (i, name) in below.iter().enumerate() {
+        let meta = dir.metadata()?;
+        if meta.uid() != me || meta.mode() & 0o022 != 0 {
+            return Err(refuse(&format!(
+                "{} must belong to root and be writable by nobody else",
+                shown.display()
+            )));
+        }
+        shown.push(name);
+        dir = if create && i + 1 == below.len() {
+            safe::make_dir(&dir, name, 0o700)?.0
+        } else {
+            safe::open_child(&dir, name)?
+        };
+    }
+    let meta = dir.metadata()?;
+    if meta.uid() != me {
+        return Err(refuse(&format!(
+            "{} must belong to root (chown root: {0})",
+            shown.display()
+        )));
+    }
+    if meta.mode() & 0o7777 != 0o700 {
+        dir.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    for name in names(rel)? {
+        dir = if create {
+            safe::make_dir(&dir, &name, 0o700)?.0
+        } else {
+            safe::open_child(&dir, &name)?
+        };
+    }
+    Ok(dir)
+}
+
+/// `rsync` options of the final pass. Everything comes from another server as root, so only plain
+/// files and folders are taken (no links, devices or other special files), with our own owner and
+/// private modes (never a setuid bit).
+const RSYNC_FLAGS: [&str; 13] = [
+    "-aH",
+    "--no-links",
+    "--no-devices",
+    "--no-specials",
+    "--no-owner",
+    "--no-group",
+    "--chmod=D700,F600",
+    "--delete",
+    "--partial",
+    "--exclude",
+    "dovecot.index*",
+    "--exclude",
+    "dovecot.list.index*",
+];
+
 /// Brings `<staging_dir>/<domain>/` up to date with the old server's `<remote_dir>/<domain>/`
-/// (`rsync -aH --numeric-ids --delete`, Dovecot's index files left out). No-op in dev mode.
+/// (`rsync -aH --delete` with [`RSYNC_FLAGS`], Dovecot's index files left out). No-op in dev
+/// mode.
 pub fn rsync_domain(
     cfg: &MailConfig,
     domain: &str,
@@ -196,34 +294,38 @@ pub fn rsync_domain(
     if !cfg.enabled {
         return Ok(());
     }
-    let target = Path::new(staging_dir).join(domain);
-    // An existing symlink here would send rsync's writes elsewhere.
-    if fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(invalid("staging folder", &target.display().to_string()));
-    }
-    fs::create_dir_all(&target)?;
+    let folder = staging_folder(
+        Path::new("/"),
+        Path::new(STAGING_ROOT),
+        &below_root(staging_dir).join(domain),
+        true,
+    )?;
     let dir = PrivateDir::new()?;
     private(&dir.0.join("id"), &format!("{}\n", ssh.private_key.trim()))?;
     private(&dir.0.join("known_hosts"), &ssh.known_hosts)?;
     private(&dir.0.join("config"), &ssh.config(&dir.0))?;
-    let out = Command::new("rsync")
-        // No -A/-X: maildirs need neither, and the helper has no CAP_SYS_ADMIN to write the source's
-        // `security.selinux` labels (Plesk on AlmaLinux), which made every run end with exit 23.
-        .args(["-aH", "--numeric-ids", "--delete", "--partial"])
-        .args([
-            "--exclude",
-            "dovecot.index*",
-            "--exclude",
-            "dovecot.list.index*",
-        ])
+    let fd = folder.as_raw_fd();
+    let mut rsync = Command::new("rsync");
+    // No -A/-X: maildirs need neither, and the helper has no CAP_SYS_ADMIN to write the source's
+    // `security.selinux` labels (Plesk on AlmaLinux), which made every run end with exit 23.
+    rsync
+        .args(RSYNC_FLAGS)
         .arg("-e")
         .arg(format!("ssh -F {}", dir.0.join("config").display()))
         .arg(format!("metrial-source:{remote_dir}/{domain}/"))
-        .arg(format!("{}/", target.display()))
+        // The verified folder itself: no path is looked up again.
+        .arg("./")
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
-        .env("HOME", &dir.0)
-        .output()?;
+        .env("HOME", &dir.0);
+    // SAFETY: fchdir is async-signal-safe and `folder` stays open until the child has started.
+    unsafe {
+        rsync.pre_exec(move || match libc::fchdir(fd) {
+            0 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        });
+    }
+    let out = rsync.output()?;
     if out.status.success() {
         return Ok(());
     }
@@ -258,15 +360,17 @@ pub fn import_staged(
             "staging folder {staging_dir}"
         )));
     }
-    let root = Path::new(staging_dir);
-    let maildir = guard::site_dir(root, domain)?
-        .and_then(|d| guard::site_child(&d, local).ok().flatten())
-        .and_then(|m| guard::site_child(&m, "Maildir").ok().flatten())
-        .ok_or_else(|| {
-            FilesError::NotFound(format!(
-                "staged Maildir of {local}@{domain} under {staging_dir}"
-            ))
-        })?;
+    // The same walk as the sync: no link anywhere on the way to the mailbox's Maildir.
+    let rel = below_root(staging_dir)
+        .join(domain)
+        .join(local)
+        .join("Maildir");
+    staging_folder(Path::new("/"), Path::new(STAGING_ROOT), &rel, false).map_err(|_| {
+        FilesError::NotFound(format!(
+            "staged Maildir of {local}@{domain} under {staging_dir}"
+        ))
+    })?;
+    let maildir = Path::new(STAGING_ROOT).join(rel);
     let (reader, mut writer) = io::pipe()?;
     let producer = std::thread::spawn(move || -> io::Result<()> {
         let mut b = tar::Builder::new(&mut writer);
@@ -338,6 +442,97 @@ mod tests {
             ..t
         };
         assert!(bad.check().is_err());
+    }
+
+    #[test]
+    fn the_staging_folder_is_private_and_reached_without_links() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path();
+        let root = top.join("lib/mail-staging");
+        let outside = top.join("outside");
+        fs::create_dir_all(top.join("lib")).unwrap();
+        fs::create_dir_all(outside.join("sub")).unwrap();
+        fs::set_permissions(top.join("lib"), fs::Permissions::from_mode(0o755)).unwrap();
+        let open = |rel: &str, create| staging_folder(top, &root, Path::new(rel), create);
+        let mode = |p: &Path| fs::metadata(p).unwrap().mode() & 0o7777;
+
+        assert_eq!(
+            open("a.test", false).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        open("plesk/a.test", true).unwrap();
+        assert_eq!(mode(&root), 0o700);
+        assert_eq!(mode(&root.join("plesk/a.test")) & 0o077, 0);
+        // A looser staging root (an older version, or made by hand) is tightened.
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        open("plesk", false).unwrap();
+        assert_eq!(mode(&root), 0o700);
+
+        // Links are refused wherever they are: in the middle, last, the root, above it.
+        symlink(&outside, root.join("link")).unwrap();
+        for rel in ["link", "link/cron.d"] {
+            assert!(open(rel, true).is_err(), "{rel}");
+            assert!(open(rel, false).is_err(), "{rel}");
+        }
+        assert!(!outside.join("cron.d").exists());
+        fs::remove_dir_all(&root).unwrap();
+        symlink(&outside, &root).unwrap();
+        assert!(open("a.test", true).is_err());
+        assert!(!outside.join("a.test").exists());
+        fs::remove_file(&root).unwrap();
+        symlink(&outside, top.join("lib2")).unwrap();
+        assert!(staging_folder(top, &top.join("lib2/sub"), Path::new("x"), true).is_err());
+        assert!(!outside.join("sub/x").exists());
+        // A folder above that others can write.
+        fs::set_permissions(top.join("lib"), fs::Permissions::from_mode(0o775)).unwrap();
+        assert!(open("a.test", true).is_err());
+    }
+
+    /// The real `rsync` with our options: links and special files stay behind, modes are private.
+    #[test]
+    fn the_final_pass_takes_only_plain_files_with_private_modes() {
+        use std::os::unix::fs::symlink;
+        if Command::new("rsync").arg("--version").output().is_err() {
+            eprintln!("skipped: rsync is not installed");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let (src, dst) = (tmp.path().join("src"), tmp.path().join("dst"));
+        let cur = src.join("info/Maildir/cur");
+        fs::create_dir_all(&cur).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(cur.join("1.x:2,S"), "mail").unwrap();
+        fs::write(src.join("tool"), "x").unwrap();
+        fs::set_permissions(src.join("tool"), fs::Permissions::from_mode(0o6755)).unwrap();
+        fs::write(src.join("dovecot.index.log"), "x").unwrap();
+        symlink("/etc", src.join("etc")).unwrap();
+        symlink("/etc/passwd", src.join("passwd")).unwrap();
+        assert!(
+            Command::new("mkfifo")
+                .arg(src.join("fifo"))
+                .status()
+                .unwrap()
+                .success()
+        );
+        let out = Command::new("rsync")
+            .args(RSYNC_FLAGS)
+            .arg(format!("{}/", src.display()))
+            .arg("./")
+            .current_dir(&dst)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        for absent in ["etc", "passwd", "fifo", "dovecot.index.log"] {
+            assert!(fs::symlink_metadata(dst.join(absent)).is_err(), "{absent}");
+        }
+        let mode = |p: &str| fs::metadata(dst.join(p)).unwrap().mode() & 0o7777;
+        assert_eq!(mode("tool"), 0o600);
+        assert_eq!(mode("info/Maildir/cur"), 0o700);
+        assert_eq!(
+            fs::read_to_string(dst.join("info/Maildir/cur/1.x:2,S")).unwrap(),
+            "mail"
+        );
     }
 
     #[test]
