@@ -1,6 +1,8 @@
 //! Login throttling, in memory (one process, no extra daemon): failures are counted per
 //! client IP and per account; past a threshold each further failure locks that key for a
 //! doubling time (30 s, 1 min, 2 min, ... at most 15 min). A success clears the account.
+//! Attempts still being checked count too ([`Limiter::begin`]), so guesses sent in parallel
+//! get no further than guesses sent one by one.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -19,6 +21,8 @@ const MAX_KEYS: usize = 10_000;
 #[derive(Clone, Copy, Debug)]
 struct Bucket {
     failures: u32,
+    /// Attempts admitted and not yet finished.
+    pending: u32,
     last: Instant,
     locked_until: Option<Instant>,
 }
@@ -34,26 +38,106 @@ fn lock_for(failures: u32, free: u32) -> Option<Duration> {
     Some(d.min(MAX_LOCK))
 }
 
+/// One admitted attempt; it stops counting when dropped, unless recorded with [`Attempt::fail`].
+pub struct Attempt<'a> {
+    limiter: &'a Limiter,
+    keys: Vec<String>,
+}
+
+impl Attempt<'_> {
+    /// The credential was wrong.
+    pub fn fail(self, now: Instant) {
+        self.limiter.fail(&self.keys, now);
+    }
+}
+
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        let mut map = self.limiter.keys.lock().unwrap_or_else(|e| e.into_inner());
+        for key in &self.keys {
+            if let Some(b) = map.get_mut(key) {
+                b.pending = b.pending.saturating_sub(1);
+                if b.pending == 0 && b.failures == 0 {
+                    map.remove(key);
+                }
+            }
+        }
+    }
+}
+
+fn free_for(key: &str) -> u32 {
+    if key.starts_with("ip:") {
+        IP_FREE
+    } else {
+        ACCOUNT_FREE
+    }
+}
+
+fn locked_for(map: &HashMap<String, Bucket>, keys: &[String], now: Instant) -> Option<u64> {
+    keys.iter()
+        .filter_map(|k| map.get(k)?.locked_until)
+        .filter(|until| *until > now)
+        .map(|until| (until - now).as_secs().max(1))
+        .max()
+}
+
 impl Limiter {
     /// Seconds until `keys` may try again, if any of them is locked.
+    #[cfg(test)]
     pub fn retry_after(&self, keys: &[String], now: Instant) -> Option<u64> {
         let map = self.keys.lock().unwrap_or_else(|e| e.into_inner());
-        keys.iter()
-            .filter_map(|k| map.get(k)?.locked_until)
-            .filter(|until| *until > now)
-            .map(|until| (until - now).as_secs().max(1))
-            .max()
+        locked_for(&map, keys, now)
+    }
+
+    /// Admits an attempt, in one step with counting it. Refused (seconds to wait) while a key
+    /// is locked, or while as many attempts are being checked as it has failures left before
+    /// the lock (past that, one at a time).
+    pub fn begin(&self, keys: &[String], now: Instant) -> Result<Attempt<'_>, u64> {
+        let mut map = self.keys.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(secs) = locked_for(&map, keys, now) {
+            return Err(secs);
+        }
+        let busy = keys.iter().any(|key| {
+            map.get(key).is_some_and(|b| {
+                let failures = if now.duration_since(b.last) >= FORGET {
+                    0
+                } else {
+                    b.failures
+                };
+                b.pending >= free_for(key).saturating_sub(failures).max(1)
+            })
+        });
+        if busy {
+            return Err(1);
+        }
+        if map.len() > MAX_KEYS {
+            map.retain(|_, b| b.pending > 0 || now.duration_since(b.last) < FORGET);
+        }
+        for key in keys {
+            let b = map.entry(key.clone()).or_insert(Bucket {
+                failures: 0,
+                pending: 0,
+                last: now,
+                locked_until: None,
+            });
+            b.pending += 1;
+        }
+        Ok(Attempt {
+            limiter: self,
+            keys: keys.to_vec(),
+        })
     }
 
     /// Records a failed attempt for an account key (`acct:`) and an IP key (`ip:`).
     pub fn fail(&self, keys: &[String], now: Instant) {
         let mut map = self.keys.lock().unwrap_or_else(|e| e.into_inner());
         if map.len() > MAX_KEYS {
-            map.retain(|_, b| now.duration_since(b.last) < FORGET);
+            map.retain(|_, b| b.pending > 0 || now.duration_since(b.last) < FORGET);
         }
         for key in keys {
             let b = map.entry(key.clone()).or_insert(Bucket {
                 failures: 0,
+                pending: 0,
                 last: now,
                 locked_until: None,
             });
@@ -62,18 +146,19 @@ impl Limiter {
             }
             b.failures += 1;
             b.last = now;
-            let free = if key.starts_with("ip:") {
-                IP_FREE
-            } else {
-                ACCOUNT_FREE
-            };
-            b.locked_until = lock_for(b.failures, free).map(|d| now + d);
+            b.locked_until = lock_for(b.failures, free_for(key)).map(|d| now + d);
         }
     }
 
     pub fn succeed(&self, account_key: &str) {
         let mut map = self.keys.lock().unwrap_or_else(|e| e.into_inner());
-        map.remove(account_key);
+        if let Some(b) = map.get_mut(account_key) {
+            b.failures = 0;
+            b.locked_until = None;
+            if b.pending == 0 {
+                map.remove(account_key);
+            }
+        }
     }
 }
 
@@ -101,14 +186,12 @@ pub fn check_current_password(
     verify: impl FnOnce() -> bool,
 ) -> Result<bool, u64> {
     let keys = keys(&email.trim().to_lowercase(), None);
-    if let Some(secs) = limiter.retry_after(&keys, now) {
-        return Err(secs);
-    }
+    let attempt = limiter.begin(&keys, now)?;
     if verify() {
         limiter.succeed(&keys[0]);
         Ok(true)
     } else {
-        limiter.fail(&keys, now);
+        attempt.fail(now);
         Ok(false)
     }
 }
@@ -158,6 +241,33 @@ mod tests {
             l.retry_after(&keys("new@x.test", Some("10.0.0.3")), now)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn attempts_being_checked_count() {
+        let l = Limiter::default();
+        let now = Instant::now();
+        let k = keys("a@b.c", Some("10.0.0.9"));
+        let mut open: Vec<_> = (0..ACCOUNT_FREE)
+            .map(|_| l.begin(&k, now).ok().unwrap())
+            .collect();
+        assert_eq!(l.begin(&k, now).err(), Some(1));
+        // One that ends without a verdict makes room again.
+        open.pop();
+        open.push(l.begin(&k, now).ok().unwrap());
+        for attempt in open {
+            attempt.fail(now);
+        }
+        assert_eq!(l.begin(&k, now).err(), Some(30));
+        // Past the lock: one at a time.
+        let later = now + Duration::from_secs(31);
+        let one = l.begin(&k, later).ok().unwrap();
+        assert_eq!(l.begin(&k, later).err(), Some(1));
+        drop(one);
+        l.succeed("acct:a@b.c");
+        let k = keys("new@b.c", None);
+        drop(l.begin(&k, now).ok().unwrap());
+        assert!(!l.keys.lock().unwrap().contains_key("acct:new@b.c"));
     }
 
     #[test]

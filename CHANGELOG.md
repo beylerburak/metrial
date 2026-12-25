@@ -210,6 +210,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   admin only, as in MCP. Customers, and staff, could reach them before and order certificates.
 - An open web terminal and a followed domain log end when the session is signed out or revoked,
   the login disabled, its role changed or its access removed. Before, they stayed open.
+- Parallel sign-in attempts can no longer pass the login limiter before any of them is counted:
+  attempts still being checked count against the limit.
 
 ## [0.1.0] - Unreleased
 

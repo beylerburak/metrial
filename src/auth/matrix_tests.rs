@@ -1430,3 +1430,29 @@ async fn revoked_access_ends_open_streams() {
         assert!(ended.is_ok(), "{revoke}: the log is still followed");
     }
 }
+
+/// Guesses sent at once are counted before the password is looked at, not after: no more get
+/// checked than would one by one.
+#[tokio::test]
+async fn parallel_login_guesses_do_not_outrun_the_limiter() {
+    let Ok(url) = std::env::var("METRIAL_TEST_DATABASE_URL") else {
+        eprintln!("METRIAL_TEST_DATABASE_URL not set; skipping the limiter race test");
+        return;
+    };
+    let f = fixture(&url).await;
+    let state = AppState::new(f.core.clone());
+    let app: Router = Router::new()
+        .nest("/api", super::api_routes(&state))
+        .with_state(state);
+    let body = format!(
+        r#"{{"email":"guess-{}@matrix.test","password":"wrong"}}"#,
+        f.tag
+    );
+    let guesses = (0..20).map(|_| call_json(&app, Method::POST, "/api/auth/login", "", &body));
+    let checked = futures_util::future::join_all(guesses)
+        .await
+        .into_iter()
+        .filter(|(status, _)| *status == StatusCode::UNAUTHORIZED)
+        .count();
+    assert_eq!(checked, 5, "guesses that got as far as the password");
+}

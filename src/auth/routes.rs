@@ -110,9 +110,10 @@ async fn login(
     let ip = client.ip_string();
     let keys = limiter::keys(&email, ip.as_deref());
     let limits = limiter::global();
-    if let Some(secs) = limits.retry_after(&keys, Instant::now()) {
-        return Err(ApiError::TooManyAttempts(secs));
-    }
+    // Counted from here on, until a verdict or the request ends (see `limiter::Attempt`).
+    let attempt = limits
+        .begin(&keys, Instant::now())
+        .map_err(ApiError::TooManyAttempts)?;
     let row = sqlx::query_as::<_, Credentials>(
         "SELECT id, password_hash, disabled_at IS NOT NULL AS disabled,
                 totp_enabled_at IS NOT NULL AS totp_enabled
@@ -125,7 +126,7 @@ async fn login(
     let user = match row {
         Some(c) if password::verify(&body.password, &c.password_hash) => c,
         Some(_) => {
-            limits.fail(&keys, Instant::now());
+            attempt.fail(Instant::now());
             if let Some(ip) = ip.as_deref()
                 && let Err(e) = crate::core::security::failure(&core, ip, "panel").await
             {
@@ -135,7 +136,7 @@ async fn login(
         }
         None => {
             password::dummy_verify(&body.password);
-            limits.fail(&keys, Instant::now());
+            attempt.fail(Instant::now());
             if let Some(ip) = ip.as_deref()
                 && let Err(e) = crate::core::security::failure(&core, ip, "panel").await
             {
@@ -153,7 +154,7 @@ async fn login(
             return Err(ApiError::TotpRequired);
         }
         if !users::verify_second_factor(&core, user.id, code).await? {
-            limits.fail(&keys, Instant::now());
+            attempt.fail(Instant::now());
             if let Some(ip) = ip.as_deref()
                 && let Err(e) = crate::core::security::failure(&core, ip, "panel").await
             {

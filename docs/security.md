@@ -60,7 +60,9 @@ your own must pass the browser's `Host` on, or `METRIAL_PUBLIC_URL` must name th
 The endpoints that ask for the current password (change password, turn 2FA off) share the login
 throttle's per-account bucket (`auth::limiter`): wrong passwords count as failed logins, and while
 the account is locked (5 failures, then 30 s doubling to 15 min) they are refused without
-checking. A successful check clears the bucket.
+checking. A successful check clears the bucket. Login and these checks count an attempt before
+looking at the password, so parallel guesses get no more tries than sequential ones; a request
+that finds them all taken is told to retry in a second.
 
 Resetting another login's password (or making a reset link) and removing its 2FA ask for no
 current password, so nobody can use them on their own login, neither with a session nor with its
