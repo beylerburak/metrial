@@ -174,6 +174,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   MariaDB/MySQL backup no longer hold a whole dump line in memory: lines (which a customer can
   make as long as a row, up to about 1 GiB) pass in 1 MiB pieces, and only a line's beginning is
   looked at or rewritten.
+- A Plesk import runs only what was approved: the plan carries a digest, and a start whose plan
+  differs from the one read (`import plesk run --approved <digest>`, the plan the CLI prints, or
+  the preview the panel last showed that user) is refused with a message. `resume` is refused
+  when the source data changed since the run it continues.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.
