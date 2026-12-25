@@ -114,7 +114,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   turned the units' seccomp options into `NoNewPrivileges`, which stops rootless Podman's setuid
   `newuidmap` ("write to uid_map failed: Operation not permitted"); the units leave them out there.
   Its Podman (4.3) also got options it does not know: containers now use slirp4netns there instead
-  of pasta, and builds name no network backend.
+  of pasta, builds name no network backend, and rootful (`trusted`) pods start.
 - Moving a Plesk server's mail over IMAP works on Dovecot 2.3 (Debian 12, Ubuntu 24.04). The cutover of
   a mailbox in Plesk's folder layout stopped with "INBOX can't be deleted".
 - Backups and exports of MariaDB databases work again on MariaDB older than 11.3 (Debian 12, Ubuntu

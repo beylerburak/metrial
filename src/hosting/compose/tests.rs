@@ -507,7 +507,15 @@ fn trusted_only_features() {
         unit.contains("ExecStartPre=-/bin/sh -c "),
         "rootful copy-up without unshare"
     );
+    let mut old = c.clone();
+    old.old_podman = true;
+    assert!(
+        render_pod(&old, &st)
+            .unwrap()
+            .contains(" --share-parent=false")
+    );
     let pod = render_pod(&c, &st).unwrap();
+    assert!(!pod.contains("--share-parent"), "{pod}");
     assert!(
         !pod.contains("User=") && pod.contains("rootful/m3/storage"),
         "{pod}"

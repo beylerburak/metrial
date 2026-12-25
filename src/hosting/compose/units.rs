@@ -135,6 +135,12 @@ pub fn render_pod(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
         id = w.id,
         net = net_flag(cfg, w),
     );
+    // Podman 4.3 with the cgroupfs manager puts a device filter that denies everything on a rootful
+    // pod's cgroup, so its first container cannot even create /dev/null. Only the pod's own (infra)
+    // container would live there: the services run in their units' cgroups.
+    if w.rootful && cfg.old_podman {
+        create.push_str(" --share-parent=false");
+    }
     for h in &w.hosts {
         create.push_str(&format!(" --add-host {}:{}", h.name, h.ip));
     }
