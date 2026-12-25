@@ -171,6 +171,18 @@ fn lock_file(path: PathBuf) -> io::Result<File> {
         .open(path)
 }
 
+/// Reads, changes and writes the state under the state lock, so no writer works on a stale copy.
+pub fn update(dir: &Path, gid: u32, change: impl FnOnce(&mut State)) -> io::Result<()> {
+    let _lock = state_lock(dir)?;
+    let mut state = read(dir);
+    let before = state.clone();
+    change(&mut state);
+    if state != before {
+        write(dir, gid, &state)?;
+    }
+    Ok(())
+}
+
 /// Serialises deciding about a new run and writing the state.
 pub fn state_lock(dir: &Path) -> io::Result<File> {
     let file = lock_file(dir.join("state.lock"))?;
@@ -262,6 +274,16 @@ mod tests {
         let elsewhere = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(elsewhere.path(), root.path().join("update")).unwrap();
         assert!(ensure_dir(&root.path().join("update"), 0).is_err());
+    }
+
+    #[test]
+    fn updates_change_the_current_copy() {
+        let (_root, dir, gid) = setup();
+        update(&dir, gid, |s| s.highest_seen = Some("0.2.0".into())).unwrap();
+        update(&dir, gid, |s| s.run = Some(Run::started("0.2.0", "0.1.0"))).unwrap();
+        let state = read(&dir);
+        assert_eq!(state.highest_seen.as_deref(), Some("0.2.0"));
+        assert!(state.run.is_some());
     }
 
     #[test]
