@@ -28,6 +28,12 @@ const MAX_BODY: usize = 4096;
 /// private address": the answer must not tell which internal names exist.
 const NOT_PUBLIC: &str = "not connected: the name does not resolve to a public address";
 
+/// Test-only (`scripts/e2e`): addresses and CIDR ranges the probe may fetch although they are not
+/// public, comma or space separated. Only the service environment sets it (never a setting, API
+/// field or tool), and it is ignored while certificates come from Let's Encrypt, so it does nothing
+/// on a real server.
+const TEST_RANGES_ENV: &str = "METRIAL_PROBE_TEST_RANGES";
+
 /// One public name fetched.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ProbeCheck {
@@ -136,9 +142,28 @@ fn classify(c: &ProbeCheck, domain_hosts: &[String]) -> Option<&'static str> {
     })
 }
 
+/// The ranges of [`TEST_RANGES_ENV`] (`value`) that count with this ACME directory.
+fn test_ranges(directory_url: &str, value: &str) -> Vec<String> {
+    use crate::hosting::{
+        security,
+        tls::{LE_PRODUCTION, LE_STAGING},
+    };
+    if [LE_PRODUCTION, LE_STAGING].contains(&directory_url) {
+        return Vec::new();
+    }
+    value
+        .split([',', ' '])
+        .filter(|s| !s.is_empty() && security::cidr(s).is_ok())
+        .map(String::from)
+        .collect()
+}
+
 /// The addresses of `url`'s host and whether the probe may connect to them: there is at least
 /// one and `allowed` passes every one.
-async fn resolve(url: &reqwest::Url, allowed: fn(IpAddr) -> bool) -> (Vec<SocketAddr>, bool) {
+async fn resolve(
+    url: &reqwest::Url,
+    allowed: &(dyn Fn(IpAddr) -> bool + Sync),
+) -> (Vec<SocketAddr>, bool) {
     let host = url.host_str().unwrap_or_default();
     let port = url.port_or_known_default().unwrap_or(80);
     let bare = host.trim_start_matches('[').trim_end_matches(']');
@@ -191,7 +216,7 @@ async fn fetch_one(
     name: &str,
     token: &str,
     content: &str,
-    allowed: fn(IpAddr) -> bool,
+    allowed: &(dyn Fn(IpAddr) -> bool + Sync),
 ) -> ProbeCheck {
     let url = format!("http://{name}/.well-known/acme-challenge/{token}");
     let mut check = ProbeCheck {
@@ -348,10 +373,19 @@ pub(super) async fn reachable(core: &Core, id: i64) -> CoreResult<ProbeResult> {
 async fn probe_names(core: &Core, names: &[String]) -> CoreResult<Vec<ProbeCheck>> {
     let host = core.host();
     let probe = tls_blocking(move || host.tls_probe_put()).await?;
+    let extra = test_ranges(
+        &core.hosting.acme_directory_url,
+        &std::env::var(TEST_RANGES_ENV).unwrap_or_default(),
+    );
+    let allowed = |ip: IpAddr| {
+        crate::hosting::net::is_public(ip)
+            || extra
+                .iter()
+                .any(|r| crate::hosting::security::contains(r, ip))
+    };
     let mut checks = Vec::new();
     for n in names {
-        let public = crate::hosting::net::is_public;
-        let mut c = fetch_one(n, &probe.token, &probe.content, public).await;
+        let mut c = fetch_one(n, &probe.token, &probe.content, &allowed).await;
         if !c.ok && c.status.is_some() {
             let https = c
                 .redirects
@@ -457,13 +491,26 @@ mod tests {
         ip == IpAddr::from([127, 0, 0, 1])
     }
 
+    #[test]
+    fn test_ranges_never_count_with_lets_encrypt() {
+        use crate::hosting::tls::{LE_PRODUCTION, LE_STAGING};
+        let value = "172.27.0.2/32, 172.27.0.3 nonsense 10.0.0.0/99";
+        assert_eq!(
+            test_ranges("https://pebble:14000/dir", value),
+            ["172.27.0.2/32", "172.27.0.3"]
+        );
+        assert!(test_ranges("https://pebble:14000/dir", "").is_empty());
+        assert!(test_ranges(LE_PRODUCTION, value).is_empty());
+        assert!(test_ranges(LE_STAGING, value).is_empty());
+    }
+
     #[tokio::test]
     async fn a_name_resolving_to_a_local_address_is_never_connected_to() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
         for name in [format!("127.0.0.1:{port}"), format!("localhost:{port}")] {
-            let c = fetch_one(&name, "t", "c", crate::hosting::net::is_public).await;
+            let c = fetch_one(&name, "t", "c", &crate::hosting::net::is_public).await;
             assert_eq!(c.error.as_deref(), Some(NOT_PUBLIC), "{name}");
             assert!(c.local_only && c.status.is_none() && !c.ok, "{name}: {c:?}");
         }
@@ -478,7 +525,7 @@ mod tests {
             "HTTP/1.1 302 Found\r\nLocation: https://[::1]/\r\nContent-Length: 0\r\n\r\n",
         ] {
             let name = serve(head, "", 0).await;
-            let c = fetch_one(&name, "t", "c", only_test_server).await;
+            let c = fetch_one(&name, "t", "c", &only_test_server).await;
             assert_eq!(c.error.as_deref(), Some(NOT_PUBLIC), "{head}");
             assert_eq!((c.status, c.redirects.len()), (Some(302), 1), "{head}");
             // A redirect into the local network is a failure, not "cannot be checked".
@@ -495,7 +542,7 @@ mod tests {
         )
         .await;
         let started = std::time::Instant::now();
-        let c = fetch_one(&name, "t", "content", only_test_server).await;
+        let c = fetch_one(&name, "t", "content", &only_test_server).await;
         assert!(c.ok, "{c:?}");
         assert!(started.elapsed() < Duration::from_secs(5));
     }
