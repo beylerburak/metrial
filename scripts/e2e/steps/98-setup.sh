@@ -14,19 +14,9 @@ setup_json() { m setup status --json; }
 setup_get() { json_get "$(setup_json)" "$1"; }
 
 setup_pebble() { # Pebble from the tls group, or start it; the helper and the panel use it
-  if ! docker ps --format '{{.Names}}' | grep -qx "$PEBBLE"; then
-    # shellcheck source=60-tls.sh
-    . "$E2E/steps/60-tls.sh"
-    start_pebble >/dev/null 2>&1 || return 1
-  fi
-  boxsh 'grep -q "^METRIAL_ACME_DIRECTORY_URL=" /etc/metrial/metrial.env || cat >> /etc/metrial/metrial.env <<ENVEOF
-
-# e2e: private ACME server
-METRIAL_ACME_DIRECTORY_URL="https://pebble:14000/dir"
-METRIAL_ACME_CA_ROOT="/etc/metrial/pebble.minica.pem"
-ENVEOF
-systemctl restart metrial-helper metrial'
-  wait_for 30 box curl -fsS http://127.0.0.1:8080/health >/dev/null
+  # shellcheck source=60-tls.sh
+  type acme_pebble >/dev/null 2>&1 || . "$E2E/steps/60-tls.sh"
+  acme_pebble >/dev/null 2>&1 || return 1
   echo "Pebble at https://pebble:14000/dir"
 }
 

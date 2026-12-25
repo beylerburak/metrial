@@ -594,7 +594,8 @@ same rule for the domain's names and for every redirect hop, follows at most 10 
 80 and 443) and reads at most 4 KiB of an answer. A name that resolves on the server itself to a
 non-public address (split-horizon DNS behind NAT, a hosts file entry) is not fetched and shows as
 unreachable; it does not hold back the certificate order, since Let's Encrypt resolves the name
-publicly.
+publicly. `METRIAL_PROBE_TEST_RANGES` (test only, in the service's environment) lets the probe
+fetch the listed addresses; it is ignored while the ACME server is Let's Encrypt.
 
 ## HTTP and MCP
 

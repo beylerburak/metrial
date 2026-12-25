@@ -215,22 +215,10 @@ WM_PW=$MAIL_PW
 # wm CMD [args]: scripts/e2e/webmail.py against the box, verified with Pebble's root.
 wm() { python3 -I "$E2E/webmail.py" "$BOX_IP" "$PEBBLE_DIR/root.pem" "$WM" "$@"; }
 
-ensure_pebble() { # the mail group may run without the tls group: start Pebble and point the panel at it
-  if [ -z "$(docker ps -q -f "name=^$PEBBLE\$")" ]; then
-    # shellcheck disable=SC1091
-    type start_pebble >/dev/null 2>&1 || . "$E2E/steps/60-tls.sh"
-    start_pebble || return 1
-  fi
-  PEBBLE_DIR=${PEBBLE_DIR:-$CACHE/pebble-$PREFIX}
-  export PEBBLE_DIR
-  boxsh 'grep -q METRIAL_ACME_DIRECTORY_URL /etc/metrial/metrial.env || { cat >> /etc/metrial/metrial.env <<ENVEOF
-
-# e2e: private ACME server
-METRIAL_ACME_DIRECTORY_URL="https://pebble:14000/dir"
-METRIAL_ACME_CA_ROOT="/etc/metrial/pebble.minica.pem"
-ENVEOF
-systemctl restart metrial; }'
-  wait_for 30 box curl -fsS http://127.0.0.1:8080/health
+ensure_pebble() { # the mail group may run without the tls group
+  # shellcheck disable=SC1091
+  type acme_pebble >/dev/null 2>&1 || . "$E2E/steps/60-tls.sh"
+  acme_pebble
 }
 
 webmail_signed_arrival() { # the message Roundcube sent info@ -> sales@ is in sales@'s inbox with a DKIM signature

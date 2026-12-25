@@ -97,8 +97,8 @@ step_cloudflare() {
   check "CF-Connecting-IP from a non-Cloudflare peer is ignored" bash -c \
     "out=\$(cf_php_ip 127.0.0.1 198.51.100.78); [ \"\$out\" = 127.0.0.1 ] && echo \$out || { echo \"got: \$out\"; false; }"
   check "site access log shows the visitor, not the edge" bash -c \
-    "box grep -rh '^198.51.100.77 .*cfip.php' /var/www/vhosts/$SITE/logs/ /var/log/nginx/ 2>/dev/null | tail -n1 | cut -c1-100 | grep . \
-     && ! box grep -rqh '^$BOX_IP .*cfip.php' /var/www/vhosts/$SITE/logs/ 2>/dev/null"
+    "box grep -rh '^198.51.100.77 .*cfip.php' /var/log/metrial/sites/$SITE/ | tail -n1 | cut -c1-100 | grep . \
+     && ! box grep -rqh '^$BOX_IP .*cfip.php' /var/log/metrial/sites/$SITE/"
 
   # Behind Cloudflare: detection, reachability probe, order through the probe.
   cf_hosts "$SITE" "www.$SITE"
@@ -108,7 +108,7 @@ step_cloudflare() {
      && m domain show $SITE --json | grep -q '\"behind_cloudflare\": *true'"
   check "ssl probe: test file served through $SITE and www.$SITE" bash -c \
     "m ssl probe $SITE --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d[\"reachable\"] and len(d[\"checks\"])==2 and all(c[\"ok\"] for c in d[\"checks\"]), d; print([c[\"name\"] for c in d[\"checks\"]])' \
-     && box grep -rhE 'acme-challenge/metrial-probe-[0-9a-f]+ HTTP/1.1. 200' /var/www/vhosts/$SITE/logs/ /var/log/nginx/ 2>/dev/null | tail -n1 | cut -c1-120"
+     && box grep -rhE 'acme-challenge/metrial-probe-[0-9a-f]+ HTTP/1.1. 200' /var/log/metrial/sites/$SITE/ | tail -n1 | cut -c1-120"
   check "probe file removed afterwards" bash -c \
     "n=\$(box sh -c 'ls /var/lib/metrial/tls/challenges/ 2>/dev/null | grep -c metrial-probe-'); [ \"\$n\" = 0 ] && echo 'no probe left'"
   check "ssl issue behind Cloudflare runs the probe first and succeeds" bash -c \

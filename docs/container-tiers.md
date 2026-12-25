@@ -175,7 +175,9 @@ Nothing here needs root, so it does not need `trusted`.
   enforce mode: Debian 13's `/etc/apparmor.d/usr.bin.pasta` only lets pasta open network
   namespaces under `/run/user/<uid>`, while metrial's runtime folders are
   `/run/metrial-containers/<user>` (pasta fails with "Couldn't open network namespace ...:
-  Permission denied"). metrial never edits that package-owned profile. Ports, `network_mode:
+  Permission denied"). metrial never edits that package-owned profile. On Podman 4.3 (Debian 12),
+  which has no pasta support, `auto` is slirp4netns and builds get `--network private` (the same
+  backend; that `build` takes no backend names). Ports, `network_mode:
   service:` (one pod network) and a TUN device in the pod work with both. Rootful (trusted) stacks
   keep Podman's bridge network. Units carry the backend; every `metrial stack up|restart|update` and
   `metrial app set` re-renders them. `install.sh --containers` installs and checks

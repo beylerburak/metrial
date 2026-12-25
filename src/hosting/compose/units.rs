@@ -61,6 +61,15 @@ fn service_base(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
     }
 }
 
+/// [`net_flag`] for `podman build`.
+fn build_net_flag(cfg: &ContainerConfig, w: &StackWire) -> String {
+    if w.rootful {
+        String::new()
+    } else {
+        cfg.build_network_flag()
+    }
+}
+
 fn env_name(id: i64, service: &str) -> String {
     format!("metrial-stack-{id}.{service}.env")
 }
@@ -126,6 +135,12 @@ pub fn render_pod(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
         id = w.id,
         net = net_flag(cfg, w),
     );
+    // Podman 4.3 with the cgroupfs manager puts a device filter that denies everything on a rootful
+    // pod's cgroup, so its first container cannot even create /dev/null. Only the pod's own (infra)
+    // container would live there: the services run in their units' cgroups.
+    if w.rootful && cfg.old_podman {
+        create.push_str(" --share-parent=false");
+    }
     for h in &w.hosts {
         create.push_str(&format!(" --add-host {}:{}", h.name, h.ip));
     }
@@ -396,7 +411,7 @@ pub fn render_build(
                 let mut cmd = format!(
                     "ExecStart={p} build --pull={} --force-rm{} --tag {} --file {}",
                     if pull { "always" } else { "missing" },
-                    net_flag(cfg, w),
+                    build_net_flag(cfg, w),
                     built_image(w.id, &s.name),
                     exec_quote(&under(&st.home, dockerfile).to_string_lossy()),
                 );

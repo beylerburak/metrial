@@ -8,6 +8,7 @@ start_pebble() {
   cat > "$PEBBLE_DIR/pebble.json" <<'JSON'
 {"pebble":{"listenAddress":"0.0.0.0:14000","managementListenAddress":"0.0.0.0:15000","certificate":"test/certs/localhost/cert.pem","privateKey":"test/certs/localhost/key.pem","httpPort":80,"tlsPort":443,"ocspResponderURL":"","externalAccountBindingRequired":false}}
 JSON
+  docker rm -f "$DNS" "$PEBBLE" >/dev/null 2>&1
   docker run -d --name $DNS --network "$NET" ghcr.io/letsencrypt/pebble-challtestsrv:latest >/dev/null || return 1
   local dns_ip
   dns_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "'"$NET"'").IPAddress}}' $DNS)
@@ -27,6 +28,27 @@ JSON
   docker exec "$BOX" curl -fsS --cacert /root/pebble.minica.pem https://pebble:15000/roots/0 > "$PEBBLE_DIR/root.pem"
 }
 
+acme_env() { # the panel orders from Pebble; the reachability probe may fetch this network's addresses
+  local subnet
+  subnet=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NET") || return 1
+  boxsh "grep -q '^METRIAL_ACME_DIRECTORY_URL=' /etc/metrial/metrial.env && exit 0; cat >> /etc/metrial/metrial.env <<ENVEOF
+
+# e2e: private ACME server
+METRIAL_ACME_DIRECTORY_URL=\"https://pebble:14000/dir\"
+METRIAL_ACME_CA_ROOT=\"/etc/metrial/pebble.minica.pem\"
+METRIAL_PROBE_TEST_RANGES=\"$subnet\"
+ENVEOF
+systemctl restart metrial-helper metrial"
+  wait_for 30 box curl -fsS http://127.0.0.1:8080/health
+}
+acme_pebble() { # Pebble running and the panel pointed at it, whichever group comes first
+  if [ -z "$(docker ps -q -f "name=^$PEBBLE\$")" ]; then start_pebble || return 1; fi
+  acme_env
+}
+tls_site_hosts() { # the order names www.<domain> only when it resolves for the panel (like a real DNS record)
+  boxsh "for n in $SITE www.$SITE; do grep -q \" \$n\\\$\" /etc/hosts || echo \"$BOX_IP \$n\" >> /etc/hosts; done"
+}
+
 tls_web() { # PATH [curl args]: https request to the site through nginx, verified with Pebble's root
   local path=$1; shift
   curl -sS --max-time 10 --cacert "$PEBBLE_DIR/root.pem" --resolve "$SITE:443:$BOX_IP" "$@" "https://$SITE$path"
@@ -43,16 +65,11 @@ step_tls() {
     return
   fi
   check "Pebble and its DNS answer ($PEBBLE, $DNS)" echo "directory https://pebble:14000/dir"
-  boxsh 'cat >> /etc/metrial/metrial.env <<ENVEOF
-
-# e2e: private ACME server
-METRIAL_ACME_DIRECTORY_URL="https://pebble:14000/dir"
-METRIAL_ACME_CA_ROOT="/etc/metrial/pebble.minica.pem"
-ENVEOF
-systemctl restart metrial'
-  wait_for 30 box curl -fsS http://127.0.0.1:8080/health
-  # The order names www.<domain> only when it resolves for the panel (like a real DNS record).
-  boxsh "grep -q ' www.$SITE\$' /etc/hosts || echo '$BOX_IP www.$SITE' >> /etc/hosts"
+  tls_site_hosts
+  # A real server's rule first: the probe opens no connection to a private address.
+  check "ssl probe does not fetch a name with a private address" bash -c \
+    "out=\$(m ssl probe $SITE 2>&1) && { echo \"\$out\"; exit 1; }; echo \"\$out\" | grep 'does not resolve to a public address' | tail -n1"
+  acme_env
   check "ssl issue $SITE (ACME HTTP-01 against Pebble)" bash -c "m ssl issue $SITE >/dev/null && m ssl list"
   check "ssl list shows the certificate" bash -c "m ssl list | grep -q '$SITE' && m domain show $SITE | grep '^ssl'"
   check "force-https and HSTS can be switched on" bash -c "m ssl set $SITE --force-https on --hsts on >/dev/null && box nginx -t 2>&1 | tail -n1"

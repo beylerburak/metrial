@@ -6,6 +6,8 @@ fn cfg() -> ContainerConfig {
         storage_dir: "/var/lib/metrial/containers".into(),
         podman: "/usr/bin/podman".into(),
         network: network::Backend::Slirp4netns,
+        unit_seccomp: true,
+        old_podman: false,
     }
 }
 
@@ -222,6 +224,8 @@ fn disabled_or_dev_mode() {
         storage_dir: root.path().join("containers"),
         podman: "/usr/bin/podman".into(),
         network: network::Backend::Slirp4netns,
+        unit_seccomp: true,
+        old_podman: false,
     };
     let mut s = spec();
     s.home = root.path().join("home");
@@ -308,4 +312,45 @@ fn extended_site_container_gets_devices_caps_and_the_profile() {
     s.tier = tier::Tier::Trusted;
     s.security.apparmor = Some("unconfined".into());
     assert!(render_app(&cfg(), &sd(), &s).is_err());
+}
+
+#[test]
+fn debian_12_units_have_no_option_that_implies_no_new_privileges() {
+    assert!(!seccomp_without_nnp("systemd 252 (252.39-1~deb12u2)\n+PAM"));
+    assert!(seccomp_without_nnp("systemd 255 (255.4-1ubuntu8.19)\n"));
+    assert!(seccomp_without_nnp("systemd 257 (257.13-1~deb13u1)\n"));
+    assert!(
+        seccomp_without_nnp(""),
+        "no systemd: units are only rendered"
+    );
+
+    let home = Path::new("/var/www/vhosts/x.test");
+    let new = service_base(&cfg(), "m7", home).unwrap();
+    assert!(new.contains("RestrictAddressFamilies="));
+    let old = ContainerConfig {
+        unit_seccomp: false,
+        ..cfg()
+    };
+    let old = service_base(&old, "m7", home).unwrap();
+    for option in [
+        "NoNewPrivileges",
+        "ProtectKernelModules",
+        "LockPersonality",
+        "RestrictAddressFamilies",
+    ] {
+        assert!(!old.contains(option), "{option}: {old}");
+    }
+    assert!(old.contains("ProtectSystem=strict\n"));
+    assert!(old.contains("CapabilityBoundingSet=~CAP_SYS_MODULE\n"));
+}
+
+#[test]
+fn builds_on_podman_43_do_not_name_the_backend() {
+    let build = |cfg: &ContainerConfig| render_build(cfg, &sd(), &spec()).unwrap();
+    assert!(build(&cfg()).contains(" --network slirp4netns "));
+    let old = ContainerConfig {
+        old_podman: true,
+        ..cfg()
+    };
+    assert!(build(&old).contains(" --network private "));
 }
