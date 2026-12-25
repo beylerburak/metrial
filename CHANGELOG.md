@@ -202,6 +202,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   amount of memory when restored, tested or pruned. Folder depth and the key derivation cost read
   from a repository are now capped, and a backup no longer accepts paths that a restore refuses
   (more than 128 components).
+- A crafted database dump on a server being imported could crash the panel or exhaust its memory.
+  The importer rewrites dump lines in a loop and holds at most 1 MiB of a line at a time.
 
 ## [0.1.0] - Unreleased
 

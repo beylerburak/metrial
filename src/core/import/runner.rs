@@ -964,10 +964,33 @@ async fn step_databases(ctx: &mut Ctx<'_>) -> StepResult {
 /// Removes `DEFINER=`user`@`host`` from a dump line (views, triggers and routines then belong
 /// to the importing user; the source's accounts do not exist here).
 pub fn strip_definer(line: &[u8]) -> Option<Vec<u8>> {
-    let needle = b"DEFINER=";
-    let pos = line.windows(needle.len()).position(|w| w == needle)?;
-    let mut i = pos + needle.len();
-    // `user`@`host` (backquoted, with `` escapes) or 'user'@'host'.
+    const NEEDLE: &[u8] = b"DEFINER=";
+    let mut out = Vec::new();
+    // `line[..copied]` is dealt with; the search goes on at `from`.
+    let (mut copied, mut from) = (0, 0);
+    // A line can carry more than one (rare): strip them all.
+    while let Some(pos) = line[from..]
+        .windows(NEEDLE.len())
+        .position(|w| w == NEEDLE)
+        .map(|p| p + from)
+    {
+        match account_end(line, pos + NEEDLE.len()) {
+            Some(end) => {
+                out.extend_from_slice(&line[copied..pos]);
+                (copied, from) = (end, end);
+            }
+            None => from = pos + NEEDLE.len(),
+        }
+    }
+    (copied > 0).then(|| {
+        out.extend_from_slice(&line[copied..]);
+        out
+    })
+}
+
+/// Where the `user`@`host` starting at `i` ends, spaces after it included. Both parts are
+/// backquoted or single-quoted, a doubled quote being an escape.
+fn account_end(line: &[u8], mut i: usize) -> Option<usize> {
     let quoted = |i: &mut usize| -> bool {
         let Some(&q) = line.get(*i) else { return false };
         if q != b'`' && q != b'\'' {
@@ -996,11 +1019,7 @@ pub fn strip_definer(line: &[u8]) -> Option<Vec<u8>> {
     while line.get(i) == Some(&b' ') {
         i += 1;
     }
-    let mut out = Vec::with_capacity(line.len());
-    out.extend_from_slice(&line[..pos]);
-    out.extend_from_slice(&line[i..]);
-    // A line can carry more than one (rare): strip them all.
-    Some(strip_definer(&out).unwrap_or(out))
+    Some(i)
 }
 
 /// One dump line as it goes to the import: `CREATE DATABASE` and `USE` of the source's name are
@@ -1014,6 +1033,37 @@ pub fn dump_line(line: &[u8]) -> Vec<u8> {
         return strip_definer(line).unwrap_or_else(|| line.to_vec());
     }
     line.to_vec()
+}
+
+/// Most of a dump line held in memory at once. Lines are as long as the source's
+/// `max_allowed_packet` allows (up to 1 GiB), so they are passed on in pieces; what gets rewritten
+/// (`USE`, `CREATE DATABASE`, definers) is at the start of its statement.
+const DUMP_PIECE: u64 = 1024 * 1024;
+
+/// [`dump_line`] for lines that arrive in pieces.
+#[derive(Default)]
+struct DumpFilter {
+    /// The last piece did not end its line.
+    inside_line: bool,
+    /// The line being read is left out.
+    dropping: bool,
+}
+
+impl DumpFilter {
+    /// What of `piece` (the next bytes of the dump, no further than a line end) is imported.
+    fn piece(&mut self, piece: &[u8]) -> Vec<u8> {
+        let out = if !self.inside_line {
+            let out = dump_line(piece);
+            self.dropping = out.is_empty();
+            out
+        } else if self.dropping {
+            Vec::new()
+        } else {
+            piece.to_vec()
+        };
+        self.inside_line = !piece.ends_with(b"\n");
+        out
+    }
 }
 
 /// Streams a dump from the source into the database. A failure of the source side reaches the
@@ -1038,13 +1088,18 @@ async fn dump_import(ctx: &Ctx<'_>, command: &str, id: i64, password: String) ->
     let mut client_stopped = false;
     let mut last = Instant::now();
     let mut line = Vec::new();
+    let mut filter = DumpFilter::default();
     let failure: Option<Stop> = loop {
         line.clear();
-        match lines.read_until(b'\n', &mut line).await {
+        match (&mut lines)
+            .take(DUMP_PIECE)
+            .read_until(b'\n', &mut line)
+            .await
+        {
             Ok(0) => break None,
             Ok(n) => {
                 total += n as u64;
-                let chunk = dump_line(&line);
+                let chunk = filter.piece(&line);
                 if tx.send(Ok(Cursor::new(chunk))).await.is_err() {
                     client_stopped = true;
                     break None; // its error is reported below
@@ -1653,6 +1708,66 @@ mod tests {
             dump_line(b"INSERT INTO t VALUES ('USE `x`');\n"),
             b"INSERT INTO t VALUES ('USE `x`');\n"
         );
+    }
+
+    #[test]
+    fn many_definers_in_one_line_need_no_stack() {
+        let line = b"CREATE DEFINER=`a`@`b` x ".repeat(200_000);
+        let out = std::thread::Builder::new()
+            .stack_size(64 * 1024)
+            .spawn(move || strip_definer(&line).unwrap())
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(out, b"CREATE x ".repeat(200_000));
+        // A clause that is not one does not shield the next.
+        assert_eq!(
+            strip_definer(b"DEFINER=x DEFINER='a'@'b' V").unwrap(),
+            b"DEFINER=x V"
+        );
+    }
+
+    #[tokio::test]
+    async fn long_dump_lines_pass_in_pieces() {
+        let row = vec![b'x'; 3 * DUMP_PIECE as usize + 7];
+        let mut dump = b"USE `".to_vec();
+        dump.extend_from_slice(&row);
+        dump.extend_from_slice(b"`;\n");
+        let kept = [
+            &b"CREATE DEFINER=`a`@`b` VIEW v AS SELECT '"[..],
+            &row,
+            b"';\nINSERT INTO t VALUES ('",
+            &row,
+            b"DEFINER=`a`@`b`');\nUSE `y`;\nlast",
+        ]
+        .concat();
+        dump.extend_from_slice(&kept);
+
+        let mut lines = BufReader::new(&dump[..]);
+        let (mut filter, mut piece, mut out) = (DumpFilter::default(), Vec::new(), Vec::new());
+        loop {
+            piece.clear();
+            let n = (&mut lines)
+                .take(DUMP_PIECE)
+                .read_until(b'\n', &mut piece)
+                .await
+                .unwrap();
+            if n == 0 {
+                break;
+            }
+            assert!(piece.len() <= DUMP_PIECE as usize);
+            out.extend(filter.piece(&piece));
+        }
+        let want = [
+            &b"CREATE VIEW v AS SELECT '"[..],
+            &row,
+            b"';\nINSERT INTO t VALUES ('",
+            &row,
+            b"DEFINER=`a`@`b`');\nlast",
+        ]
+        .concat();
+        assert_eq!(out.len(), want.len());
+        assert!(out == want);
     }
 
     #[test]
