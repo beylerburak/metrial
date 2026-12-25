@@ -42,9 +42,13 @@ pub(super) fn mark(
             mark(r, sub, used, depth + 1)?;
         }
         for c in &n.content {
-            used.insert(blob_id(c)?);
+            let c = blob_id(c)?;
+            if r.has(&c) {
+                used.insert(c);
+            }
         }
     }
+    r.release_tree(id);
     Ok(())
 }
 
@@ -55,6 +59,7 @@ pub fn prune(repo: &Repo, rt: Handle, tmp: &Path) -> io::Result<PruneStats> {
     let mut used = HashSet::new();
     {
         let mut reader = Reader::new(repo, &index, rt.clone(), tmp);
+        reader.count_no_entries();
         for (_, s) in &snapshots {
             mark(&mut reader, &s.tree, &mut used, 0)?;
         }
@@ -124,7 +129,7 @@ pub fn prune(repo: &Repo, rt: Handle, tmp: &Path) -> io::Result<PruneStats> {
     all.extend(new_packs);
     let fresh = rt.block_on(repo.write_index(all.clone()))?;
     for old in &index.files {
-        if Some(old) != fresh.as_ref() {
+        if !fresh.contains(old) {
             rt.block_on(repo.store.delete(&format!("index/{old}")))?;
         }
     }

@@ -1,7 +1,7 @@
 //! One interface over the destination kinds: objects by relative `/`-separated name below a
 //! base (a local folder, an S3 prefix, a Drive folder). Bulk data always moves file to file.
 use crate::hosting::{
-    backup::{S3, gdrive::Drive},
+    backup::{MAX_LISTED, S3, gdrive::Drive},
     safe,
 };
 use std::io;
@@ -144,7 +144,14 @@ impl Store {
 
     /// Objects directly in `dir` (names and sizes); a missing folder is empty.
     pub async fn list(&self, dir: &str) -> io::Result<Vec<(String, u64)>> {
+        self.list_at_most(dir, MAX_LISTED).await
+    }
+
+    /// [`Self::list`], refusing a folder with more than `max` objects (S3 and Drive have the
+    /// same ceiling of their own while they page).
+    async fn list_at_most(&self, dir: &str, max: usize) -> io::Result<Vec<(String, u64)>> {
         check(dir)?;
+        let too_many = || err("the folder holds more objects than a backup repository has");
         match self {
             Store::Local(base) => {
                 let path = Self::local(base, dir)?;
@@ -155,7 +162,10 @@ impl Store {
                         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(out),
                         Err(e) => return Err(e),
                     };
-                    for e in entries {
+                    for (seen, e) in entries.enumerate() {
+                        if seen >= max {
+                            return Err(too_many());
+                        }
                         let e = e?;
                         let m = e.metadata()?;
                         if let Some(n) = e.file_name().to_str()
@@ -612,6 +622,20 @@ mod tests {
             assert!(store.get_file(name, &out, 1024).await.is_err(), "{name}");
             assert!(!out.exists());
         }
+    }
+
+    #[tokio::test]
+    async fn a_folder_with_too_many_objects_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::Local(dir.path().to_path_buf());
+        for n in ["a", "b", "c"] {
+            store
+                .put_bytes(&format!("data/{n}"), vec![1])
+                .await
+                .unwrap();
+        }
+        assert_eq!(store.list_at_most("data", 3).await.unwrap().len(), 3);
+        assert!(store.list_at_most("data", 2).await.is_err());
     }
 
     #[test]

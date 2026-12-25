@@ -44,7 +44,13 @@ pub(super) fn within_depth(depth: usize) -> io::Result<()> {
 }
 
 fn valid_entry_name(n: &str) -> bool {
-    !n.is_empty() && n != "." && n != ".." && !n.contains('/') && !n.contains('\0')
+    // 255 is what a Linux file name holds.
+    !n.is_empty()
+        && n.len() <= 255
+        && n != "."
+        && n != ".."
+        && !n.contains('/')
+        && !n.contains('\0')
 }
 
 /// Stores a directory's entries; returns the tree id.
@@ -52,6 +58,10 @@ pub fn store_tree(w: &mut Writer, mut entries: Vec<Node>) -> io::Result<String> 
     entries.sort_by(|a, b| a.name.cmp(&b.name));
     entries.dedup_by(|b, a| a.name == b.name);
     let json = serde_json::to_vec(&Tree { entries }).map_err(err)?;
+    // What could not be read back is not written.
+    if json.len() > super::MAX_OBJECT {
+        return Err(err("a folder has too many entries to back up"));
+    }
     Ok(hex(&w.add(true, &json)?))
 }
 
@@ -213,9 +223,13 @@ pub fn tar_tree<R: Read>(
     store_tree(w, root.entries)
 }
 
+/// A folder's entries. It counts against what the walk may hold until [`Reader::release_tree`].
 pub fn read_tree(r: &mut Reader, id: &str) -> io::Result<Vec<Node>> {
-    let raw = r.blob(&blob_id(id)?)?;
+    let id = blob_id(id)?;
+    r.hold_tree(r.raw_size(&id))?;
+    let raw = r.blob(&id)?;
     let t: Tree = serde_json::from_slice(&raw).map_err(err)?;
+    r.count_entries(t.entries.len())?;
     for n in &t.entries {
         if !valid_entry_name(&n.name) || !(n.kind == "dir" || n.kind == "file") {
             return Err(err("invalid entry in a backup tree"));
@@ -308,6 +322,7 @@ pub fn write_tar<W: Write>(
             tar.append_data(&mut h, &path, content)?;
         }
     }
+    r.release_tree(id);
     Ok(())
 }
 
@@ -430,5 +445,6 @@ fn extract_below(
             count += 1;
         }
     }
+    r.release_tree(id);
     Ok(count)
 }

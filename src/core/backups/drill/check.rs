@@ -79,6 +79,7 @@ impl<'i> Walk<'i> {
                 _ => self.file(&n, part, "")?,
             }
         }
+        r.release_tree(root);
         Ok(())
     }
 
@@ -99,6 +100,7 @@ impl<'i> Walk<'i> {
                 _ => self.file(&n, part, dir)?,
             }
         }
+        r.release_tree(id);
         Ok(())
     }
 
