@@ -24,7 +24,7 @@ use self::{
 };
 use super::{
     Actor, Core, CoreError, CoreResult, access,
-    actions::Entry,
+    actions::{Entry, with_client_ip},
     notifications::{self, NewNotification},
     server::version,
 };
@@ -449,8 +449,9 @@ async fn try_finalize(core: &Core) -> CoreResult<()> {
             run.error.unwrap_or_else(|| "the update failed".into()),
         )),
     };
-    // The entry records the failure; there is nothing to return it to.
-    let _ = log.finish(core, &requested.actor, result).await;
+    // The entry records the failure; there is nothing to return it to. Whoever's request
+    // happened to notice the end, their address is not the actor's.
+    let _ = with_client_ip(None, log.finish(core, &requested.actor, result)).await;
     Ok(())
 }
 
