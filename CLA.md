@@ -6,7 +6,7 @@ your contributions. metrial is published under the GNU Affero General Public Lic
 Agreement additionally allows the Maintainer to offer the Project under other license terms,
 including commercial licenses, while it remains available under the AGPL-3.0.
 
-By signing this Agreement (for example by posting the sentence requested by the CLA check on
+By signing this Agreement (for example by ticking its line in the description of
 your pull request), you accept and agree to the following terms for your present and future
 Contributions submitted to the Project.
 
