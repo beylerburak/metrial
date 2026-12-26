@@ -88,10 +88,13 @@ systemctl restart metrial"
 
   # ---- the browser flow: the callback has no session; the page completes it with the session.
   api_login >/dev/null
-  out=$(api POST /backup-destinations/google/connect '{"name":"Browser Drive","return_to":"/settings/backups"}')
+  # The start also sets the browser's consent cookie: keep it in the jar, as a browser would.
+  out=$(boxsh "curl -sS -b $JAR -c $JAR -H 'Content-Type: application/json' -X POST http://127.0.0.1:8080/api/backup-destinations/google/connect -d '{\"name\":\"Browser Drive\",\"return_to\":\"/settings/backups\"}'")
   url=$(json_get "$out" "d['url']")
   loc=$(box curl -sS -o /dev/null -w '%{redirect_url}' "$url")
-  cb=$(box curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$(to_panel "$loc")")
+  check "Google's redirect in another browser does not complete it" bash -c \
+    "box curl -sS '$(to_panel "$loc")' | grep -q -i 'browser' && echo refused"
+  cb=$(boxsh "curl -sS -b $JAR -o /dev/null -w '%{http_code} %{redirect_url}' '$(to_panel "$loc")'")
   state=${cb##*oauth=}
   check "callback sends the browser back to the panel page" bash -c "echo '$cb' | grep -q '^303 .*/settings/backups?oauth=' && echo '$cb' | cut -c1-80"
   check "another session cannot complete it" bash -c \

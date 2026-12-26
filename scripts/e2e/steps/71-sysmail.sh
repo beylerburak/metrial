@@ -140,6 +140,35 @@ sys_foreign_sender_refused() { # sendmail -f with another domain is refused for 
   echo "$out" | tail -n1
 }
 
+# SMTP from the site's Linux user on this machine (no login), with the given From header: the reply
+# to DATA (the sender guard answers there).
+sys_smtp_as_site() { # header-from
+  as_user "$SUB_USER" "python3 - <<'PY'
+import smtplib, sys
+s = smtplib.SMTP('127.0.0.1', 25, timeout=60)
+s.ehlo('site.local')
+try:
+    s.sendmail('noreply@$SITE', ['sales@$SITE'], 'From: $1\\r\\nTo: sales@$SITE\\r\\nSubject: e2e sender guard\\r\\n\\r\\nhello\\r\\n')
+    print('250 accepted')
+except smtplib.SMTPDataError as e:
+    print(e.smtp_code, e.smtp_error.decode(errors='replace'))
+s.quit()
+PY"
+}
+
+sys_sender_guard() { # another account's domain is refused in From; the site's own is not
+  local out
+  m subscription create guard-other.test --plan e2e --json >/dev/null 2>&1 || { echo "cannot create guard-other.test"; return 1; }
+  sleep 2
+  out=$(sys_smtp_as_site "ceo@guard-other.test")
+  echo "$out" | grep -q '^5.. .*another account' || { echo "not refused: $out"; m subscription remove guard-other.test --yes >/dev/null 2>&1; return 1; }
+  echo "other account: $out"
+  out=$(sys_smtp_as_site "wordpress@$SITE")
+  m subscription remove guard-other.test --yes >/dev/null 2>&1
+  echo "$out" | grep -q '^250' || { echo "own domain refused: $out"; return 1; }
+  echo "own domain: $out"
+}
+
 sys_rate_limit() { # local mail has its own bucket: with burst 2 a later message from the site is held back
   local conf=/etc/rspamd/local.d/ratelimit.conf i rc=0 log
   boxsh "cp $conf /root/e2e-ratelimit.conf
@@ -185,6 +214,7 @@ step_sysmail() {
   check "mail without a domain key: envelope $SUB_USER@$SYS_HOST, DKIM d=$SYS_HOST verifies" sys_host_key_signs
   check "sendmail -f with a foreign domain is refused for $SUB_USER" sys_foreign_sender_refused
   if box test -f /etc/rspamd/local.d/ratelimit.conf; then
+    check "From with another account's domain is refused, the site's own domain is not (sender guard)" sys_sender_guard
     check "outbound rate limit covers local mail (burst 2: a later message is held back)" sys_rate_limit
     check "rate limit restored, queue flushed" sys_rate_cleanup
   else

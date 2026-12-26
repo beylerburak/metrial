@@ -316,5 +316,9 @@ rspamd_config:register_symbol({
   type = "prefilter",
   priority = 10,
   flags = "empty,nostat",
+  -- A score (none) and a group: rspamd lists the symbol, which is how `metrial doctor` sees it.
+  score = 0.0,
+  group = "metrial",
+  description = "metrial: sender domain belongs to another account",
   callback = check,
 })
