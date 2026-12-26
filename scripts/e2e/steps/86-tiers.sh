@@ -387,8 +387,10 @@ step_tiers() {
   # --- trusted: gate off, then a rootful privileged stack on the platform's subscription
   printf 'x-metrial:\n  rootful: true\nservices:\n  root:\n    image: docker.io/library/busybox:1.36\n    privileged: true\n    security_opt: [seccomp=unconfined]\n    command: [sh, -c, "id -u > /out/uid.txt; exec sleep infinity"]\n    volumes: [out:/out]\nvolumes:\n  out:\n' > "$E2E_TMP/root.yaml"
   docker cp "$E2E_TMP/root.yaml" "$BOX:/root/root.yaml" >/dev/null
+  check "making a subscription trusted asks for a confirmation" bash -c \
+    "out=\$(m subscription container-tier $TP_SITE trusted 2>&1); [ \$? != 0 ] && echo \"\$out\" | grep -q 'confirm is needed' && echo refused"
   check "platform subscription $TP_SITE set to trusted (admin)" bash -c \
-    "m subscription container-tier $TP_SITE trusted | grep 'container tier trusted'"
+    "m subscription container-tier $TP_SITE trusted --yes | grep 'container tier trusted'"
   check "trusted stack refused while the server has not opted in" bash -c \
     "out=\$(m stack create $TP_SITE root --file /root/root.yaml 2>&1); [ \$? != 0 ] && echo \"\$out\" | grep -q 'trusted containers are not enabled on this server' && echo refused"
   for s in "$TX_SITE" "$TS_SITE" "$TP_SITE"; do
@@ -398,7 +400,7 @@ step_tiers() {
   tx_user=$(tx_sub "$TX_SITE" tier-ext tier@e2e.test) || { check "subscription $TX_SITE" bash -c "echo '$tx_user'; false"; return; }
   tp_user=$(tx_sub "$TP_SITE" tier-std) || { check "subscription $TP_SITE" bash -c "echo '$tp_user'; false"; return; }
   export TX_USER=$tx_user TP_USER=$tp_user
-  m subscription container-tier "$TP_SITE" trusted >/dev/null
+  m subscription container-tier "$TP_SITE" trusted --yes >/dev/null
   check "trusted: a customer's subscription is still refused" bash -c \
     "out=\$(m subscription container-tier $TX_SITE trusted 2>&1); [ \$? != 0 ] && echo refused"
   check "trusted: rootful privileged stack on $TP_SITE" bash -c \
