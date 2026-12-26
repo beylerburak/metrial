@@ -266,7 +266,8 @@ async fn change(
 async fn back_up_database(from: &str) -> CoreResult<PathBuf> {
     let failed = |e: String| {
         internal(format!(
-            "the database backup before the upgrade failed, nothing was changed: {e}"
+            "the database backup before the upgrade failed, nothing was changed: {e} \
+             (on the shell, --no-db-backup upgrades without one)"
         ))
     };
     let url =

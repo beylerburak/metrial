@@ -382,7 +382,7 @@ async fn request(core: &Core, actor: &Actor, asked: &str, log: &mut Entry) -> Co
     let requested = Requested {
         version: wanted.to_string(),
         actor: actor.clone(),
-        at: Utc::now().trunc_subsecs(0),
+        at: Utc::now(),
     };
     set_setting(
         core,
