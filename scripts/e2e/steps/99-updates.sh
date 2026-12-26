@@ -10,15 +10,18 @@ UPD_BIN=/usr/local/lib/metrial/metrial
 UPD_GOOD=0.2.0
 UPD_BROKEN=0.3.0
 
-# upd_variant NAME VERSION MIGRATION [broken]: build this source as a later release.
+# upd_variant NAME VERSION MIGRATIONS [broken]: build this source as a later release, with those
+# extra migrations (a release has the earlier releases' ones too).
 upd_variant() {
-  local name=$1 version=$2 migration=$3 broken=${4:-} src=$E2E_TMP/src-$1
+  local name=$1 version=$2 migrations=$3 broken=${4:-} src=$E2E_TMP/src-$1 migration
   if [ "${REUSE:-0}" = 1 ] && [ -x "$E2E_TMP/bin-$name" ]; then echo "reusing bin-$name"; return 0; fi
   rm -rf -- "$src" && mkdir -p "$src" || return 1
   (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -t "$src") || return 1
   sed -i "0,/^version = \".*\"/s//version = \"$version\"/" "$src/Cargo.toml" || return 1
   sed -i "0,/^## \[0\./s//## [$version] - 2027-01-10\n\n- e2e release $version\n\n&/" "$src/CHANGELOG.md" || return 1
-  echo "CREATE TABLE e2e_update_$migration (id bigint);" >"$src/migrations/0${migration}_e2e_update.sql"
+  for migration in $migrations; do
+    echo "CREATE TABLE e2e_update_$migration (id bigint);" >"$src/migrations/0${migration}_e2e_update.sql"
+  done
   if [ -n "$broken" ]; then
     sed -i 's|^    core::schema::migrate(&db).await.expect("migration failed");|&\n    if std::env::args().len() == 1 \|\| std::env::args().nth(1).as_deref() == Some("serve") {\n        eprintln!("e2e: this build does not start");\n        std::process::exit(1);\n    }|' "$src/src/main.rs"
     grep -q 'e2e: this build' "$src/src/main.rs" || { echo "could not patch main.rs"; return 1; }
@@ -123,7 +126,7 @@ step_updates() {
 
   say "Two newer releases built from this source ($UPD_GOOD; $UPD_BROKEN fails to start)"
   check "build release $UPD_GOOD" upd_variant good "$UPD_GOOD" 900
-  check "build release $UPD_BROKEN (migrates, then exits)" upd_variant broken "$UPD_BROKEN" 901 broken
+  check "build release $UPD_BROKEN (migrates, then exits)" upd_variant broken "$UPD_BROKEN" "900 901" broken
   [ -x "$E2E_TMP/bin-good" ] && [ -x "$E2E_TMP/bin-broken" ] || { skip "updates" "no release binaries"; return; }
   local good=$E2E_TMP/bin-good broken=$E2E_TMP/bin-broken first=$E2E_TMP/bin-first
   docker cp "$BOX:/root/metrial" "$first" >/dev/null
@@ -190,6 +193,19 @@ print(d[\"latest\"])'"
     out=\$(upd_socket '{\"install\":{\"version\":\"$UPD_GOOD\",\"url\":\"http://127.0.0.1/x\"}}'); echo \"\$out\" | grep '\"kind\":\"refused\"' | head -c 160"
   check "nothing was installed or started by the refused requests" bash -c \
     "expect_eq $before \$(upd_sum) >/dev/null && box grep -o '\"run\":null' /var/lib/metrial/update/state.json"
+
+  # ---- a `.env` in the current directory (a customer's folder) must not reach root
+  upd_publish "$UPD_GOOD" "$good" stranger >/dev/null
+  local stranger
+  stranger=$(openssl pkey -in "$E2E_TMP/stranger.pem" -pubout -outform DER | tail -c 32 | base64 -w0)
+  check "root ignores a planted .env that names another signing key" boxsh "set -e
+    sed -i '/^METRIAL_UPDATE_PUBLIC_KEY=/d' /etc/metrial/metrial.env
+    mkdir -p /tmp/e2e-planted && cd /tmp/e2e-planted
+    echo 'METRIAL_UPDATE_PUBLIC_KEY=$stranger' > .env
+    out=\$(metrial upgrade --latest 2>&1) && { echo \"installed: \$out\"; exit 1; }
+    printf 'METRIAL_UPDATE_PUBLIC_KEY=\"$public\"\\n' >> /etc/metrial/metrial.env
+    echo \"\$out\" | grep 'signature is not valid'"
+  check "... and nothing was installed" bash -c "expect_eq $before \$(upd_sum)"
 
   # ---- the shell's path
   check "metrial upgrade --latest installs $UPD_GOOD" m upgrade --latest
@@ -268,6 +284,19 @@ print(d[\"latest\"])'"
   check "a run whose unit vanished becomes failed" bash -c "upd_wait 0.6.0 failed && upd_run | grep 'without reporting' | head -c 200"
   check "action log: that failure too, with the admin" bash -c \
     "wait_for 30 upd_logged system.upgrade admin@e2e.test 'error.*without reporting'"
+
+  # ---- the manual restore of docs/updates.md
+  check "a dump taken before an upgrade restores by the documented steps" boxsh 'set -e
+    f=$(ls /var/lib/metrial/update/dumps/*.dump | tail -n1)
+    systemctl stop metrial metrial-helper
+    runuser -u postgres -- dropdb metrial
+    runuser -u postgres -- createdb -O metrial -E UTF8 metrial
+    . /etc/metrial/metrial.env
+    p=${DATABASE_URL#*://metrial:}
+    PGPASSWORD=${p%%@*} pg_restore -h 127.0.0.1 -U metrial -d metrial --no-owner --exit-on-error "$f"
+    systemctl start metrial-helper metrial
+    echo restored'
+  check "... and the panel serves it" bash -c "upd_panel_up >/dev/null && m subscription list | grep $SITE"
 
   upd_reset
   api_login >/dev/null
