@@ -95,7 +95,11 @@ upd_panel_up() {
   wait_for 60 box curl -fsS http://127.0.0.1:8080/health >/dev/null \
     && box systemctl is-active metrial metrial-helper | tr '\n' ' '
 }
-upd_site_up() { curl -fsS --max-time 10 -H "Host: $SITE" "http://$BOX_IP/index.html" | grep -o 'hello e2e'; }
+# The site may redirect to HTTPS by now (step tls).
+upd_site_up() {
+  curl -fsSLk --max-time 10 --resolve "$SITE:80:$BOX_IP" --resolve "$SITE:443:$BOX_IP" \
+    "http://$SITE/index.html" | grep -o 'hello e2e'
+}
 # upd_logged ACTION ACTOR RESULT
 upd_logged() {
   json_get "$(m action list --action "$1" --limit 1 --json)" \
@@ -208,6 +212,7 @@ print(d[\"latest\"])'"
   check "... and nothing was installed" bash -c "expect_eq $before \$(upd_sum)"
 
   # ---- the shell's path
+  upd_publish "$UPD_GOOD" "$good" >/dev/null
   check "metrial upgrade --latest installs $UPD_GOOD" m upgrade --latest
   check "the installed binary is $UPD_GOOD and the panel runs" bash -c "upd_is_version $UPD_GOOD && upd_panel_up"
   check "its run is recorded as succeeded" bash -c "upd_run | grep -E \"'state': 'succeeded'\""

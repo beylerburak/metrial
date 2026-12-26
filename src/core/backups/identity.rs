@@ -26,8 +26,14 @@ pub(crate) struct PanelUser {
 }
 
 /// The panel's own user: on a server the account the helper serves (the panel user cannot change
-/// that by rearranging its folders), else the owner of the backup folder.
+/// that by rearranging its folders), else the owner of the backup folder. `None` when the folder
+/// is root's own, as where the panel itself still runs as root: nobody else can change it then,
+/// and the panel's user could not make it root's.
 fn panel_user() -> Option<PanelUser> {
+    use std::os::unix::fs::MetadataExt;
+    if std::fs::symlink_metadata(super::root()).is_ok_and(|m| m.is_dir() && m.uid() == 0) {
+        return None;
+    }
     if std::env::var("METRIAL_SYSTEM").is_ok_and(|v| v == "1") {
         let name = std::env::var("METRIAL_HELPER_CLIENT").unwrap_or_else(|_| PANEL_USER.into());
         if let Ok((uid, gid)) = account::ids(&name)
@@ -40,7 +46,6 @@ fn panel_user() -> Option<PanelUser> {
             });
         }
     }
-    use std::os::unix::fs::MetadataExt;
     let m = std::fs::metadata(super::root()).ok()?;
     (m.uid() != 0).then(|| PanelUser {
         name: None,
