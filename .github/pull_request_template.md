@@ -10,4 +10,4 @@
 - [ ] `npm run lint` and `npm run build` pass in `web/` (for UI changes: checked in light and dark theme, no console errors)
 - [ ] UI text added to `messages.ts` in English and Turkish
 - [ ] Documentation in `docs/` and `CHANGELOG.md` updated
-- [ ] I have signed the [CLA](../CLA.md) (the CLA check will ask on the first pull request)
+- [ ] I have read the [CLA](https://github.com/beylerburak/metrial/blob/main/CLA.md) and I hereby sign it

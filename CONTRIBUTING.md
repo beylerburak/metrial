@@ -6,15 +6,14 @@ privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## Contributor License Agreement
 
-External contributions require signing the [Contributor License Agreement](CLA.md). The CLA
-check runs on every pull request: post the sentence it asks for as a comment once, and it covers
-all your future contributions. You keep the copyright in your work; the CLA lets the project
+External contributions require signing the [Contributor License Agreement](CLA.md). Tick
+its line in the pull request description to sign; a check looks for it on every pull request. You keep the copyright in your work; the CLA lets the project
 offer metrial under a commercial license in addition to the AGPL-3.0.
 
 ## Before you start
 
 - **Bugs:** search the existing issues, then open one with the bug report template.
-- **Features:** open an issue (or a discussion) describing the use case before writing a large
+- **Features:** open an issue describing the use case before writing a large
   change, so the design can be agreed on first. Small, focused pull requests are reviewed fastest.
 
 ## Development setup
@@ -83,4 +82,5 @@ browser console.
 - Write clear commit messages in the imperative mood ("Add mailbox quota warning").
 - Update the documentation in `docs/` and the CLI help when behavior changes, and add a line
   to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
-- Sign the [CLA](CLA.md) when the check asks for it; pull requests cannot be merged without it.
+- Sign the [CLA](CLA.md) by ticking its line in the pull request description; pull requests
+  cannot be merged without it.
