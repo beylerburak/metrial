@@ -52,6 +52,8 @@ Update soon, above all when people you do not fully trust can run code on your s
 
 ### Fixed
 
+- On narrower screens the Domains table no longer lets a site's runtime details (port, uptime,
+  memory) run over the SSL badge; they are shortened to fit.
 - The installer no longer runs three commands named in comments of the files it writes. This printed
   "trusted: command not found" and, when run again on a server, restarted the panel once too often.
 

@@ -148,7 +148,7 @@ export function DomainsSection({
         return app ? (
           <button
             type="button"
-            className="rounded-lg text-left focus-ring outline-none"
+            className="max-w-full min-w-0 rounded-lg text-left focus-ring outline-none"
             onClick={() => open({ kind: "runtime", id: d.id })}
           >
             <RuntimeCell app={app} />

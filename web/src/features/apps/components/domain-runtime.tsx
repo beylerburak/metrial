@@ -57,7 +57,7 @@ export function RuntimeCell({ app }: { app: App }) {
         <Badge variant="purple" size="sm">
           {t.stackBadge(app.stack.stack)}
         </Badge>
-        <span className="truncate text-xs text-secondary">
+        <span className="max-w-full truncate text-xs text-secondary">
           {app.stack.service}:{app.stack.container_port}
           {app.stack.paths > 0 ? ` · ${t.stackPaths(app.stack.paths)}` : null}
         </span>
@@ -74,7 +74,7 @@ export function RuntimeCell({ app }: { app: App }) {
         {node && s ? <AppStateBadge status={s} /> : null}
       </div>
       {details.length ? (
-        <span className="truncate text-xs text-secondary">
+        <span className="max-w-full truncate text-xs text-secondary">
           {details.join(" · ")}
         </span>
       ) : null}
