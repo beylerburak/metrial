@@ -188,6 +188,11 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to set up a d
 environment, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security
 issues privately as described in [SECURITY.md](SECURITY.md).
 
+## Who makes it
+
+metrial is made by Burak Beyler ([@burakbeyler](https://x.com/burakbeyler) on X), founder of Beyler and
+Brandelo, and backed by [BEYLER LLC](https://beyler.co).
+
 ## License
 
 metrial is licensed under the [GNU Affero General Public License v3.0](LICENSE). Commercial
