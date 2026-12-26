@@ -37,6 +37,7 @@ pub mod notifications;
 pub mod observability;
 pub mod php;
 pub mod plans;
+pub mod schema;
 pub mod scoped;
 mod secret;
 pub mod security;
@@ -53,6 +54,7 @@ pub mod subscriptions;
 pub mod terminal;
 pub mod tiers;
 pub mod tokens;
+pub mod updates;
 pub mod users;
 
 use std::future::Future;

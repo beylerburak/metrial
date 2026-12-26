@@ -24,6 +24,10 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial upgrade --file <path> [--sha256 <hex>]   (root, system mode)
        metrial upgrade --url <https URL> --sha256 <hex>
        metrial upgrade --rollback
+       metrial upgrade --check                          (new release? with notes: metrial changelog)
+       metrial upgrade --auto-check on|off              (the daily check)
+       metrial upgrade --latest                         (root: install the newest signed release)
+       metrial changelog [version]
        metrial mcp                                   MCP server on stdin/stdout
        metrial logs tail|follow <domain> [--kind access|error|php-error|php-slow|node] [--lines N] [--filter text] [--status 404]
        metrial logs search [--site d] [--status 5xx] [--kind access|error] [--method GET] [--path p] [--range 1h|6h|24h|7d] [--limit 200] [--before cursor] [text...]
@@ -399,6 +403,7 @@ pub enum Command {
     },
     Upgrade {
         request: crate::core::server::upgrade::Request,
+        backup_database: bool,
         json: bool,
     },
     /// Production readiness checks; connects to the database itself.
@@ -432,6 +437,13 @@ pub enum Command {
 /// typed them (id or name) and resolved when running.
 #[derive(Debug, PartialEq)]
 pub enum Op {
+    /// `metrial upgrade --check`: ask for the release list now.
+    UpdateCheck,
+    Changelog {
+        version: Option<String>,
+    },
+    /// `metrial upgrade --auto-check on|off`: the daily check for new releases.
+    UpdateAutoCheck(bool),
     Terminal(String),
     Access {
         subscription: String,
@@ -603,7 +615,10 @@ fn date(a: &mut Args, flag: &str) -> Result<Option<NaiveDate>, String> {
 
 fn parse_op(a: &mut Args) -> Result<Op, String> {
     let noun = a.required("noun")?;
-    // The one command without a verb.
+    // The commands without a verb.
+    if noun == "changelog" {
+        return Ok(Op::Changelog { version: a.next() });
+    }
     if noun == "attention" {
         return Ok(Op::Server(server::ServerOp::Attention));
     }

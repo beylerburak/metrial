@@ -44,6 +44,7 @@ impl Payload {
             "backup_plan.failed" => "Server backup failed",
             "monitor.firing" => "Alert firing",
             "monitor.resolved" => "Alert resolved",
+            "system.update_available" => "Update available",
             other => other,
         }
         .to_string()

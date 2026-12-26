@@ -54,11 +54,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cargo build --release --locked
       - name: Package
-        run: scripts/package.sh "$VERSION" "${{ matrix.arch }}" target/release/metrial release
+        run: |
+          scripts/package.sh "$VERSION" "${{ matrix.arch }}" target/release/metrial release
+          # The bare binary: what an installed panel downloads when it updates itself.
+          install -m 755 target/release/metrial "release/metrial-$VERSION-${{ matrix.arch }}-linux"
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.arch }}
-          path: release/*.tar.gz
+          path: release/metrial-*
           if-no-files-found: error
 
   publish:
@@ -81,29 +84,88 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: release
+      # v1.2.3-rc.1 and the like are pre-releases: not the "latest" release that get.sh
+      # installs, and never offered to installed panels (no releases.json).
+      - name: Release notes
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          case "$version" in
+            *-*) echo "Pre-release for testing." > notes.md ;;
+            # Fails when the tagged version has no dated section in CHANGELOG.md.
+            *) python3 -I scripts/release-manifest.py notes --version "$version" > notes.md ;;
+          esac
       - name: Checksums and get.sh
         run: |
           version=${GITHUB_REF_NAME#v}
           cp scripts/get.sh release/
           cd release
-          # Both names spelled out: a missing architecture fails the release.
-          sha256sum "metrial-$version-x86_64-linux.tar.gz" "metrial-$version-aarch64-linux.tar.gz" > SHA256SUMS
+          # Every name spelled out: a missing architecture fails the release.
+          sha256sum "metrial-$version-x86_64-linux.tar.gz" "metrial-$version-aarch64-linux.tar.gz" \
+            "metrial-$version-x86_64-linux" "metrial-$version-aarch64-linux" > SHA256SUMS
+      - name: Build the release list
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          python3 -I scripts/release-manifest.py build --version "${GITHUB_REF_NAME#v}" \
+            --binaries release --out release/releases.json
+      - name: Sign the release list
+        if: ${{ !contains(github.ref_name, '-') }}
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::the secret RELEASE_SIGNING_KEY is not set"
+            exit 1
+          fi
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in release/releases.json |
+            base64 -w0 > release/releases.json.sig
+      # Against the keys in this source, so a wrong secret cannot publish a list no panel accepts.
+      - name: Verify the release list
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          python3 -I scripts/release-manifest.py verify \
+            --manifest release/releases.json --signature release/releases.json.sig
       - name: Attest build provenance
         # Not available to private repositories on every plan.
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
-            release/*.tar.gz
+            release/metrial-*
             release/get.sh
-      - name: Publish release assets
-        uses: softprops/action-gh-release@v3
-        with:
-          # v1.2.3-rc.1 and the like: not the "latest" release that get.sh installs.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          fail_on_unmatched_files: true
-          files: |
-            release/metrial-*-x86_64-linux.tar.gz
-            release/metrial-*-aarch64-linux.tar.gz
+      # A draft until every asset is up, so "latest" never points at half a release.
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          assets=(
+            "release/metrial-$version-x86_64-linux.tar.gz"
+            "release/metrial-$version-aarch64-linux.tar.gz"
+            "release/metrial-$version-x86_64-linux"
+            "release/metrial-$version-aarch64-linux"
             release/SHA256SUMS
             release/get.sh
+          )
+          kind=()
+          case "$version" in
+            *-*) kind=(--prerelease) ;;
+            *) assets+=(release/releases.json release/releases.json.sig) ;;
+          esac
+          # A draft left by a failed run is replaced; a published release is never overwritten.
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::release $TAG is already published"
+              exit 1
+            fi
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "$TAG" --notes-file notes.md "${kind[@]}" "${assets[@]}"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

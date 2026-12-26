@@ -38,6 +38,7 @@ mod stacks;
 mod stream;
 mod subscriptions;
 mod tokens;
+mod updates;
 mod users;
 
 use axum::{
@@ -392,6 +393,9 @@ pub fn router() -> Router<AppState> {
         .route("/notifications", get(notifications::list))
         .route("/notifications/read", post(notifications::mark_all_read))
         .route("/notifications/{id}/read", post(notifications::mark_read))
+        .route("/updates", get(updates::show).put(updates::update))
+        .route("/updates/check", post(updates::check))
+        .route("/updates/install", post(updates::install))
         .route("/settings", get(settings::show).put(settings::update))
         .route("/settings/smtp-test", post(settings::smtp_test))
         .route("/settings/network", get(settings::network))

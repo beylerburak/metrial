@@ -62,20 +62,39 @@ Set `METRIAL_SECURE_COOKIE=1` when serving over HTTPS. The panel listens on `MET
 
 ## Cutting a release
 
-1. Set `version` in `Cargo.toml` (`cargo check` updates `Cargo.lock`) and move the
-   `CHANGELOG.md` "Unreleased" entries under that version.
-2. Run `scripts/test-get.sh` (needs docker).
-3. Once that is on `main`, tag it and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+1. Set `version` in `Cargo.toml` (`cargo check` updates `Cargo.lock`).
+2. In `CHANGELOG.md` move the "Unreleased" entries under `## [x.y.z] - YYYY-MM-DD` with that
+   version and date, leaving an empty `## [Unreleased]`. Installed panels show this text, so
+   write it for people who run a server. `cargo test` fails without the section.
+3. Migrations since the last release must leave that release working on the migrated database
+   (add, never drop, rename or tighten), so a failed upgrade can be rolled back
+   (`src/core/schema.rs` tests it).
+4. Run `scripts/test-get.sh` and, for a release that touches the upgrade path,
+   `scripts/e2e-server.sh --only 'site updates'` (both need docker).
+5. Once that is on `main`, tag it and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
-`.github/workflows/release.yml` builds x86_64 and aarch64 in `rust:1-bookworm`, stops if the tag
-and `Cargo.toml` disagree, and publishes both archives, one `SHA256SUMS` and `get.sh`. A tag with
-a hyphen (`v0.2.0-rc.1`, with the same version in `Cargo.toml`) is a prerelease: it is not the
-"latest" release, so install it with `get.sh --version 0.2.0-rc.1`. Before the first regular
-release there is no "latest" at all; fetch `get.sh` from the prerelease's own download URL.
+`.github/workflows/release.yml` builds x86_64 and aarch64 in `rust:1-bookworm` and stops if the
+tag and `Cargo.toml` disagree or the version has no dated changelog section. It publishes both
+archives, both bare programs (what `metrial upgrade` downloads), one `SHA256SUMS`, `get.sh`, and
+`releases.json` with its signature. The release is a draft until every file is uploaded, and its
+text is that version's changelog section. Release versions in order: the list only ever moves
+forward, and a panel that has seen a release ignores a list that is older.
+
+**Signing.** The repository secret `RELEASE_SIGNING_KEY` holds the Ed25519 private key in PEM
+(`openssl genpkey -algorithm ed25519`); its public half, and a spare's, are `PUBLIC_KEYS` in
+`src/core/updates/manifest.rs`. The workflow refuses to publish a list those keys do not verify
+(`scripts/release-manifest.py verify`). Keep the spare's private key offline. To replace a key:
+release a version that carries the new public key, signed with the other one. If the signing key
+leaks, do that at once with the spare.
+
+A tag with a hyphen (`v0.2.0-rc.1`, with the same version in `Cargo.toml`) is a prerelease: it
+is not the "latest" release, has no `releases.json` and is never offered to installed panels.
+Install it with `get.sh --version 0.2.0-rc.1`. Before the first regular release there is no
+"latest" at all; fetch `get.sh` from the prerelease's own download URL.
 
 To try the builds without releasing, run the workflow by hand (Actions → Release → "Run
 workflow", or `gh workflow run release.yml --ref <branch>`): it builds and packages both
-architectures with the version in `Cargo.toml`, keeps the archives as workflow artifacts and
+architectures with the version in `Cargo.toml`, keeps the files as workflow artifacts and
 publishes nothing. GitHub offers the button once the workflow is on the default branch.
 
 `scripts/package.sh` lists what goes into an archive: add new runtime files of `install.sh`

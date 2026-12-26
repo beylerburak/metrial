@@ -99,7 +99,12 @@ async fn main() {
         }
         return;
     }
-    let _ = dotenvy::dotenv();
+    // `.env` is a development convenience. Root never reads it: the file found from the current
+    // directory may be a customer's, and the environment decides what `upgrade` trusts.
+    // SAFETY: geteuid has no arguments and just reads the process identity.
+    if unsafe { libc::geteuid() } != 0 {
+        let _ = dotenvy::dotenv();
+    }
 
     // Disaster recovery on a fresh install: replaces the panel database before anything opens it.
     if raw.get(1).is_some_and(|s| s == "restore-panel") {
@@ -111,6 +116,17 @@ async fn main() {
                 std::process::exit(2);
             }
         }
+    }
+
+    // The panel's "install update", in its own transient unit (core::updates::apply).
+    if raw
+        .get(1)
+        .is_some_and(|s| s == core::updates::apply::APPLY_COMMAND)
+    {
+        if !cli::update_apply(&raw[2..]).await {
+            std::process::exit(1);
+        }
+        return;
     }
 
     // The root half of the panel: database-free, see privsep::server.
@@ -148,8 +164,12 @@ async fn main() {
             }
             return;
         }
-        cli::Command::Upgrade { request, json } => {
-            if !cli::upgrade(request, json).await {
+        cli::Command::Upgrade {
+            request,
+            backup_database,
+            json,
+        } => {
+            if !cli::upgrade(request, backup_database, json).await {
                 std::process::exit(1);
             }
             return;
@@ -198,7 +218,7 @@ async fn main() {
         .connect(&database_url)
         .await
         .expect("cannot connect to postgres");
-    sqlx::migrate!().run(&db).await.expect("migration failed");
+    core::schema::migrate(&db).await.expect("migration failed");
     if let Err(e) = core::crypto::init(&db).await {
         eprintln!("error: secret key: {e}");
         std::process::exit(1);
@@ -302,6 +322,8 @@ async fn serve(core: Core) {
     core::domains::start_replacement(&core);
     // Keeps the stored DNS state and disk measurements the attention list reads fresh.
     core::subscriptions::health::spawn_refresh_ticker(&core);
+    // Records finished updates; on a server also looks for new releases daily.
+    core::updates::spawn_ticker(&core);
     core::cloudflare::start(&core);
 
     // Panel-managed database accounts: bring them to the connection limit stored per database.
