@@ -688,6 +688,7 @@ async fn load_state(core: &Core, conn: &mut PgConnection) -> CoreResult<MailStat
         legacy_auth: legacy_auth.as_deref() == Some("on"),
         spam: Some(spam_defaults),
         system: system::load(core, conn).await?,
+        senders: Some(system::sender_owners(core, conn).await?),
     })
 }
 
@@ -859,9 +860,9 @@ pub(crate) async fn refresh_tls(core: &Core) {
     refresh(core, "certificates").await
 }
 
-/// After a subscription was created or removed: the server's own mail (`local_senders`, which
-/// lets each subscription's Linux user send as its domains) follows at once, not on the next
-/// mail change. Best effort (logged).
+/// After a subscription or domain was created or removed, or a subscription changed its
+/// customer: who may send as what (`local_senders`, the sender guard's owners) follows at once,
+/// not on the next mail change. Best effort (logged).
 pub(crate) async fn refresh_senders(core: &Core) {
     refresh(core, "local senders").await
 }

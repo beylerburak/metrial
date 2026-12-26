@@ -26,6 +26,11 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
                 ctx.mail.enabled,
                 ctx.mail.spam,
             ));
+            checks.extend(crate::hosting::mail::sender::doctor(
+                ctx.mail.enabled,
+                ctx.mail.spam,
+            ));
+            checks.extend(crate::hosting::mail::perms::doctor(&ctx.mail));
             checks.extend(crate::hosting::mail::tls_doctor(&ctx.mail));
             checks.extend(crate::hosting::webmail_units::doctor());
             Done::value(&checks)

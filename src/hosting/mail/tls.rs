@@ -97,7 +97,7 @@ pub(super) fn sync(
         }
     }
     let dovecot = render::dovecot_sni(&sni, &dir, cfg.dovecot)?;
-    if write_file(&cfg.dir.join("dovecot-sni.conf"), &dovecot, 0o644)? {
+    if super::perms::write(cfg, "dovecot-sni.conf", &dovecot)? {
         changed = true;
     }
     let postfix = render::postfix_sni(&sni, &dir)?;

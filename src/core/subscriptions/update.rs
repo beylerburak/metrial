@@ -239,6 +239,9 @@ async fn apply(
     }
     crate::core::shell_access::sync(core, &mut tx, id).await?;
     tx.commit().await?;
+    if customer_id != cur.customer_id {
+        crate::core::mail::refresh_senders(core).await;
+    }
     find(core, id).await
 }
 
