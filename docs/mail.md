@@ -554,6 +554,40 @@ own domains (`postdrop` refuses others: "not allowed to send mail as ..."); syst
 `vmail` for Sieve redirects) keep any sender. SMTP from 127.0.0.1 without a login (`permit_mynetworks`)
 is not covered by this; it is rate-limited like `sendmail`.
 
+### Who may send as a domain
+
+Every domain hosted here is signed by OpenDKIM and passes SPF, so the server itself must stop one
+customer from sending as another customer's domain. The panel renders the owner of every hosted
+domain and subscription user into `spam/policy.json` (`senders`) and writes the rspamd rule
+`spam/sender.lua`, loaded from `/etc/rspamd/rspamd.local.lua` (the panel adds the line itself, so
+existing servers get it with the new binary). For mail submitted on this server it compares every
+domain named in `From`, `Sender` and the envelope sender with the submitter:
+
+- a logged-in mailbox: the customer of the login's domain;
+- `sendmail` / PHP `mail()`: the owner of the envelope sender (`local_senders` above already limits a
+  site's Linux user to its own domains);
+- SMTP without a login from this machine: the Linux user that owns the client's socket (a rootless
+  container's user counts as its subscription).
+
+A domain of another customer is refused (`5.7.1 Sending as <domain> is not allowed`); domains of the
+same customer, the server's own host name and domains not hosted here are not restricted, and mail
+from other servers is not looked at. Subscriptions without a customer belong to the platform (one
+owner). A local client that closes its connection before the answer gets a temporary refusal. The
+owners follow at once when a subscription or domain is created, removed or moved to another
+customer. `metrial doctor` checks `mail.sender_guard` (the rule is loaded) and
+`mail.sender_guard.sendmail` (`local_login_sender_maps` is set; older installs: run the installer
+again with `--mail`). Without rspamd (`--no-spam`) there is no guard and doctor warns.
+
+### Who may read the mail files
+
+Customers' shells can enter the mail directory, so every rendered file with addresses, forwards,
+auto-replies, logins or domain lists is readable only by the daemon that opens it: Postfix maps
+`root:postfix 0640` (`local_senders`: `root:postdrop`, which `sendmail` needs), Dovecot files
+`root:dovecot`, DKIM tables `root:opendkim`, Sieve scripts `root:vmail` in `2750` folders, spam
+files `root:_rspamd`, relay passwords and the SNI map root only. The panel sets this on every mail
+change and at start, also for files an older release left readable; `metrial doctor` checks
+`mail.files`.
+
 ## Spam filtering
 
 Mail moving here from Plesk is typically filtered by SpamAssassin, so a filter is needed to keep customers from being

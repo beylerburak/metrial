@@ -303,6 +303,7 @@ async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreR
     .await?;
     apply_confs(core, vec![c]).await?;
     tx.commit().await?;
+    crate::core::mail::refresh_senders(core).await;
     get(core, row.id).await
 }
 
@@ -364,6 +365,7 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveDomain) -> CoreResult
     })
     .await?;
     tx.commit().await?;
+    crate::core::mail::refresh_senders(core).await;
     Ok(d)
 }
 

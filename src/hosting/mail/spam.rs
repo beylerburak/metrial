@@ -35,12 +35,6 @@ pub const MAX_LIST: usize = 200;
 /// Thresholds are between these (rspamd scores; GTUBE scores 1000).
 pub const MIN_SCORE: f64 = 0.5;
 pub const MAX_SCORE: f64 = 999.0;
-/// Files rendered under the mail directory (owner `root:_rspamd`, 0640).
-pub const FILES: [&str; 3] = [
-    "spam/policy.json",
-    "spam/actions.conf",
-    "spam/greylist.conf",
-];
 
 /// What happens to spam below the reject score.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,11 +280,15 @@ pub fn render(state: &MailState, server: &SpamDefaults) -> io::Result<Vec<(&'sta
         }
     }
     let srv = effective(server, None, None);
-    let policy = serde_json::json!({
+    let mut policy = serde_json::json!({
         "server": PolicyEntry::from(&srv),
         "domains": domains.iter().map(|(k, v)| (k.clone(), PolicyEntry::from(v))).collect::<BTreeMap<_, _>>(),
         "mailboxes": mailboxes.iter().map(|(k, v)| (k.clone(), PolicyEntry::from(v))).collect::<BTreeMap<_, _>>(),
     });
+    if let Some(owners) = &state.senders {
+        owners.check()?;
+        policy["senders"] = serde_json::to_value(owners).map_err(io::Error::other)?;
+    }
     let policy = serde_json::to_string_pretty(&policy).map_err(io::Error::other)? + "\n";
     Ok(vec![
         ("spam/policy.json", policy),
@@ -808,6 +806,19 @@ mod tests {
         let files = render(&state, &SpamDefaults::default()).unwrap();
         let policy: serde_json::Value = serde_json::from_str(&files[0].1).unwrap();
         assert_eq!(policy["server"]["reject"], 15.0);
+        assert!(policy.get("senders").is_none());
+        let owned = MailState {
+            senders: Some(super::super::sender::SenderOwners {
+                host: "mail.example.com".into(),
+                domains: BTreeMap::from([("a.test".into(), 4)]),
+                users: BTreeMap::from([("m2".into(), 4)]),
+            }),
+            ..state.clone()
+        };
+        let with: serde_json::Value =
+            serde_json::from_str(&render(&owned, &SpamDefaults::default()).unwrap()[0].1).unwrap();
+        assert_eq!(with["senders"]["domains"]["a.test"], 4);
+        assert_eq!(with["senders"]["users"]["m2"], 4);
         assert_eq!(policy["domains"]["a.test"]["junk"], 7.0);
         assert!(policy["mailboxes"]["info@a.test"].get("reject").is_none());
         assert_eq!(policy["mailboxes"]["info@a.test"]["deny"][0], "spam@x.test");

@@ -10,6 +10,15 @@ who run a server.
 
 ## [Unreleased]
 
+### Security
+
+- A customer can no longer send mail as another customer's domain from this server (a site, a
+  mailbox or a program on the server). Mail using another customer's domain is refused; your own
+  domains, the server's name and outside domains work as before. `metrial doctor` shows whether the
+  guard is on (`mail.sender_guard`); it needs the spam filter (rspamd).
+- Mail files with addresses, forwards and auto-replies are no longer readable by other customers'
+  sites; the panel fixes the permissions of existing files when it starts.
+
 ### Fixed
 
 - The installer no longer runs three commands named in comments of the files it writes. This printed

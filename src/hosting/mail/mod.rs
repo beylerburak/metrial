@@ -8,9 +8,11 @@ mod dkim;
 mod dovecot;
 mod import;
 pub mod legacy;
+pub mod perms;
 pub mod relay;
 pub mod remote;
 pub mod render;
+pub mod sender;
 pub mod spam;
 pub mod staged;
 pub mod sync;
@@ -21,7 +23,6 @@ pub mod validate;
 use std::{
     collections::BTreeSet,
     fs, io,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 
@@ -161,6 +162,9 @@ pub struct MailState {
     /// `None` renders only `localhost` as local.
     #[serde(default)]
     pub system: Option<system::SystemMail>,
+    /// Who owns which domain and subscription user ([`sender`]); `None` restricts nobody.
+    #[serde(default)]
+    pub senders: Option<sender::SenderOwners>,
 }
 
 /// What a mailbox's mail clients already know: the folder layout and POP3 ids.
@@ -296,9 +300,6 @@ const HASH_MAPS: [&str; 13] = [
     "local_senders",
 ];
 
-/// Files that hold secrets (root only; Postfix opens them before dropping privileges).
-const SECRET_FILES: [&str; 1] = ["relay_passwd"];
-
 /// Files of the remote domains: a change reloads Postfix (the regexp map is read once per
 /// process) and Dovecot (the `passdb imap` include) and flushes the queue (mail held during a
 /// final sync goes out).
@@ -316,9 +317,6 @@ const REMOTE_FILES: [&str; 11] = [
     "dovecot-remote.conf",
 ];
 
-/// Dovecot passwd-files (`root:dovecot 0640`): logins, and the CRAM-MD5 / DIGEST-MD5 hashes.
-const PASSWD_FILES: [&str; 3] = ["passwd", "passwd-cram", "passwd-digest"];
-
 /// What [`apply`] changed (for tests and logs).
 #[derive(Debug, Default, PartialEq)]
 pub struct Applied {
@@ -330,32 +328,25 @@ pub struct Applied {
 pub fn apply(cfg: &MailConfig, state: &MailState, tls: &[TlsSource]) -> io::Result<Applied> {
     let mut applied = Applied::default();
     fs::create_dir_all(&cfg.dir)?;
+    // Files an older release left readable by everyone, before anything else.
+    perms::secure(cfg)?;
     let mut files = render::render(state, &cfg.key_dir(), cfg.dovecot)?;
     let spam_defaults = state.spam.as_ref().filter(|_| cfg.spam);
     if let Some(server) = spam_defaults {
         files.extend(spam::render(state, &spam::usable(server, cfg.enabled))?);
+        files.insert(sender::RULE, sender::rule(&cfg.dir)?);
     }
     let mut dkim_changed = false;
     let mut spam_changed = false;
     let (mut remote_changed, mut dovecot_conf_changed) = (false, false);
     for (name, contents) in &files {
         let path = cfg.dir.join(name);
-        let mode = match *name {
-            n if PASSWD_FILES.contains(&n) => 0o640,
-            n if spam::FILES.contains(&n) => 0o640,
-            n if SECRET_FILES.contains(&n) => 0o600,
-            _ => 0o644,
-        };
-        if !write_file(&path, contents, mode)? {
+        if !perms::write(cfg, name, contents)? {
             continue;
         }
         applied.files.push(name.to_string());
-        if PASSWD_FILES.contains(name) {
-            owner(cfg, &path, "root:dovecot")?;
-        }
-        if spam::FILES.contains(name) {
-            owner(cfg, &path, "root:_rspamd")?;
-            // The rule re-reads policy.json by itself; the thresholds need a reload.
+        if name.starts_with("spam/") {
+            // The rules re-read policy.json by themselves; thresholds and code need a reload.
             spam_changed |= *name != "spam/policy.json";
         }
         if ALIAS_MAPS.contains(name) {
@@ -363,10 +354,6 @@ pub fn apply(cfg: &MailConfig, state: &MailState, tls: &[TlsSource]) -> io::Resu
         }
         if HASH_MAPS.contains(name) {
             run(cfg, "postmap", &[&format!("hash:{}", path.display())])?;
-            if SECRET_FILES.contains(name) && cfg.enabled {
-                let db = cfg.dir.join(format!("{name}.db"));
-                fs::set_permissions(&db, fs::Permissions::from_mode(0o600))?;
-            }
         }
         dkim_changed |= name.starts_with("dkim-");
         remote_changed |= REMOTE_FILES.contains(name);
@@ -374,6 +361,11 @@ pub fn apply(cfg: &MailConfig, state: &MailState, tls: &[TlsSource]) -> io::Resu
     }
     sync_sieve(cfg, state, &mut applied)?;
     let tls_changed = tls::sync(cfg, tls, &mut applied)?;
+    // The maps postmap built.
+    perms::secure(cfg)?;
+    if spam_defaults.is_some() {
+        spam_changed |= sender::install(cfg)?;
+    }
     if dkim_changed {
         run(cfg, "systemctl", &["reload-or-restart", "opendkim"])?;
     }
@@ -445,7 +437,7 @@ fn sync_sieve(cfg: &MailConfig, state: &MailState, applied: &mut Applied) -> io:
             else {
                 continue;
             };
-            if write_file(&path, &script, 0o644)? {
+            if perms::write(cfg, &format!("sieve/{}/{}.sieve", d.name, m.local), &script)? {
                 applied
                     .files
                     .push(format!("sieve/{}/{}.sieve", d.name, m.local));
@@ -712,3 +704,4 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 }
+

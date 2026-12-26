@@ -13,6 +13,7 @@ use super::{
 use crate::core::{Core, CoreResult, network};
 use crate::hosting::mail::{
     Dkim,
+    sender::SenderOwners,
     system::{LocalSender, SystemMail, valid_user},
     validate::valid_target,
 };
@@ -112,6 +113,29 @@ async fn local_senders(conn: &mut PgConnection) -> CoreResult<Vec<LocalSender>> 
                 .collect(),
         })
         .collect())
+}
+
+/// Who owns every hosted domain and subscription user (`0`: the platform), for the sender guard.
+pub(crate) async fn sender_owners(core: &Core, conn: &mut PgConnection) -> CoreResult<SenderOwners> {
+    let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT COALESCE(s.customer_id, 0), s.sys_user, lower(d.name)
+         FROM subscriptions s LEFT JOIN domains d ON d.subscription_id = s.id",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut owners = SenderOwners {
+        host: network::mail_hostname(core).await.unwrap_or_default(),
+        ..Default::default()
+    };
+    for (customer, user, domain) in rows {
+        if valid_user(&user) {
+            owners.users.insert(user, customer);
+        }
+        if let Some(d) = domain.filter(|d| crate::hosting::valid_domain(d)) {
+            owners.domains.insert(d, customer);
+        }
+    }
+    Ok(owners)
 }
 
 /// The server mail part of the mail state (`None` without a fully qualified host name). Makes
