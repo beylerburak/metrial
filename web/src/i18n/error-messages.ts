@@ -183,6 +183,10 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     unauthorized: "Your session has expired. Sign in again.",
     invalid_credentials: "Wrong email or password.",
     forbidden: "You don't have access to this.",
+    trusted_admin_only:
+      "Only an admin can do this on a trusted subscription: its containers may run as root.",
+    trusted_confirm_required:
+      "Confirm what stays in place before making the subscription trusted.",
     // Setup wizard and panel settings.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],
@@ -448,6 +452,10 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     unauthorized: "Oturumun sona erdi, tekrar giriş yap.",
     invalid_credentials: "E-posta ya da parola yanlış.",
     forbidden: "Buna erişimin yok.",
+    trusted_admin_only:
+      "Güvenilir abonelikte bunu yalnız yönetici yapabilir: konteynerleri root olarak çalışabilir.",
+    trusted_confirm_required:
+      "Aboneliği güvenilir yapmadan önce yerinde kalanları onayla.",
     // Kurulum sihirbazı ve panel ayarları.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],

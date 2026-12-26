@@ -23,3 +23,11 @@ export function useIsOperator(): boolean {
   const role = useRole()
   return role === "admin" || role === "staff"
 }
+
+/**
+ * True for staff on a `trusted` subscription (its containers may run as root): only admins
+ * write there, staff see status.
+ */
+export function useTrustedReadOnly(effectiveTier: string | undefined): boolean {
+  return useRole() === "staff" && effectiveTier === "trusted"
+}

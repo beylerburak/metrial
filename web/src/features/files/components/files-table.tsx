@@ -33,6 +33,8 @@ type FilesTableProps = {
   compact?: boolean
   /** Name of the file open in the editor, highlighted. */
   active?: string | null
+  /** No row menu: the listing only. */
+  readOnly?: boolean
 }
 
 // Table header and cells (docs/ui.md "Table"), sticky inside the pane.
@@ -48,6 +50,7 @@ export function FilesTable({
   onAction,
   compact = false,
   active = null,
+  readOnly = false,
 }: FilesTableProps) {
   const t = useMessages(filesMessages)
   const locale = INTL_LOCALES[useLocale()]
@@ -223,38 +226,42 @@ export function FilesTable({
                     className={cn(cell, "py-0 pr-3 text-right")}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <DropdownMenu
-                      onOpenChange={(open) => open && selection.focus(index)}
-                    >
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-2xs"
-                          aria-label={t.rowActions(entry.name)}
-                        >
-                          <EllipsisIcon />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">
-                        <EntryMenuItems
-                          kind="dropdown"
-                          targets={targetsFor(entry)}
-                          onAction={(action) =>
-                            onAction(action, targetsFor(entry))
-                          }
-                        />
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {readOnly ? null : (
+                      <DropdownMenu
+                        onOpenChange={(open) => open && selection.focus(index)}
+                      >
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-2xs"
+                            aria-label={t.rowActions(entry.name)}
+                          >
+                            <EllipsisIcon />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <EntryMenuItems
+                            kind="dropdown"
+                            targets={targetsFor(entry)}
+                            onAction={(action) =>
+                              onAction(action, targetsFor(entry))
+                            }
+                          />
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </td>
                 </tr>
               </ContextMenuTrigger>
-              <ContextMenuContent className="w-48">
-                <EntryMenuItems
-                  kind="context"
-                  targets={targetsFor(entry)}
-                  onAction={(action) => onAction(action, targetsFor(entry))}
-                />
-              </ContextMenuContent>
+              {readOnly ? null : (
+                <ContextMenuContent className="w-48">
+                  <EntryMenuItems
+                    kind="context"
+                    targets={targetsFor(entry)}
+                    onAction={(action) => onAction(action, targetsFor(entry))}
+                  />
+                </ContextMenuContent>
+              )}
             </ContextMenu>
           )
         })}

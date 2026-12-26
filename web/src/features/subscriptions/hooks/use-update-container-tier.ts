@@ -10,8 +10,15 @@ export function useUpdateContainerTier() {
   const { containerTier: t } = useMessages(subscriptionsMessages)
 
   return useRecordMutation({
-    mutationFn: ({ id, tier }: { id: number; tier: ContainerTierChoice }) =>
-      updateSubscriptionContainerTier(id, tier),
+    mutationFn: ({
+      id,
+      tier,
+      confirm,
+    }: {
+      id: number
+      tier: ContainerTierChoice
+      confirm: boolean
+    }) => updateSubscriptionContainerTier(id, tier, confirm),
     invalidate: [[]],
     successMessage: (subscription) => t.saved(subscription.domain),
   })

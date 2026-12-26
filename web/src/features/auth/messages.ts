@@ -3,6 +3,7 @@ import { defineMessages } from "@/i18n"
 export const authMessages = defineMessages({
   en: {
     title: "Welcome back",
+    trustedReadOnly: "Only admins can change a trusted subscription.",
     showPassword: "Show password",
     hidePassword: "Hide password",
     forgot: "Forgot your password? Ask your hosting provider for a reset link.",
@@ -97,6 +98,7 @@ export const authMessages = defineMessages({
     },
   },
   tr: {
+    trustedReadOnly: "Güvenilir aboneliği yalnız yöneticiler değiştirebilir.",
     title: "Tekrar hoş geldin",
     forgot:
       "Şifreni mi unuttun? Hosting sağlayıcından sıfırlama bağlantısı iste.",

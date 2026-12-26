@@ -71,6 +71,8 @@ type FilesBrowserProps = {
   compact?: boolean
   /** Path of the file open in the editor (highlighted when it is in this folder). */
   activeFile?: string | null
+  /** No writing and no downloading: the listing only. */
+  readOnly?: boolean
 }
 
 /**
@@ -84,6 +86,7 @@ export function FilesBrowser({
   onEdit,
   compact = false,
   activeFile = null,
+  readOnly = false,
 }: FilesBrowserProps) {
   const t = useMessages(filesMessages)
   const locale = INTL_LOCALES[useLocale()]
@@ -189,6 +192,7 @@ export function FilesBrowser({
     event.preventDefault()
     dragDepth.current = 0
     setDragging(false)
+    if (readOnly) return
     // Folders keep their structure; the items are read before the first await.
     void droppedFiles(event.dataTransfer.items).then(
       async ({ files, folders }) => {
@@ -207,6 +211,7 @@ export function FilesBrowser({
     } else if (event.key === "Escape") {
       selection.clear()
     } else if (
+      !readOnly &&
       (event.key === "Delete" || event.key === "Backspace") &&
       selectedEntries.length
     ) {
@@ -263,54 +268,60 @@ export function FilesBrowser({
             <span className="mr-1 text-sm font-medium tabular-nums">
               {t.toolbar.selected(selectedEntries.length)}
             </span>
-            <Button
-              aria-label={t.toolbar.download}
-              title={compact ? t.toolbar.download : undefined}
-              variant="outline"
-              size={compact ? "icon-xs" : "xs"}
-              onClick={() => download(selectedEntries)}
-            >
-              <DownloadIcon />
-              {compact ? null : t.toolbar.download}
-            </Button>
-            <Button
-              aria-label={t.toolbar.archive}
-              title={compact ? t.toolbar.archive : undefined}
-              variant="outline"
-              size={compact ? "icon-xs" : "xs"}
-              onClick={() =>
-                openDialog({ type: "archive", targets: selectedEntries })
-              }
-            >
-              <ArchiveIcon />
-              {compact ? null : t.toolbar.archive}
-            </Button>
-            {canExtract && single ? (
-              <Button
-                aria-label={t.toolbar.extract}
-                title={compact ? t.toolbar.extract : undefined}
-                variant="outline"
-                size={compact ? "icon-xs" : "xs"}
-                onClick={() => openDialog({ type: "extract", entry: single })}
-              >
-                <PackageOpenIcon />
-                {compact ? null : t.toolbar.extract}
-              </Button>
-            ) : null}
-            <Button
-              aria-label={t.toolbar.delete}
-              title={compact ? t.toolbar.delete : undefined}
-              variant="destructive"
-              size={compact ? "icon-xs" : "xs"}
-              onClick={() =>
-                openDialog({ type: "delete", targets: selectedEntries })
-              }
-            >
-              <Trash2Icon />
-              {compact ? null : t.toolbar.delete}
-            </Button>
+            {readOnly ? null : (
+              <>
+                <Button
+                  aria-label={t.toolbar.download}
+                  title={compact ? t.toolbar.download : undefined}
+                  variant="outline"
+                  size={compact ? "icon-xs" : "xs"}
+                  onClick={() => download(selectedEntries)}
+                >
+                  <DownloadIcon />
+                  {compact ? null : t.toolbar.download}
+                </Button>
+                <Button
+                  aria-label={t.toolbar.archive}
+                  title={compact ? t.toolbar.archive : undefined}
+                  variant="outline"
+                  size={compact ? "icon-xs" : "xs"}
+                  onClick={() =>
+                    openDialog({ type: "archive", targets: selectedEntries })
+                  }
+                >
+                  <ArchiveIcon />
+                  {compact ? null : t.toolbar.archive}
+                </Button>
+                {canExtract && single ? (
+                  <Button
+                    aria-label={t.toolbar.extract}
+                    title={compact ? t.toolbar.extract : undefined}
+                    variant="outline"
+                    size={compact ? "icon-xs" : "xs"}
+                    onClick={() =>
+                      openDialog({ type: "extract", entry: single })
+                    }
+                  >
+                    <PackageOpenIcon />
+                    {compact ? null : t.toolbar.extract}
+                  </Button>
+                ) : null}
+                <Button
+                  aria-label={t.toolbar.delete}
+                  title={compact ? t.toolbar.delete : undefined}
+                  variant="destructive"
+                  size={compact ? "icon-xs" : "xs"}
+                  onClick={() =>
+                    openDialog({ type: "delete", targets: selectedEntries })
+                  }
+                >
+                  <Trash2Icon />
+                  {compact ? null : t.toolbar.delete}
+                </Button>
+              </>
+            )}
           </>
-        ) : (
+        ) : readOnly ? null : (
           <>
             <Button
               aria-label={t.toolbar.upload}
@@ -386,6 +397,7 @@ export function FilesBrowser({
                     onParent={() => navigate(parentPath(path))}
                     onOpen={open}
                     onAction={act}
+                    readOnly={readOnly}
                   />
                 ) : null}
                 <EmptyState
@@ -394,10 +406,12 @@ export function FilesBrowser({
                   title={t.empty.title}
                   description={t.empty.description}
                   action={
-                    <Button onClick={() => fileInput.current?.click()}>
-                      <UploadIcon />
-                      {t.toolbar.upload}
-                    </Button>
+                    readOnly ? undefined : (
+                      <Button onClick={() => fileInput.current?.click()}>
+                        <UploadIcon />
+                        {t.toolbar.upload}
+                      </Button>
+                    )
                   }
                 />
               </>
@@ -408,6 +422,7 @@ export function FilesBrowser({
                 onParent={path ? () => navigate(parentPath(path)) : undefined}
                 onOpen={open}
                 onAction={act}
+                readOnly={readOnly}
                 compact={compact}
                 active={
                   activeFile && parentPath(activeFile) === path

@@ -23,7 +23,12 @@ export const textFileQueryKey = (subscriptionId: number, path: string) =>
   ["files", subscriptionId, "text", path] as const
 
 /** The bits of the subscription the file manager pages show. */
-export type SubscriptionHeader = { id: number; domain: string; status: string }
+export type SubscriptionHeader = {
+  id: number
+  domain: string
+  status: string
+  container_tier_effective: string
+}
 
 export const subscriptionHeaderQueryKey = (subscriptionId: number) =>
   ["files", subscriptionId, "subscription"] as const
