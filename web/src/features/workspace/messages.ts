@@ -17,6 +17,11 @@ export const workspaceMessages = defineMessages({
       description: "Pages of the panel",
       resize: "Resize sidebar",
     },
+    project: {
+      star: "Star on GitHub",
+      hideStar: "Hide “Star on GitHub”",
+      report: "Report a problem",
+    },
     header: {
       notifications: "Notifications",
       notificationsUnread: (n: number) => `Notifications, ${n} unread`,
@@ -143,6 +148,11 @@ export const workspaceMessages = defineMessages({
       title: "Gezinme",
       description: "Panelin sayfaları",
       resize: "Kenar çubuğunun genişliği",
+    },
+    project: {
+      star: "GitHub'da yıldız ver",
+      hideStar: "“GitHub'da yıldız ver” satırını gizle",
+      report: "Sorun bildir",
     },
     header: {
       notifications: "Bildirimler",

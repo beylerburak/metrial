@@ -283,6 +283,9 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - Bottom (`px-3 pt-1 pb-3`): the account row (initials in the icon box, name as label,
   `aria-haspopup="menu"`); its menu opens upward (theme, language, password, two-factor, sessions,
   sign out).
+- Above it, for admins: **Star on GitHub** (`star-row.tsx`, a nav row with the `GithubMark` and an × on
+  hover). It goes away for good, per browser, once opened or closed; the Help menu and Updates keep
+  the link. No star count: the panel never contacts GitHub for it.
 - No record counts next to items.
 - Customers get their own short list (Subscriptions, Activity); see Information architecture.
 

@@ -18,6 +18,9 @@ export const updatesMessages = defineMessages({
     dailyTitle: "Check for new versions daily",
     dailyHelp:
       "Asks metrial.dev once a day. Nothing about this server is sent.",
+    projectTitle: "metrial is free and open source",
+    projectHelp: "A star on GitHub helps other people find it.",
+    star: "Star on GitHub",
     confirmTitle: (version: string) => `Update to ${version}?`,
     confirmText:
       "The panel restarts and is away for about half a minute. Websites, mail and databases keep running. If the new version doesn't start, the current one comes back by itself.",
@@ -46,6 +49,10 @@ export const updatesMessages = defineMessages({
     dailyTitle: "Yeni sürümleri her gün denetle",
     dailyHelp:
       "Günde bir kez metrial.dev'e sorulur. Bu sunucuyla ilgili hiçbir bilgi gönderilmez.",
+    projectTitle: "metrial ücretsiz ve açık kaynak",
+    projectHelp:
+      "GitHub'da vereceğin yıldız, başkalarının metrial'i bulmasını kolaylaştırır.",
+    star: "GitHub'da yıldız ver",
     confirmTitle: (version: string) => `${version} sürümüne güncellensin mi?`,
     confirmText:
       "Panel yeniden başlar ve yaklaşık yarım dakika erişilemez. Web siteleri, e-posta ve veritabanları çalışmayı sürdürür. Yeni sürüm açılmazsa mevcut sürüm kendiliğinden geri gelir.",

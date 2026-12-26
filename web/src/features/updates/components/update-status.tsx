@@ -2,6 +2,7 @@ import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { GithubMark } from "@/components/brand"
 import { Callout } from "@/components/shared/callout"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { SettingsRow, SettingsRows } from "@/components/shared/settings-rows"
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { useMessages } from "@/i18n"
+import { REPO_URL } from "@/lib/project-links"
 import { useErrorMessage } from "@/lib/use-error-message"
 import { useFormatters } from "@/lib/use-formatters"
 
@@ -141,6 +143,18 @@ export function UpdateStatus({ view }: { view: UpdatesView }) {
               disabled={!!running || daily.isPending}
               onCheckedChange={(enabled) => daily.mutate(enabled, { onError })}
             />
+          }
+        />
+        <SettingsRow
+          title={t.projectTitle}
+          description={t.projectHelp}
+          action={
+            <Button variant="outline" asChild>
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                <GithubMark />
+                {t.star}
+              </a>
+            </Button>
           }
         />
       </SettingsRows>

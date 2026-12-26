@@ -10,6 +10,11 @@ who run a server.
 
 ## [Unreleased]
 
+### Added
+
+- Links to the project on GitHub for admins: star it from the sidebar, or report a problem from the
+  Help menu.
+
 ## [0.1.0] - 2026-12-26
 
 First public release.

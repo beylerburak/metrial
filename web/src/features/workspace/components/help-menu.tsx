@@ -1,4 +1,5 @@
 import {
+  BugIcon,
   CircleArrowUpIcon,
   KeyboardIcon,
   PanelLeftIcon,
@@ -6,6 +7,7 @@ import {
 } from "lucide-react"
 import { Link } from "react-router"
 
+import { GithubMark } from "@/components/brand"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +20,7 @@ import { Shortcut } from "@/components/shared/shortcut"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useIsAdmin } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
+import { NEW_ISSUE_URL, REPO_URL } from "@/lib/project-links"
 
 import { useCommandMenu } from "../context/command-menu-context"
 import { useShortcutsDialog } from "../context/shortcuts-context"
@@ -25,7 +28,7 @@ import { workspaceMessages } from "../messages"
 import { HeaderButton } from "./header-button"
 
 export function HelpMenu() {
-  const { header } = useMessages(workspaceMessages)
+  const { header, project } = useMessages(workspaceMessages)
   const commandMenu = useCommandMenu()
   const { toggleSidebar } = useSidebar()
   const shortcutsDialog = useShortcutsDialog()
@@ -77,6 +80,18 @@ export function HelpMenu() {
                 <CircleArrowUpIcon />
                 {header.whatsNew}
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem className="h-8 rounded-lg px-3" asChild>
+              <a href={NEW_ISSUE_URL} target="_blank" rel="noreferrer">
+                <BugIcon />
+                {project.report}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem className="h-8 rounded-lg px-3" asChild>
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                <GithubMark className="size-4.5" />
+                {project.star}
+              </a>
             </DropdownMenuItem>
           </>
         ) : null}
