@@ -191,7 +191,7 @@ issues privately as described in [SECURITY.md](SECURITY.md).
 ## License
 
 metrial is licensed under the [GNU Affero General Public License v3.0](LICENSE). Commercial
-licensing is available on request: open a GitHub Discussion or issue.
+licensing is available on request: open an issue on GitHub.
 
 metrial builds on open-source work, credited here rather than in the UI: the site map is drawn
 with [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT), technology logos come from
