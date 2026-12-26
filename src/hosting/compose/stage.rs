@@ -121,7 +121,11 @@ fn stage(home: &Path, dir: &Path, items: &[&str]) -> io::Result<()> {
         .mode(0o700)
         .create(dir)?;
     let home = open_home(home)?;
-    for item in items.chunks_exact(3) {
+    let (items, rest) = items.as_chunks::<3>();
+    if !rest.is_empty() {
+        return Err(invalid("staged items", &rest.join(" ")));
+    }
+    for item in items {
         let (pin, name, rel) = (Pin::parse(item[0])?, item[1], Path::new(item[2]));
         if Path::new(name).file_name() != Some(name.as_ref()) {
             return Err(invalid("staged name", name));

@@ -208,9 +208,11 @@ fn acceptable(tool: &Tool, result: &CoreResult<Value>, a: &str) -> bool {
         // A list filtered to nothing of A's is as good as a refusal.
         Ok(v) => tool.kind == Kind::Read && !v.to_string().contains(a),
         // Google Drive is not set up here; the owner check of `destination_id` comes after that
-        // and is tested below.
+        // and is tested below. Customer tokens cannot start a connection at all (the same answer
+        // for every destination, so it tells nothing about A's).
         Err(CoreError::Invalid(m)) => {
-            tool.name == "backup_destination_connect_google" && m.contains("not configured")
+            tool.name == "backup_destination_connect_google"
+                && (m.contains("not configured") || m.contains("has to come from the browser"))
         }
         Err(_) => false,
     }

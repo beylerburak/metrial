@@ -264,6 +264,10 @@ mod tests {
             ..MailConfig::dev()
         };
         fs::create_dir_all(tmp.path().join("sieve/a.test")).unwrap();
+        // As an older release left them (whatever this machine's umask).
+        for dir in ["sieve", "sieve/a.test"] {
+            fs::set_permissions(tmp.path().join(dir), fs::Permissions::from_mode(0o755)).unwrap();
+        }
         fs::create_dir_all(tmp.path().join("tls")).unwrap();
         for name in [
             "mailboxes",

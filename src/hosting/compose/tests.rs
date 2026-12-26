@@ -595,10 +595,14 @@ fn rootful_units_never_use_a_home_path_directly() {
         "{build}"
     );
     assert!(
-        build.contains("\"/run/metrial-stacks/4/.build/p1\""),
+        // The context comes after the Dockerfile and its two ignore files.
+        build.contains("\"/run/metrial-stacks/4/.build/p3\""),
         "{build}"
     );
-    assert!(pull.contains("/run/metrial-stacks/4/.pull/p1"), "{pull}");
+    assert!(
+        pull.contains("\"/run/metrial-stacks/4/.pull/p3\""),
+        "{pull}"
+    );
 
     // Rootless units run as the user and are as before.
     let rootless = HOME_PATHS.replace("rootful: true", "rootful: false");
