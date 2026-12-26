@@ -203,9 +203,7 @@ fn subscriptions(d: &cap_std::fs::Dir) -> Result<(), FilesError> {
         return Ok(());
     };
     let mut text = String::new();
-    let read = file
-        .take(MAX_SUBSCRIPTIONS + 1)
-        .read_to_string(&mut text);
+    let read = file.take(MAX_SUBSCRIPTIONS + 1).read_to_string(&mut text);
     if read.is_err() || text.len() as u64 > MAX_SUBSCRIPTIONS || text.is_ascii() {
         return Ok(());
     }
@@ -245,11 +243,14 @@ mod utf7_tests {
     #[test]
     fn only_a_sane_subscriptions_file_is_converted() {
         let tmp = tempfile::tempdir().unwrap();
-        let d = cap_std::fs::Dir::open_ambient_dir(tmp.path(), cap_std::ambient_authority())
-            .unwrap();
+        let d =
+            cap_std::fs::Dir::open_ambient_dir(tmp.path(), cap_std::ambient_authority()).unwrap();
         d.write("subscriptions", "Gönderilen\n").unwrap();
         subscriptions(&d).unwrap();
-        assert_eq!(d.read_to_string("subscriptions").unwrap(), "G&APY-nderilen\n");
+        assert_eq!(
+            d.read_to_string("subscriptions").unwrap(),
+            "G&APY-nderilen\n"
+        );
         let huge = "ö\n".repeat(MAX_SUBSCRIPTIONS as usize / 3 + 1);
         d.write("subscriptions", &huge).unwrap();
         subscriptions(&d).unwrap();

@@ -32,11 +32,7 @@ pub fn feed(body: Body) -> CoreResult<(OwnedFd, JoinHandle<io::Result<()>>)> {
     Ok((read, task))
 }
 
-async fn copy(
-    body: Body,
-    tx: &mut (impl AsyncWriteExt + Unpin),
-    mut pace: Pace,
-) -> io::Result<()> {
+async fn copy(body: Body, tx: &mut (impl AsyncWriteExt + Unpin), mut pace: Pace) -> io::Result<()> {
     let stalled = || io::Error::new(io::ErrorKind::TimedOut, "upload stalled");
     let mut frames = body.into_data_stream();
     loop {

@@ -362,9 +362,7 @@ async fn upload_chunk(
     body: Body,
 ) -> ApiResult<Json<UploadState>> {
     // The caller's own limit first, so their waiting chunks take none of the shared ones.
-    let _own = limits::CALLER_UPLOADS
-        .wait(&limits::caller(&actor))
-        .await?;
+    let _own = limits::CALLER_UPLOADS.wait(&limits::caller(&actor)).await?;
     let _permit = limits::UPLOADS
         .acquire()
         .await

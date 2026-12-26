@@ -38,8 +38,16 @@ pub fn access(name: &str) -> Access {
     }
     let group = match name.strip_suffix(".db").unwrap_or(name) {
         "relay_passwd" | "sni" => return Some((None, 0o600)),
-        "passwd" | "passwd-cram" | "passwd-digest" | "proxy-imap" | "proxy-pop3" | "proxy-smtp"
-        | "staging" | "master-users" | "dovecot-remote.conf" | "dovecot-sni.conf" => DOVECOT,
+        "passwd"
+        | "passwd-cram"
+        | "passwd-digest"
+        | "proxy-imap"
+        | "proxy-pop3"
+        | "proxy-smtp"
+        | "staging"
+        | "master-users"
+        | "dovecot-remote.conf"
+        | "dovecot-sni.conf" => DOVECOT,
         "domains"
         | "mailboxes"
         | "aliases"
@@ -77,7 +85,10 @@ fn set(cfg: &MailConfig, path: &Path, group: Option<&str>, mode: u32) -> io::Res
         && let Some(group) = group
     {
         let Some(gid) = gid_of(group) else {
-            eprintln!("mail: no group {group}: {} is left as it is", path.display());
+            eprintln!(
+                "mail: no group {group}: {} is left as it is",
+                path.display()
+            );
             return Ok(());
         };
         chown(path, Some(0), Some(gid))?;
@@ -193,7 +204,11 @@ pub fn doctor(cfg: &MailConfig) -> Vec<Check> {
             format!("readable by every user: {}", open.join(", ")),
             fix,
         ),
-        Err(e) => Check::warn("mail.files", format!("cannot check the mail files: {e}"), fix),
+        Err(e) => Check::warn(
+            "mail.files",
+            format!("cannot check the mail files: {e}"),
+            fix,
+        ),
     }]
 }
 

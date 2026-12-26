@@ -116,7 +116,10 @@ async fn local_senders(conn: &mut PgConnection) -> CoreResult<Vec<LocalSender>> 
 }
 
 /// Who owns every hosted domain and subscription user (`0`: the platform), for the sender guard.
-pub(crate) async fn sender_owners(core: &Core, conn: &mut PgConnection) -> CoreResult<SenderOwners> {
+pub(crate) async fn sender_owners(
+    core: &Core,
+    conn: &mut PgConnection,
+) -> CoreResult<SenderOwners> {
     let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
         "SELECT COALESCE(s.customer_id, 0), s.sys_user, lower(d.name)
          FROM subscriptions s LEFT JOIN domains d ON d.subscription_id = s.id",

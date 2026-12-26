@@ -93,9 +93,7 @@ fn run(args: &[String]) -> io::Result<()> {
                 .iter()
                 .try_for_each(|f| make_folders(&home, Path::new(f)).map(drop))
         }
-        ["copy-up", image, target, volume] => {
-            copy_up(Path::new(image), target, staged(volume)?)
-        }
+        ["copy-up", image, target, volume] => copy_up(Path::new(image), target, staged(volume)?),
         ["clean", dir] => clean(staged(dir)?),
         _ => Err(invalid("arguments", &args.join(" "))),
     }
@@ -105,7 +103,8 @@ fn run(args: &[String]) -> io::Result<()> {
 fn staged(path: &str) -> io::Result<&Path> {
     let p = Path::new(path);
     let plain = p.strip_prefix(STAGE_ROOT).is_ok_and(|rest| {
-        rest.components().count() > 0 && rest.components().all(|c| matches!(c, Component::Normal(_)))
+        rest.components().count() > 0
+            && rest.components().all(|c| matches!(c, Component::Normal(_)))
     });
     if plain {
         Ok(p)
@@ -404,7 +403,10 @@ mod tests {
         assert!(open_beneath(&fd, Path::new("app/data"), libc::O_PATH).is_ok());
         assert!(open_beneath(&fd, Path::new("."), libc::O_PATH).is_ok());
         for bad in ["etc", "etc/passwd", "app/link.env", "../x", "/etc"] {
-            assert!(open_beneath(&fd, Path::new(bad), libc::O_PATH).is_err(), "{bad}");
+            assert!(
+                open_beneath(&fd, Path::new(bad), libc::O_PATH).is_err(),
+                "{bad}"
+            );
         }
         assert!(make_folders(&fd, Path::new("etc/metrial-test")).is_err());
         assert!(make_folders(&fd, Path::new("app/volumes/db")).is_ok());

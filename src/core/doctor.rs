@@ -337,7 +337,10 @@ async fn local_checks(cfg: &HostingConfig, host: Host) -> Vec<Check> {
                 let mut out = doctor::checks(&cfg);
                 let mail = MailConfig::from_env();
                 out.extend(crate::hosting::mail::spam::doctor(mail.enabled, mail.spam));
-                out.extend(crate::hosting::mail::sender::doctor(mail.enabled, mail.spam));
+                out.extend(crate::hosting::mail::sender::doctor(
+                    mail.enabled,
+                    mail.spam,
+                ));
                 out.extend(crate::hosting::mail::perms::doctor(&mail));
                 out.extend(crate::hosting::mail::tls_doctor(&mail));
                 out.extend(crate::hosting::webmail_units::doctor());

@@ -752,18 +752,17 @@ pub(crate) async fn ids_of(conn: &mut PgConnection, subscription_id: i64) -> Cor
 /// rewrites their units (`stack.harden`; nothing is started or stopped, a running service
 /// changes over at its next start). Run when the panel starts.
 pub async fn harden_rootful(core: &Core) {
-    let rows: Vec<(i64, i64)> = match sqlx::query_as(
-        "SELECT id, subscription_id FROM compose_stacks ORDER BY id",
-    )
-    .fetch_all(&core.db)
-    .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            eprintln!("cannot list the stacks to check their units: {e}");
-            return;
-        }
-    };
+    let rows: Vec<(i64, i64)> =
+        match sqlx::query_as("SELECT id, subscription_id FROM compose_stacks ORDER BY id")
+            .fetch_all(&core.db)
+            .await
+        {
+            Ok(rows) => rows,
+            Err(e) => {
+                eprintln!("cannot list the stacks to check their units: {e}");
+                return;
+            }
+        };
     for (id, subscription_id) in rows {
         let hosting = core.host();
         match blocking("reading the stack's units failed", move || {

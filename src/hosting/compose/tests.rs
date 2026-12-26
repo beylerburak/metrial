@@ -580,7 +580,10 @@ fn rootful_units_never_use_a_home_path_directly() {
         service.contains(&format!("--env-file \"{dir}/p0\"")),
         "{service}"
     );
-    assert!(service.contains(&format!("{dir}/p1:/etc/conf:ro")), "{service}");
+    assert!(
+        service.contains(&format!("{dir}/p1:/etc/conf:ro")),
+        "{service}"
+    );
     assert!(service.contains(&format!("{dir}/p2:/data")), "{service}");
     assert!(service.contains(" __stack-mounts copy-up "), "{service}");
     assert!(
@@ -591,7 +594,10 @@ fn rootful_units_never_use_a_home_path_directly() {
         build.contains("--file \"/run/metrial-stacks/4/.build/p0\""),
         "{build}"
     );
-    assert!(build.contains("\"/run/metrial-stacks/4/.build/p1\""), "{build}");
+    assert!(
+        build.contains("\"/run/metrial-stacks/4/.build/p1\""),
+        "{build}"
+    );
     assert!(pull.contains("/run/metrial-stacks/4/.pull/p1"), "{pull}");
 
     // Rootless units run as the user and are as before.

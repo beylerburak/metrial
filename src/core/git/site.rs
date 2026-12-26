@@ -548,10 +548,19 @@ mod credential_tests {
     fn urls_are_logged_without_credentials() {
         for (url, logged) in [
             ("https://github.com/a/b.git", "https://github.com/a/b.git"),
-            ("https://u:tok@github.com/a/b.git", "https://***@github.com/a/b.git"),
-            ("https://tok@github.com/a/b.git", "https://***@github.com/a/b.git"),
+            (
+                "https://u:tok@github.com/a/b.git",
+                "https://***@github.com/a/b.git",
+            ),
+            (
+                "https://tok@github.com/a/b.git",
+                "https://***@github.com/a/b.git",
+            ),
             ("http://u:p@ss@host/a", "http://***@host/a"),
-            ("ssh://git@github.com/a/b.git", "ssh://git@github.com/a/b.git"),
+            (
+                "ssh://git@github.com/a/b.git",
+                "ssh://git@github.com/a/b.git",
+            ),
             ("ssh://git:pw@github.com/a", "ssh://***@github.com/a"),
             ("git@github.com:a/b.git", "git@github.com:a/b.git"),
             ("u:tok@gitlab.com:a/b.git", "***@gitlab.com:a/b.git"),
