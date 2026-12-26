@@ -6,6 +6,7 @@ use super::{
     Actor, Core, CoreError, CoreResult, access,
     actions::{self, ActionFilter, ActionPage},
     backups::{self, Backup},
+    conceal,
     databases::{self, Database},
     domains::{self, CertificateOverview},
     mail::{self, Mailbox},
@@ -55,18 +56,19 @@ pub async fn databases(core: &Core, actor: &Actor) -> CoreResult<Vec<Database>> 
 /// Backups of one subscription (`NotFound` if it is not the customer's) or all visible ones.
 pub async fn backups(core: &Core, actor: &Actor, sub: Option<i64>) -> CoreResult<Vec<Backup>> {
     if let Some(id) = sub {
-        access::subscription(core, actor, id).await?;
+        access::view_subscription(core, actor, id).await?;
     }
     let mut all = backups::list(core, sub).await?;
     // The panel's own snapshots are listed for admins only.
     all.retain(|b| access::panel_data(actor, b.subscription_id).is_ok());
-    access::retain(core, actor, all, |b| Some(b.subscription_id)).await
+    let all = access::retain(core, actor, all, |b| Some(b.subscription_id)).await?;
+    conceal::view(core, actor, all).await
 }
 
 /// Mailboxes of one subscription (`NotFound` if it is not the customer's) or all visible ones.
 pub async fn mailboxes(core: &Core, actor: &Actor, sub: Option<i64>) -> CoreResult<Vec<Mailbox>> {
     if let Some(id) = sub {
-        access::subscription(core, actor, id).await?;
+        access::view_subscription(core, actor, id).await?;
     }
     let all = mail::list_mailboxes(core, sub).await?;
     access::retain(core, actor, all, |m| Some(m.subscription_id)).await
@@ -81,7 +83,7 @@ pub async fn certificates(core: &Core, actor: &Actor) -> CoreResult<Vec<Certific
 /// subscription is `NotFound`.
 pub async fn actions(core: &Core, actor: &Actor, filter: &ActionFilter) -> CoreResult<ActionPage> {
     if let Some(id) = filter.subscription_id {
-        access::subscription(core, actor, id).await?;
+        access::view_subscription(core, actor, id).await?;
     }
     if let (Some(id), Some(own)) = (filter.customer_id, actor.customer_scope())
         && id != own
@@ -90,8 +92,13 @@ pub async fn actions(core: &Core, actor: &Actor, filter: &ActionFilter) -> CoreR
     }
     match access::visible_subscriptions(core, actor).await? {
         None if actor.is_admin() => actions::list(core, filter).await,
-        // Staff: every subscription, but nothing about the panel's own backups.
-        None => actions::list_without_panel(core, filter).await,
+        // Staff: every subscription, but nothing about the panel's own backups, and no
+        // commands logged for a trusted one.
+        None => {
+            let mut page = actions::list_without_panel(core, filter).await?;
+            page.items = conceal::view(core, actor, page.items).await?;
+            Ok(page)
+        }
         Some(ids) => actions::list_in(core, filter, Some(&ids)).await,
     }
 }

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::core::{
-    Actor, Core,
+    Actor, Core, conceal,
     git::{
         self, BuildView, ConnectSite, Deployment, DeploymentDetail, Detection, DisconnectSite,
         EnvVarInput, SetBuild, SetSharedEnv, SharedEnv, SharedEnvChange, SiteGitView,
@@ -23,17 +23,23 @@ use crate::error::ApiResult;
 /// The site's connection, or `null` when it does not deploy from git.
 pub async fn show(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Option<SiteGitView>>> {
-    Ok(Json(git::show(&core, id).await?))
+    Ok(Json(
+        conceal::view(&core, &actor, git::show(&core, id).await?).await?,
+    ))
 }
 
 /// Every site of a subscription that deploys from git.
 pub async fn list_sites(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Vec<SiteGitView>>> {
-    Ok(Json(git::list_sites(&core, id).await?))
+    Ok(Json(
+        conceal::view(&core, &actor, git::list_sites(&core, id).await?).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -149,9 +155,12 @@ pub async fn list_site_deployments(
 
 pub async fn get_deployment(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<DeploymentDetail>> {
-    Ok(Json(git::get_deployment(&core, id).await?))
+    Ok(Json(
+        conceal::view(&core, &actor, git::get_deployment(&core, id).await?).await?,
+    ))
 }
 
 pub async fn create_deployment(

@@ -194,7 +194,7 @@ pub async fn protect_rewrite_list(
     actor: &Actor,
     domain_id: i64,
 ) -> CoreResult<Vec<RewriteRuleView>> {
-    access::domain(core, actor, domain_id).await?;
+    access::view_domain(core, actor, domain_id).await?;
     super::super::domains::get(core, domain_id).await?;
     let mut conn = core.db.acquire().await?;
     rows(&mut conn, domain_id).await

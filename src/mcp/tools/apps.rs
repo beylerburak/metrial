@@ -283,11 +283,21 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "app_list" => {
             let a: SubOnly = parse(args)?;
-            out(apps::list(core, sub(core, &a.subscription).await?).await?)
+            out(crate::core::conceal::view(
+                core,
+                actor,
+                apps::list(core, sub(core, &a.subscription).await?).await?,
+            )
+            .await?)
         }
         "app_show" => {
             let a: DomainArgs = parse(args)?;
-            out(apps::get(core, dom(core, &a.domain).await?).await?)
+            out(crate::core::conceal::view(
+                core,
+                actor,
+                apps::get(core, dom(core, &a.domain).await?).await?,
+            )
+            .await?)
         }
         "app_env_list" => {
             let a: EnvListArgs = parse(args)?;

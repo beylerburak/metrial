@@ -16,7 +16,7 @@ pub async fn protect_auth_show(
     actor: &Actor,
     id: i64,
 ) -> CoreResult<Option<BasicAuth>> {
-    access::domain(core, actor, id).await?;
+    access::view_domain(core, actor, id).await?;
     super::super::domains::get(core, id).await?;
     let row: Option<(Vec<String>, String)> =
         sqlx::query_as("SELECT paths,username FROM domain_basic_auth WHERE domain_id=$1")

@@ -8,6 +8,7 @@ import type {
   SubscriptionDetail,
   SubscriptionHealth,
   SubscriptionStatusAction,
+  TrustedLeftover,
 } from "./types"
 
 export const subscriptionsQueryKey = ["subscriptions"] as const
@@ -82,10 +83,18 @@ export function updateSubscriptionTags(
 /** Sets the subscription's own container tier (admin only); `409` while something needs more. */
 export function updateSubscriptionContainerTier(
   id: number,
-  tier: ContainerTierChoice
+  tier: ContainerTierChoice,
+  confirm: boolean
 ): Promise<Subscription> {
   return apiRequest<Subscription>(`/subscriptions/${id}/container-tier`, {
     method: "PUT",
-    body: { tier },
+    body: { tier, confirm },
   })
+}
+
+/** What an admin is shown before making the subscription `trusted`. */
+export function fetchTrustedLeftovers(
+  id: number
+): Promise<{ remaining: TrustedLeftover[] }> {
+  return apiRequest(`/subscriptions/${id}/container-tier`)
 }

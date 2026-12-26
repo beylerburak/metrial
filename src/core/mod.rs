@@ -17,6 +17,7 @@ pub mod backups;
 pub mod builds;
 pub mod channels;
 pub mod cloudflare;
+pub mod conceal;
 pub mod cron;
 pub mod crypto;
 pub mod customers;

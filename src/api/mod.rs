@@ -197,7 +197,7 @@ pub fn router() -> Router<AppState> {
         .route("/subscriptions/{id}/tags", put(subscriptions::set_tags))
         .route(
             "/subscriptions/{id}/container-tier",
-            put(subscriptions::set_container_tier),
+            get(subscriptions::trusted_leftovers).put(subscriptions::set_container_tier),
         )
         .route("/subscriptions/{id}/git", get(git::list_sites))
         .route(

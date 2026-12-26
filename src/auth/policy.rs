@@ -33,6 +33,7 @@ pub enum Scope {
     MailAlias,
     Stack,
     BackupDestination,
+    Monitor,
     /// Admin only, listed to carve an exception out of a wider rule below it.
     Deny,
 }
@@ -175,7 +176,7 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/backups/drills", Own),
     // Threshold alerts: they go to the server-wide notification channels, so not for customers.
     ("*", "/subscriptions/{id}/monitors", Subscription),
-    ("*", "/monitors/{id}", Own),
+    ("*", "/monitors/{id}", Monitor),
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
     ("GET", "/server/status", Own),
@@ -183,6 +184,56 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/logs/search", Own),
     // What needs attention across the server (core refuses customers).
     ("GET", "/attention", Own),
+];
+
+/// The status views (`GET` only) of one record. Everything else staff reach on a record (every
+/// write, and reads of secrets, file contents, logs or output) is refused on a `trusted`
+/// subscription (see [`access::check`]), so a new route is closed there until listed here.
+pub const STATUS_READS: &[&str] = &[
+    "/subscriptions/{id}",
+    "/subscriptions/{id}/access",
+    "/subscriptions/{id}/apps",
+    "/subscriptions/{id}/backup-quota",
+    "/subscriptions/{id}/backups/drills",
+    "/subscriptions/{id}/cron",
+    "/subscriptions/{id}/databases",
+    "/subscriptions/{id}/deployments",
+    "/subscriptions/{id}/domains",
+    "/subscriptions/{id}/files",
+    "/subscriptions/{id}/files/stat",
+    "/subscriptions/{id}/files/usage",
+    "/subscriptions/{id}/git",
+    "/subscriptions/{id}/health",
+    "/subscriptions/{id}/mail",
+    "/subscriptions/{id}/mail/spam",
+    "/subscriptions/{id}/map",
+    "/subscriptions/{id}/monitors",
+    "/subscriptions/{id}/php",
+    "/subscriptions/{id}/resources",
+    "/subscriptions/{id}/stacks",
+    "/subscriptions/{id}/stats",
+    "/backup-schedules/{id}",
+    "/cron/{id}",
+    "/databases/{id}/extensions",
+    "/deployments/{id}",
+    "/domains/{id}",
+    "/domains/{id}/app",
+    "/domains/{id}/build",
+    "/domains/{id}/deployments",
+    "/domains/{id}/dns",
+    "/domains/{id}/git",
+    "/domains/{id}/mail",
+    "/domains/{id}/mail/dns",
+    "/domains/{id}/mail/records",
+    "/domains/{id}/mail/spam",
+    "/domains/{id}/protection",
+    "/domains/{id}/protection/auth",
+    "/domains/{id}/protection/blocks",
+    "/domains/{id}/protection/rewrites",
+    "/domains/{id}/uptime",
+    "/mailboxes/{id}",
+    "/mailboxes/{id}/spam",
+    "/stacks/{id}",
 ];
 
 fn matches(pattern: &str, path: &str) -> bool {
@@ -228,6 +279,7 @@ fn target(scope: Scope, id: i64) -> Option<Target> {
         MailAlias => Target::MailAlias(id),
         Stack => Target::Stack(id),
         BackupDestination => Target::BackupDestination(id),
+        Monitor => Target::Monitor(id),
         Deny => return None,
     })
 }
@@ -270,7 +322,9 @@ pub async fn authorize(
             .find(|(k, _)| *k == "id")
             .and_then(|(_, v)| v.parse::<i64>().ok());
         let target = id.and_then(|id| target(scope, id));
+        let status = parts.method == Method::GET && STATUS_READS.contains(&path);
         match target {
+            Some(t) if status => access::view(&core, &actor, t).await?,
             Some(t) => access::check(&core, &actor, t).await?,
             None => return Err(CoreError::not_found("record").into()),
         }

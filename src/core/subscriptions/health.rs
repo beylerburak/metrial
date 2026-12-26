@@ -112,7 +112,7 @@ async fn stored_disk(core: &Core, id: i64) -> CoreResult<(Option<i64>, Option<Da
 
 /// The health of subscription `id` as `actor` sees it (another customer's is `NotFound`).
 pub async fn health(core: &Core, actor: &Actor, id: i64) -> CoreResult<Health> {
-    access::subscription(core, actor, id).await?;
+    access::view_subscription(core, actor, id).await?;
     let subscription = find(core, id).await?;
     // Measured here the first time only: the file manager's usage call and the hourly pass
     // keep it fresh afterwards.

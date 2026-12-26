@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { inlineLinkClass } from "@/components/shared/page"
 import { ToolPanes } from "@/components/shared/tool-panes"
 import { Button } from "@/components/ui/button"
+import { TrustedNotice, useTrustedReadOnly } from "@/features/auth"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { usePageCrumb } from "@/lib/page-crumb"
 
@@ -32,6 +33,7 @@ export function SubscriptionFilesPage() {
   const localize = useLocalizedPath()
   const navigate = useNavigate()
   const header = useSubscriptionHeader(subscriptionId)
+  const readOnly = useTrustedReadOnly(header.data?.container_tier_effective)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<null | (() => void)>(null)
   usePageCrumb(header.data ? `${header.data.domain} · ${t.title}` : t.title)
@@ -131,11 +133,13 @@ export function SubscriptionFilesPage() {
           {header.data?.domain ?? "…"}
         </Link>
       </div>
+      {readOnly ? <TrustedNotice /> : null}
       <ToolPanes height="min-h-0 flex-1" right={editor}>
         <FilesBrowser
           subscriptionId={subscriptionId}
           path={path}
           compact={editing !== null}
+          readOnly={readOnly}
           activeFile={editing}
           onNavigate={(next) => setQuery({ path: next || null })}
           onEdit={(file) =>

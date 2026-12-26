@@ -55,7 +55,23 @@ export const subscriptionsMessages = defineMessages({
         "Trusted is only for subscriptions the platform owns (no customer): a customer's containers stay rootless and confined.",
       trustedWarningLead: "Trusted runs without the sandbox.",
       trustedWarning:
-        "Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for the platform's own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1.",
+        "Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for the platform's own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1. After that only admins can change the subscription; staff see its status.",
+      leftoversTitle: "What stays in place",
+      leftoversHint:
+        "These keep working and are not removed. Check that you trust them, along with its files and running processes.",
+      leftoversNone:
+        "No keys, jobs, apps or repositories are set up on it. Check its files and running processes.",
+      leftoverKinds: {
+        ssh_keys: "SSH keys",
+        ssh_password: "SSH/SFTP password",
+        git: "Git repositories",
+        cron: "Cron jobs",
+        apps: "Apps and processes",
+        stacks: "Compose stacks",
+        databases: "Databases",
+        mailboxes: "Mailboxes",
+        deployments: "Deployments",
+      },
       submit: "Save tier",
       saved: (domain: string) => `Container tier of ${domain} saved`,
     },
@@ -284,7 +300,23 @@ export const subscriptionsMessages = defineMessages({
         "Güvenilir seviye yalnız platformun kendi aboneliklerinde (müşterisiz) kullanılabilir: müşteri konteynerleri rootless ve kısıtlı kalır.",
       trustedWarningLead: "Güvenilir seviye sandbox olmadan çalışır.",
       trustedWarning:
-        "Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız platformun kendi iş yükleri için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı.",
+        "Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız platformun kendi iş yükleri için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı. Sonrasında aboneliği yalnız yöneticiler değiştirebilir; ekip durumunu görür.",
+      leftoversTitle: "Yerinde kalanlar",
+      leftoversHint:
+        "Bunlar silinmez, çalışmaya devam eder. Dosyaları ve çalışan süreçleriyle birlikte güvendiğinden emin ol.",
+      leftoversNone:
+        "Üzerinde anahtar, görev, uygulama veya depo yok. Dosyalarını ve çalışan süreçlerini kontrol et.",
+      leftoverKinds: {
+        ssh_keys: "SSH anahtarları",
+        ssh_password: "SSH/SFTP parolası",
+        git: "Git depoları",
+        cron: "Zamanlanmış görevler",
+        apps: "Uygulamalar ve süreçler",
+        stacks: "Compose yığınları",
+        databases: "Veritabanları",
+        mailboxes: "Posta kutuları",
+        deployments: "Dağıtımlar",
+      },
       submit: "Seviyeyi kaydet",
       saved: (domain: string) => `${domain} konteyner seviyesi kaydedildi`,
     },

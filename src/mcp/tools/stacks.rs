@@ -196,11 +196,21 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "stack_list" => {
             let a: SubOnly = parse(args)?;
-            out(stacks::list(core, sub(core, &a.subscription).await?).await?)
+            out(crate::core::conceal::view(
+                core,
+                actor,
+                stacks::list(core, sub(core, &a.subscription).await?).await?,
+            )
+            .await?)
         }
         "stack_show" => {
             let a: StackOnly = parse(args)?;
-            out(stacks::get(core, st(core, &a.stack).await?).await?)
+            out(crate::core::conceal::view(
+                core,
+                actor,
+                stacks::get(core, st(core, &a.stack).await?).await?,
+            )
+            .await?)
         }
         "stack_check" => {
             let a: CheckArgs = parse(args)?;

@@ -142,9 +142,11 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
     )
     .fetch_all(&core.db)
     .await?;
+    // Log lines of a trusted subscription are its output: not for staff.
+    let hidden = access::hidden_subscriptions(core, actor).await?;
     let mut sources = Vec::new();
     for (subscription_id, main, user, site) in rows {
-        if !filter.site_matches(&site) {
+        if hidden.contains(&subscription_id) || !filter.site_matches(&site) {
             continue;
         }
         for kind in [Kind::Access, Kind::Error] {

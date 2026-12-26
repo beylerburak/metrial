@@ -11,6 +11,15 @@
 //! One exception to "staff reach every record": the panel's own disaster-recovery snapshots
 //! (backups of subscription [`PANEL_SUBSCRIPTION`]) hold the panel database and master key, so
 //! only admins may reach them ([`panel_data`], applied here to every backup addressed by id).
+//!
+//! The other exception: a `trusted` subscription's containers may run as root
+//! (docs/container-tiers.md), so whoever can change it, or read its secrets, is root on the
+//! server. There only admins write. [`check`] therefore refuses staff, and it is what every
+//! operation uses unless it is a status read, which uses [`view`] and strips what is secret
+//! ([`crate::core::conceal`]). Deny by default: a new operation that calls [`check`] is closed.
+//! Automatic work (webhooks, timers) acts as the panel and keeps running.
+
+use std::collections::HashSet;
 
 use super::{Actor, Core, CoreError, CoreResult};
 
@@ -28,6 +37,23 @@ pub enum Target {
     SshKey(i64),
     Stack(i64),
     BackupDestination(i64),
+    Monitor(i64),
+}
+
+/// The refusal staff get on a trusted subscription.
+pub const TRUSTED_ADMIN_ONLY: &str =
+    "only an admin can do this on a trusted subscription: its containers may run as root";
+
+/// Whether subscription `<sql>` is trusted, as a query with the record's id as `$1`.
+macro_rules! trusted_sql {
+    ($subscription:literal) => {
+        concat!(
+            "SELECT EXISTS (SELECT 1 FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+             WHERE COALESCE(s.container_tier, p.container_tier) = 'trusted' AND s.id = ",
+            $subscription,
+            ")"
+        )
+    };
 }
 
 impl Target {
@@ -44,7 +70,49 @@ impl Target {
             Target::SshKey(_) => "SSH key",
             Target::Stack(_) => "stack",
             Target::BackupDestination(_) => "backup destination",
+            Target::Monitor(_) => "monitor",
         }
+    }
+
+    /// `None`: the record belongs to no subscription. A backup also counts as trusted when its
+    /// subscription was trusted when it was made (it may be gone, its secrets are not).
+    fn trusted_sql(self) -> Option<&'static str> {
+        Some(match self {
+            Target::Subscription(_) => trusted_sql!("$1"),
+            Target::Domain(_) => {
+                trusted_sql!("(SELECT subscription_id FROM domains WHERE id = $1)")
+            }
+            Target::CronJob(_) => {
+                trusted_sql!("(SELECT subscription_id FROM cron_jobs WHERE id = $1)")
+            }
+            Target::Database(_) => {
+                trusted_sql!("(SELECT subscription_id FROM databases WHERE id = $1)")
+            }
+            Target::Deployment(_) => {
+                trusted_sql!("(SELECT subscription_id FROM deployments WHERE id = $1)")
+            }
+            Target::Backup(_) => concat!(
+                trusted_sql!("(SELECT subscription_id FROM backups WHERE id = $1)"),
+                " OR EXISTS (SELECT 1 FROM backups WHERE id = $1
+                     AND manifest->'subscription'->>'container_tier' = 'trusted')"
+            ),
+            Target::Mailbox(_) => trusted_sql!(
+                "(SELECT d.subscription_id FROM mailboxes t JOIN domains d ON d.id = t.domain_id WHERE t.id = $1)"
+            ),
+            Target::MailAlias(_) => trusted_sql!(
+                "(SELECT d.subscription_id FROM mail_aliases t JOIN domains d ON d.id = t.domain_id WHERE t.id = $1)"
+            ),
+            Target::SshKey(_) => {
+                trusted_sql!("(SELECT subscription_id FROM subscription_ssh_keys WHERE id = $1)")
+            }
+            Target::Stack(_) => {
+                trusted_sql!("(SELECT subscription_id FROM compose_stacks WHERE id = $1)")
+            }
+            Target::Monitor(_) => {
+                trusted_sql!("(SELECT subscription_id FROM monitors WHERE id = $1)")
+            }
+            Target::BackupDestination(_) => return None,
+        })
     }
 
     /// The customer owning the record's subscription.
@@ -78,6 +146,9 @@ impl Target {
             Target::Stack(_) => {
                 "SELECT s.customer_id FROM compose_stacks t JOIN subscriptions s ON s.id = t.subscription_id WHERE t.id = $1"
             }
+            Target::Monitor(_) => {
+                "SELECT s.customer_id FROM monitors t JOIN subscriptions s ON s.id = t.subscription_id WHERE t.id = $1"
+            }
             // Admin destinations (no customer) are never a customer's to address by id.
             Target::BackupDestination(_) => {
                 "SELECT customer_id FROM backup_destinations WHERE id = $1"
@@ -97,7 +168,8 @@ impl Target {
             | Target::MailAlias(id)
             | Target::SshKey(id)
             | Target::Stack(id)
-            | Target::BackupDestination(id) => id,
+            | Target::BackupDestination(id)
+            | Target::Monitor(id) => id,
         }
     }
 }
@@ -143,10 +215,45 @@ pub fn deny_staff(actor: &Actor) -> CoreResult<()> {
     }
 }
 
-/// Ok when `actor` may reach `target`. Operators (admins and staff) pass without a query
-/// (the operation itself reports a missing record), except that a backup is looked up for
-/// staff, to keep the panel's own from them; a customer gets `NotFound` for anything not theirs.
+/// Ok when `actor` may change `target` or read what is secret in it: [`view`], and on a
+/// trusted subscription admins only (staff get [`TRUSTED_ADMIN_ONLY`]).
 pub async fn check(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
+    view(core, actor, target).await?;
+    if !actor.is_staff() {
+        // Customers never own a trusted subscription (the database has the constraint).
+        return Ok(());
+    }
+    let Some(sql) = target.trusted_sql() else {
+        return Ok(());
+    };
+    let trusted: bool = sqlx::query_scalar(sql)
+        .bind(target.id())
+        .fetch_one(&core.db)
+        .await?;
+    if trusted {
+        return Err(CoreError::Forbidden(TRUSTED_ADMIN_ONLY.into()));
+    }
+    Ok(())
+}
+
+/// The subscriptions whose secrets `actor` may not see: the trusted ones, for staff.
+pub async fn hidden_subscriptions(core: &Core, actor: &Actor) -> CoreResult<HashSet<i64>> {
+    if !actor.is_staff() {
+        return Ok(HashSet::new());
+    }
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT s.id FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         WHERE COALESCE(s.container_tier, p.container_tier) = 'trusted'",
+    )
+    .fetch_all(&core.db)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// Ok when `actor` may see the status of `target`. Operators (admins and staff) pass without a
+/// query (the operation itself reports a missing record), except that a backup is looked up for
+/// staff, to keep the panel's own from them; a customer gets `NotFound` for anything not theirs.
+pub async fn view(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
     if let Target::Backup(id) = target
         && actor.is_staff()
     {
@@ -210,6 +317,16 @@ pub async fn mail_alias(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
 
 pub async fn ssh_key(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
     check(core, actor, Target::SshKey(id)).await
+}
+
+/// A status read of one subscription (see [`view`]).
+pub async fn view_subscription(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
+    view(core, actor, Target::Subscription(id)).await
+}
+
+/// A status read of one domain (see [`view`]).
+pub async fn view_domain(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
+    view(core, actor, Target::Domain(id)).await
 }
 
 /// The subscription ids `actor` may see; `None` = all (admin, staff).
@@ -325,12 +442,14 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        // So do staff: they reach every subscription.
+        // So do staff for status reads: they see every subscription.
         let staff = Actor::Staff {
             id: 2,
             email: "s@x.test".into(),
         };
-        assert!(subscription(&core, &staff, 1).await.is_ok());
+        assert!(view_subscription(&core, &staff, 1).await.is_ok());
+        // Anything else looks up whether it is trusted, so it fails closed without a database.
+        assert!(subscription(&core, &staff, 1).await.is_err());
         assert!(
             visible_subscriptions(&core, &staff)
                 .await

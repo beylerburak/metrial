@@ -4,6 +4,9 @@
 //! to a customer) except [`STAFF_WITHHELD`], plus the explicit [`STAFF_TOOLS`]. Listed tools name the argument that addresses a record; it is
 //! resolved and checked with [`crate::core::access`] before the tool runs (another
 //! customer's record is `NotFound`). Core writes check again.
+//!
+//! For staff the same arguments are checked so that a `trusted` subscription stays the admin's:
+//! only the [`STATUS_TOOLS`] may name one of its records.
 
 use serde_json::Value;
 
@@ -26,6 +29,7 @@ pub enum Arg {
     MailAlias,
     Stack,
     BackupDestination,
+    Monitor,
     /// An address to create (`info@example.com`): its domain is what is checked.
     NewAddress,
 }
@@ -211,35 +215,88 @@ const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
 /// settings, setup, import, services, server security, database servers, DNS provider and
 /// Cloudflare config, mail server/relays/migration, notification channels, backup plans and
 /// destinations and the delete of subscriptions, customers and plans are admin only.
-const STAFF_TOOLS: &[&str] = &[
-    "customer_list",
-    "customer_show",
-    "customer_create",
-    "customer_update",
-    "plan_list",
-    "subscription_create",
-    "subscription_update",
-    "subscription_suspend",
-    "subscription_resume",
-    "subscription_tag",
-    "subscription_container_tier",
-    "database_update",
-    "mail_disable",
-    "ssl_renew",
-    "build_queue",
-    "php_versions",
-    "server_overview",
-    "server_status",
-    "system_version",
-    "backup_drill",
-    "backup_drill_overview",
-    "logs_search",
-    "attention_list",
+const STAFF_TOOLS: &[(&str, &[(&str, Arg)])] = &[
+    ("customer_list", &[]),
+    ("customer_show", &[]),
+    ("customer_create", &[]),
+    ("customer_update", &[]),
+    ("plan_list", &[]),
+    ("subscription_create", &[]),
+    ("subscription_update", &[("subscription", Subscription)]),
+    ("subscription_suspend", &[("subscription", Subscription)]),
+    ("subscription_resume", &[("subscription", Subscription)]),
+    ("subscription_tag", &[("subscription", Subscription)]),
+    (
+        "subscription_container_tier",
+        &[("subscription", Subscription)],
+    ),
+    ("database_update", &[("database", Database)]),
+    ("mail_disable", &[("domain", Domain)]),
+    ("ssl_renew", &[]),
+    ("build_queue", &[]),
+    ("php_versions", &[]),
+    ("server_overview", &[]),
+    ("server_status", &[]),
+    ("system_version", &[]),
+    ("backup_drill", &[("subscription_id", Subscription)]),
+    ("backup_drill_overview", &[]),
+    ("logs_search", &[]),
+    ("attention_list", &[]),
     // Threshold alerts go to the server-wide notification channels.
+    ("monitor_list", &[("subscription", Subscription)]),
+    ("monitor_create", &[("subscription", Subscription)]),
+    ("monitor_update", &[("id", Monitor)]),
+    ("monitor_remove", &[("id", Monitor)]),
+];
+
+/// The tools that only show status. Every other tool naming a record of a `trusted`
+/// subscription (writes, and reads of secrets, file contents, logs or output) refuses staff, so
+/// a new tool is closed there until listed here.
+pub const STATUS_TOOLS: &[&str] = &[
+    "access_info",
+    "action_list",
+    "app_list",
+    "app_show",
+    "backup_drill_list",
+    "backup_list",
+    "backup_quota",
+    "backup_schedule",
+    "build_show",
+    "cron_list",
+    "cron_show",
+    "database_extensions",
+    "database_list",
+    "deployment_list",
+    "deployment_show",
+    "domain_dns",
+    "domain_list",
+    "domain_show",
+    "files_du",
+    "files_ls",
+    "git_list",
+    "git_show",
+    "mail_dns",
+    "mail_list",
+    "mail_show",
+    "mail_spam_domain_show",
+    "mail_spam_list",
+    "mailbox_show",
+    "mailbox_spam_show",
     "monitor_list",
-    "monitor_create",
-    "monitor_update",
-    "monitor_remove",
+    "php_show",
+    "protect_auth_show",
+    "protect_block_list",
+    "protect_rewrite_list",
+    "protect_show",
+    "stack_list",
+    "stack_show",
+    "stats_resources",
+    "stats_show",
+    "subscription_health",
+    "subscription_map",
+    "subscription_show",
+    "terminal_info",
+    "uptime_show",
 ];
 
 /// Customer tools that stay with admins: backup destinations (and Google OAuth).
@@ -254,8 +311,19 @@ const STAFF_WITHHELD: &[&str] = &[
 
 /// Whether staff may call the tool.
 pub fn staff_allowed(tool: &str) -> bool {
-    !STAFF_WITHHELD.contains(&tool)
-        && (STAFF_TOOLS.contains(&tool) || customer_rule(tool).is_some())
+    staff_rule(tool).is_some()
+}
+
+/// The record arguments of a tool staff may call.
+pub fn staff_rule(tool: &str) -> Option<&'static [(&'static str, Arg)]> {
+    if STAFF_WITHHELD.contains(&tool) {
+        return None;
+    }
+    STAFF_TOOLS
+        .iter()
+        .find(|(name, _)| *name == tool)
+        .map(|(_, args)| *args)
+        .or_else(|| customer_rule(tool))
 }
 
 /// Whether `actor` sees and may call the tool at all (records are checked per call).
@@ -301,6 +369,7 @@ async fn target(core: &Core, arg: Arg, key: &str) -> CoreResult<Target> {
         MailAlias => Target::MailAlias(mail::resolve_alias(core, key).await?),
         Stack => Target::Stack(crate::core::stacks::resolve(core, key).await?),
         BackupDestination => Target::BackupDestination(id()?),
+        Monitor => Target::Monitor(id()?),
         NewAddress => {
             let domain = key
                 .trim()
@@ -312,34 +381,42 @@ async fn target(core: &Core, arg: Arg, key: &str) -> CoreResult<Target> {
     })
 }
 
-/// Ok for admins; for staff only [`staff_allowed`] tools (on every record); for customer
-/// actors only listed tools on their own records.
+/// Ok for admins; for staff only [`staff_allowed`] tools, and only [`STATUS_TOOLS`] on a
+/// trusted subscription's records; for customer actors only listed tools on their own records.
 pub async fn authorize(core: &Core, actor: &Actor, tool: &Tool, args: &Value) -> CoreResult<()> {
     if actor.is_admin() {
         return Ok(());
     }
-    if actor.is_staff() {
-        return if staff_allowed(tool.name) {
-            Ok(())
-        } else {
-            Err(CoreError::forbidden())
-        };
+    let staff = actor.is_staff();
+    let rule = if staff {
+        staff_rule(tool.name)
+    } else {
+        customer_rule(tool.name)
     }
-    let rule = customer_rule(tool.name).ok_or_else(CoreError::forbidden)?;
+    .ok_or_else(CoreError::forbidden)?;
+    let status = staff && STATUS_TOOLS.contains(&tool.name);
     for (name, arg) in rule {
         // A missing or malformed argument is reported by the tool's own parsing.
         let Some(key) = args.get(*name).and_then(key_text) else {
             continue;
         };
+        // Scope 0 is the default backup schedule, no subscription.
+        if staff && *name == "scope" && key == "0" {
+            continue;
+        }
         let target = target(core, *arg, &key).await?;
-        access::check(core, actor, target).await?;
+        if status {
+            access::view(core, actor, target).await?;
+        } else {
+            access::check(core, actor, target).await?;
+        }
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{all, call};
+    use super::super::{Kind, all, call};
     use super::*;
     use serde_json::json;
 
@@ -387,11 +464,27 @@ mod tests {
     #[test]
     fn staff_lists_match_real_tools() {
         let tools = all();
-        for name in STAFF_TOOLS.iter().chain(STAFF_WITHHELD) {
+        let extras = STAFF_TOOLS.iter().map(|(n, _)| n);
+        for name in extras.chain(STAFF_WITHHELD).chain(STATUS_TOOLS) {
             assert!(tools.iter().any(|t| t.name == *name), "unknown tool {name}");
         }
+        for (name, args) in STAFF_TOOLS {
+            let tool = tools.iter().find(|t| t.name == *name).unwrap();
+            for (arg, _) in *args {
+                assert!(
+                    tool.params.iter().any(|p| p.0 == *arg),
+                    "{name} has no argument {arg}"
+                );
+            }
+        }
+        // A status tool never writes.
+        for name in STATUS_TOOLS {
+            let tool = tools.iter().find(|t| t.name == *name).unwrap();
+            assert_eq!(tool.kind, Kind::Read, "{name}");
+            assert!(staff_allowed(name), "{name}");
+        }
         // The extra tools are not customer tools (those need no second entry).
-        for name in STAFF_TOOLS {
+        for (name, _) in STAFF_TOOLS {
             assert!(customer_rule(name).is_none(), "{name} is a customer tool");
         }
         for name in STAFF_WITHHELD {

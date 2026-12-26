@@ -4,7 +4,12 @@
 //! subscription (no customer) may be `trusted`. Lowering a ceiling is refused while something
 //! of the subscription needs more.
 
+mod leftovers;
+
+use serde::Serialize;
 use sqlx::PgConnection;
+
+pub use leftovers::Leftover;
 
 use super::{
     Actor, Core, CoreError, CoreResult, access,
@@ -88,27 +93,65 @@ pub(crate) async fn refuse_below(
     )))
 }
 
-/// Sets (or with `None` clears) the subscription's own container tier. Admins and staff;
-/// `trusted` only by an admin and only for a subscription without a customer. Logged as `subscription.container_tier`.
+/// The subscription after a tier change; `remaining` lists what was already in place when it
+/// became `trusted` (see [`Leftover`]), else it is empty.
+#[derive(Debug, Serialize)]
+pub struct TierChange {
+    #[serde(flatten)]
+    pub subscription: Subscription,
+    pub remaining: Vec<Leftover>,
+}
+
+/// What would stay in place if the subscription became `trusted`. Admins only.
+pub async fn trusted_leftovers(core: &Core, actor: &Actor, id: i64) -> CoreResult<Vec<Leftover>> {
+    access::require_admin(actor)?;
+    subscriptions::find(core, id).await?;
+    leftovers::of(core, id).await
+}
+
+/// Sets (or with `None` clears) the subscription's own container tier. Admins and staff (not on
+/// a trusted subscription); `trusted` only by an admin, only for a subscription without a
+/// customer, and only with `confirm` (without it the refusal names what stays in place).
+/// Logged as `subscription.container_tier`.
 pub async fn set_subscription_tier(
     core: &Core,
     actor: &Actor,
     id: i64,
     tier: Option<Tier>,
-) -> CoreResult<Subscription> {
+    confirm: bool,
+) -> CoreResult<TierChange> {
     access::require_operator(actor)?;
+    access::subscription(core, actor, id).await?;
     // `trusted` lifts the container confinement: only a full admin grants it.
     if tier == Some(Tier::Trusted) && !actor.is_admin() {
         return Err(CoreError::forbidden());
     }
     let mut log = Entry::new("subscription.container_tier").subscription(id);
     log.detail("tier", tier.map_or("plan", Tier::as_str));
-    let result = apply(core, &mut log, id, tier).await;
-    log.finish(core, actor, result).await?;
-    subscriptions::find(core, id).await
+    let result = apply(core, &mut log, id, tier, confirm).await;
+    let became_trusted = log.finish(core, actor, result).await?;
+    let remaining = if became_trusted {
+        // Web database sessions opened before end now, as terminals do at their next recheck.
+        super::databases::end_web_sessions(core, id).await?;
+        // Listed again after the change: nothing staff could add in between is missed.
+        leftovers::of(core, id).await?
+    } else {
+        Vec::new()
+    };
+    Ok(TierChange {
+        subscription: subscriptions::find(core, id).await?,
+        remaining,
+    })
 }
 
-async fn apply(core: &Core, log: &mut Entry, id: i64, tier: Option<Tier>) -> CoreResult<()> {
+/// `true` when the subscription became trusted with this change.
+async fn apply(
+    core: &Core,
+    log: &mut Entry,
+    id: i64,
+    tier: Option<Tier>,
+    confirm: bool,
+) -> CoreResult<bool> {
     let mut tx = core.db.begin().await?;
     let (domain, customer, own, plan): (String, Option<i64>, Option<String>, String) =
         sqlx::query_as(
@@ -129,6 +172,13 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, tier: Option<Tier>) -> Cor
     }
     let new = tier.unwrap_or_else(|| Tier::parse(&plan).unwrap_or_default());
     let old = Tier::parse(own.as_deref().unwrap_or(&plan)).unwrap_or_default();
+    let becomes_trusted = new == Tier::Trusted && old != Tier::Trusted;
+    if becomes_trusted && !confirm {
+        let found = leftovers::of(core, id).await?;
+        return Err(CoreError::conflict(leftovers::confirm_message(
+            &domain, &found,
+        )));
+    }
     if new < old {
         refuse_below(core, &mut tx, id, new).await?;
     }
@@ -138,7 +188,7 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, tier: Option<Tier>) -> Cor
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(becomes_trusted)
 }
 
 #[cfg(test)]

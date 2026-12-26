@@ -610,6 +610,11 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
 /// The same for `Conflict` errors.
 const CONFLICT: &[(Match, &str, Option<&str>)] = &[
     (
+        Prefix("confirm is needed to make"),
+        "trusted_confirm_required",
+        None,
+    ),
+    (
         Template("{name} is reserved for a server service ({reserved})"),
         "server_name_reserved",
         None,
@@ -877,8 +882,12 @@ impl CoreError {
                 limit: None,
                 params: BTreeMap::new(),
             },
-            CoreError::Forbidden(_) => ErrorCode {
-                code: "forbidden".into(),
+            CoreError::Forbidden(m) => ErrorCode {
+                code: if m == super::access::TRUSTED_ADMIN_ONLY {
+                    "trusted_admin_only".into()
+                } else {
+                    "forbidden".into()
+                },
                 field: None,
                 limit: None,
                 params: BTreeMap::new(),

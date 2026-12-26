@@ -22,7 +22,7 @@ pub struct CheckResult {
     pub response_ms: i64,
 }
 pub async fn uptime(core: &Core, actor: &Actor, id: i64) -> CoreResult<UptimeView> {
-    access::domain(core, actor, id).await?;
+    access::view_domain(core, actor, id).await?;
     identity(core, id).await?;
     let config = sqlx::query_as(
         "SELECT enabled,https,expected_status,timeout_ms FROM uptime_checks WHERE domain_id=$1",

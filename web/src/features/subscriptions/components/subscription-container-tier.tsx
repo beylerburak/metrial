@@ -33,6 +33,7 @@ import { usePlans } from "@/features/plans"
 import { commonMessages, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
+import { useTrustedLeftovers } from "../hooks/use-trusted-leftovers"
 import { useUpdateContainerTier } from "../hooks/use-update-container-tier"
 import { subscriptionsMessages } from "../messages"
 import type { ContainerTierChoice, Subscription } from "../types"
@@ -106,7 +107,12 @@ function TierForm({
     ? plans.data?.find((p) => p.id === s.plan_id)?.container_tier
     : s.container_tier_effective
   const hasCustomer = s.customer_id !== null
-  const error = mutation.isError ? errorMessage(mutation.error) : null
+  // Becoming trusted is confirmed against what stays in place.
+  const becomesTrusted =
+    s.container_tier_effective !== "trusted" && choice === "trusted"
+  const leftovers = useTrustedLeftovers(s.id, becomesTrusted)
+  const failure = mutation.error ?? (becomesTrusted ? leftovers.error : null)
+  const error = failure ? errorMessage(failure) : null
 
   return (
     <DialogContent className="sm:max-w-lg">
@@ -114,7 +120,10 @@ function TierForm({
         className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          mutation.mutate({ id: s.id, tier: choice }, { onSuccess: onClose })
+          mutation.mutate(
+            { id: s.id, tier: choice, confirm: becomesTrusted },
+            { onSuccess: onClose }
+          )
         }}
       >
         <DialogHeader>
@@ -172,6 +181,32 @@ function TierForm({
             {t.trustedWarning}
           </Callout>
         ) : null}
+        {becomesTrusted && leftovers.data ? (
+          <Field>
+            <FieldLabel>{t.leftoversTitle}</FieldLabel>
+            <FieldDescription>
+              {leftovers.data.remaining.length
+                ? t.leftoversHint
+                : t.leftoversNone}
+            </FieldDescription>
+            {leftovers.data.remaining.length ? (
+              <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
+                {leftovers.data.remaining.map((left) => (
+                  <li key={left.kind}>
+                    <span className="font-medium">
+                      {t.leftoverKinds[left.kind]}
+                    </span>
+                    <ul className="break-all text-secondary">
+                      {left.items.map((item, index) => (
+                        <li key={index}>{item}</li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Field>
+        ) : null}
         {error ? (
           <Alert variant="destructive">
             <CircleAlertIcon />
@@ -187,7 +222,12 @@ function TierForm({
           >
             {common.cancel}
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            disabled={
+              mutation.isPending || (becomesTrusted && !leftovers.isSuccess)
+            }
+          >
             {mutation.isPending ? <Spinner /> : null}
             {t.submit}
           </Button>

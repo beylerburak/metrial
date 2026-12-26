@@ -19,7 +19,7 @@ use super::{Actor, Core, CoreResult, access};
 /// The map of one subscription. For a customer the edges never carry variable names or file
 /// names (`via` is empty).
 pub async fn map(core: &Core, actor: &Actor, subscription_id: i64) -> CoreResult<SiteMap> {
-    access::subscription(core, actor, subscription_id).await?;
+    access::view_subscription(core, actor, subscription_id).await?;
     let input = collect::gather(core, actor, subscription_id).await?;
     Ok(build::build(input))
 }

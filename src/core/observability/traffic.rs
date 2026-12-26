@@ -70,12 +70,12 @@ pub async fn stats(
     domain: Option<i64>,
     days: i32,
 ) -> CoreResult<Vec<Hour>> {
-    access::subscription(core, actor, subscription).await?;
+    access::view_subscription(core, actor, subscription).await?;
     if ![1, 7, 30].contains(&days) {
         return Err(CoreError::invalid("days must be 1, 7 or 30"));
     }
     if let Some(id) = domain {
-        access::domain(core, actor, id).await?;
+        access::view_domain(core, actor, id).await?;
     }
     let rows:Vec<(i64,DateTime<Utc>,serde_json::Value)>=sqlx::query_as("SELECT h.domain_id,h.hour,h.data FROM traffic_hours h JOIN domains d ON d.id=h.domain_id WHERE d.subscription_id=$1 AND ($2::bigint IS NULL OR d.id=$2) AND h.hour>=now()-make_interval(days=>$3) ORDER BY h.hour").bind(subscription).bind(domain).bind(days).fetch_all(&core.db).await?;
     rows.into_iter()

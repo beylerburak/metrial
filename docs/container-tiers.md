@@ -80,11 +80,23 @@ shell, plus its own subordinate id block:
    panel's word alone (or a compromised web process) never gets a container more than the user
    has. With it, a panel admin can run root containers: enable it only on servers you run alone.
 
-**Marking a subscription trusted gives root-equivalent power to everyone who can manage it,
-staff logins included.** Only an admin can set the tier, but staff manage every subscription,
-platform-owned ones too: they can write its compose files and deploy them, rootful and
-`privileged` included. Only mark subscriptions trusted on servers where the staff are trusted
-with root.
+### Only admins write on a trusted subscription
+
+Whoever can change a trusted subscription is root on the server, so on a trusted subscription only
+admins write, on every surface (UI, API, CLI and MCP, API tokens included) and by any id that leads
+to it (domain, database, mailbox, backup, stack, cron job, deployment, monitor). It is checked in
+one place, `core::access::check`. Staff keep the status reads (`access::view`), with secrets
+removed: environment values, compose files, commands, webhook addresses and build logs. Reads that
+would give write access or show contents (file contents, logs, backup downloads, terminal) are
+refused. Automatic work (webhooks, timers) keeps running.
+
+**What was there before stays.** SSH keys and passwords, repositories with auto deploy, cron jobs,
+apps, stacks, databases, mailboxes and deployments set up earlier keep working, as do files,
+running processes (open SSH sessions too) and secrets already read. Nothing is revoked, because
+files and code cannot be cleaned by the panel and a partial revoke would only look safe. Marking a
+subscription trusted therefore needs a confirmation that lists what stays (UI dialog, `--yes`,
+`confirm`); check it, especially on a subscription staff have worked on. Temporary web database
+logins are dropped at that moment, and open terminals close at their next check.
 
 Rootful stacks (`x-metrial: {rootful: true}`, top level of the compose file) run their units as
 root in the subscription's slice with their own storage `<METRIAL_CONTAINERS_DIR>/rootful/<user>`
@@ -103,7 +115,7 @@ write to `/data`. This holds for every tier.
 | | UI | CLI | MCP | API | Action |
 |---|---|---|---|---|---|
 | Plan tier | plan form | `plan create/update --container-tier standard\|extended` | `plan_create`/`plan_update` `container_tier` | `container_tier` in the plan body | `plan.create`, `plan.update` |
-| Subscription tier | subscription overview, "Containers" | `subscription container-tier <sub> standard\|extended\|trusted\|plan` | `subscription_container_tier` | `PUT /api/subscriptions/:id/container-tier {tier}` | `subscription.container_tier` |
+| Subscription tier | subscription overview, "Containers" | `subscription container-tier <sub> standard\|extended\|trusted\|plan [--yes]` | `subscription_container_tier` `confirm` | `PUT /api/subscriptions/:id/container-tier {tier, confirm}`; `GET` lists what stays | `subscription.container_tier` |
 | Container site | container settings: capabilities, devices, unmask | `app set --cap-add .. --devices .. --unmask on` | `app_set` `container.cap_add/devices/unmask` | `PUT /api/domains/:id/app` | `app.set` |
 | Stack | tier badge (needed vs subscription), per service | `stack show`/`stack check` print `tier:` | `stack_show`/`stack_check` `tier`, `container_tier` | `tier`, `rootful`, `container_tier` | `stack.*` |
 

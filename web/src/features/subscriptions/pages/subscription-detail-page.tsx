@@ -15,7 +15,11 @@ import {
 import { useState } from "react"
 import { useParams, useSearchParams } from "react-router"
 
-import { useIsOperator } from "@/features/auth"
+import {
+  TrustedNotice,
+  useIsOperator,
+  useTrustedReadOnly,
+} from "@/features/auth"
 import { SubscriptionActivitySection } from "@/features/activity"
 import {
   BackupsSection,
@@ -76,6 +80,7 @@ export function SubscriptionDetailPage() {
   const t = useMessages(subscriptionsMessages)
   const subscription = query.data
   const isOperator = useIsOperator()
+  const readOnly = useTrustedReadOnly(subscription?.container_tier_effective)
   const { tabs } = useMessages(domainsMessages)
   const obs = useMessages(observabilityMessages)
   const access = useMessages(accessMessages)
@@ -119,7 +124,7 @@ export function SubscriptionDetailPage() {
         subscription ? (
           <>
             <VisitSiteButton subscription={subscription} />
-            {isOperator ? (
+            {isOperator && !readOnly ? (
               <SubscriptionActions
                 subscription={subscription}
                 onEdit={() => setEditing(true)}
@@ -177,106 +182,117 @@ export function SubscriptionDetailPage() {
         ) : undefined
       }
     >
+      {readOnly ? <TrustedNotice /> : null}
       <QueryBoundary query={query} skeleton="detail">
         {(subscription) => {
           const suspended = subscription.status === "suspended"
           const home = subscription.docroot.replace(/\/httpdocs$/, "")
-          switch (tab) {
-            case "overview":
-              return (
-                <>
-                  <TermNotice
-                    subscription={subscription}
-                    action={
-                      isOperator ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditing(true)}
-                        >
-                          {t.detail.renew}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                  <SubscriptionHealthSection subscription={subscription} />
-                  <SiteMapSection
+          const content = () => {
+            switch (tab) {
+              case "overview":
+                return (
+                  <>
+                    <TermNotice
+                      subscription={subscription}
+                      action={
+                        isOperator && !readOnly ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditing(true)}
+                          >
+                            {t.detail.renew}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                    <SubscriptionHealthSection subscription={subscription} />
+                    <SiteMapSection
+                      subscriptionId={subscription.id}
+                      home={home}
+                      suspended={suspended}
+                    />
+                    <SubscriptionHosting subscription={subscription} />
+                    <SubscriptionContainerTier subscription={subscription} />
+                    <SubscriptionActivitySection
+                      subscriptionId={subscription.id}
+                    />
+                  </>
+                )
+              case "domains":
+                return (
+                  <>
+                    <DomainsSection
+                      subscriptionId={subscription.id}
+                      maxDomains={subscription.plan.max_domains}
+                      home={home}
+                      suspended={suspended}
+                    />
+                    <StacksSection subscriptionId={subscription.id} />
+                  </>
+                )
+              case "deploy":
+                return (
+                  <>
+                    <SubscriptionGitSection
+                      subscriptionId={subscription.id}
+                      suspended={suspended}
+                      onOpenSite={(domainId) =>
+                        setSearch(
+                          { tab: "domains", git: String(domainId) },
+                          { replace: true }
+                        )
+                      }
+                      onOpenDomains={() => openTab("domains")}
+                    />
+                    <SharedEnvCard subscriptionId={subscription.id} />
+                  </>
+                )
+              case "php":
+                return (
+                  <PhpSection
                     subscriptionId={subscription.id}
-                    home={home}
                     suspended={suspended}
                   />
-                  <SubscriptionHosting subscription={subscription} />
-                  <SubscriptionContainerTier subscription={subscription} />
-                  <SubscriptionActivitySection
+                )
+              case "databases":
+                return (
+                  <SubscriptionDatabasesSection
                     subscriptionId={subscription.id}
+                    sysUser={subscription.sys_user}
+                    maxDatabases={subscription.plan.max_databases}
                   />
-                </>
-              )
-            case "domains":
-              return (
-                <>
-                  <DomainsSection
+                )
+              case "observability":
+                return <Observability subscriptionId={subscription.id} />
+              case "backups":
+                return (
+                  <>
+                    <BackupsSection subscriptionId={subscription.id} />
+                    <ScheduleForm scope={subscription.id} />
+                  </>
+                )
+              case "mail":
+                return <MailSection subscriptionId={subscription.id} />
+              case "cron":
+                return (
+                  <CronSection
                     subscriptionId={subscription.id}
-                    maxDomains={subscription.plan.max_domains}
-                    home={home}
                     suspended={suspended}
                   />
-                  <StacksSection subscriptionId={subscription.id} />
-                </>
-              )
-            case "deploy":
-              return (
-                <>
-                  <SubscriptionGitSection
-                    subscriptionId={subscription.id}
-                    suspended={suspended}
-                    onOpenSite={(domainId) =>
-                      setSearch(
-                        { tab: "domains", git: String(domainId) },
-                        { replace: true }
-                      )
-                    }
-                    onOpenDomains={() => openTab("domains")}
-                  />
-                  <SharedEnvCard subscriptionId={subscription.id} />
-                </>
-              )
-            case "php":
-              return (
-                <PhpSection
-                  subscriptionId={subscription.id}
-                  suspended={suspended}
-                />
-              )
-            case "databases":
-              return (
-                <SubscriptionDatabasesSection
-                  subscriptionId={subscription.id}
-                  sysUser={subscription.sys_user}
-                  maxDatabases={subscription.plan.max_databases}
-                />
-              )
-            case "observability":
-              return <Observability subscriptionId={subscription.id} />
-            case "backups":
-              return (
-                <>
-                  <BackupsSection subscriptionId={subscription.id} />
-                  <ScheduleForm scope={subscription.id} />
-                </>
-              )
-            case "mail":
-              return <MailSection subscriptionId={subscription.id} />
-            case "cron":
-              return (
-                <CronSection
-                  subscriptionId={subscription.id}
-                  suspended={suspended}
-                />
-              )
-            case "terminal":
-              return <AccessSection id={subscription.id} />
+                )
+              case "terminal":
+                return <AccessSection id={subscription.id} />
+            }
           }
+          // Disables every control of the tab at once; links stay.
+          return readOnly ? (
+            <fieldset disabled className="contents">
+              {content()}
+            </fieldset>
+          ) : (
+            content()
+          )
         }}
       </QueryBoundary>
       {isOperator ? (

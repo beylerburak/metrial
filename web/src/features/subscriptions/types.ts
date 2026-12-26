@@ -97,3 +97,18 @@ export type SubscriptionHealth = {
   php_version: string | null
   attention: Attention[]
 }
+
+/** What stays in place when a subscription becomes `trusted`. */
+export type TrustedLeftover = {
+  kind:
+    | "ssh_keys"
+    | "ssh_password"
+    | "git"
+    | "cron"
+    | "apps"
+    | "stacks"
+    | "databases"
+    | "mailboxes"
+    | "deployments"
+  items: string[]
+}

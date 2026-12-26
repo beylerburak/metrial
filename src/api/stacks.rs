@@ -7,7 +7,7 @@ use axum::{
 use serde::Deserialize;
 
 use crate::core::{
-    Actor, Core,
+    Actor, Core, conceal,
     stacks::{
         self, NewStack, StackChange, StackCheck, StackExpose, StackLogs, StackSource, StackView,
     },
@@ -16,9 +16,12 @@ use crate::error::ApiResult;
 
 pub async fn list(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Vec<StackView>>> {
-    Ok(Json(stacks::list(&core, id).await?))
+    Ok(Json(
+        conceal::view(&core, &actor, stacks::list(&core, id).await?).await?,
+    ))
 }
 
 pub async fn create(
@@ -40,8 +43,14 @@ pub async fn check(
     Ok(Json(stacks::check(&core, id, src).await?))
 }
 
-pub async fn get(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<StackView>> {
-    Ok(Json(stacks::get(&core, id).await?))
+pub async fn get(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<StackView>> {
+    Ok(Json(
+        conceal::view(&core, &actor, stacks::get(&core, id).await?).await?,
+    ))
 }
 
 pub async fn update(

@@ -85,9 +85,10 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial subscription suspend|resume <id|domain>
        metrial subscription remove <id|domain> --yes
        metrial subscription tag <id|domain> --tags <a,b>   groups for the list (\"\" clears)
-       metrial subscription container-tier <id|domain> <standard|extended|trusted|plan>
+       metrial subscription container-tier <id|domain> <standard|extended|trusted|plan> [--yes]
                                    admins only; trusted only without a customer (and with
-                                   METRIAL_CONTAINERS_TRUSTED=1 on the server)
+                                   METRIAL_CONTAINERS_TRUSTED=1 on the server). Without --yes,
+                                   trusted is refused with a list of what stays in place
        metrial git list <subscription>               sites that deploy from git
        metrial git show <domain>
        metrial git connect <domain> --url <url> [--branch main] [--subdir sites/shop]
@@ -500,6 +501,7 @@ pub enum Op {
     SubscriptionTier {
         subscription: String,
         tier: String,
+        confirm: bool,
     },
     Git(GitOp),
     Builds(super::builds::BuildsOp),
@@ -750,6 +752,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("subscription", "container-tier") => Op::SubscriptionTier {
             subscription: a.required("subscription")?,
             tier: a.required("tier (standard, extended, trusted or plan)")?,
+            confirm: a.switch("yes")?,
         },
         ("subscription", "tag") => Op::SubscriptionTag {
             subscription: a.required("subscription")?,
