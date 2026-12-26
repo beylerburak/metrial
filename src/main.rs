@@ -56,6 +56,13 @@ async fn main() {
     {
         std::process::exit(hosting::files::userns::main(&raw[2..]));
     }
+    // Run by the units of rootful stacks, as root: pins the home paths they use.
+    if raw
+        .get(1)
+        .is_some_and(|s| s == hosting::compose::stage::SUBCOMMAND)
+    {
+        std::process::exit(hosting::compose::stage::main(&raw[2..]));
+    }
     if raw.get(1).is_some_and(|s| s == "__firewall-restore") {
         if raw.len() != 3 || !["system", "dev"].contains(&raw[2].as_str()) {
             std::process::exit(2);
@@ -302,6 +309,8 @@ async fn serve(core: Core) {
     }
     // Import runs cut off by a restart are failed (a resume continues them).
     core::import::recover(&core).await;
+    // Units of rootful stacks written by an earlier version.
+    core::stacks::harden_rootful(&core).await;
     core::mail::migration::recover(&core).await;
     // The mail files of this version (server mail: host name, system aliases, local senders,
     // the host DKIM key) exist before the first mail change.

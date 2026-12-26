@@ -885,6 +885,8 @@ impl CoreError {
             CoreError::Forbidden(m) => ErrorCode {
                 code: if m == super::access::TRUSTED_ADMIN_ONLY {
                     "trusted_admin_only".into()
+                } else if m == super::backups::PLAN_BACKUP {
+                    "plan_backup_operator_only".into()
                 } else {
                     "forbidden".into()
                 },

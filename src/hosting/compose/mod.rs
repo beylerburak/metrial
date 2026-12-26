@@ -23,6 +23,7 @@
 
 pub mod interp;
 pub mod parse;
+pub mod stage;
 pub mod units;
 
 #[cfg(test)]

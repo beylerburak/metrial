@@ -24,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 
@@ -109,6 +110,9 @@ export function BackupsTable({
 }: Props) {
   const t = useMessages(backupsMessages)
   const tDrill = useMessages(drillMessages)
+  const isOperator = useIsOperator()
+  /** A server backup plan's copy is the operator's: customers cannot delete it. */
+  const locked = (b: Backup) => !isOperator && b.plan_id != null
   const { formatDateTime } = useFormatters()
   const formatSize = useFormatSize()
   /** The newest test of a backup (a running one counts). */
@@ -321,10 +325,10 @@ export function BackupsTable({
                   ]
                 : []),
               {
-                label: t.remove,
+                label: locked(b) ? t.removePlanLocked : t.remove,
                 icon: Trash2Icon,
                 destructive: true,
-                disabled: b.status === "running",
+                disabled: b.status === "running" || locked(b),
                 onSelect: () => onRemove(b),
               },
             ]}

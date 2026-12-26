@@ -16,8 +16,10 @@ backups on the same destination.
 ## Plan quota
 
 Plans carry `backup_max_count` (local backups) and `backup_max_mb` (total size of local
-backups), `0` = unlimited. Only successful runs on the built-in local storage
-count (for snapshots: the bytes each run added); other destinations do not. Creating a backup, manual or scheduled, that would exceed the quota fails
+backups), `0` = unlimited. Successful runs on this server's disk count (for snapshots: the
+bytes each run added): the built-in local storage, and shared `local` destinations that
+customers may use (`customer_access`). Other destinations and
+[backup plan](backup-plans.md) runs do not. Creating a backup, manual or scheduled, that would exceed the quota fails
 with `409` and code `backup_quota_count` or `backup_quota_size`; the size of the new archive
 is unknown beforehand, so the size limit is checked against what is stored already. A
 scheduled run prunes by retention first, then backs up (and prunes again); if the quota is
@@ -234,6 +236,8 @@ but on failure removes the record and local copy anyway and returns a `warning` 
 remain remotely; the action log notes `forced` and the remote error. Scheduled and plan retention
 never force: a row it cannot delete is skipped (logged) so the rest of the run completes, and it
 stays listed until removed with `--force`.
+Customers cannot delete a backup made by a [backup plan](backup-plans.md): it is the operator's
+copy.
 Destructive MCP calls require `confirm: true`; restore also requires `domain` matching the
 destination or clone domain. HTTP restore uses `confirm: "destination.domain"`.
 

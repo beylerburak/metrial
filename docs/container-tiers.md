@@ -86,7 +86,8 @@ Whoever can change a trusted subscription is root on the server, so on a trusted
 admins write, on every surface (UI, API, CLI and MCP, API tokens included) and by any id that leads
 to it (domain, database, mailbox, backup, stack, cron job, deployment, monitor). It is checked in
 one place, `core::access::check`. Staff keep the status reads (`access::view`), with secrets
-removed: environment values, compose files, commands, webhook addresses and build logs. Reads that
+removed: environment values, compose files, commands, webhook addresses and build logs (in the
+activity log too: commands and error texts of its entries are not shown to them). Reads that
 would give write access or show contents (file contents, logs, backup downloads, terminal) are
 refused. Automatic work (webhooks, timers) keeps running.
 
@@ -101,7 +102,11 @@ logins are dropped at that moment, and open terminals close at their next check.
 Rootful stacks (`x-metrial: {rootful: true}`, top level of the compose file) run their units as
 root in the subscription's slice with their own storage `<METRIAL_CONTAINERS_DIR>/rootful/<user>`
 (`0700 root`, removed with the subscription) and Podman's bridge network (netavark). Files they
-write into volumes belong to root.
+write into volumes belong to root. Because root runs these units, the volumes, env files, build
+contexts and Dockerfiles they take from the home must be plain files and folders: a symlink
+anywhere in such a path makes the start fail, and env files and Dockerfiles are at most 1 MiB
+([how](privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)). Root's Podman
+reads no settings or registry logins from the home, and a `Dockerfile.in` is not preprocessed.
 
 ### Named volumes
 

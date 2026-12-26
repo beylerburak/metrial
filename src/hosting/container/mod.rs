@@ -391,15 +391,17 @@ pub(crate) fn podman_rootful(cfg: &ContainerConfig, user: &str) -> io::Result<St
 }
 
 /// [Service] lines of a rootful unit: root in the subscription's slice, no sandbox (rootful
-/// Podman manages networks, mounts and storage of its own). `trusted` only.
-pub(crate) fn service_base_rootful(user: &str, home: &Path) -> io::Result<String> {
+/// Podman manages networks, mounts and storage of its own). `trusted` only. `dir` is its
+/// root-only storage folder: never the customer's home, whose `.config/containers` root's
+/// Podman would obey.
+pub(crate) fn service_base_rootful(user: &str, dir: &Path) -> io::Result<String> {
     Ok(format!(
         "Slice={slice}
-Environment=HOME={home}
+Environment=HOME={dir}
 PrivateTmp=yes
 ",
         slice = slice_name(user),
-        home = safe_abs(home)?,
+        dir = safe_abs(dir)?,
     ))
 }
 

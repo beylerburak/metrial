@@ -32,6 +32,14 @@ pub enum Req {
         images: Images,
         run: Run,
     },
+    /// Whether an installed rootful stack's units predate the staging of home paths.
+    Unstaged {
+        id: i64,
+    },
+    /// Rewrites such units; starts, stops and enables nothing.
+    Harden {
+        stack: StackWire,
+    },
     /// Starts (and enables) or stops (and disables) the pod and the given services.
     Running {
         id: i64,
@@ -94,6 +102,25 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
                 units::install(&cfg, sd, ctx.hosting.system, &st, images, run)?;
             Done::value(&report)
         }
+        Req::Unstaged { id } => {
+            id_ok(id)?;
+            Done::value(&units::unstaged(sd, id)?)
+        }
+        Req::Harden { stack } => {
+            super::containers::trusted_gate(stack.tier)?;
+            stack
+                .validate()
+                .map_err(|e| Fault::refused("stack", &e.to_string()))?;
+            if !account::customer_name(&stack.user) {
+                return Err(Fault::refused("user", &stack.user));
+            }
+            // No path check here: a planted link must not keep the old units in place.
+            let home = home_of(ctx, &stack.main, &stack.user)?;
+            let st = Stack { wire: &stack, home };
+            let cfg = ContainerConfig::from_env();
+            units::harden(&cfg, sd, ctx.hosting.system, &st)?;
+            Done::unit()
+        }
         Req::Running { id, services, on } => {
             id_ok(id)?;
             services_ok(&services)?;
@@ -132,6 +159,15 @@ impl Host {
     ) -> io::Result<InstallReport> {
         self.call(Request::Stacks(Req::Install { stack, images, run }))
             .map_err(io::Error::from)
+    }
+
+    pub fn stack_unstaged(&self, id: i64) -> io::Result<bool> {
+        self.call(Request::Stacks(Req::Unstaged { id }))
+            .map_err(io::Error::from)
+    }
+
+    pub fn stack_harden(&self, stack: StackWire) -> io::Result<()> {
+        self.run(Request::Stacks(Req::Harden { stack }))
     }
 
     pub fn stack_running(&self, id: i64, services: Vec<String>, on: bool) -> io::Result<()> {
@@ -365,6 +401,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let c = ctx(dir.path());
         refused(&c, Req::Remove { id: -1 });
+        refused(&c, Req::Unstaged { id: 0 });
+        let mut bad = wire();
+        bad.user = "root".into();
+        refused(&c, Req::Harden { stack: bad });
         refused(
             &c,
             Req::Running {

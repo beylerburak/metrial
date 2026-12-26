@@ -207,7 +207,7 @@ pub fn validate(s: &Schedule) -> CoreResult<()> {
 pub async fn set_schedule(core: &Core, actor: &Actor, mut input: Schedule) -> CoreResult<Schedule> {
     let mut log = Entry::new("backup.schedule");
     if input.scope > 0 {
-        log.set_subscription(input.scope);
+        log.set_target("subscription", input.scope);
     }
     let result = async {
         // Scope 0 holds the defaults of a subscription's own schedule (admin); server-wide
@@ -221,6 +221,9 @@ pub async fn set_schedule(core: &Core, actor: &Actor, mut input: Schedule) -> Co
             }
         } else {
             access::subscription(core, actor, input.scope).await?;
+            if input.scope > 0 {
+                log.set_subscription(input.scope);
+            }
         }
         if input.destination_id.is_none() && input.target.as_deref() == Some("s3") {
             // The environment's S3 is the operator's storage (legacy rule: admins only).

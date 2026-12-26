@@ -326,7 +326,20 @@ fn after_remote_delete(
     }
 }
 
-/// Removes a backup. With `force`, a remote delete that fails (folder moved or gone, destination
+/// The refusal customers get for a backup a server backup plan made.
+pub(crate) const PLAN_BACKUP: &str =
+    "this backup was made by a server backup plan: only the server operator can delete it";
+
+/// Backup plan runs are the operator's copies: a customer's login (stolen, or acting on its
+/// own) must not be able to wipe them.
+fn may_remove(actor: &Actor, plan_id: Option<i64>) -> CoreResult<()> {
+    if plan_id.is_some() && actor.customer_scope().is_some() {
+        return Err(CoreError::Forbidden(PLAN_BACKUP.into()));
+    }
+    Ok(())
+}
+
+/// Removes a backup (customers: not one a server backup plan made). With `force`, a remote delete that fails (folder moved or gone, destination
 /// unreachable, permission denied) no longer blocks: the record and local copy still go and the
 /// warning names what may remain remotely.
 pub async fn remove(core: &Core, actor: &Actor, id: i64, force: bool) -> CoreResult<Removed> {
@@ -340,6 +353,7 @@ pub async fn remove(core: &Core, actor: &Actor, id: i64, force: bool) -> CoreRes
         let _lock = lock(core, b.subscription_id).await?;
         log.set_subscription(b.subscription_id);
         log.label(&b.domain);
+        may_remove(actor, b.plan_id)?;
         if b.status == "running" {
             return Err(CoreError::conflict("backup is running"));
         }
@@ -522,10 +536,10 @@ fn unpack(
 pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<Restored> {
     let mut log = Entry::new("backup.restore");
     log.set_target("backup", input.id);
-    log.set_subscription(input.subscription_id);
     let result = async {
         access::backup(core, actor, input.id).await?;
         access::subscription(core, actor, input.subscription_id).await?;
+        log.set_subscription(input.subscription_id);
         let b = get(core, input.id).await?;
         if b.subscription_id == 0 {
             return Err(CoreError::invalid(
@@ -834,5 +848,36 @@ mod limit_tests {
         assert_eq!(download_limit(-1, 1000).unwrap(), 1000);
         let error = download_limit(2000, 1000).unwrap_err().to_string();
         assert!(error.contains("not enough free disk space"), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod plan_backup_tests {
+    use super::*;
+
+    #[test]
+    fn customers_cannot_remove_plan_backups() {
+        let customer = Actor::Customer {
+            id: 1,
+            email: "c@x.test".into(),
+            customer_id: 2,
+            impersonator: None,
+        };
+        let token = Actor::CustomerToken {
+            token: "t".into(),
+            customer_id: 2,
+        };
+        for actor in [&customer, &token] {
+            let e = may_remove(actor, Some(5)).unwrap_err();
+            assert_eq!(e.code().code, "plan_backup_operator_only");
+            assert_eq!(may_remove(actor, None), Ok(()));
+        }
+        let staff = Actor::Staff {
+            id: 3,
+            email: "s@x.test".into(),
+        };
+        for actor in [&Actor::Cli, &Actor::System, &staff] {
+            assert_eq!(may_remove(actor, Some(5)), Ok(()));
+        }
     }
 }

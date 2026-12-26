@@ -47,6 +47,7 @@ export const backupsMessages = defineMessages({
     download: "Download",
     restore: "Restore",
     remove: "Delete",
+    removePlanLocked: "Delete (server backup plan)",
     empty: {
       title: "No backups yet",
       description:
@@ -350,6 +351,7 @@ export const backupsMessages = defineMessages({
     download: "İndir",
     restore: "Geri yükle",
     remove: "Sil",
+    removePlanLocked: "Sil (sunucu yedekleme planı)",
     empty: {
       title: "Henüz yedek yok",
       description:

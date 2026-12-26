@@ -1,6 +1,13 @@
-//! Backup quota of a plan: max local backups and max total size, 0 = unlimited. Only runs on
-//! the built-in local storage count (other destinations are not this server's disk).
+//! Backup quota of a plan: max local backups and max total size, 0 = unlimited. Runs that use
+//! this server's disk count: on the built-in local storage, or on a shared `local` folder that
+//! customers may use but do not own. Backup plan runs are the operator's and never count.
 use super::*;
+
+/// Whether backups on `dest` count against the plan of the subscription. [`quota`] selects the
+/// stored backups by the same rule.
+pub(super) fn counts(dest: &destinations::Row) -> bool {
+    dest.builtin || (dest.kind == "local" && dest.customer_id.is_none() && dest.customer_access)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Quota {
@@ -50,8 +57,10 @@ pub async fn quota(core: &Core, subscription_id: i64) -> CoreResult<Quota> {
     let (used_count, used_bytes): (i64, i64) = sqlx::query_as(
         "SELECT count(*), COALESCE(sum(b.size_bytes), 0)::bigint FROM backups b
          LEFT JOIN backup_destinations d ON d.id = b.destination_id
-         WHERE b.subscription_id = $1 AND b.status = 'succeeded'
-           AND (d.builtin OR (b.destination_id IS NULL AND b.target = 'local'))",
+         WHERE b.subscription_id = $1 AND b.status = 'succeeded' AND b.plan_id IS NULL
+           AND (d.builtin
+                OR (d.kind = 'local' AND d.customer_id IS NULL AND d.customer_access)
+                OR (b.destination_id IS NULL AND b.target = 'local'))",
     )
     .bind(subscription_id)
     .fetch_one(&core.db)
@@ -77,6 +86,34 @@ mod tests {
             max_count,
             max_mb,
         }
+    }
+
+    #[test]
+    fn this_servers_disk_counts() {
+        let dest = |kind: &str, builtin, customer_id, customer_access| destinations::Row {
+            id: 1,
+            name: "d".into(),
+            kind: kind.into(),
+            customer_id,
+            customer_access,
+            builtin,
+            folder: String::new(),
+            config: String::new(),
+            status: "ok".into(),
+            status_message: None,
+            account: None,
+            created_at: Default::default(),
+            updated_at: Default::default(),
+            folder_id: None,
+            folder_name: None,
+        };
+        assert!(counts(&dest("local", true, None, true)));
+        assert!(counts(&dest("local", false, None, true)));
+        // The operator's own folder, a customer's own folder and remote storage.
+        assert!(!counts(&dest("local", false, None, false)));
+        assert!(!counts(&dest("local", false, Some(3), false)));
+        assert!(!counts(&dest("s3", false, None, true)));
+        assert!(!counts(&dest("gdrive", false, None, true)));
     }
 
     #[test]

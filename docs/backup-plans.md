@@ -50,6 +50,10 @@ restores).
   backups alone), then frees unreferenced repository data at most every 12 hours.
 - **Quota**: plan backups are the operator's and do not count against a hosting plan's local
   backup quota.
+- **Deletion**: customers see and restore the plan backups of their subscriptions but cannot
+  delete them (web, API and MCP answer `403`, `plan_backup_operator_only`), so a stolen customer
+  login cannot wipe the server's copies. Operators can. Removing a backup plan turns its backups
+  into ordinary ones, which the customer can delete.
 - **Lock**: a subscription whose backup lock is held (its own schedule or a manual backup is
   running) is waited for, up to about ten minutes, then the item fails.
 - **History**: each run records status (`running`, `succeeded`, `partial`, `failed`, `skipped`),

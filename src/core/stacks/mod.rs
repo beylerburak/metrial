@@ -748,6 +748,60 @@ pub(crate) async fn ids_of(conn: &mut PgConnection, subscription_id: i64) -> Cor
     )
 }
 
+/// Rootful stacks installed by an earlier version have root use paths of the home directly:
+/// rewrites their units (`stack.harden`; nothing is started or stopped, a running service
+/// changes over at its next start). Run when the panel starts.
+pub async fn harden_rootful(core: &Core) {
+    let rows: Vec<(i64, i64)> = match sqlx::query_as(
+        "SELECT id, subscription_id FROM compose_stacks ORDER BY id",
+    )
+    .fetch_all(&core.db)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!("cannot list the stacks to check their units: {e}");
+            return;
+        }
+    };
+    for (id, subscription_id) in rows {
+        let hosting = core.host();
+        match blocking("reading the stack's units failed", move || {
+            hosting.stack_unstaged(id)
+        })
+        .await
+        {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(e) => {
+                eprintln!("stack {id}: cannot check its units: {e}");
+                continue;
+            }
+        }
+        let mut log = Entry::new("stack.harden");
+        log.set_target("stack", id);
+        log.set_subscription(subscription_id);
+        let result = harden(core, &mut log, id).await;
+        if let Err(e) = log.finish(core, &Actor::System, result).await {
+            eprintln!("stack {id}: its units were not updated, rebuild the stack: {e}");
+        }
+    }
+}
+
+async fn harden(core: &Core, log: &mut Entry, id: i64) -> CoreResult<()> {
+    let mut tx = core.db.begin().await?;
+    let r: Row = row(&mut tx, id).await?;
+    let owner = slice::lock(&mut tx, r.subscription_id).await?;
+    log.label(&r.name);
+    let wire = wire_of(core, &mut tx, &owner, &r).await?;
+    tx.commit().await?;
+    let hosting = core.host();
+    blocking("rewriting the stack's units failed", move || {
+        hosting.stack_harden(wire)
+    })
+    .await
+}
+
 /// After a successful deployment or rollback of a site: rebuilds and restarts the running stacks
 /// whose compose file lives in that site. Logged as `stack.rebuild` by the system.
 pub(crate) async fn after_deploy(

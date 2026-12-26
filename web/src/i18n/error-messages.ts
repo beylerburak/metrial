@@ -185,6 +185,8 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     forbidden: "You don't have access to this.",
     trusted_admin_only:
       "Only an admin can do this on a trusted subscription: its containers may run as root.",
+    plan_backup_operator_only:
+      "This backup was made by a server backup plan. Only the server operator can delete it.",
     trusted_confirm_required:
       "Confirm what stays in place before making the subscription trusted.",
     // Setup wizard and panel settings.
@@ -454,6 +456,8 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     forbidden: "Buna erişimin yok.",
     trusted_admin_only:
       "Güvenilir abonelikte bunu yalnız yönetici yapabilir: konteynerleri root olarak çalışabilir.",
+    plan_backup_operator_only:
+      "Bu yedeği sunucunun yedekleme planı aldı. Yalnız sunucu işletmecisi silebilir.",
     trusted_confirm_required:
       "Aboneliği güvenilir yapmadan önce yerinde kalanları onayla.",
     // Kurulum sihirbazı ve panel ayarları.

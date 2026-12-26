@@ -28,6 +28,27 @@ Update soon, above all when people you do not fully trust can run code on your s
   guard is on (`mail.sender_guard`); it needs the spam filter (rspamd).
 - Mail files with addresses, forwards and auto-replies are no longer readable by other customers'
   sites; the panel fixes the permissions of existing files when it starts.
+- Staff no longer see build commands or error texts (which can quote compose files and build logs)
+  in the activity of a trusted subscription. A password or token typed into a repository URL is no
+  longer written to the activity log.
+- A refused request no longer writes an entry into the activity log of a subscription the caller
+  has no access to.
+- The plan's backup quota now also applies to shared local backup destinations that customers may
+  use, because they fill this server's disk. A subscription that is already over its quota there
+  gets "backup quota reached" until backups are removed. Backups made by backup plans no longer
+  count toward the quota.
+- Customers can no longer delete backups made by a server backup plan; admins and staff still can.
+- One customer can no longer occupy the server's upload and ZIP download slots: each has its own
+  limit (3 upload chunks, 4 ZIP downloads), and uploads or ZIP downloads that barely move are cut
+  off (uploads resume).
+- Importing mail no longer reads an oversized folder-subscription list from the other server into
+  memory.
+- Rootful container stacks (only with `METRIAL_CONTAINERS_TRUSTED=1`) no longer let the server's
+  root follow a symlink that appeared in the customer's home after the stack was installed. A volume,
+  env file, build context or Dockerfile path that contains a symlink now stops the service from
+  starting, and root's Podman no longer reads registry logins or settings from the customer's home.
+  Existing stacks are updated when the panel starts and use the new paths from their next start;
+  if the activity log shows a failed "Updated compose stack units", rebuild that stack.
 
 ### Fixed
 

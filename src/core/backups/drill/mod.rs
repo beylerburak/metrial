@@ -158,8 +158,21 @@ async fn start(
     quiet: bool,
 ) -> CoreResult<BackupDrill> {
     let mut log = Entry::new("backup.drill");
-    log.set_subscription(subscription_id);
-    match begin(core, actor, subscription_id).await {
+    log.set_target("subscription", subscription_id);
+    // A refused caller's attempt must not show in the subscription's own log.
+    let checked = async {
+        access::require_operator(actor)?;
+        access::subscription(core, actor, subscription_id).await
+    }
+    .await;
+    let begun = match checked {
+        Ok(()) => {
+            log.set_subscription(subscription_id);
+            begin(core, subscription_id).await
+        }
+        Err(e) => Err(e),
+    };
+    match begun {
         Ok((row, lock, slot, backup, site)) => {
             log.set_target("backup", backup.id);
             log.label(&backup.domain);
@@ -174,15 +187,12 @@ async fn start(
 
 type Lock = sqlx::Transaction<'static, sqlx::Postgres>;
 
-/// Checks access, takes the subscription's backup lock (held until the test ends, so no backup,
+/// Takes the subscription's backup lock (held until the test ends, so no backup,
 /// restore or retention touches what is being read) and records the running test.
 async fn begin(
     core: &Core,
-    actor: &Actor,
     subscription_id: i64,
 ) -> CoreResult<(BackupDrill, Lock, Slot, Backup, files::Site)> {
-    access::require_operator(actor)?;
-    access::subscription(core, actor, subscription_id).await?;
     let site = files::site(core, subscription_id).await?;
     let lock = lock(core, subscription_id).await?;
     let backup = pick_backup(core, subscription_id).await?;
