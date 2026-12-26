@@ -2,13 +2,15 @@
 
 **[metrial.dev](https://metrial.dev)**
 
-A lightweight, open-source web hosting control panel. One Rust binary with an embedded web UI,
-a full CLI and an MCP server, all driving the same core.
+**Push to Git. It's live on your server.**
 
-metrial manages a Linux server for web hosting: subscriptions with their own Linux user, nginx
-sites, PHP-FPM, databases, mail, certificates, git deploys, containers and backups. Every action
-is available in the web UI, as `metrial <noun> <verb>` on the command line and as an MCP tool,
-and every change is recorded in an action log.
+metrial is a free, open-source panel for your own Linux server. Connect a repository and every push
+is built and put live, with the previous version kept for a rollback. The same server also runs your
+domains, certificates, databases, mail and backups, and the project map shows how they connect.
+
+It is one Rust binary with an embedded web UI, a full CLI and an MCP server, all driving the same
+core. If you host for others, every customer gets their own login, limits and Linux user. Every
+change is recorded in an action log.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-dark.png">
@@ -22,6 +24,8 @@ and every change is recorded in an action log.
 
 ## Features
 
+- **Git deploy** — per site or monorepo subdirectory, build commands, atomic releases, rollback,
+  webhooks and a build queue.
 - **Hosting model** — plans, customers and subscriptions with limits (disk, traffic, domains,
   databases, mailboxes, CPU, memory, tasks), start and end dates, automatic expiry and
   notifications. Each subscription runs as its own Linux user in its own systemd slice.
@@ -35,12 +39,10 @@ and every change is recorded in an action log.
 - **Mail** — Postfix, Dovecot, OpenDKIM and rspamd: mailboxes, aliases, forwarders,
   auto-replies, catch-all, spam filtering, DNS record checks and Roundcube webmail with single
   sign-on.
-- **Git deploy** — per site or monorepo subdirectory, build commands, atomic releases, rollback,
-  webhooks and a build queue.
 - **Files and access** — file manager, SFTP, SSH and a web terminal, all confined to the
   subscription's home.
 - **Backups** — encrypted snapshots to local disk, S3-compatible storage or Google Drive,
-  schedules, restore, server-wide backup plans and panel disaster recovery.
+  schedules, restore, restore tests, server-wide backup plans and panel disaster recovery.
 - **Accounts and security** — admin, staff and customer logins with 2FA, API tokens,
   deny-by-default access checks, brute-force protection, firewall and bans.
 - **Observability** — resource charts, logs and uptime checks.
