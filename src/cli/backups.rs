@@ -288,6 +288,7 @@ pub fn parse_destination(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
             customer_access: on_off(a, "customer-access")?,
             destination_id: a.number("reconnect")?,
             return_to: None,
+            browser: None,
         }),
         _ => return Err(format!("unknown command backup-destination {verb}")),
     })

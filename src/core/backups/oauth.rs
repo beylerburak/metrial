@@ -195,6 +195,11 @@ async fn load(core: &Core, state: &str) -> CoreResult<StateRow> {
     }
 }
 
+/// A fresh value for the starting browser's cookie ([`Connect::browser`]).
+pub fn browser_nonce() -> CoreResult<String> {
+    crate::core::secret::random_hex(32)
+}
+
 /// The browser at the callback is the one that started the flow.
 fn same_browser(request: &Value, browser: Option<&str>) -> bool {
     match (request["browser"].as_str(), browser) {

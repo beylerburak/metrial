@@ -7,7 +7,7 @@ use crate::{
             destinations::{
                 self, Destination, NewDestination, PickerToken, TestResult, UpdateDestination,
             },
-            oauth::{self, Callback, Complete, Connect, GoogleStatus, Started},
+            oauth::{self, Callback, Complete, Connect, GoogleStatus},
         },
     },
     error::ApiResult,
@@ -87,7 +87,7 @@ pub async fn connect(
     headers: HeaderMap,
     Json(mut input): Json<Connect>,
 ) -> ApiResult<Response> {
-    let nonce = crate::core::secret::random_hex(32)?;
+    let nonce = oauth::browser_nonce()?;
     input.browser = Some(nonce.clone());
     let started = oauth::connect(&core, &actor, input).await?;
     let (name, secure) = oauth_cookie(&headers);
