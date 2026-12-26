@@ -10,6 +10,19 @@ who run a server.
 
 ## [Unreleased]
 
+### Security
+
+Update soon, above all when people you do not fully trust can run code on your server.
+
+- Customers' processes can no longer take over the port of the panel, of a database server or of
+  another customer's app while it restarts.
+- Connecting Google Drive only works in the browser that started it. Customers' API tokens can no
+  longer start a connection; customers connect in the panel.
+- The sign-in cookie can no longer be replaced by another site on the same domain. Everyone signs
+  in once more after this update.
+- Setting or changing a password, or disabling a login, ends its open invitation and reset links.
+- Invalid invitation links no longer cost the panel work.
+
 ### Fixed
 
 - The installer no longer runs three commands named in comments of the files it writes. This printed

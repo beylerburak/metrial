@@ -71,6 +71,9 @@ pub enum Req {
         enabled: bool,
         ports: Vec<PortOwner>,
     },
+    /// Ends the processes of customers that hold the panel's own port (the helper knows it), so
+    /// the panel can start. Answers with their user names.
+    FreePanelPort {},
 }
 
 pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
@@ -119,6 +122,12 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
                 .map_err(|e| Fault::refused("loopback ports", &e.to_string()))?;
             Done::value(&sync_loopback(ctx, &dir, enabled, &ports)?)
         }
+        Req::FreePanelPort {} => {
+            if !system {
+                return Done::value(&Vec::<String>::new());
+            }
+            Done::value(&sec::ports::evict()?)
+        }
     }
 }
 
@@ -138,6 +147,10 @@ fn sync_loopback(
     };
     if !ctx.hosting.system {
         return Ok(status);
+    }
+    // The server's own ports, whatever the setting says; an error must not leave the apps' table out.
+    if let Err(e) = sec::ports::load(dir) {
+        eprintln!("service ports: {e}");
     }
     if !enabled {
         loopback::load(dir, true, Ok(loopback::REMOVE.into()), status.clone())?;
@@ -159,7 +172,7 @@ fn sync_loopback(
             web: loopback::web_uids(),
             panel: account::ids(PANEL_USER)?.0,
         };
-        loopback::render(&guards, &shared)
+        loopback::render(&guards, &shared, &sec::ports::customers()?)
     })();
     loopback::load(dir, true, script, status.clone())?;
     Ok(status)
@@ -245,6 +258,11 @@ impl Host {
             enabled,
             ports: ports.to_vec(),
         }))
+    }
+
+    /// Frees the panel's own port from customers' processes (see [`Req::FreePanelPort`]).
+    pub fn firewall_free_panel_port(&self) -> Result<Vec<String>, Fault> {
+        self.call(Request::Firewall(Req::FreePanelPort {}))
     }
 
     /// The `journalctl` output of `source` and the session that keeps it running.

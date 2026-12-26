@@ -113,6 +113,7 @@ pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
     }
     out.extend(firewall(cfg));
     out.extend(loopback_isolation(cfg));
+    out.extend(service_ports(cfg));
     out.push(tools(cfg));
     out.extend(acme(cfg));
     out
@@ -663,6 +664,30 @@ fn loopback_isolation(cfg: &HostingConfig) -> Option<Check> {
     ))
 }
 
+/// The server's own loopback ports (docs/security.md): customers' processes cannot answer on them.
+fn service_ports(cfg: &HostingConfig) -> Option<Check> {
+    cfg.system
+        .then(|| service_ports_check(super::security::ports::loaded()))
+}
+
+fn service_ports_check(loaded: bool) -> Check {
+    const ID: &str = "network.service_ports";
+    if loaded {
+        Check::pass(
+            ID,
+            "customers' processes cannot stand in for the panel or the database servers",
+        )
+        .key("network.service_ports.ok")
+    } else {
+        Check::warn(
+            ID,
+            "the rules that keep customers' processes off the panel's own ports are not loaded",
+            "systemctl restart metrial; the reason is in journalctl -u metrial-helper",
+        )
+        .key("network.service_ports.not_loaded")
+    }
+}
+
 fn loopback_check(status: Option<&super::security::loopback::Status>, loaded: bool) -> Check {
     const ID: &str = "network.loopback_isolation";
     let Some(status) = status else {
@@ -893,6 +918,7 @@ roundcube-core       webmail\n postfix   mail server\n";
         all.push(broken_packages_check(&["p".into()]));
         all.push(dir_check("x", &base, true, "t, ENV"));
         all.extend(loopback_cases().into_iter().map(|(_, c)| c));
+        all.extend([true, false].map(service_ports_check));
         all.push(dir_check("x", &base.join("nope"), true, "t, ENV"));
         let _ = fs::remove_dir_all(&base);
         for c in &all {

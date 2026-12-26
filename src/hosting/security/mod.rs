@@ -3,6 +3,7 @@ pub mod block;
 mod firewall;
 pub mod loopback;
 mod manage;
+pub mod ports;
 pub mod protect;
 pub mod rewrite;
 pub use firewall::*;

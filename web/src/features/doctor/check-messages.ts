@@ -214,6 +214,16 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: (p) =>
         `${p.ports} app port(s) on loopback reachable only by their subscription, nginx and the panel`,
     },
+    "network.service_ports.ok": {
+      message: () =>
+        "customers' processes cannot stand in for the panel or the database servers",
+    },
+    "network.service_ports.not_loaded": {
+      message: () =>
+        "the rules that keep customers' processes off the panel's own ports are not loaded",
+      hint: () =>
+        "systemctl restart metrial; the reason is in journalctl -u metrial-helper",
+    },
     "tools.ok": { message: () => "git, rsync, ssh-keygen found" },
     "tools.missing": {
       message: (p) => `missing: ${p.tools}`,
@@ -830,6 +840,16 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "network.loopback_isolation.ok": {
       message: (p) =>
         `loopback'teki ${p.ports} uygulama portuna yalnızca kendi aboneliği, nginx ve panel erişebilir`,
+    },
+    "network.service_ports.ok": {
+      message: () =>
+        "müşteri süreçleri panelin veya veritabanı sunucularının yerine geçemez",
+    },
+    "network.service_ports.not_loaded": {
+      message: () =>
+        "müşteri süreçlerini panelin kendi portlarından uzak tutan kurallar yüklü değil",
+      hint: () =>
+        "systemctl restart metrial; nedeni journalctl -u metrial-helper içinde",
     },
     "tools.ok": { message: () => "git, rsync, ssh-keygen bulundu" },
     "tools.missing": {

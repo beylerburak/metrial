@@ -240,6 +240,8 @@ table inet metrial_loopback {
 	chain output {
 		type filter hook output priority filter; policy accept;
 		oifname "lo" tcp flags syn / syn,ack tcp dport @ports jump guard
+		tcp sport @ports meta skuid . tcp sport @owners accept   # answers of the port's owner
+		tcp sport @ports meta skuid @customers drop              # answers of any other customer
 	}
 	chain guard {
 		meta skuid { 0, <www-data>, <metrial> } accept   # root, nginx's worker, the panel
@@ -256,6 +258,12 @@ table inet metrial_loopback {
   without a resolvable nginx user the helper refuses to load the table) or as the panel's user
   `metrial` (health and uptime checks). Any other user gets a TCP reset at once (connection
   refused). This covers `127.0.0.1`, `::1` and the server's own addresses, which all travel over `lo`.
+- The answers are judged too: while an app restarts, its port is free, and another customer's
+  process could bind it. Packets that leave an assigned port from a customer's socket pass only when
+  that customer owns the port, so nginx never gets a connection to an impostor. `customers` holds the
+  uids of all subscription users and the subordinate uids of their containers.
+- The last loaded table is saved and loaded again at boot by `metrial-firewall.service`, before any
+  app starts.
 - Only assigned ports are listed. Databases, Redis, Dovecot, the panel and everything else on
   loopback are untouched, as are UDP and established connections.
 - Containers need no entry of their own: rootless Podman's port forwarder and its network helper
@@ -276,6 +284,17 @@ table inet metrial_loopback {
   or not applied yet). Development mode loads nothing.
 - `metrial settings set loopback_isolation off` (MCP `settings_set`) removes the table for setups
   where it gets in the way; `on` (the default) brings it back.
+
+## Customers cannot stand in for the server's own services
+
+The panel, pgweb and the database servers listen on unprivileged ports, which any local process may
+bind while the service restarts. A second table, `inet metrial_ports`, drops every packet that leaves
+one of these ports (the panel's from `METRIAL_BIND`, 8097 and 8098 for pgweb, and MariaDB's and
+PostgreSQL's when they run on this server) from a customer's socket. The root helper loads it when it
+starts, before the panel does, and again with every loopback sync; `metrial-firewall.service` loads
+the saved copy at boot. It does not depend on the `loopback_isolation` setting. When a customer's
+process holds the panel's port, the helper ends that customer's processes, so the panel starts; the
+panel's log names the account. `metrial doctor` shows the table under `network.service_ports`.
 
 ## Domain protection
 
@@ -663,7 +682,9 @@ or switch the daily check off.
   [Tenants cannot reach each other's app ports](#tenants-cannot-reach-each-others-app-ports)), but
   other local services are not: any tenant can still connect to loopback services the panel did not
   assign a port for (databases with their own passwords, Redis without one, a port an app opened on
-  its own outside its assigned one), and UDP is not filtered. Connections that were already open when
+  its own outside its assigned one), and UDP is not filtered. A customer's process that takes a
+  database server's or pgweb's port while it restarts receives nothing, but keeps that service from
+  starting until the process ends. Connections that were already open when
   a port changed hands are not cut. Rootful stacks (trusted containers, `x-metrial: {rootful: true}`)
   are published through NAT and may bypass the table. Apps still should not trust loopback callers:
   nginx, root and the panel always get through, so authenticate every request.

@@ -6,6 +6,10 @@
 //! answers every other one with a TCP reset. Nothing else on loopback is touched: ports the panel
 //! did not assign (databases, Redis, Dovecot, ...) are not in the table.
 //!
+//! The other direction is judged as well: an app port is free while its app restarts, and another
+//! customer's process could bind it and receive that site's visitors. Packets that leave an
+//! assigned port from a customer's socket pass only when the customer owns the port.
+//!
 //! Locally generated packets traverse the `output` hook, so the match is on the sender's socket
 //! (`meta skuid`). Containers need no extra entry: rootless Podman's port forwarder and its
 //! outbound network helper (pasta, slirp4netns) run as the subscription user in the host's
@@ -31,6 +35,8 @@ const CHUNK: usize = 256;
 
 /// The status file the helper writes after every attempt (in the firewall's state folder).
 const STATUS_FILE: &str = "loopback.json";
+/// The last loaded script, for the next boot ([`super::ports::restore`]).
+pub(super) const SAVED: &str = "loopback.nft";
 
 /// Drops the table (and only it): `add` first, so `delete` never fails on a missing table.
 pub const REMOVE: &str = "add table inet metrial_loopback\ndelete table inet metrial_loopback\n";
@@ -101,7 +107,11 @@ pub struct Shared {
 
 /// The complete script for `guards` (port -> owner uid; `None` when the owner's account is
 /// gone). Pure: the same input always gives the same text.
-pub fn render(guards: &BTreeMap<u16, Option<u32>>, shared: &Shared) -> io::Result<String> {
+pub fn render(
+    guards: &BTreeMap<u16, Option<u32>>,
+    shared: &Shared,
+    customers: &super::ports::Customers,
+) -> io::Result<String> {
     if shared.web.is_empty() {
         return Err(invalid("nginx's worker user is unknown"));
     }
@@ -125,7 +135,10 @@ add rule inet {TABLE} output oifname \"lo\" tcp flags & (syn | ack) == syn tcp d
 add rule inet {TABLE} guard meta skuid {{ {always} }} accept
 add rule inet {TABLE} guard meta skuid . tcp dport @owners accept
 add rule inet {TABLE} guard reject with tcp reset
-"
+{}add rule inet {TABLE} output tcp sport @ports meta skuid . tcp sport @owners accept
+add rule inet {TABLE} output tcp sport @ports meta skuid @customers counter drop
+",
+        super::ports::customer_set(TABLE, customers)
     ));
     let ports: Vec<String> = guards.keys().map(u16::to_string).collect();
     for chunk in ports.chunks(CHUNK) {
@@ -200,7 +213,12 @@ pub fn load(
     mut status: Status,
 ) -> io::Result<()> {
     let _guard = lock(dir)?;
-    let result = script.and_then(|s| if system { nft(&s) } else { Ok(()) });
+    let result = script.and_then(|s| {
+        if system {
+            nft(&s)?;
+        }
+        atomic(dir, SAVED, &s)
+    });
     if let Err(e) = &result {
         status.error = Some(e.to_string().trim().to_string());
     }
@@ -243,13 +261,17 @@ mod tests {
         }
     }
 
+    fn customers() -> crate::hosting::security::ports::Customers {
+        [(1001, 1002)].into()
+    }
+
     const RANGE: RangeInclusive<u16> = 20000..=29999;
 
     #[test]
     fn renders_the_exact_ruleset() {
         let guards = BTreeMap::from([(20001, Some(1001)), (20002, Some(1002)), (20003, None)]);
         assert_eq!(
-            render(&guards, &shared()).unwrap(),
+            render(&guards, &shared(), &customers()).unwrap(),
             "add table inet metrial_loopback
 delete table inet metrial_loopback
 add table inet metrial_loopback
@@ -261,6 +283,10 @@ add rule inet metrial_loopback output oifname \"lo\" tcp flags & (syn | ack) == 
 add rule inet metrial_loopback guard meta skuid { 0, 33, 998 } accept
 add rule inet metrial_loopback guard meta skuid . tcp dport @owners accept
 add rule inet metrial_loopback guard reject with tcp reset
+add set inet metrial_loopback customers { type uid; flags interval; auto-merge; }
+add element inet metrial_loopback customers { 1001-1002 }
+add rule inet metrial_loopback output tcp sport @ports meta skuid . tcp sport @owners accept
+add rule inet metrial_loopback output tcp sport @ports meta skuid @customers counter drop
 add element inet metrial_loopback ports { 20001, 20002, 20003 }
 add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
 "
@@ -269,7 +295,12 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
 
     #[test]
     fn nginx_root_and_the_panel_always_pass_before_the_reset() {
-        let s = render(&BTreeMap::from([(20001, Some(1001))]), &shared()).unwrap();
+        let s = render(
+            &BTreeMap::from([(20001, Some(1001))]),
+            &shared(),
+            &customers(),
+        )
+        .unwrap();
         let allow = s.find("meta skuid { 0, 33, 998 } accept").unwrap();
         let owners = s.find("@owners accept").unwrap();
         let reset = s.find("reject with tcp reset").unwrap();
@@ -279,14 +310,14 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
             web: vec![],
             panel: 998,
         };
-        assert!(render(&BTreeMap::new(), &none).is_err());
+        assert!(render(&BTreeMap::new(), &none, &customers()).is_err());
         // Two web users (www-data and nginx.conf's user), deduplicated with root and the panel.
         let two = Shared {
             web: vec![101, 33, 0],
             panel: 33,
         };
         assert!(
-            render(&BTreeMap::new(), &two)
+            render(&BTreeMap::new(), &two, &customers())
                 .unwrap()
                 .contains("meta skuid { 0, 33, 101 } accept")
         );
@@ -294,7 +325,12 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
 
     #[test]
     fn only_new_tcp_connections_through_loopback_to_listed_ports_are_judged() {
-        let s = render(&BTreeMap::from([(20001, Some(1001))]), &shared()).unwrap();
+        let s = render(
+            &BTreeMap::from([(20001, Some(1001))]),
+            &shared(),
+            &customers(),
+        )
+        .unwrap();
         let jump: Vec<&str> = s.lines().filter(|l| l.contains("jump guard")).collect();
         assert_eq!(jump.len(), 1);
         for part in [
@@ -306,12 +342,21 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
         }
         // The base chain accepts by default: anything not jumped to the guard passes.
         assert!(s.contains("hook output priority 0; policy accept;"));
-        assert_eq!(s.matches("drop").count(), 0);
+        // The only drop: answers from an assigned port by a customer who does not own it.
+        let drops: Vec<&str> = s.lines().filter(|l| l.contains("drop")).collect();
+        assert_eq!(drops.len(), 1);
+        assert!(drops[0].contains("tcp sport @ports meta skuid @customers"));
+        assert!(s.find("tcp sport @owners accept").unwrap() < s.find("counter drop").unwrap());
     }
 
     #[test]
     fn only_our_table_is_replaced() {
-        let s = render(&BTreeMap::from([(20001, Some(1001))]), &shared()).unwrap();
+        let s = render(
+            &BTreeMap::from([(20001, Some(1001))]),
+            &shared(),
+            &customers(),
+        )
+        .unwrap();
         assert!(!s.contains("flush ruleset"));
         assert!(s.starts_with(REMOVE));
         // Every command names our table: `<verb> <object> inet metrial_loopback ...`.
@@ -325,12 +370,13 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
 
     #[test]
     fn empty_and_large_lists() {
-        let s = render(&BTreeMap::new(), &shared()).unwrap();
-        assert!(!s.contains("add element"));
+        let s = render(&BTreeMap::new(), &shared(), &customers()).unwrap();
+        assert!(!s.contains("add element inet metrial_loopback ports"));
+        assert!(!s.contains("add element inet metrial_loopback owners"));
         let guards: BTreeMap<u16, Option<u32>> = (20000..20600)
             .map(|p| (p, Some(1000 + u32::from(p) % 7)))
             .collect();
-        let s = render(&guards, &shared()).unwrap();
+        let s = render(&guards, &shared(), &customers()).unwrap();
         assert_eq!(
             s.matches("add element inet metrial_loopback ports").count(),
             3

@@ -20,6 +20,8 @@ use std::{
     time::Duration,
 };
 
+use crate::hosting::security;
+
 use super::{
     Fault, Kind, account,
     client::{Envelope, Reply, VERSION},
@@ -48,17 +50,24 @@ pub fn run() -> io::Result<()> {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET));
     let client = std::env::var("METRIAL_HELPER_CLIENT").unwrap_or_else(|_| "metrial".into());
     let (uid, gid) = account::ids(&client)?;
+    let ctx = Arc::new(Ctx::from_env());
     if uid == 0 {
         return Err(io::Error::other(
             "the helper's client user must not be root",
         ));
+    }
+    // Before the panel starts (it waits for this socket): its port must be safe to lose.
+    if ctx.hosting.system
+        && let Err(e) = security::ports::load(&security::security_dir(true))
+    {
+        eprintln!("helper: service ports: {e}");
     }
     let listener = bind(&path, gid)?;
     eprintln!(
         "metrial helper listening on {} (clients: root, {client} uid {uid})",
         path.display()
     );
-    serve(listener, Allowed::new([0, uid]), Arc::new(Ctx::from_env()))
+    serve(listener, Allowed::new([0, uid]), ctx)
 }
 
 /// Creates the socket: parent `0750 root:<gid>`, socket `0660 root:<gid>`, never world-reachable

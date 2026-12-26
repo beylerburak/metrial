@@ -110,6 +110,10 @@ pub fn rollback_worker(system: bool, generation: &str, wait: bool) -> std::io::R
 /// Boot entry point (`metrial __firewall-restore`, run by `metrial-firewall.service` before
 /// the network comes up): loads the last confirmed policy. Database-free.
 pub fn restore_worker(system: bool) -> std::io::Result<()> {
+    // First, and whatever becomes of the policy: no customer's app may run before these.
+    if system && let Err(e) = host::ports::restore(&host::security_dir(true)) {
+        eprintln!("firewall: port guards: {e}");
+    }
     match host::restore(system)? {
         host::Restored::Nothing => {
             eprintln!("firewall: no policy was ever applied, nothing to restore")

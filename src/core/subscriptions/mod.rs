@@ -231,6 +231,8 @@ async fn create_with_reservation(
             log.set_target("subscription", s.id);
             log.set_subscription(s.id);
             crate::core::mail::refresh_senders(core).await;
+            // The new user joins the port guards.
+            crate::core::security::loopback_changed();
         }
         // Bad input and duplicates are answered directly; only a failed server change is news.
         Err(CoreError::Internal(e)) => {

@@ -293,6 +293,8 @@ async fn serve(core: Core) {
         }
     }
 
+    let listener = listen(addr, &host).await;
+
     match core::git::recover_interrupted(&core).await {
         Ok(0) => {}
         Ok(n) => eprintln!("marked {n} interrupted deployment(s) as failed"),
@@ -362,12 +364,6 @@ async fn serve(core: Core) {
         // Outermost: every response of the panel itself carries the security headers.
         .layer(axum::middleware::from_fn(ui::security_headers));
 
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .unwrap_or_else(|e| {
-            eprintln!("error: cannot listen on {addr}: {e}");
-            std::process::exit(1);
-        });
     println!("metrial listening on http://{addr}");
     // The peer address decides whether forwarded client addresses are believed.
     axum::serve(
@@ -379,6 +375,36 @@ async fn serve(core: Core) {
     })
     .await
     .expect("server error");
+}
+
+/// Binds the panel's address. The port is unprivileged: when a customer's process took it while
+/// the panel was down, the helper ends that customer's processes and the panel tries again.
+async fn listen(addr: std::net::SocketAddr, host: &privsep::Host) -> tokio::net::TcpListener {
+    let mut tries = 0;
+    loop {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(l) => return l,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AddrInUse && host.is_helper() && tries < 50 =>
+            {
+                let h = host.clone();
+                match tokio::task::spawn_blocking(move || h.firewall_free_panel_port()).await {
+                    Ok(Ok(users)) if !users.is_empty() => {
+                        eprintln!(
+                            "{addr} was held by {}; ended their processes",
+                            users.join(", ")
+                        )
+                    }
+                    _ => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
+                }
+            }
+            Err(e) => {
+                eprintln!("error: cannot listen on {addr}: {e}");
+                std::process::exit(1);
+            }
+        }
+        tries += 1;
+    }
 }
 
 async fn health(State(db): State<PgPool>) -> (StatusCode, &'static str) {
