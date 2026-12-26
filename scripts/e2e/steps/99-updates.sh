@@ -7,6 +7,8 @@ UPD_PORT=8099
 UPD_STALL_PORT=8098
 UPD_SOCK=/run/metrial/helper.sock
 UPD_BIN=/usr/local/lib/metrial/metrial
+# The version the harness installed: this source's.
+UPD_BASE=$(sed -n '/^\[package\]/,/^\[dependencies\]/s/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml")
 UPD_GOOD=0.2.0
 UPD_BROKEN=0.3.0
 
@@ -190,7 +192,7 @@ print(d[\"latest\"])'"
   upd_publish "$UPD_GOOD" "$good" release "" alter >/dev/null
   check "helper refuses an altered list" socket_refuses "$UPD_GOOD" "signature is not valid"
   upd_publish "$UPD_GOOD" "$good" >/dev/null
-  check "helper refuses the installed version" socket_refuses 0.1.0 "never downgrade"
+  check "helper refuses the installed version" socket_refuses "$UPD_BASE" "never downgrade"
   check "helper refuses an older version" socket_refuses 0.0.9 "never downgrade"
   check "helper refuses a version that is not the newest" socket_refuses 0.1.5 "not the newest"
   check "helper refuses a URL or checksum in the request" bash -c "
@@ -218,10 +220,10 @@ print(d[\"latest\"])'"
   check "its run is recorded as succeeded" bash -c "upd_run | grep -E \"'state': 'succeeded'\""
   check "action log: system.upgrade by cli, ok" upd_logged system.upgrade cli ok
   check "the new release's migration ran" bash -c "upd_psql \"SELECT to_regclass('e2e_update_900')\" | grep e2e_update_900"
-  upd_publish 0.1.0 "$first" >/dev/null
+  upd_publish "$UPD_BASE" "$first" >/dev/null
   check "an older release list is refused after a newer one was seen" socket_refuses "$UPD_GOOD" "older release list"
   check "metrial upgrade --rollback: the previous binary starts on the newer database" bash -c "
-    m upgrade --rollback >/dev/null && upd_is_version 0.1.0 && upd_panel_up >/dev/null &&
+    m upgrade --rollback >/dev/null && upd_is_version $UPD_BASE && upd_panel_up >/dev/null &&
     box journalctl -u metrial --no-pager | grep 'of a newer metrial' | tail -n1"
 
   # ---- from the panel

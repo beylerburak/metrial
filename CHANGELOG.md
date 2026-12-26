@@ -10,10 +10,12 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
 ### Added
 
-- Links to the project on GitHub for admins: star it from the sidebar, or report a problem from the
-  Help menu.
+- Links to the project on GitHub for admins: star it from the sidebar or the Updates page, or report
+  a problem from the Help menu.
 
 ## [0.1.0] - 2026-12-26
 
