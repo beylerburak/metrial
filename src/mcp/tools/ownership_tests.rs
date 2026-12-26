@@ -367,3 +367,115 @@ async fn tool_arguments_as_an_array_are_refused() {
         "A's records changed"
     );
 }
+
+/// The handler modules whose tools are compared with the HTTP route of the same core function:
+/// each tool is open to the same roles (and, on a trusted subscription, to staff for the same
+/// kind of access). A tool that is not listed with a route must be for admins only.
+#[test]
+fn tools_are_open_to_the_same_roles_as_their_routes() {
+    use axum::http::Method as M;
+
+    use super::policy::{STATUS_TOOLS, staff_allowed};
+    use super::{
+        admin, dns, files, mail_migration, monitors, rewrite, security, server, setup, sitemap,
+    };
+    use crate::auth::policy::{STATUS_READS, customer_scope, staff_scope};
+
+    const FILES: &str = "/subscriptions/{id}/files";
+    const PROTECT: &str = "/domains/{id}/protection";
+    let file = |p: &str| format!("{FILES}{p}");
+    let protect = |p: &str| format!("{PROTECT}{p}");
+    let routes: Vec<(&str, M, String)> = vec![
+        ("files_ls", M::GET, file("")),
+        ("files_cat", M::GET, file("/text")),
+        ("files_put", M::PUT, file("/text")),
+        ("files_rm", M::POST, file("/delete")),
+        ("files_mv", M::POST, file("/move")),
+        ("files_cp", M::POST, file("/copy")),
+        ("files_mkdir", M::POST, file("/dir")),
+        ("files_chmod", M::POST, file("/chmod")),
+        ("files_zip", M::POST, file("/zip")),
+        ("files_unzip", M::POST, file("/extract")),
+        ("files_du", M::GET, file("/usage")),
+        ("protect_auth_show", M::GET, protect("/auth")),
+        ("protect_auth_set", M::PUT, protect("/auth")),
+        ("protect_auth_remove", M::DELETE, protect("/auth")),
+        ("protect_show", M::GET, protect("")),
+        ("protect_set", M::PUT, protect("")),
+        ("protect_block_list", M::GET, protect("/blocks")),
+        ("protect_block_add", M::POST, protect("/blocks")),
+        ("protect_block_remove", M::DELETE, protect("/blocks/{rule}")),
+        ("protect_rewrite_list", M::GET, protect("/rewrites")),
+        ("protect_rewrite_add", M::POST, protect("/rewrites")),
+        (
+            "protect_rewrite_remove",
+            M::DELETE,
+            protect("/rewrites/{rule}"),
+        ),
+        (
+            "protect_rewrite_import",
+            M::POST,
+            protect("/rewrites/import"),
+        ),
+        ("subscription_map", M::GET, "/subscriptions/{id}/map".into()),
+        (
+            "monitor_list",
+            M::GET,
+            "/subscriptions/{id}/monitors".into(),
+        ),
+        (
+            "monitor_create",
+            M::POST,
+            "/subscriptions/{id}/monitors".into(),
+        ),
+        ("monitor_update", M::PATCH, "/monitors/{id}".into()),
+        ("monitor_remove", M::DELETE, "/monitors/{id}".into()),
+        ("attention_list", M::GET, "/attention".into()),
+        ("server_overview", M::GET, "/server/overview".into()),
+        ("server_status", M::GET, "/server/status".into()),
+        ("search", M::GET, "/search".into()),
+    ];
+    let tools: Vec<Tool> = [
+        files::tools(),
+        security::all(),
+        rewrite::all(),
+        dns::all(),
+        setup::all(),
+        admin::all(),
+        monitors::all(),
+        server::tools(),
+        sitemap::tools(),
+        mail_migration::all(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let existing = crate::auth::policy::tests::protected_routes();
+    for tool in &tools {
+        let customer = customer_rule(tool.name).is_some();
+        let staff = staff_allowed(tool.name);
+        let Some((_, m, p)) = routes.iter().find(|r| r.0 == tool.name) else {
+            // The version has no route of its own; staff see it with the server pages.
+            assert!(
+                !customer && (!staff || tool.name == "system_version"),
+                "{}: open to non-admins; name the route it matches",
+                tool.name
+            );
+            continue;
+        };
+        assert!(existing.contains(&(m.clone(), p.clone())), "{m} {p}");
+        assert_eq!(customer, customer_scope(m, p).is_some(), "{}", tool.name);
+        assert_eq!(staff, staff_scope(m, p).is_some(), "{}", tool.name);
+        if *m == M::GET && p.contains("{id}") {
+            assert_eq!(
+                STATUS_TOOLS.contains(&tool.name),
+                STATUS_READS.contains(&p.as_str()),
+                "{}: status read or not",
+                tool.name
+            );
+        }
+    }
+    for (name, ..) in &routes {
+        assert!(tools.iter().any(|t| t.name == *name), "no tool {name}");
+    }
+}
