@@ -77,12 +77,13 @@ pub(crate) async fn create_with(
     opts: RunOptions,
 ) -> CoreResult<Backup> {
     let mut log = Entry::new("backup.create");
-    log.set_subscription(input.subscription_id);
+    log.set_target("subscription", input.subscription_id);
     if let Some(plan) = opts.plan_id {
         log.detail("plan", plan);
     }
     let result = async {
         access::subscription(core, actor, input.subscription_id).await?;
+        log.set_subscription(input.subscription_id);
         create_inner(core, actor, input, opts).await
     }
     .await;
@@ -126,10 +127,9 @@ async fn create_inner(
             "select at least one of files, databases and mail",
         ));
     }
-    // The built-in local storage counts against the plan's backup quota (manual and
-    // scheduled alike); remote destinations do not use this server's disk. Server backup
-    // plans are the operator's own backups and do not count.
-    if dest.builtin
+    // Backups on this server's disk count against the plan's backup quota (manual and
+    // scheduled alike). Server backup plans are the operator's own backups and do not count.
+    if super::quota::counts(&dest)
         && opts.plan_id.is_none()
         && let Some(message) = quota(core, input.subscription_id).await?.exceeded()
     {

@@ -142,10 +142,13 @@ impl Conceal for ActionEntry {
     }
 
     fn conceal(&mut self) {
-        // `git.build` records the build command.
+        // `git.build` records the build command as `command`, `git.deploy` as `build`.
         if let Value::Object(detail) = &mut self.detail {
             detail.remove("command");
+            detail.remove("build");
         }
+        // Errors quote compose files and the tail of build logs.
+        self.error = None;
     }
 }
 
@@ -177,5 +180,39 @@ impl Conceal for Backup {
     fn is_hidden(&self, hidden: &HashSet<i64>) -> bool {
         hidden.contains(&self.subscription_id)
             || self.manifest["subscription"]["container_tier"] == "trusted"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(subscription_id: i64) -> ActionEntry {
+        ActionEntry {
+            id: 1,
+            at: Default::default(),
+            actor_kind: "cli".into(),
+            actor_label: "cli".into(),
+            action: "git.deploy".into(),
+            target_type: None,
+            target_id: None,
+            target_label: None,
+            subscription_id: Some(subscription_id),
+            result: "error".into(),
+            error: Some("build log: SECRET=1".into()),
+            detail: json!({"command": "a", "build": "b", "branch": "main"}),
+            ip: None,
+        }
+    }
+
+    #[test]
+    fn hidden_entries_lose_commands_and_errors() {
+        let mut entries = vec![entry(7), entry(8)];
+        entries.apply(&HashSet::from([7]));
+        assert_eq!(entries[0].detail, json!({"branch": "main"}));
+        assert_eq!(entries[0].error, None);
+        assert_eq!(entries[1].detail["build"], "b");
+        assert_eq!(entries[1].detail["command"], "a");
+        assert!(entries[1].error.is_some());
     }
 }

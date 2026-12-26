@@ -82,6 +82,12 @@ followed domain log, recheck while they run that the session is still live, its 
 acting the same way, and the access still granted, and close otherwise (every 2 seconds and every
 second). A file or backup download that has started is finished.
 
+Transfers hold slots the whole server shares, so one customer (all logins and tokens together) or
+one operator login runs at most 4 ZIP downloads and 3 upload chunks at a time; more uploads wait,
+a fifth ZIP is refused. A transfer is cut off when the client makes almost no progress: an upload
+below 256 KiB per minute, a ZIP download below 1 MiB per five minutes (only time spent waiting
+for the client counts). Uploads resume where they stopped.
+
 On a `trusted` subscription (rootful containers possible) only administrators write and read
 secrets or contents; staff see status ([container-tiers.md](container-tiers.md)). MCP tools take
 named arguments only.

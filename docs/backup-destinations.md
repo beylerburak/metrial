@@ -14,8 +14,9 @@ Extends [backups.md](backups.md); Google Drive operator setup is in
   encrypted (`core::crypto`) in `config` and never returned.
 - The built-in destination **Local storage** (`builtin = true`, kind `local`, the backup folder of
   [backups.md](backups.md#archive-and-permissions)) always exists and cannot be removed. Customers
-  can always use it; its archives and snapshots count against the plan's backup quota. Remote
-  destinations do not count. Only admins create other `local` destinations: a folder below `/srv`, `/mnt`, `/media`,
+  can always use it; its archives and snapshots count against the plan's backup quota, and so do
+  those on other shared `local` destinations with `customer_access`. Remote destinations do not
+  count. Only admins create other `local` destinations: a folder below `/srv`, `/mnt`, `/media`,
   `/backup`, `/backups` or `/var/backups` (`LOCAL_ROOTS`; the web process may write only there,
   `ReadWritePaths=` of metrial.service). On add and on a path change the helper prepares the
   folder, walking the path by descriptors without following links. It acts only where the

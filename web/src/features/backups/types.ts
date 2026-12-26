@@ -25,6 +25,8 @@ export type Backup = {
   created_at: string
   destination_id?: number | null
   destination_name?: string | null
+  /** The server backup plan that made it; customers cannot delete such a backup. */
+  plan_id?: number | null
   mode?: BackupMode
   /** Snapshot id in the repository (incremental). */
   snapshot?: string | null

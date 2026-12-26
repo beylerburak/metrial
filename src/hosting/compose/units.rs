@@ -12,12 +12,14 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     HealthTest, ImageRef, Restart, Service, StackWire, build_unit, built_image, container_name,
-    parse::run_image, pod_name, pod_unit, pull_unit, service_unit,
+    parse::run_image,
+    pod_name, pod_unit, pull_unit, service_unit,
+    stage::{self, Pin},
 };
 use crate::hosting::{
     container::{
         self as ct, ContainerConfig, HEADER, holder_unit, podman_rootful, prepare_rootful,
-        prepare_user, safe_abs, service_base_rootful, tier, under,
+        prepare_user, rootful_dir, safe_abs, service_base_rootful, tier, under,
     },
     runtime::AppStatus,
     systemd::{Limits, SystemdConfig, exec_quote, slice_name, write_file},
@@ -55,9 +57,117 @@ fn net_flag(cfg: &ContainerConfig, w: &StackWire) -> String {
 /// [Service] identity and sandbox lines of the stack's units.
 fn service_base(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
     if st.wire.rootful {
-        service_base_rootful(&st.wire.user, &st.home)
+        service_base_rootful(&st.wire.user, &rootful_dir(cfg, &st.wire.user))
     } else {
         ct::service_base(cfg, &st.wire.user, &st.home)
+    }
+}
+
+/// `WorkingDirectory=` of the stack's units (a root process never stands in the home).
+fn working_dir(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
+    if st.wire.rootful {
+        safe_abs(&rootful_dir(cfg, &st.wire.user))
+    } else {
+        safe_abs(&st.home)
+    }
+}
+
+/// First line of a rootful unit: it uses no path of the home directly ([`stage`]). Units
+/// without it were written before that and are rewritten by [`harden`].
+const STAGED: &str = "# Home paths are pinned under /run before use (metrial __stack-mounts).\n";
+
+fn staged_mark(w: &StackWire) -> &'static str {
+    if w.rootful { STAGED } else { "" }
+}
+
+/// The installed metrial program, for the units that run it.
+fn program() -> io::Result<String> {
+    let exe = std::env::current_exe()?.to_string_lossy().into_owned();
+    // An update replaced the file under the running process.
+    safe_abs(Path::new(exe.strip_suffix(" (deleted)").unwrap_or(&exe)))
+}
+
+/// `rel` without `.` components (`.` itself for the home).
+fn relative(rel: &Path) -> String {
+    let p = under(Path::new(""), rel);
+    if p.as_os_str().is_empty() {
+        ".".into()
+    } else {
+        p.to_string_lossy().into_owned()
+    }
+}
+
+/// The paths of the home one unit uses: as they are (rootless: the unit runs as the
+/// subscription user), or pinned under `/run` before every start (rootful, see [`stage`]).
+struct HomePaths<'a> {
+    home: &'a Path,
+    /// Rootful: the unit's staging folder and the `kind name path` triples to pin there.
+    staged: Option<(PathBuf, Vec<[String; 3]>)>,
+}
+
+impl<'a> HomePaths<'a> {
+    fn new(st: &'a Stack, unit: &str) -> Self {
+        Self {
+            home: &st.home,
+            staged: st
+                .wire
+                .rootful
+                .then(|| (stage::stage_dir(st.wire.id, unit), Vec::new())),
+        }
+    }
+
+    /// What the unit writes for `rel`.
+    fn get(&mut self, pin: Pin, rel: &Path) -> String {
+        let Some((dir, items)) = &mut self.staged else {
+            return under(self.home, rel).to_string_lossy().into_owned();
+        };
+        let name = format!("p{}", items.len());
+        let path = dir.join(&name).to_string_lossy().into_owned();
+        items.push([pin.word().into(), name, relative(rel)]);
+        path
+    }
+
+    /// A Dockerfile, with the ignore files Podman looks for next to it.
+    fn dockerfile(&mut self, rel: &Path) -> String {
+        let path = self.get(Pin::Copy, rel);
+        if let Some((_, items)) = &mut self.staged {
+            let name = items.last().map(|i| i[1].clone()).unwrap_or_default();
+            for ext in ["containerignore", "dockerignore"] {
+                items.push([
+                    Pin::CopyIfPresent.word().into(),
+                    format!("{name}.{ext}"),
+                    format!("{}.{ext}", relative(rel)),
+                ]);
+            }
+        }
+        path
+    }
+
+    /// The `ExecStartPre=` that pins and the `ExecStopPost=` that releases; both empty when
+    /// there is nothing to pin.
+    fn lines(&self) -> io::Result<(String, String)> {
+        let Some((dir, items)) = self.staged.as_ref().filter(|(_, i)| !i.is_empty()) else {
+            return Ok(Default::default());
+        };
+        let program = program()?;
+        let dir = exec_quote(&dir.to_string_lossy());
+        let mut pin = format!(
+            "ExecStartPre=+{program} {cmd} stage {home} {dir}",
+            cmd = stage::SUBCOMMAND,
+            home = exec_quote(&safe_abs(self.home)?),
+        );
+        for item in items {
+            for part in item {
+                pin.push(' ');
+                pin.push_str(&exec_quote(part));
+            }
+        }
+        pin.push('\n');
+        let release = format!(
+            "ExecStopPost=+{program} {cmd} clean {dir}\n",
+            cmd = stage::SUBCOMMAND
+        );
+        Ok((pin, release))
     }
 }
 
@@ -153,15 +263,26 @@ pub fn render_pod(cfg: &ContainerConfig, st: &Stack) -> io::Result<String> {
     let mut mkdir = String::new();
     for f in &w.folders {
         mkdir.push(' ');
-        mkdir.push_str(&exec_quote(&under(&st.home, f).to_string_lossy()));
+        mkdir.push_str(&exec_quote(&if w.rootful {
+            relative(f)
+        } else {
+            under(&st.home, f).to_string_lossy().into_owned()
+        }));
     }
     let pre = if mkdir.is_empty() {
         String::new()
+    } else if w.rootful {
+        format!(
+            "ExecStartPre={} {} mkdir {}{mkdir}\n",
+            program()?,
+            stage::SUBCOMMAND,
+            exec_quote(&safe_abs(&st.home)?)
+        )
     } else {
         format!("ExecStartPre=/bin/mkdir -p{mkdir}\n")
     };
     Ok(format!(
-        "{HEADER}[Unit]\n\
+        "{HEADER}{mark}[Unit]\n\
 Description=metrial stack {name} (#{id}, {user})\n\
 BindsTo={holder}\n\
 After={holder} network-online.target\n\
@@ -185,30 +306,41 @@ WantedBy=multi-user.target\n",
         user = w.user,
         holder = holder_unit(&w.user),
         base = service_base(cfg, st)?,
-        home = safe_abs(&st.home)?,
+        home = working_dir(cfg, st)?,
         pod = pod_name(w.id),
+        mark = staged_mark(w),
     ))
 }
 
 /// `ExecStartPre` that fills an empty named volume from the image, as Compose does: the content
 /// and the owner of `target` in the image (so an image that runs as uid 10001 can write to its
 /// volume). Runs in the user's namespace (`podman unshare`), where the image's uids are real;
-/// a failure is ignored (the service starts with the empty folder).
-fn copy_up(p: &str, rootful: bool, image: &str, home: &Path, m: &super::Mount) -> String {
-    let script = format!(
-        "[ -z \"$(ls -A \"$1\" 2>/dev/null)\" ] || exit 0; m=$({p} image mount \"$2\") || exit 0; if [ -d \"$m$3\" ]; then cp -a \"$m$3/.\" \"$1/\"; chown \"$(stat -c %u:%g \"$m$3\")\" \"$1\"; fi; {p} image unmount \"$2\" >/dev/null"
-    );
-    let shell = if rootful {
-        "/bin/sh".to_string()
+/// a failure is ignored (the service starts with the empty folder). A rootful stack copies
+/// with [`stage`], which keeps both ends of the copy inside the volume and the image.
+fn copy_up(p: &str, rootful: bool, image: &str, source: &str, target: &str) -> io::Result<String> {
+    let (shell, script) = if rootful {
+        (
+            "/bin/sh".to_string(),
+            format!(
+                "m=$({p} image mount \"$2\") || exit 0; {program} {cmd} copy-up \"$m\" \"$3\" \"$1\"; {p} image unmount \"$2\" >/dev/null",
+                program = program()?,
+                cmd = stage::SUBCOMMAND,
+            ),
+        )
     } else {
-        format!("{p} unshare /bin/sh")
+        (
+            format!("{p} unshare /bin/sh"),
+            format!(
+                "[ -z \"$(ls -A \"$1\" 2>/dev/null)\" ] || exit 0; m=$({p} image mount \"$2\") || exit 0; if [ -d \"$m$3\" ]; then cp -a \"$m$3/.\" \"$1/\"; chown \"$(stat -c %u:%g \"$m$3\")\" \"$1\"; fi; {p} image unmount \"$2\" >/dev/null"
+            ),
+        )
     };
-    format!(
+    Ok(format!(
         "ExecStartPre=-{shell} -c {} copy-up {} {image} {}\n",
         exec_quote(&script),
-        exec_quote(&under(home, &m.source).to_string_lossy()),
-        exec_quote(&m.target),
-    )
+        exec_quote(source),
+        exec_quote(target),
+    ))
 }
 
 /// `ExecStartPre` that waits until a dependency's healthcheck passes.
@@ -242,15 +374,21 @@ pub fn render_service(
     for k in s.env.keys() {
         run.push_str(&format!(" --env {k}"));
     }
+    let mut paths = HomePaths::new(st, &s.name);
     for f in &s.env_files {
         run.push_str(&format!(
             " --env-file {}",
-            exec_quote(&under(&st.home, f).to_string_lossy())
+            exec_quote(&paths.get(Pin::Copy, f))
         ));
     }
+    let mut named = Vec::new();
     for m in &s.mounts {
-        let src = under(&st.home, &m.source);
-        let mut v = format!("{}:{}", src.to_string_lossy(), m.target);
+        let pin = if m.named { Pin::Volume } else { Pin::Mount };
+        let src = paths.get(pin, &m.source);
+        let mut v = format!("{src}:{}", m.target);
+        if m.named {
+            named.push((src, &m.target));
+        }
         if m.read_only {
             v.push_str(":ro");
         }
@@ -322,8 +460,11 @@ pub fn render_service(
         "ExecStartPre=/bin/sh -c 'test \"$$({p} container inspect --format {{{{.State.Running}}}} s{id}-infra 2>/dev/null)\" = true || {{ echo \"the stack network (pod) is not running\" >&2; exit 1; }}'\n",
         id = w.id
     );
-    for m in s.mounts.iter().filter(|m| m.named) {
-        waits.push_str(&copy_up(&p, w.rootful, &run_image(w.id, s), &st.home, m));
+    let (pin, release) = paths.lines()?;
+    waits.push_str(&pin);
+    for (source, target) in &named {
+        let image = run_image(w.id, s);
+        waits.push_str(&copy_up(&p, w.rootful, &image, source, target)?);
     }
     for d in &s.depends_on {
         let unit = service_unit(w.id, &d.service);
@@ -345,7 +486,7 @@ pub fn render_service(
     let restart = s.restart.systemd();
     let burst = s.restart.burst();
     Ok(format!(
-        "{HEADER}[Unit]\n\
+        "{HEADER}{mark}[Unit]\n\
 Description=metrial stack {stack}: {svc} (#{id}, {user})\n\
 BindsTo={pod_unit}\n\
 After={pod_unit}\n\
@@ -362,6 +503,7 @@ EnvironmentFile={env}\n\
 ExecStart={run}\n\
 ExecStop=-{p} stop --ignore --time {grace} {name}\n\
 ExecStopPost=-{p} rm --force --ignore {name}\n\
+{release}\
 Restart={restart}\n\
 RestartSec={delay}s\n\
 TimeoutStartSec={start_secs}\n\
@@ -379,7 +521,8 @@ WantedBy=multi-user.target\n",
         user = w.user,
         pod_unit = pod_unit(w.id),
         base = service_base(cfg, st)?,
-        home = safe_abs(&st.home)?,
+        home = working_dir(cfg, st)?,
+        mark = staged_mark(w),
         env = env_path(sd, &env_name(w.id, &s.name))?,
         start_secs = 600 + wait_secs,
         grace = s.stop_grace_secs.unwrap_or(10),
@@ -400,6 +543,7 @@ pub fn render_build(
     let p = podman(cfg, w)?;
     build_args(w)?;
     let mut lines = String::new();
+    let mut paths = HomePaths::new(st, if pull { ".pull" } else { ".build" });
     for s in &w.services {
         match &s.image {
             ImageRef::Build {
@@ -413,7 +557,7 @@ pub fn render_build(
                     if pull { "always" } else { "missing" },
                     build_net_flag(cfg, w),
                     built_image(w.id, &s.name),
-                    exec_quote(&under(&st.home, dockerfile).to_string_lossy()),
+                    exec_quote(&paths.dockerfile(dockerfile)),
                 );
                 for k in own.keys() {
                     cmd.push_str(&format!(" --build-arg {k}"));
@@ -422,7 +566,7 @@ pub fn render_build(
                     cmd.push_str(&format!(" --target {t}"));
                 }
                 cmd.push(' ');
-                cmd.push_str(&exec_quote(&under(&st.home, context).to_string_lossy()));
+                cmd.push_str(&exec_quote(&paths.get(Pin::Mount, context)));
                 lines.push_str(&cmd);
                 lines.push('\n');
             }
@@ -440,8 +584,9 @@ pub fn render_build(
     if lines.is_empty() {
         lines.push_str("ExecStart=/bin/true\n");
     }
+    let (pin, release) = paths.lines()?;
     Ok(format!(
-        "{HEADER}[Unit]\n\
+        "{HEADER}{mark}[Unit]\n\
 Description=metrial stack {name}: {what} (#{id}, {user})\n\
 BindsTo={holder}\n\
 After={holder} network-online.target\n\
@@ -452,8 +597,10 @@ Type=oneshot\n\
 {base}\
 WorkingDirectory={home}\n\
 EnvironmentFile={env}\n\
+{pin}\
 {lines}\
 ExecStartPost=-{p} image prune --force\n\
+{release}\
 TimeoutStartSec=60min\n",
         name = w.name,
         what = if pull { "pull" } else { "build" },
@@ -461,7 +608,8 @@ TimeoutStartSec=60min\n",
         user = w.user,
         holder = holder_unit(&w.user),
         base = service_base(cfg, st)?,
-        home = safe_abs(&st.home)?,
+        home = working_dir(cfg, st)?,
+        mark = staged_mark(w),
         env = env_path(sd, &build_env_name(w.id))?,
     ))
 }
@@ -643,6 +791,75 @@ pub fn install(
         }
     }
     Ok(InstallReport::default())
+}
+
+/// Whether the installed units of stack `id` are rootful ones that still use paths of the home
+/// directly (written before [`stage`]).
+pub fn unstaged(sd: &SystemdConfig, id: i64) -> io::Result<bool> {
+    let read = |name: &str| match std::fs::read_to_string(sd.unit_path(name)) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    };
+    // Rootless units name their user.
+    if read(&pod_unit(id))?.is_none_or(|pod| pod.contains("\nUser=")) {
+        return Ok(false);
+    }
+    let mut units = existing_units(sd, id)?;
+    units.extend([pod_unit(id), build_unit(id), pull_unit(id)]);
+    for u in units {
+        if read(&u)?.is_some_and(|text| !text.contains(STAGED)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Rewrites the units of an installed rootful stack that are [`unstaged`]. Starts, stops and
+/// enables nothing: a running service changes over at its next start.
+pub fn harden(
+    cfg: &ContainerConfig,
+    sd: &SystemdConfig,
+    system: bool,
+    st: &Stack,
+) -> io::Result<()> {
+    let w = st.wire;
+    if !unstaged(sd, w.id)? {
+        return Ok(());
+    }
+    if !w.rootful {
+        return Err(io::Error::other(
+            "the compose file no longer asks for rootful Podman: rebuild the stack",
+        ));
+    }
+    w.validate()?;
+    let mut units = vec![
+        (pod_unit(w.id), render_pod(cfg, st)?),
+        (build_unit(w.id), render_build(cfg, sd, st, false)?),
+        (pull_unit(w.id), render_build(cfg, sd, st, true)?),
+    ];
+    let mut env = vec![(build_env_name(w.id), render_env(&build_args(w)?))];
+    for s in &w.services {
+        let name = service_unit(w.id, &s.name);
+        if sd.unit_path(&name).exists() {
+            env.push((env_name(w.id, &s.name), render_env(&s.env)));
+            units.push((name, render_service(cfg, sd, st, s)?));
+        }
+    }
+    prepare_rootful(cfg, &w.user, system)?;
+    for (name, text) in env {
+        write_file(&sd.env_dir.join(name), &text, 0o600)?;
+    }
+    for (name, text) in &units {
+        sd.write_unit(name, text)?;
+    }
+    sd.daemon_reload()?;
+    if unstaged(sd, w.id)? {
+        return Err(io::Error::other(
+            "units of services that left the compose file remain: rebuild the stack",
+        ));
+    }
+    Ok(())
 }
 
 /// Starts the pod and waits for it (its infra process and network helper must live in the pod

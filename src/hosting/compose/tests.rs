@@ -3,7 +3,8 @@ use std::{collections::BTreeMap, path::Path};
 use super::{
     HealthTest, ImageRef, Publish, Restart,
     parse::{Input, Translated, duration_secs, size_mib, split_words, translate},
-    units::{Stack, render_build, render_pod, render_service},
+    pod_unit, service_unit,
+    units::{Stack, harden, render_build, render_pod, render_service, unstaged},
 };
 use crate::hosting::{
     container::{
@@ -533,6 +534,115 @@ fn trusted_only_features() {
         )
         .is_err()
     );
+}
+
+const HOME_PATHS: &str = r#"
+x-metrial:
+  rootful: true
+services:
+  w:
+    build: { context: ./api, dockerfile: Dockerfile }
+    env_file: .env
+    volumes: [./conf:/etc/conf:ro, data:/data]
+volumes:
+  data:
+"#;
+
+#[test]
+fn rootful_units_never_use_a_home_path_directly() {
+    let t = run_tier(HOME_PATHS, "stacks/app", &[], Tier::Trusted).unwrap();
+    let (c, sd) = cfg();
+    let st = Stack {
+        wire: &t.wire,
+        home: HOME.into(),
+    };
+    let service = render_service(&c, &sd, &st, &t.wire.services[0]).unwrap();
+    let build = render_build(&c, &sd, &st, false).unwrap();
+    let pull = render_build(&c, &sd, &st, true).unwrap();
+    let pod = render_pod(&c, &st).unwrap();
+    for unit in [&pod, &service, &build, &pull] {
+        assert!(unit.contains("__stack-mounts"), "{unit}");
+        assert!(
+            unit.contains("\nEnvironment=HOME=/var/lib/metrial/containers/rootful/m3\n"),
+            "{unit}"
+        );
+        // The home is only named where the staging program gets it to open safely.
+        for line in unit.lines().filter(|l| l.contains(HOME)) {
+            assert!(
+                line.contains(" __stack-mounts stage ") || line.contains(" __stack-mounts mkdir "),
+                "{line}"
+            );
+        }
+    }
+    let dir = "/run/metrial-stacks/4/w";
+    assert!(service.contains("ExecStartPre=+"), "{service}");
+    assert!(
+        service.contains(&format!("--env-file \"{dir}/p0\"")),
+        "{service}"
+    );
+    assert!(service.contains(&format!("{dir}/p1:/etc/conf:ro")), "{service}");
+    assert!(service.contains(&format!("{dir}/p2:/data")), "{service}");
+    assert!(service.contains(" __stack-mounts copy-up "), "{service}");
+    assert!(
+        service.contains(&format!("__stack-mounts clean \"{dir}\"")),
+        "{service}"
+    );
+    assert!(
+        build.contains("--file \"/run/metrial-stacks/4/.build/p0\""),
+        "{build}"
+    );
+    assert!(build.contains("\"/run/metrial-stacks/4/.build/p1\""), "{build}");
+    assert!(pull.contains("/run/metrial-stacks/4/.pull/p1"), "{pull}");
+
+    // Rootless units run as the user and are as before.
+    let rootless = HOME_PATHS.replace("rootful: true", "rootful: false");
+    let t = run_tier(&rootless, "stacks/app", &[], Tier::Trusted).unwrap();
+    let st = Stack {
+        wire: &t.wire,
+        home: HOME.into(),
+    };
+    for unit in [
+        render_pod(&c, &st).unwrap(),
+        render_service(&c, &sd, &st, &t.wire.services[0]).unwrap(),
+        render_build(&c, &sd, &st, false).unwrap(),
+    ] {
+        assert!(!unit.contains("__stack-mounts"), "{unit}");
+        assert!(!unit.contains("/run/metrial-stacks"), "{unit}");
+        assert!(unit.contains("User=m3\n"), "{unit}");
+    }
+}
+
+#[test]
+fn older_rootful_units_are_rewritten() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut c, mut sd) = cfg();
+    c.storage_dir = tmp.path().join("containers");
+    sd.unit_dir = tmp.path().join("units");
+    sd.env_dir = tmp.path().join("env");
+    std::fs::create_dir_all(&sd.unit_dir).unwrap();
+    let t = run_tier(HOME_PATHS, "stacks/app", &[], Tier::Trusted).unwrap();
+    let st = Stack {
+        wire: &t.wire,
+        home: HOME.into(),
+    };
+    assert!(!unstaged(&sd, 4).unwrap(), "nothing installed");
+    let pod = sd.unit_path(&pod_unit(4));
+    let service = sd.unit_path(&service_unit(4, "w"));
+    std::fs::write(&pod, "[Service]\nSlice=metrial-m3.slice\n").unwrap();
+    std::fs::write(&service, "[Service]\nExecStart=old\n").unwrap();
+    assert!(unstaged(&sd, 4).unwrap());
+    harden(&c, &sd, false, &st).unwrap();
+    assert!(!unstaged(&sd, 4).unwrap());
+    let text = std::fs::read_to_string(&service).unwrap();
+    assert!(text.contains(" __stack-mounts stage "), "{text}");
+
+    // A unit of a service that left the compose file cannot be rewritten: say so.
+    std::fs::write(sd.unit_path(&service_unit(4, "gone")), "[Service]\n").unwrap();
+    assert!(harden(&c, &sd, false, &st).is_err());
+
+    // Rootless units are left alone.
+    std::fs::write(&pod, "[Service]\nUser=m3\n").unwrap();
+    assert!(!unstaged(&sd, 4).unwrap());
 }
 
 /// Shaped like an app + simulator on an image built on the host, with pgvector.

@@ -147,13 +147,15 @@ async fn plan_of(core: &Core, subscription_id: i64) -> CoreResult<PlanLimits> {
 
 /// Adds a monitor. It starts `ok` and is evaluated within a minute.
 pub async fn create(core: &Core, actor: &Actor, input: NewMonitor) -> CoreResult<Monitor> {
-    let mut log = Entry::new("monitor.create").subscription(input.subscription_id);
+    let mut log = Entry::new("monitor.create");
+    log.set_target("subscription", input.subscription_id);
     log.detail("metric", &input.metric);
     log.detail("threshold", input.threshold);
     log.detail("duration_minutes", input.duration_minutes);
     let result = async {
         access::require_operator(actor)?;
         access::subscription(core, actor, input.subscription_id).await?;
+        log.set_subscription(input.subscription_id);
         let metric = Metric::parse(&input.metric).ok_or_else(|| {
             CoreError::invalid(
                 "monitor metric must be cpu_percent, memory_percent, disk_percent, http_5xx_percent or uptime_down_minutes",

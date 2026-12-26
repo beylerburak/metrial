@@ -189,12 +189,24 @@ fn folder_path(path: &str) -> Option<String> {
     Some(out)
 }
 
-/// The `subscriptions` file lists folder names: converted the same way.
+/// Largest `subscriptions` file converted; real ones are a few kilobytes.
+const MAX_SUBSCRIPTIONS: u64 = 1 << 20;
+
+/// The `subscriptions` file lists folder names: converted the same way. It comes from the other
+/// server, so it may be anything; what is no file of a sane size stays as it is.
 fn subscriptions(d: &cap_std::fs::Dir) -> Result<(), FilesError> {
-    let Ok(text) = d.read_to_string("subscriptions") else {
+    use std::io::Read as _;
+    if !d.metadata("subscriptions").is_ok_and(|m| m.is_file()) {
+        return Ok(());
+    }
+    let Ok(file) = d.open("subscriptions") else {
         return Ok(());
     };
-    if text.is_ascii() {
+    let mut text = String::new();
+    let read = file
+        .take(MAX_SUBSCRIPTIONS + 1)
+        .read_to_string(&mut text);
+    if read.is_err() || text.len() as u64 > MAX_SUBSCRIPTIONS || text.is_ascii() {
         return Ok(());
     }
     let converted: String = text
@@ -228,6 +240,20 @@ mod utf7_tests {
         assert_eq!(mutf7("A&B"), "A&-B");
         assert_eq!(mutf7("台北"), "&U,BTFw-");
         assert_eq!(mutf7("Sent"), "Sent");
+    }
+
+    #[test]
+    fn only_a_sane_subscriptions_file_is_converted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = cap_std::fs::Dir::open_ambient_dir(tmp.path(), cap_std::ambient_authority())
+            .unwrap();
+        d.write("subscriptions", "Gönderilen\n").unwrap();
+        subscriptions(&d).unwrap();
+        assert_eq!(d.read_to_string("subscriptions").unwrap(), "G&APY-nderilen\n");
+        let huge = "ö\n".repeat(MAX_SUBSCRIPTIONS as usize / 3 + 1);
+        d.write("subscriptions", &huge).unwrap();
+        subscriptions(&d).unwrap();
+        assert_eq!(d.read_to_string("subscriptions").unwrap(), huge);
     }
 
     #[test]

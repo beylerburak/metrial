@@ -213,10 +213,33 @@ pub async fn connect(core: &Core, actor: &Actor, input: ConnectSite) -> CoreResu
     crate::core::access::domain(core, actor, input.domain_id).await?;
     let mut log = Entry::new("git.connect");
     log.set_target("domain", input.domain_id);
-    log.detail("url", input.url.trim());
+    // Logged before it is validated: a refused URL may carry a password or token.
+    log.detail("url", without_credentials(input.url.trim()));
     log.detail("branch", input.branch.trim());
     let result = save(core, &mut log, input).await;
     log.finish(core, actor, result).await
+}
+
+/// `url` with its user info masked, except a plain account name of an SSH address
+/// (`git@host:path`, `ssh://git@host/path`).
+fn without_credentials(url: &str) -> String {
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, url),
+    };
+    let authority = match scheme {
+        Some(_) => rest.split(['/', '?', '#']).next().unwrap_or(rest),
+        None => rest,
+    };
+    let Some(at) = authority.rfind('@') else {
+        return url.to_string();
+    };
+    let ssh = scheme.is_none_or(|s| s.eq_ignore_ascii_case("ssh"));
+    if ssh && !rest[..at].contains([':', '/']) {
+        return url.to_string();
+    }
+    let scheme = scheme.map(|s| format!("{s}://")).unwrap_or_default();
+    format!("{scheme}***{}", &rest[at..])
 }
 
 /// A fresh source of the subscription for `url`, with its key name: the first key keeps the
@@ -515,4 +538,25 @@ pub(crate) async fn forget_site(
         eprintln!("domain {domain_id}: removing its git state failed: {e}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod credential_tests {
+    use super::without_credentials;
+
+    #[test]
+    fn urls_are_logged_without_credentials() {
+        for (url, logged) in [
+            ("https://github.com/a/b.git", "https://github.com/a/b.git"),
+            ("https://u:tok@github.com/a/b.git", "https://***@github.com/a/b.git"),
+            ("https://tok@github.com/a/b.git", "https://***@github.com/a/b.git"),
+            ("http://u:p@ss@host/a", "http://***@host/a"),
+            ("ssh://git@github.com/a/b.git", "ssh://git@github.com/a/b.git"),
+            ("ssh://git:pw@github.com/a", "ssh://***@github.com/a"),
+            ("git@github.com:a/b.git", "git@github.com:a/b.git"),
+            ("u:tok@gitlab.com:a/b.git", "***@gitlab.com:a/b.git"),
+        ] {
+            assert_eq!(without_credentials(url), logged, "{url}");
+        }
+    }
 }

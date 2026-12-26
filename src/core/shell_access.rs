@@ -78,9 +78,11 @@ pub async fn change(core: &Core, actor: &Actor, id: i64, change: Change) -> Core
         Change::RemoveKey { .. } => "access.key_remove",
         Change::Password { .. } => "access.password",
     };
-    let log = Entry::new(action).subscription(id);
+    let mut log = Entry::new(action);
+    log.set_target("subscription", id);
     let result = async {
         access::subscription(core, actor, id).await?;
+        log.set_subscription(id);
         if let Change::RemoveKey { key_id } = &change {
             access::ssh_key(core, actor, *key_id).await?;
             // A key of another subscription (even the same customer's) is not addressed here.

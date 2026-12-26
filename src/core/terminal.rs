@@ -68,9 +68,11 @@ pub async fn allowed(core: &Core, id: i64) -> CoreResult<()> {
     Ok(())
 }
 pub async fn open(core: &Core, actor: &Actor, id: i64) -> CoreResult<Terminal> {
-    let log = Entry::new("terminal.start").subscription(id);
+    let mut log = Entry::new("terminal.start");
+    log.set_target("subscription", id);
     let result = async {
         super::access::subscription(core, actor, id).await?;
+        log.set_subscription(id);
         spawn(core, id).await
     }
     .await;

@@ -1,6 +1,7 @@
 //! File manager API under `/subscriptions/:id/files`. Thin: parse, call
 //! [`crate::core::files`], stream bodies in and out without buffering whole files.
 
+mod limits;
 mod stream;
 
 use axum::{
@@ -12,7 +13,6 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use tokio::sync::Semaphore;
 
 use crate::core::{
     Actor, Core, CoreError,
@@ -20,9 +20,6 @@ use crate::core::{
 };
 use crate::error::ApiResult;
 use crate::state::AppState;
-
-/// Upload chunks written at the same time, across all subscriptions.
-static UPLOADS: Semaphore = Semaphore::const_new(8);
 
 pub fn router() -> Router<AppState> {
     let base = "/subscriptions/{id}/files";
@@ -237,6 +234,7 @@ pub struct DownloadQuery {
 /// One file streams as is; a folder or several paths stream as a ZIP built on the fly.
 async fn download(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
     Query(q): Query<DownloadQuery>,
 ) -> ApiResult<Response> {
@@ -267,7 +265,19 @@ async fn download(
         ),
         _ => "files.zip".to_string(),
     };
-    Ok(attachment(stream::zip_body(core, id, paths)?, &name, None))
+    let slot = limits::CALLER_ZIPS
+        .take(&limits::caller(&actor))
+        .ok_or_else(|| {
+            CoreError::conflict(format!(
+                "you already have {} ZIP downloads running: wait for one to finish",
+                limits::ZIPS_PER_CALLER
+            ))
+        })?;
+    Ok(attachment(
+        stream::zip_body(core, id, paths, slot)?,
+        &name,
+        None,
+    ))
 }
 
 /// Forces a download (never rendered on the panel origin).
@@ -346,11 +356,16 @@ pub struct ChunkQuery {
 /// `PUT .../uploads/:upload?offset=N` with the raw bytes as body, streamed to disk.
 async fn upload_chunk(
     State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
     Path((id, upload)): Path<(i64, String)>,
     Query(q): Query<ChunkQuery>,
     body: Body,
 ) -> ApiResult<Json<UploadState>> {
-    let _permit = UPLOADS
+    // The caller's own limit first, so their waiting chunks take none of the shared ones.
+    let _own = limits::CALLER_UPLOADS
+        .wait(&limits::caller(&actor))
+        .await?;
+    let _permit = limits::UPLOADS
         .acquire()
         .await
         .map_err(|e| CoreError::Internal(e.to_string()))?;
