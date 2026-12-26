@@ -4,6 +4,8 @@ pub mod limiter;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
 pub mod origin;
+#[cfg(test)]
+pub(crate) mod ownership_tests;
 mod password;
 pub mod policy;
 mod routes;

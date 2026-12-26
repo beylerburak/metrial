@@ -6,7 +6,8 @@ use serde_json::{Map, Value, json};
 
 use super::policy::customer_rule;
 use super::{Kind, Tool, all, call};
-use crate::auth::matrix_tests::{Fixture, Ids, fixture};
+use crate::auth::matrix_tests::{Ids, fixture};
+use crate::auth::ownership_tests::{Extra, extra, snapshot};
 use crate::core::{Actor, CoreError, CoreResult};
 
 /// Arguments that name no record of the panel: values, names inside the record another argument
@@ -119,43 +120,6 @@ const PLAIN: &[&str] = &[
     "yaml",
 ];
 
-/// Records of one customer that the fixture's [`Ids`] do not hold.
-struct Extra {
-    customer: i64,
-    block: i64,
-    rewrite: i64,
-}
-
-async fn extra(f: &Fixture, ids: &Ids) -> Extra {
-    let db = &f.core.db;
-    let customer = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
-        .bind(ids.subscription)
-        .fetch_one(db)
-        .await
-        .unwrap();
-    let block = sqlx::query_scalar(
-        "INSERT INTO domain_block_rules (domain_id, path, match_kind, status)
-         VALUES ($1, '/blocked', 'exact', 403) RETURNING id",
-    )
-    .bind(ids.domain)
-    .fetch_one(db)
-    .await
-    .unwrap();
-    let rewrite = sqlx::query_scalar(
-        "INSERT INTO domain_rewrite_rules (domain_id, position, match_kind, pattern, action, target)
-         VALUES ($1, 0, 'exact', '/old', 'rewrite', '/new') RETURNING id",
-    )
-    .bind(ids.domain)
-    .fetch_one(db)
-    .await
-    .unwrap();
-    Extra {
-        customer,
-        block,
-        rewrite,
-    }
-}
-
 /// The value naming the record of `ids` for the argument `name` of `tool`; `None` when the
 /// argument names no record.
 fn record(tool: &str, name: &str, ids: &Ids, extra: &Extra, tag: &str) -> Option<Value> {
@@ -226,63 +190,6 @@ fn plain(tool: &str, name: &str) -> Value {
         (_, "kind") => json!("local"),
         _ => json!("x1"),
     }
-}
-
-/// Everything recorded for one customer, to show a refused call left it alone.
-async fn snapshot(f: &Fixture, ids: &Ids, extra: &Extra) -> String {
-    const OF_SUBSCRIPTION: &[&str] = &[
-        "domains",
-        "databases",
-        "cron_jobs",
-        "deployments",
-        "backups",
-        "compose_stacks",
-        "subscription_ssh_keys",
-        "monitors",
-    ];
-    const OF_DOMAIN: &[&str] = &[
-        "mail_domains",
-        "mailboxes",
-        "mail_aliases",
-        "domain_block_rules",
-        "domain_rewrite_rules",
-        "compose_routes",
-        "site_processes",
-        "site_runtimes",
-    ];
-    let mut queries = vec![
-        "SELECT * FROM subscriptions WHERE id = $1".to_string(),
-        "SELECT * FROM backup_schedules WHERE scope = $1".to_string(),
-        "SELECT * FROM backup_destinations WHERE customer_id = $2".to_string(),
-    ];
-    for t in OF_SUBSCRIPTION {
-        queries.push(format!("SELECT * FROM {t} WHERE subscription_id = $1"));
-    }
-    for t in OF_DOMAIN {
-        queries.push(format!(
-            "SELECT * FROM {t} WHERE domain_id IN (SELECT id FROM domains WHERE subscription_id = $1)"
-        ));
-    }
-    let mut out = String::new();
-    for q in queries {
-        let id = if q.contains("$2") {
-            extra.customer
-        } else {
-            ids.subscription
-        };
-        let q = q.replace("$2", "$1");
-        // Table names from the lists above only.
-        let rows: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT COALESCE(string_agg(t::text, E'\\n' ORDER BY t::text), '') FROM ({q}) t"
-        )))
-        .bind(id)
-        .fetch_one(&f.core.db)
-        .await
-        .unwrap();
-        out.push_str(&rows);
-        out.push('\n');
-    }
-    out
 }
 
 fn refused(result: &CoreResult<Value>) -> bool {
