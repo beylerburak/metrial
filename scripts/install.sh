@@ -232,7 +232,7 @@ if [ -n "$BINARY" ] && [ ! -x "$BINARY" ]; then
   die "--binary $BINARY is not an executable file"
 fi
 if [ -z "$BINARY" ] && [ -z "$BINARY_URL" ] && [ ! -x "$LIB_DIR/metrial" ] && [ "$DRY_RUN" = 0 ]; then
-  die "no metrial binary: install a release with get.sh (https://github.com/beylerburak/metrial/releases/latest/download/get.sh), or pass --binary PATH (from a release archive or your own build)"
+  die "no metrial binary: install a release with get.sh (https://metrial.dev/install), or pass --binary PATH (from a release archive or your own build)"
 fi
 if [ -n "$BINARY_URL" ]; then
   [ -n "$BINARY_SHA256" ] || die "--binary-url needs --binary-sha256 (the SHA-256 of that file)"

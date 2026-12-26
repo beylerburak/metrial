@@ -19,6 +19,8 @@ export const ACTION_GROUPS = [
   },
   { key: "access", actions: ["key_add", "key_remove", "password"] },
   { key: "terminal", actions: ["start", "end"] },
+  { key: "system", actions: ["upgrade_start", "upgrade"] },
+  { key: "update", actions: ["settings"] },
   {
     key: "backup",
     actions: [

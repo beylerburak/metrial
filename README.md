@@ -1,5 +1,7 @@
 # metrial
 
+**[metrial.dev](https://metrial.dev)**
+
 A lightweight, open-source web hosting control panel. One Rust binary with an embedded web UI,
 a full CLI and an MCP server, all driving the same core.
 
@@ -58,12 +60,13 @@ with npm.
 On the server (as root, leave out `sudo`):
 
 ```sh
-curl -fsSL https://github.com/beylerburak/metrial/releases/latest/download/get.sh |
+curl -fsSL https://metrial.dev/install |
   sudo bash -s -- --hostname panel.example.com --email you@example.com --letsencrypt
 ```
 
-[`get.sh`](scripts/get.sh) downloads the latest release for the server's architecture, checks it
-against the release's `SHA256SUMS` and runs the installer it contains. Nothing is compiled.
+`metrial.dev/install` is [`get.sh`](scripts/get.sh) of the latest release. It downloads that release
+for the server's architecture, checks it against the release's `SHA256SUMS` and runs the installer
+it contains. Nothing is compiled.
 Everything after `--` goes to the installer, which is idempotent, supports `--dry-run` and takes
 options for mail, MariaDB, containers and more (see [docs/install.md](docs/install.md)).
 `--letsencrypt` needs the hostname's DNS to point at the server already; without it you get the
@@ -127,7 +130,7 @@ Run `metrial help` for the full command list, or see [docs/cli.md](docs/cli.md).
 
 ## Upgrading
 
-The panel shows new releases with their notes and installs them (**Settings → Updates**), or
+The panel shows new releases with their notes and installs them (**Tools & Settings → Updates**), or
 from the shell: `metrial upgrade --check`, `sudo metrial upgrade --latest`. Releases are signed,
 and a version that does not start is rolled back. See [Updates](docs/updates.md).
 

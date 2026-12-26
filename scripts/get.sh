@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads a metrial release, verifies its checksum and runs the installer it contains.
 #
-#   curl -fsSL https://github.com/beylerburak/metrial/releases/latest/download/get.sh |
+#   curl -fsSL https://metrial.dev/install |
 #     sudo bash -s -- --hostname panel.example.com --email you@example.com --letsencrypt
 #
 # The one option of this script:

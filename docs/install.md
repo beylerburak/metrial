@@ -13,7 +13,7 @@ site. It is idempotent (run it again to upgrade the binary or add options) and h
 On the server (x86_64 or aarch64; as root, leave out `sudo`):
 
 ```sh
-url=https://github.com/beylerburak/metrial/releases/latest/download/get.sh
+url=https://metrial.dev/install   # get.sh of the latest release
 curl -fsSL "$url" | sudo bash -s -- --hostname panel.example.com --email you@example.com
 # once DNS for panel.example.com points at the server:
 curl -fsSL "$url" | sudo bash -s -- --hostname panel.example.com --email you@example.com --letsencrypt
@@ -92,7 +92,7 @@ upgrading, pass the installed version with `--version`:
 
 ```sh
 metrial --version   # the installed version, e.g. 0.1.0
-curl -fsSL https://github.com/beylerburak/metrial/releases/latest/download/get.sh |
+curl -fsSL https://metrial.dev/install |
   sudo bash -s -- --version 0.1.0 --hostname panel.example.com --mail
 ```
 
@@ -107,7 +107,7 @@ options instead; without `--binary` it keeps the installed executable.
 `metrial --version` shows the installed version, commit and UTC build date; the Dashboard's
 server card shows the same for the running panel.
 
-The panel tells you about new releases and installs them (**Settings → Updates**). From the
+The panel tells you about new releases and installs them (**Tools & Settings → Updates**). From the
 shell:
 
 ```sh

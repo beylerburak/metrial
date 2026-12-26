@@ -5,7 +5,7 @@ Every release list is signed; an installed panel never installs anything it cann
 
 | | |
 |---|---|
-| Web | **Settings → Updates** (admins only) |
+| Web | **Tools & Settings → Updates** (admins only) |
 | Shell | `metrial upgrade --check`, `metrial changelog [version]`, `sudo metrial upgrade --latest` |
 | MCP | `update_status`, `update_settings`, `update_install` (admins only) |
 | HTTP | `GET /api/updates`, `POST /api/updates/check`, `POST /api/updates/install`, `PUT /api/updates` |
@@ -40,7 +40,7 @@ from GitHub.
 
 ## Turning it off
 
-**Settings → Updates**, `metrial upgrade --auto-check off`, the MCP tool `update_settings` or
+**Tools & Settings → Updates**, `metrial upgrade --auto-check off`, the MCP tool `update_settings` or
 `PUT /api/updates {"check_enabled": false}`. Nothing is then fetched on its own. "Check now" and
 `metrial upgrade --check` still ask when you tell them to.
 
@@ -63,7 +63,7 @@ Before anything in the list is used:
 
 ## Installing
 
-Press **Update** in the panel, or run `sudo metrial upgrade --latest`.
+Press **Update now** in the panel, or run `sudo metrial upgrade --latest`.
 
 The panel runs without root. All it can ask the root [helper](privilege-separation.md) to do is
 "install version X". The helper then decides by itself: it fetches the list, verifies the
