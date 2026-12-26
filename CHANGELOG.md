@@ -10,6 +10,11 @@ who run a server.
 
 ## [Unreleased]
 
+### Fixed
+
+- The installer no longer runs three commands named in comments of the files it writes. This printed
+  "trusted: command not found" and, when run again on a server, restarted the panel once too often.
+
 ## [0.1.1] - 2026-12-26
 
 ### Added

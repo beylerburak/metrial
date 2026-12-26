@@ -812,7 +812,7 @@ METRIAL_CONTAINERS="$([ "$CONTAINERS" = 1 ] && echo 1 || keep METRIAL_CONTAINERS
 METRIAL_CONTAINERS_DIR="$(keep METRIAL_CONTAINERS_DIR "$STATE_DIR/containers")"
 # Rootless network backend: auto (pasta unless AppArmor confines it, then slirp4netns), pasta or slirp4netns
 METRIAL_CONTAINER_NETWORK="$(keep METRIAL_CONTAINER_NETWORK auto)"
-# The `trusted` container tier (1 once install.sh --trusted-containers ran)
+# The \`trusted\` container tier (1 once install.sh --trusted-containers ran)
 METRIAL_CONTAINERS_TRUSTED="$([ "$TRUSTED_CONTAINERS" = 1 ] && echo 1 || keep METRIAL_CONTAINERS_TRUSTED 0)"
 
 # TLS and DNS
@@ -878,7 +878,7 @@ Documentation=man:metrial(1) file:///usr/local/share/doc/metrial/privilege-separ
 After=local-fs.target network-online.target
 Wants=network-online.target
 Before=metrial.service
-# `systemctl restart metrial` (e.g. after editing metrial.env) restarts the helper too, so both
+# \`systemctl restart metrial\` (e.g. after editing metrial.env) restarts the helper too, so both
 # halves always run with the same settings.
 PartOf=metrial.service
 
@@ -916,7 +916,7 @@ SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_KILL CAP_SETUID CAP_SETGID CAP_SETPCAP CAP_AUDIT_WRITE CAP_SYS_RESOURCE CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 # CAP_NET_ADMIN is for nft (firewall rules and bans from the panel).
-# CAP_NET_BIND_SERVICE is for `nginx -t`: nginx with http_v3 (Debian 13) binds its listen ports
+# CAP_NET_BIND_SERVICE is for \`nginx -t\`: nginx with http_v3 (Debian 13) binds its listen ports
 # while testing, and every vhost change is tested before the reload.
 # systemd 255 (Ubuntu 24.04) drops CAP_SETUID from the process when NoNewPrivileges is combined
 # with PrivateDevices/ProtectKernelTunables, although the bounding set keeps it: switching to a
