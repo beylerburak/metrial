@@ -566,6 +566,8 @@ fn rootful_units_never_use_a_home_path_directly() {
             unit.contains("\nEnvironment=HOME=/var/lib/metrial/containers/rootful/m3\n"),
             "{unit}"
         );
+        // A mount namespace of its own would hide the pinned paths from Podman.
+        assert!(!unit.contains("PrivateTmp="), "{unit}");
         // The home is only named where the staging program gets it to open safely.
         for line in unit.lines().filter(|l| l.contains(HOME)) {
             assert!(

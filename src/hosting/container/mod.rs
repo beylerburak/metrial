@@ -393,12 +393,13 @@ pub(crate) fn podman_rootful(cfg: &ContainerConfig, user: &str) -> io::Result<St
 /// [Service] lines of a rootful unit: root in the subscription's slice, no sandbox (rootful
 /// Podman manages networks, mounts and storage of its own). `trusted` only. `dir` is its
 /// root-only storage folder: never the customer's home, whose `.config/containers` root's
-/// Podman would obey.
+/// Podman would obey. No `PrivateTmp=` either: it gives the unit a mount namespace of its own,
+/// and the home paths `__stack-mounts` pins before the start (compose/stage.rs) would then never
+/// reach Podman (systemd 257 runs even `ExecStartPre=+` inside it).
 pub(crate) fn service_base_rootful(user: &str, dir: &Path) -> io::Result<String> {
     Ok(format!(
         "Slice={slice}
 Environment=HOME={dir}
-PrivateTmp=yes
 ",
         slice = slice_name(user),
         dir = safe_abs(dir)?,
