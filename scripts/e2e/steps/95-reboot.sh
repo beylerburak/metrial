@@ -67,4 +67,38 @@ step_reboot() {
     m action list --action firewall.rollback --json | python3 -c 'import json,sys; a=json.load(sys.stdin); print(len(a), \"entries\"); sys.exit(0 if a else 1)'"
   check "a new change can be applied and confirmed again" bash -c "
     out=\$(m firewall apply --settings '$(fw_policy $FW_PORT_A)' --json); gen=\$(json_get \"\$out\" \"d['pending']\"); m firewall confirm \$gen >/dev/null && echo confirmed"
+  step_impostor
+}
+
+# A customer's process must not stand in for the panel (docs/security.md, "Customers cannot stand in
+# for the server's own services"). The impostor retries the panel's port forever, also from boot.
+as_nginx() { box setpriv --reuid www-data --regid www-data --clear-groups curl -s -m 3 "$@"; }
+export -f as_nginx
+step_impostor() {
+  step "10b a customer's process on the panel's port"
+  box bash -c 'id m999901 >/dev/null 2>&1 || useradd -m m999901
+    cat > /usr/local/bin/impostor.py <<P
+import http.server, time
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(b"IMPOSTOR")
+    def log_message(s, *a): pass
+while True:
+    try: http.server.ThreadingHTTPServer(("127.0.0.1", 8080), H).serve_forever()
+    except OSError: time.sleep(0.002)
+P
+    printf "[Unit]\nAfter=network.target\nStartLimitIntervalSec=0\n[Service]\nUser=m999901\nExecStart=/usr/bin/python3 /usr/local/bin/impostor.py\nRestart=always\nRestartSec=0\n[Install]\nWantedBy=multi-user.target\n" > /etc/systemd/system/impostor.service
+    systemctl daemon-reload; systemctl restart metrial-helper; sleep 2; systemctl enable --now impostor' >/dev/null 2>&1
+  check "metrial doctor: network.service_ports passes" bash -c "
+    out=\$(m doctor --json); json_get \"\$out\" \"[c['status'] for c in d['checks'] if c['id']=='network.service_ports'][0]\" | grep -x pass"
+  check "while the panel is down the impostor holds the port, but nginx gets nothing from it" bash -c "
+    box systemctl stop metrial; sleep 1
+    box ss -ltnp | grep 127.0.0.1:8080 | grep -q python3 || { echo 'the impostor is not listening'; exit 1; }
+    ! as_nginx http://127.0.0.1:8080/health | grep -q IMPOSTOR && echo 'no answer'"
+  check "the panel takes its port back when it starts" bash -c "
+    box systemctl start metrial; wait_for 60 bash -c '[ \"\$(as_nginx http://127.0.0.1:8080/health)\" = ok ]' &&
+    box journalctl -u metrial --no-pager | grep 'was held by m999901' | tail -n 1"
+  check "box restarted with the impostor starting at boot" restart_box
+  check "the panel answers, and the guard was loaded before customers' apps" bash -c "
+    [ \"\$(as_nginx http://127.0.0.1:8080/health)\" = ok ] && box nft list table inet metrial_ports | grep -q 'sport @ports' && echo guarded"
+  box bash -c 'systemctl disable --now impostor; rm -f /etc/systemd/system/impostor.service /usr/local/bin/impostor.py; systemctl daemon-reload; userdel -r m999901' >/dev/null 2>&1
 }
