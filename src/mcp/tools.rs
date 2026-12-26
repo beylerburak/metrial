@@ -41,6 +41,8 @@ use crate::core::{
 };
 
 mod files;
+#[cfg(test)]
+mod ownership_tests;
 pub mod policy;
 #[cfg(test)]
 mod trusted_tests;
@@ -492,6 +494,13 @@ pub async fn call(
     args: Value,
 ) -> Option<CoreResult<Value>> {
     let tool = all().into_iter().find(|t| t.name == name)?;
+    // Tools would also read positional (array) arguments, which the ownership check does not
+    // see: named arguments only.
+    if !(args.is_object() || args.is_null()) {
+        return Some(Err(CoreError::invalid(
+            "invalid arguments: expected an object",
+        )));
+    }
     if let Err(e) = policy::authorize(core, actor, &tool, &args).await {
         return Some(Err(e));
     }
