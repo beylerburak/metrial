@@ -82,6 +82,10 @@ followed domain log, recheck while they run that the session is still live, its 
 acting the same way, and the access still granted, and close otherwise (every 2 seconds and every
 second). A file or backup download that has started is finished.
 
+On a `trusted` subscription (rootful containers possible) only administrators write and read
+secrets or contents; staff see status ([container-tiers.md](container-tiers.md)). MCP tools take
+named arguments only.
+
 Server-wide operations require an administrator on every surface. Domain protection uses
 `core::access::domain`, including customer MCP tokens. All mutations record an action.
 Migration **0019** owns these tables.

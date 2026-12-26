@@ -154,6 +154,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- On a `trusted` subscription only admins write; staff see status with secrets removed (they could
+  run rootful containers there, which made them root on the server). Marking a subscription trusted
+  now needs a confirmation that lists the access and jobs that stay in place (`--yes`, `confirm`).
+- MCP `tools/call` accepted `arguments` as an array, which skipped the ownership check: a customer
+  API token could read other subscriptions' files, environment values and records. Only named
+  arguments are accepted now.
 - The certificate probe (`ssl probe`) only connects to public addresses, checked and pinned on
   every redirect hop, and reads at most 4 KiB of an answer. Before, a customer could make the
   panel request internal hosts and see their status and redirects, or make it buffer a large body.
