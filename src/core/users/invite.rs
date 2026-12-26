@@ -62,10 +62,7 @@ pub(crate) async fn create(
 ) -> CoreResult<Invite> {
     let token = secret::random_hex(BYTES)?;
     let expires_at = Utc::now() + purpose.lifetime();
-    sqlx::query("DELETE FROM user_invites WHERE user_id = $1")
-        .bind(user_id)
-        .execute(&mut **tx)
-        .await?;
+    revoke(tx, user_id).await?;
     sqlx::query(
         "INSERT INTO user_invites (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)",
     )
@@ -82,6 +79,15 @@ pub(crate) async fn create(
         emailed: false,
         email_error: None,
     })
+}
+
+/// Drops the user's open link: a password set another way or a disabled login ends it.
+pub(crate) async fn revoke(tx: &mut Transaction<'_, Postgres>, user_id: i64) -> CoreResult<()> {
+    sqlx::query("DELETE FROM user_invites WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }
 
 /// Emails the link when SMTP and the public URL are configured. Never fails the caller: the
@@ -149,7 +155,12 @@ pub async fn accept_invite(core: &Core, token: &str, password: &str) -> CoreResu
     if !well_formed(token) {
         return Err(CoreError::not_found("invite"));
     }
-    let hash = check_password(password)?;
+    // Unauthenticated: an unknown link must not cost a password hash.
+    invite_info(core, token).await?;
+    let chosen = password.to_string();
+    let hash = tokio::task::spawn_blocking(move || check_password(&chosen))
+        .await
+        .map_err(|e| CoreError::Internal(e.to_string()))??;
     let mut tx = core.db.begin().await?;
     let user_id: Option<i64> = sqlx::query_scalar(
         "DELETE FROM user_invites i USING users u

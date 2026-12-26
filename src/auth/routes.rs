@@ -181,27 +181,19 @@ async fn login(
         .await?
         .ok_or(ApiError::Unauthorized)?;
     Ok((
-        [(
-            header::SET_COOKIE,
-            session::set_cookie(&token, &headers, &client),
-        )],
+        [(header::SET_COOKIE, session::set_cookie(&token, &headers))],
         Json(UserBody::from(row)),
     )
         .into_response())
 }
 
-async fn logout(
-    State(core): State<Core>,
-    headers: HeaderMap,
-    client: Option<Extension<ClientAddr>>,
-) -> ApiResult<Response> {
-    let client = client.map(|Extension(c)| c).unwrap_or_default();
+async fn logout(State(core): State<Core>, headers: HeaderMap) -> ApiResult<Response> {
     if let Some(token) = session::token_from_headers(&headers) {
         session::delete(&core.db, &token).await?;
     }
     Ok((
         StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, session::clear_cookie(&headers, &client))],
+        [(header::SET_COOKIE, session::clear_cookie(&headers))],
     )
         .into_response())
 }

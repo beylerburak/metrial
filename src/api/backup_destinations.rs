@@ -1,5 +1,6 @@
 //! Backup destinations and the Google Drive connection (docs/backup-destinations.md).
 use crate::{
+    auth::session,
     core::{
         Actor, Core, CoreError,
         backups::{
@@ -14,7 +15,7 @@ use crate::{
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use serde::Deserialize;
@@ -83,9 +84,30 @@ pub async fn google(State(core): State<Core>) -> Json<GoogleStatus> {
 pub async fn connect(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
-    Json(input): Json<Connect>,
-) -> ApiResult<Json<Started>> {
-    Ok(Json(oauth::connect(&core, &actor, input).await?))
+    headers: HeaderMap,
+    Json(mut input): Json<Connect>,
+) -> ApiResult<Response> {
+    let nonce = crate::core::secret::random_hex(32)?;
+    input.browser = Some(nonce.clone());
+    let started = oauth::connect(&core, &actor, input).await?;
+    let (name, secure) = oauth_cookie(&headers);
+    Ok((
+        [(
+            header::SET_COOKIE,
+            format!("{name}={nonce}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600{secure}"),
+        )],
+        Json(started),
+    )
+        .into_response())
+}
+
+/// The cookie that ties Google's answer to the browser that started the connection (see `oauth`).
+fn oauth_cookie(headers: &HeaderMap) -> (&'static str, &'static str) {
+    if session::secure(headers) {
+        ("__Host-metrial_oauth", "; Secure")
+    } else {
+        ("metrial_oauth", "")
+    }
 }
 pub async fn complete(
     State(core): State<Core>,
@@ -110,8 +132,13 @@ fn escape(s: &str) -> String {
 }
 
 /// Google's redirect back (public: the state is the credential, see `oauth`).
-pub async fn callback(State(core): State<Core>, Query(q): Query<CallbackQuery>) -> Response {
-    match oauth::callback(&core, q.state, q.code, q.error).await {
+pub async fn callback(
+    State(core): State<Core>,
+    headers: HeaderMap,
+    Query(q): Query<CallbackQuery>,
+) -> Response {
+    let browser = session::cookie_value(&headers, oauth_cookie(&headers).0);
+    match oauth::callback(&core, q.state, q.code, q.error, browser).await {
         Callback::Redirect(to) => Redirect::to(&to).into_response(),
         Callback::Page { ok, message } => {
             let title = if ok {

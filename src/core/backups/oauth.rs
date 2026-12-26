@@ -4,7 +4,12 @@
 //! public callback therefore only parks the code on the (single-use, 10 minute) state and sends
 //! the browser to the panel page that started it; that page (same-site, with the session) calls
 //! [`complete`], which checks that the same actor started the flow before the code is exchanged.
-//! Flows started from the shell or MCP have no browser session and complete in the callback.
+//! Flows an admin starts from the shell or MCP have no browser session and complete in the callback.
+//!
+//! The consent must come from the browser that started the flow: otherwise a customer could send
+//! the consent link to someone else and end up with access to that person's Drive. Browser flows
+//! carry a nonce in a cookie (`SameSite=Lax`, so it survives Google's redirect) that the callback
+//! compares; customer API tokens, which have no browser, cannot start one.
 use super::destinations::{self, Destination};
 use super::*;
 use crate::core::crypto;
@@ -53,6 +58,9 @@ pub struct Connect {
     /// The panel page to come back to (a path), or none for the shell.
     #[serde(default)]
     pub return_to: Option<String>,
+    /// The nonce in the starting browser's cookie; set by the HTTP layer, never by the client.
+    #[serde(skip)]
+    pub browser: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -105,6 +113,11 @@ pub async fn connect(core: &Core, actor: &Actor, input: Connect) -> CoreResult<S
     }
     let result = async {
         access::deny_staff(actor)?;
+        if matches!(actor, Actor::CustomerToken { .. }) {
+            return Err(CoreError::invalid(
+                "connect Google Drive in the panel: Google's consent has to come from the browser you are signed in with",
+            ));
+        }
         let client = destinations::google_client(core).await.ok_or_else(|| {
             CoreError::invalid("Google Drive is not configured: an admin sets the Google OAuth client in Settings")
         })?;
@@ -137,6 +150,7 @@ pub async fn connect(core: &Core, actor: &Actor, input: Connect) -> CoreResult<S
             "destination_id": input.destination_id,
             "return_to": input.return_to,
             "redirect_uri": redirect,
+            "browser": input.browser.as_deref().map(hash),
         });
         sqlx::query("DELETE FROM backup_oauth_states WHERE expires_at < now()")
             .execute(&core.db)
@@ -181,6 +195,14 @@ async fn load(core: &Core, state: &str) -> CoreResult<StateRow> {
     }
 }
 
+/// The browser at the callback is the one that started the flow.
+fn same_browser(request: &Value, browser: Option<&str>) -> bool {
+    match (request["browser"].as_str(), browser) {
+        (Some(expected), Some(nonce)) => expected == hash(nonce),
+        _ => false,
+    }
+}
+
 /// What the public callback answers.
 pub enum Callback {
     /// Back to the panel page that started the flow.
@@ -195,6 +217,7 @@ pub async fn callback(
     state: Option<String>,
     code: Option<String>,
     error: Option<String>,
+    browser: Option<String>,
 ) -> Callback {
     let Some(state) = state else {
         return Callback::Page {
@@ -211,6 +234,12 @@ pub async fn callback(
             };
         }
     };
+    if has_browser_session(&row.actor) && !same_browser(&row.request, browser.as_deref()) {
+        return Callback::Page {
+            ok: false,
+            message: "This connection was started in another browser. Nothing was connected. To connect your own Google Drive, start from your panel.".into(),
+        };
+    }
     let return_to = row.request["return_to"].as_str().map(str::to_string);
     let fail = |message: String| match &return_to {
         Some(p) if has_browser_session(&row.actor) => {
@@ -376,6 +405,18 @@ mod tests {
         assert!(!valid_return_to("https://evil.example"));
         assert!(!valid_return_to("/a?x=1"));
         assert!(!valid_return_to("backups"));
+    }
+    #[test]
+    fn only_the_starting_browser_may_consent() {
+        let request = json!({"browser": hash("nonce")});
+        assert!(same_browser(&request, Some("nonce")));
+        assert!(!same_browser(&request, Some("other")));
+        assert!(!same_browser(&request, None));
+        // No nonce stored: never a match, whatever the browser sends.
+        assert!(!same_browser(&json!({"browser": null}), Some("nonce")));
+        assert!(!same_browser(&json!({}), None));
+        // The client cannot choose it.
+        assert!(serde_json::from_value::<Connect>(json!({"browser": "x"})).is_err());
     }
     #[test]
     fn actors_are_bound() {

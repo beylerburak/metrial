@@ -3,11 +3,14 @@ use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
-use super::client_ip::ClientAddr;
 use crate::core::Actor;
 use crate::error::{ApiError, ApiResult};
 
+/// The session cookie over plain HTTP (development, a panel without a certificate).
 pub const COOKIE_NAME: &str = "metrial_session";
+/// The session cookie over HTTPS. Browsers accept a `__Host-` cookie only from this exact host,
+/// with `Secure`, `Path=/` and no `Domain`: a site on a sibling host name cannot plant one.
+pub const SECURE_COOKIE_NAME: &str = "__Host-metrial_session";
 const MAX_AGE_SECS: i64 = 30 * 24 * 3600;
 
 /// The login behind a session, with what the actor and `/auth/me` need.
@@ -137,43 +140,59 @@ pub async fn still_acts_as(db: &PgPool, token: &str, actor: &Actor) -> bool {
     matches!(lookup(db, token).await, Ok(Some(user)) if user.actor() == *actor)
 }
 
+/// The session token of a request. Over HTTPS only the `__Host-` cookie counts: the plain name
+/// could have been set by another site of the same domain.
 pub fn token_from_headers(headers: &HeaderMap) -> Option<String> {
+    cookie_value(headers, cookie_name(secure(headers)))
+}
+
+/// The first non-empty cookie called `name`.
+pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|kv| kv.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE_NAME)
+        .find(|(k, _)| *k == name)
         .map(|(_, v)| v.to_string())
         .filter(|v| !v.is_empty())
 }
 
-/// `Secure` when configured (`METRIAL_SECURE_COOKIE=1`) or when a trusted proxy reports
-/// HTTPS (`X-Forwarded-Proto: https` on a request that came through it, see `client_ip`).
-fn secure(headers: &HeaderMap, client: &ClientAddr) -> bool {
+fn cookie_name(secure: bool) -> &'static str {
+    if secure {
+        SECURE_COOKIE_NAME
+    } else {
+        COOKIE_NAME
+    }
+}
+
+/// HTTPS: configured (`METRIAL_SECURE_COOKIE=1`) or reported by the proxy
+/// (`X-Forwarded-Proto: https`). Setting and reading the cookie must agree, so only the request
+/// itself counts; a client that forges the header only changes its own cookie name.
+pub fn secure(headers: &HeaderMap) -> bool {
     std::env::var("METRIAL_SECURE_COOKIE").as_deref() == Ok("1")
-        || (client.via_proxy
-            && headers
-                .get("x-forwarded-proto")
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|p| p.eq_ignore_ascii_case("https")))
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|p| p.eq_ignore_ascii_case("https"))
 }
 
 fn cookie(value: &str, max_age: i64, secure: bool) -> HeaderValue {
+    let name = cookie_name(secure);
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"
+        "{name}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"
     ))
     .expect("valid cookie header")
 }
 
-pub fn set_cookie(token: &str, headers: &HeaderMap, client: &ClientAddr) -> HeaderValue {
-    cookie(token, MAX_AGE_SECS, secure(headers, client))
+pub fn set_cookie(token: &str, headers: &HeaderMap) -> HeaderValue {
+    cookie(token, MAX_AGE_SECS, secure(headers))
 }
 
-pub fn clear_cookie(headers: &HeaderMap, client: &ClientAddr) -> HeaderValue {
-    cookie("", 0, secure(headers, client))
+pub fn clear_cookie(headers: &HeaderMap) -> HeaderValue {
+    cookie("", 0, secure(headers))
 }
 
 #[cfg(test)]
@@ -184,13 +203,9 @@ mod tests {
     /// of the same server (the database UI host) never receives it.
     #[test]
     fn the_session_cookie_is_host_only() {
-        let client = ClientAddr {
-            ip: None,
-            via_proxy: false,
-        };
         for value in [
-            set_cookie("token", &HeaderMap::new(), &client),
-            clear_cookie(&HeaderMap::new(), &client),
+            set_cookie("token", &HeaderMap::new()),
+            clear_cookie(&HeaderMap::new()),
         ] {
             let text = value.to_str().unwrap().to_ascii_lowercase();
             assert!(!text.contains("domain="), "{text}");
@@ -242,6 +257,31 @@ mod tests {
         assert!(c.contains("HttpOnly") && c.contains("SameSite=Strict") && c.ends_with("Secure"));
         let c = cookie("abc", 10, false);
         assert!(!c.to_str().unwrap().contains("Secure"));
+    }
+
+    /// Over HTTPS a cookie another site of the domain planted (plain name) is ignored, also
+    /// when the browser sends it first.
+    #[test]
+    fn a_planted_cookie_does_not_count_over_https() {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        let set = set_cookie("mine", &h);
+        let set = set.to_str().unwrap();
+        assert!(set.starts_with("__Host-metrial_session=mine;"), "{set}");
+        assert!(
+            set.contains("; Path=/;") && set.ends_with("; Secure"),
+            "{set}"
+        );
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("metrial_session=planted"),
+        );
+        assert_eq!(token_from_headers(&h), None);
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("metrial_session=planted; __Host-metrial_session=mine"),
+        );
+        assert_eq!(token_from_headers(&h).as_deref(), Some("mine"));
     }
 
     #[test]

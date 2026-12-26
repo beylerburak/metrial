@@ -40,6 +40,7 @@ pub async fn set_disabled(core: &Core, actor: &Actor, id: i64, disabled: bool) -
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
+            invite::revoke(&mut tx, id).await?;
         }
         tx.commit().await?;
         find(core, &id.to_string()).await
@@ -85,6 +86,7 @@ pub async fn reset_password(
                     .bind(id)
                     .execute(&mut *tx)
                     .await?;
+                invite::revoke(&mut tx, id).await?;
                 None
             }
             None => Some(invite::create(&mut tx, id, invite::Purpose::Reset).await?),
@@ -134,6 +136,7 @@ pub async fn change_password(core: &Core, actor: &Actor, input: ChangePassword) 
             .bind(&input.keep_session)
             .execute(&mut *tx)
             .await?;
+        invite::revoke(&mut tx, id).await?;
         tx.commit().await?;
         Ok(())
     }
