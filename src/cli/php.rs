@@ -1,4 +1,4 @@
-//! `metrial php show|set <subscription>`: per-subscription PHP over the core, and
+//! `metrial php show|set <project>`: per-subscription PHP over the core, and
 //! `metrial php versions`: the PHP versions installed on the server.
 
 use super::args::Args;
@@ -7,7 +7,7 @@ use super::run::show;
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
     php::{self, PhpChange, PhpVersions, PhpView},
-    subscriptions,
+    projects,
 };
 
 /// Settings flags of `php set`; `None` keeps the current value.
@@ -58,9 +58,9 @@ fn on_off(a: &mut Args, name: &str) -> Result<Option<bool>, String> {
 pub fn parse(verb: &str, a: &mut Args) -> Result<PhpOp, String> {
     Ok(match verb {
         "versions" => PhpOp::Versions,
-        "show" => PhpOp::Show(a.required("subscription")?),
+        "show" => PhpOp::Show(a.required("project")?),
         "set" => PhpOp::Set {
-            subscription: a.required("subscription")?,
+            subscription: a.required("project")?,
             enabled: on_off(a, "php")?,
             version: a.value("version")?,
             settings: SettingFlags {
@@ -84,7 +84,7 @@ pub async fn run(core: &Core, op: PhpOp, as_json: bool) -> CoreResult<()> {
     match op {
         PhpOp::Versions => show(as_json, &php::versions(core), versions_view),
         PhpOp::Show(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &php::show(core, id).await?, view);
         }
         PhpOp::Set {
@@ -94,7 +94,7 @@ pub async fn run(core: &Core, op: PhpOp, as_json: bool) -> CoreResult<()> {
             settings: flags,
             directives_file,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let settings = if flags.any() {
                 let mut s = php::show(core, id).await?.settings;
                 let f = flags;

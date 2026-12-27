@@ -106,7 +106,7 @@ pub(crate) async fn refresh_pool(core: &Core, subscription_id: i64) {
     }
     .await;
     if let Err(e) = result {
-        eprintln!("php: cannot refresh the pool of subscription {subscription_id}: {e}");
+        eprintln!("php: cannot refresh the pool of project {subscription_id}: {e}");
     }
 }
 
@@ -269,7 +269,7 @@ pub async fn update(core: &Core, actor: &Actor, change: PhpChange) -> CoreResult
 async fn apply(core: &Core, log: &mut Entry, change: PhpChange) -> CoreResult<PhpView> {
     let id = change.subscription_id;
     let mut tx = core.db.begin().await?;
-    super::subscriptions::lock_row(&mut tx, id).await?;
+    super::projects::lock_row(&mut tx, id).await?;
     let state = sqlx::query_as::<_, State>(concat!(state!(), " FOR UPDATE OF s"))
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -306,7 +306,7 @@ async fn apply(core: &Core, log: &mut Entry, change: PhpChange) -> CoreResult<Ph
         if own.as_deref() != Some(from.as_str()) {
             return Err(FieldError {
                 field: "mail_from".into(),
-                error: "mail_from: must be an address at one of this subscription's domains".into(),
+                error: "mail_from: must be an address at one of this project's domains".into(),
             }
             .into());
         }

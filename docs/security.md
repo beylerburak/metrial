@@ -14,9 +14,9 @@ split (`privsep.panel`, `privsep.helper`, `privsep.socket`).
 
 ## Customers cannot read each other's files through symlinks
 
-Subscription homes are `m<id>:www-data` 0750 and nginx's workers run as `www-data`, so a worker
+Project homes are `m<id>:www-data` 0750 and nginx's workers run as `www-data`, so a worker
 can read every customer's group-readable files. Every vhost that serves a document root therefore
-sets `disable_symlinks if_not_owner "from=<subscription home>";`: every symlink below the home,
+sets `disable_symlinks if_not_owner "from=<project home>";`: every symlink below the home,
 the document root itself and the folders on the way to it included, is followed only when the
 link and its target have the same owner. A customer's own links (shared folders, a release link
 as the document root, the WP Hide workaround links) work; a link to another customer's file or to
@@ -88,7 +88,7 @@ a fifth ZIP is refused. A transfer is cut off when the client makes almost no pr
 below 256 KiB per minute, a ZIP download below 1 MiB per five minutes (only time spent waiting
 for the client counts). Uploads resume where they stopped.
 
-On a `trusted` subscription (rootful containers possible) only administrators write and read
+On a `trusted` project (rootful containers possible) only administrators write and read
 secrets or contents; staff see status ([container-tiers.md](container-tiers.md)). MCP tools take
 named arguments only.
 
@@ -101,7 +101,7 @@ Migration **0019** owns these tables.
 The panel host and its aliases, the configured public URL host, their `webmail.` names, the
 server's mail host and mail host aliases, and the system hostname are reserved for server
 services. Every role is subject to the reservation when adding hosted names, including a
-subscription's main domain, `www.` names and vhost aliases. Explicit certificate requests check
+project's main domain, `www.` names and vhost aliases. Explicit certificate requests check
 each requested name. Wildcard coverage is checked against server names, with mail host aliases
 reserved for exact requests only. Explicit mail enablement checks the domain name and any webmail
 name it adds.
@@ -242,7 +242,7 @@ directly, past nginx. The root helper therefore loads its own nft table, `inet m
 ```
 table inet metrial_loopback {
 	set ports  { type inet_service; elements = { 20001, 20002, ... } }   # every assigned port
-	set owners { type uid . inet_service; elements = { 1001 . 20001, ... } }   # its subscription user
+	set owners { type uid . inet_service; elements = { 1001 . 20001, ... } }   # its project user
 	chain output {
 		type filter hook output priority filter; policy accept;
 		oifname "lo" tcp flags syn / syn,ack tcp dport @ports jump guard
@@ -251,14 +251,14 @@ table inet metrial_loopback {
 	}
 	chain guard {
 		meta skuid { 0, <www-data>, <metrial> } accept   # root, nginx's worker, the panel
-		meta skuid . tcp dport @owners accept            # the port's own subscription
+		meta skuid . tcp dport @owners accept            # the port's own project
 		reject with tcp reset
 	}
 }
 ```
 
 - A new TCP connection (the `SYN`) through the loopback interface to an assigned port is let
-  through when the connecting process runs as the port's subscription user (`m<id>`), as root,
+  through when the connecting process runs as the port's project user (`m<id>`), as root,
   as nginx's worker user (`www-data`, plus the `user` of `/etc/nginx/nginx.conf` when it names
   another account: nginx proxies every request to the apps, so this allowance is never left out;
   without a resolvable nginx user the helper refuses to load the table) or as the panel's user
@@ -267,22 +267,22 @@ table inet metrial_loopback {
 - The answers are judged too: while an app restarts, its port is free, and another customer's
   process could bind it. Packets that leave an assigned port from a customer's socket pass only when
   that customer owns the port, so nginx never gets a connection to an impostor. `customers` holds the
-  uids of all subscription users and the subordinate uids of their containers.
+  uids of all project users and the subordinate uids of their containers.
 - The last loaded table is saved and loaded again at boot by `metrial-firewall.service`, before any
   app starts.
 - Only assigned ports are listed. Databases, Redis, Dovecot, the panel and everything else on
   loopback are untouched, as are UDP and established connections.
 - Containers need no entry of their own: rootless Podman's port forwarder and its network helper
-  (pasta or slirp4netns) run as the subscription user, and processes inside a container live in
+  (pasta or slirp4netns) run as the project user, and processes inside a container live in
   their own network namespace. A stack reaching its own published port from inside a container
-  goes out through that helper, as its subscription user.
+  goes out through that helper, as its project user.
 - The table is rebuilt in one atomic `nft -f` transaction (`add table`, `delete table`, the new
   table): nothing else is flushed, the firewall's `inet metrial` table and every other table stay
-  as they are. The panel sends the list (port and subscription user name, never a uid or rule
+  as they are. The panel sends the list (port and project user name, never a uid or rule
   text) to the helper, which checks every port against its own app port range and every user name
   as `m<id>`, resolves the uids itself (a port whose account is gone stays guarded without an owner)
   and renders the script.
-- The panel syncs it at start, right after an app, process, stack route, domain or subscription
+- The panel syncs it at start, right after an app, process, stack route, domain or project
   is created, changed or removed, and every 5 minutes as a backstop (also after a reboot, which
   clears kernel rules, the panel's start reloads it). A failed sync never fails the change: apps
   keep running, the previous table stays in force, the panel logs the error and `metrial doctor`
@@ -578,8 +578,8 @@ customer's choice:
 ## Importing SQL files
 
 An uploaded SQL file (an import, a restored backup) is fed to `psql` or `mariadb`/`mysql`, which
-run as the subscription's Linux user. Those clients also obey commands of their own that run
-shell commands and read or write files, which would give a subscription without shell access one,
+run as the project's Linux user. Those clients also obey commands of their own that run
+shell commands and read or write files, which would give a project without shell access one,
 and hand it whatever the process was started with:
 
 - **Environment:** every database client, under `runuser` or not, starts with an empty

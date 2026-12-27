@@ -45,7 +45,7 @@ pub enum Reason {
     /// All server-wide build slots are taken.
     Slots,
     /// The subscription runs its maximum of builds.
-    Subscription,
+    Project,
     /// Another site of the same repository warms the shared package store first.
     Group,
     /// Not enough free memory for its expected peak.
@@ -58,7 +58,7 @@ impl Reason {
     pub fn as_str(self) -> &'static str {
         match self {
             Reason::Slots => "slots",
-            Reason::Subscription => "subscription",
+            Reason::Project => "subscription",
             Reason::Group => "group",
             Reason::Memory => "memory",
             Reason::Queue => "queue",
@@ -138,7 +138,7 @@ pub fn plan(jobs: &[Job], cfg: &Config) -> Plan {
         let reason = if total >= cfg.global.max(1) {
             Some(Reason::Slots)
         } else if sub >= cfg.per_subscription.max(1) {
-            Some(Reason::Subscription)
+            Some(Reason::Project)
         } else if j
             .group
             .as_deref()
@@ -237,7 +237,7 @@ mod tests {
         let jobs: Vec<Job> = (1..=11).map(|i| job(i, 27, false, 1000)).collect();
         let p = plan(&jobs, &cfg(5, 2, 100_000));
         assert_eq!(p.start, vec![1, 2]);
-        assert!(p.waits.iter().all(|w| w.reason == Reason::Subscription));
+        assert!(p.waits.iter().all(|w| w.reason == Reason::Project));
         assert_eq!(p.waits[0].position, 3);
 
         let mut jobs: Vec<Job> = (1..=4).map(|i| job(i, i, false, 1000)).collect();

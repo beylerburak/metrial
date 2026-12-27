@@ -14,9 +14,9 @@ pub(super) fn tools() -> Vec<Tool> {
     vec![
         Tool::new("server_status", Read, "Server health: hostname, OS, uptime, load, CPUs, memory, disks per mount (percent = df's Use%), state and version of nginx/PHP-FPM/MariaDB/PostgreSQL (unknown outside system mode), panel version and memory."),
         Tool::new("system_version", Read, "Metrial version, build commit and UTC build date."),
-        Tool::new("server_overview", Read, "Dashboard overview: subscription/customer/plan/domain/database/certificate counts and what needs attention (expiring or expired terms, certificates expiring within 14 days or failing renewal, failed deployments, failed provisioning)."),
-        Tool::new("attention_list", Read, "What needs looking at across the server (admin and staff): items with kind, severity (critical|warning), label, subscription_id and subscription_domain, domain, tab, plus counts. Kinds: expiring/expired terms, expiring/expired/failing certificates, failed deployments and backups, suspended subscriptions, disk near the plan limit, uptime down, stale backups, domains whose DNS does not point here."),
-        Tool::new("search", Read, "Search subscriptions (domain, system user), customers (name, email, company) and additional domains by a case-insensitive substring.")
+        Tool::new("server_overview", Read, "Dashboard overview: project/customer/plan/domain/database/certificate counts and what needs attention (expiring or expired terms, certificates expiring within 14 days or failing renewal, failed deployments, failed provisioning)."),
+        Tool::new("attention_list", Read, "What needs looking at across the server (admin and staff): items with kind, severity (critical|warning), label, subscription_id and subscription_domain, domain, tab, plus counts. Kinds: expiring/expired terms, expiring/expired/failing certificates, failed deployments and backups, suspended projects, disk near the plan limit, uptime down, stale backups, domains whose DNS does not point here."),
+        Tool::new("search", Read, "Search projects (domain, system user), customers (name, email, company) and additional domains by a case-insensitive substring.")
             .param("q", string("Search term."))
             .optional("limit", integer("Results per kind, default 5, max 20.")),
     ]

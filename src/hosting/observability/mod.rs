@@ -1,4 +1,4 @@
-//! Subscription-scoped logging, access parsing and resource counters.
+//! Project-scoped logging, access parsing and resource counters.
 mod access;
 mod config;
 mod logs;

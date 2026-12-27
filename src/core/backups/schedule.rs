@@ -216,7 +216,7 @@ pub async fn set_schedule(core: &Core, actor: &Actor, mut input: Schedule) -> Co
             access::require_admin(actor)?;
             if input.enabled {
                 return Err(CoreError::invalid(
-                    "the default schedule only holds defaults: back up every subscription with a backup plan",
+                    "the default schedule only holds defaults: back up every project with a backup plan",
                 ));
             }
         } else {
@@ -318,7 +318,7 @@ pub fn retained(dates: &[(i64, DateTime<Utc>)], keep: Keep) -> Vec<i64> {
 
 async fn tick(core: &Core) -> CoreResult<()> {
     let now = Utc::now();
-    for sub in subscriptions::list(core).await? {
+    for sub in projects::list(core).await? {
         let s = schedule(core, sub.id).await?;
         let Some(slot) = due_slot(&s, now) else {
             continue;

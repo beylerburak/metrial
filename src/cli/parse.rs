@@ -10,7 +10,7 @@ use super::mail::{self, MailOp};
 use super::php::{self, PhpOp};
 use super::server::{self, ServerOp};
 use super::site::{self, SiteAction};
-use crate::core::subscriptions::limits::LimitChanges;
+use crate::core::projects::limits::LimitChanges;
 use chrono::NaiveDate;
 
 use crate::core::{
@@ -32,8 +32,8 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial mcp                                   MCP server on stdin/stdout
        metrial logs tail|follow <domain> [--kind access|error|php-error|php-slow|node] [--lines N] [--filter text] [--status 404]
        metrial logs search [--site d] [--status 5xx] [--kind access|error] [--method GET] [--path p] [--range 1h|6h|24h|7d] [--limit 200] [--before cursor] [text...]
-       metrial stats show <subscription> [--domain domain] [--days 1|7|30]
-       metrial stats resources <subscription>
+       metrial stats show <project> [--domain domain] [--days 1|7|30]
+       metrial stats resources <project>
        metrial uptime show <domain>
        metrial uptime set <domain> --enabled on|off [--https on|off] [--status 200] [--timeout-ms 5000]
        metrial backup list|create|restore|download|remove|drill|drills [--all [--status failed|untested|passed]]|schedule|targets|quota|recovery-key|prune (see docs/backups.md)
@@ -65,39 +65,39 @@ pub const USAGE: &str = "usage: metrial [serve]
                            every limit: 0 = unlimited
                            [--container-tier standard|extended]   docs/container-tiers.md
        metrial plan update <id|name> [--name <name>] [--php ..] [--disk-mb ..] [...same limits]
-       metrial plan remove <id|name> --yes                refused while subscriptions use it
+       metrial plan remove <id|name> --yes                refused while projects use it
        metrial customer list
        metrial customer show <id|email>
        metrial customer create <name> --email <email> [--phone ..] [--company ..] [--notes ..]
        metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--company ..]
                                [--notes ..]               an empty value clears phone/company/notes
-       metrial customer remove <id|email> --yes           refused while they have subscriptions
-       metrial subscription list [--attention]       --attention: only those with something to look at
-       metrial subscription health <id|domain>       status, certificate, backup, uptime, disk, PHP, attention
-       metrial subscription show <id|domain>
-       metrial subscription map <id|domain>             how the site is wired: domains, apps, databases
-       metrial subscription limits <id|domain> [--disk <MB>] [--cpu <percent>] [--memory <MB>]
+       metrial customer remove <id|email> --yes           refused while they have projects
+       metrial project list [--attention]       --attention: only those with something to look at
+       metrial project health <id|domain>       status, certificate, backup, uptime, disk, PHP, attention
+       metrial project show <id|domain>
+       metrial project map <id|domain>             how the site is wired: domains, apps, databases
+       metrial project limits <id|domain> [--disk <MB>] [--cpu <percent>] [--memory <MB>]
                            [--tasks <n>]        own limits; 0 = unlimited, default = the plan's
-       metrial subscription create <domain> [--plan <id|name>] [--customer <id|email>] [--no-php]
+       metrial project create <domain> [--plan <id|name>] [--customer <id|email>] [--no-php]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
                                    without --customer it is the platform owner's own
-       metrial subscription update <id|domain> [--plan <id|name|none>] [--customer <id|email|none>]
+       metrial project update <id|domain> [--plan <id|name|none>] [--customer <id|email|none>]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]
                                    --customer none moves it to the platform owner
-       metrial subscription check-expiry              suspend expired, warn expiring now
-       metrial subscription suspend|resume <id|domain>
-       metrial subscription remove <id|domain> --yes
-       metrial subscription tag <id|domain> --tags <a,b>   groups for the list (\"\" clears)
-       metrial subscription container-tier <id|domain> <standard|extended|trusted|plan> [--yes]
+       metrial project check-expiry              suspend expired, warn expiring now
+       metrial project suspend|resume <id|domain>
+       metrial project remove <id|domain> --yes
+       metrial project tag <id|domain> --tags <a,b>   groups for the list (\"\" clears)
+       metrial project container-tier <id|domain> <standard|extended|trusted|plan> [--yes]
                                    admins only; trusted only without a customer (and with
                                    METRIAL_CONTAINERS_TRUSTED=1 on the server). Without --yes,
                                    trusted is refused with a list of what stays in place
-       metrial git list <subscription>               sites that deploy from git
+       metrial git list <project>               sites that deploy from git
        metrial git show <domain>
        metrial git connect <domain> --url <url> [--branch main] [--subdir sites/shop]
                        [--watch packages/ui,lib] [--keep 5] [--auto-deploy on|off]
                        [--shared <path>]...          --shared= clears the list
-                                                     same URL in a subscription = same deploy
+                                                     same URL in a project = same deploy
                                                      key and webhook
        metrial git disconnect <domain> --yes          live files stay
        metrial git deploy <domain>                   new release, switched live; waits
@@ -109,9 +109,9 @@ pub const USAGE: &str = "usage: metrial [serve]
                                                      plain / secret variables; a bare KEY in
                                                      the secret file keeps its stored value
        metrial git detect <domain>                   suggest a build from the site's folder
-       metrial git env <subscription> [--env-file <file|->] [--secret-env-file <file|->]
+       metrial git env <project> [--env-file <file|->] [--secret-env-file <file|->]
                                                      shared variables of all sites (site wins)
-       metrial deployment list <domain> | --subscription <id|domain>
+       metrial deployment list <domain> | --project <id|domain>
        metrial deployment show <id>
        metrial build show <domain>                   build memory, learned peak, expected need
        metrial build memory <domain> <MB|default>    memory cap of the site's builds (admins)
@@ -126,8 +126,8 @@ pub const USAGE: &str = "usage: metrial [serve]
                                    read-only: which customer databases a change would leave behind
        metrial database server test <mysql|postgres>
        metrial database server clear <mysql|postgres> --yes [--force]
-       metrial database list [--subscription <subscription>]
-       metrial database create <subscription> <name> --engine mysql|postgres
+       metrial database list [--project <project>]
+       metrial database create <project> <name> --engine mysql|postgres
        metrial database password <database>          prints the new password once
        metrial database update <database> --connection-limit <1-500>
                                                      simultaneous connections of the database account
@@ -145,18 +145,18 @@ pub const USAGE: &str = "usage: metrial [serve]
                                                      vector, pg_trgm, citext, uuid-ossp, pgcrypto, unaccent
        metrial database extension disable <database> <name> --yes
        metrial php versions                          PHP-FPM versions installed on the server
-       metrial php show <subscription>
-       metrial php set <subscription> [--php on|off] [--version 8.3] [--memory-limit 256M]
+       metrial php show <project>
+       metrial php set <project> [--php on|off] [--version 8.3] [--memory-limit 256M]
                        [--upload-max-filesize 64M] [--post-max-size 64M]
                        [--max-execution-time 30] [--max-input-vars 1000]
                        [--display-errors on|off] [--opcache on|off] [--timezone UTC]
                        [--mail-from <address|auto>]  envelope sender of PHP mail()
                        [--directives-file <file|->]
-       metrial action list [--subscription <id|domain>] [--customer <id|email>]
+       metrial action list [--project <id|domain>] [--customer <id|email>]
                            [--actor <kind|label>]
                            [--action <name|prefix.*>] [--limit 50] [--before <id>]
-       metrial domain list <subscription>
-       metrial domain add <subscription> <name> [--kind domain|subdomain|alias|redirect]
+       metrial domain list <project>
+       metrial domain add <project> <name> [--kind domain|subdomain|alias|redirect]
                           [--docroot <path>] [--www on|off] [--to <url>]
                           [--code 301|302|307|308] [--keep-path on|off]
                                                      www defaults to on only for example.com,
@@ -206,7 +206,7 @@ pub const USAGE: &str = "usage: metrial [serve]
                                     [--name <name>] [--private-key-file <file>]
                                                      prints the public key to add on the source
        metrial import plesk test|sources|remove --yes [--source <id|name>]
-       metrial import plesk discover [--cached]      subscriptions on the source
+       metrial import plesk discover [--cached]      projects on the source
        metrial import plesk plan <domain> [--customer <id|email>] [--plan <id|name>]
                                  [--no-files] [--no-databases] [--no-mail]
        metrial import plesk run <domain>... [same options] [--wait] [--approved <plan digest>]
@@ -220,25 +220,25 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial ssl self-signed <domain>              temporary self-signed certificate (HTTPS for testing;
                                                      replaced by Let's Encrypt once the DNS points here)
        metrial ssl renew                             renew due certificates now (and replace self-signed)
-       metrial files ls <subscription> [path]
-       metrial files cat <subscription> <path>
-       metrial files put <subscription> <local file|-> <path>
-       metrial files get <subscription> <path> [local file|-]   folders as .zip
-       metrial files rm <subscription> <path>... --yes
-       metrial files mv|cp <subscription> <from> <to>
-       metrial files mkdir <subscription> <path>
-       metrial files chmod <subscription> <mode> <path>
-       metrial files zip <subscription> <archive.zip> <path>...
-       metrial files unzip <subscription> <archive> [destination]
-       metrial files du <subscription>
-       metrial access info|keys <subscription>
-       metrial access key-add <subscription> <public-key-file>
-       metrial access key-remove <subscription> <key-id> --yes
-       metrial access password <subscription> --password-stdin
-       metrial access password-disable <subscription>
-       metrial terminal open <subscription>          --json returns connection metadata
-       metrial mail list [--subscription <subscription>]   all mailboxes with usage
-       metrial mail show <subscription>              domains with mail, mailboxes, aliases
+       metrial files ls <project> [path]
+       metrial files cat <project> <path>
+       metrial files put <project> <local file|-> <path>
+       metrial files get <project> <path> [local file|-]   folders as .zip
+       metrial files rm <project> <path>... --yes
+       metrial files mv|cp <project> <from> <to>
+       metrial files mkdir <project> <path>
+       metrial files chmod <project> <mode> <path>
+       metrial files zip <project> <archive.zip> <path>...
+       metrial files unzip <project> <archive> [destination]
+       metrial files du <project>
+       metrial access info|keys <project>
+       metrial access key-add <project> <public-key-file>
+       metrial access key-remove <project> <key-id> --yes
+       metrial access password <project> --password-stdin
+       metrial access password-disable <project>
+       metrial terminal open <project>          --json returns connection metadata
+       metrial mail list [--project <project>]   all mailboxes with usage
+       metrial mail show <project>              domains with mail, mailboxes, aliases
        metrial mail enable|disable <domain>          disable keeps mailboxes and mail
        metrial mail remove <domain> --yes            deletes every mailbox with its mail
        metrial mail catch-all <domain> --to <addr,..|none>
@@ -266,26 +266,26 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial mail-spam show                        spam filter: settings, rspamd, counters (admin)
        metrial mail-spam set [--enabled on|off] [--action junk|header] [--junk-score 6]
                              [--reject on|off] [--reject-score 15] [--greylist on|off]
-       metrial mail-spam list <subscription>         per domain and mailbox settings, counters
+       metrial mail-spam list <project>         per domain and mailbox settings, counters
        metrial mail-spam domain|mailbox <domain|address> [--enabled on|off|inherit]
                              [--action junk|header|inherit] [--junk-score N|inherit]
                              [--reject on|off|inherit] [--reject-score N|inherit]
                              [--allow addr,domain,..|none] [--deny ..|none]   (no option: show)
-       metrial cron list <subscription>
+       metrial cron list <project>
        metrial cron show|enable|disable|run <id>
-       metrial cron add <subscription> --schedule \"0 3 * * *\" --command <cmd> [--timeout 3600]
+       metrial cron add <project> --schedule \"0 3 * * *\" --command <cmd> [--timeout 3600]
                         [--enabled on|off]           schedule: 5 fields or @hourly/@daily/...
        metrial cron update <id> [--schedule ..] [--command ..] [--timeout ..] [--enabled on|off]
        metrial cron runs <id> [--limit 20]           exit code, duration and output tail
        metrial cron remove <id> --yes
        metrial cron preview \"<schedule>\"            describe a schedule without saving
-       metrial monitor list <subscription>           threshold alerts: state, last value
-       metrial monitor add <subscription> --metric cpu_percent|memory_percent|disk_percent|
+       metrial monitor list <project>           threshold alerts: state, last value
+       metrial monitor add <project> --metric cpu_percent|memory_percent|disk_percent|
                         http_5xx_percent|uptime_down_minutes --above 5 --for 10 [--enabled on|off]
        metrial monitor update <id> [--above ..] [--for ..] [--enabled on|off]
        metrial monitor remove <id> --yes
        metrial monitor evaluate                      run the evaluator once (admin)
-       metrial app list <subscription>
+       metrial app list <project>
        metrial app show <domain>
        metrial app set <domain> [--runtime static|php|node|container] [--command \"npm start\"]
                        [--workdir httpdocs] [--env-file <file|->] [--secret KEY,KEY]
@@ -297,7 +297,7 @@ pub const USAGE: &str = "usage: metrial [serve]
                        [--context release] [--dockerfile Dockerfile] [--container-port 3000]
                        [--volumes name:/path[:folder],...]
                        [--cap-add SYS_ADMIN,...] [--devices /dev/fuse,/dev/net/tun] [--unmask on|off]
-                       (beyond standard: the subscription's container tier must allow it)
+                       (beyond standard: the project's container tier must allow it)
        metrial app start|stop|restart <domain>       a container is rebuilt (or pulled) first
        metrial app logs <domain> [--lines 200]       container: build and container log
        metrial app process set <domain> <name> [--command \"node worker.js\"] [--workdir ..]
@@ -312,11 +312,11 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial app env set <domain> [--process <name> | --build] KEY --value-stdin [--secret]
        metrial app env unset <domain> [--process <name> | --build] KEY...
                        app/process set --env-file: a bare KEY keeps its stored value as secret
-       metrial stack list <subscription>
-       metrial stack show <stack>                    <stack> = id or <subscription>/<name>
-       metrial stack check <subscription> (--file <compose.yaml|-> | --site <domain> [--path compose.yaml])
+       metrial stack list <project>
+       metrial stack show <stack>                    <stack> = id or <project>/<name>
+       metrial stack check <project> (--file <compose.yaml|-> | --site <domain> [--path compose.yaml])
                        [--name <stack>] [--env-file <file|->]   what it would run, nothing saved
-       metrial stack create <subscription> <name> (--file <compose.yaml|-> | --site <domain>
+       metrial stack create <project> <name> (--file <compose.yaml|-> | --site <domain>
                        [--path compose.yaml]) [--env-file <file|->] [--secret KEY,KEY]
                        [--no-start] [--redeploy-on-deploy on|off]
        metrial stack update <stack> [--file ..|--site .. --path ..|--path ..] [--env-file ..]
@@ -371,7 +371,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial server status                         host, load, memory, disks, services
        metrial server overview                       counts and what needs attention
        metrial attention                             what needs looking at across the server
-       metrial search <term> [--limit 5]             subscriptions, customers, domains
+       metrial search <term> [--limit 5]             projects, customers, domains
        metrial user list [--customer <id|email>]
        metrial user add <email> --name <name> [--customer <id|email> | --role admin|staff] [--password-stdin|--invite]
        metrial user remove <id|email> --yes
@@ -382,9 +382,9 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial token create <name> [--customer <id|email> | --user <id|email>] [--expires <never|30d|90d|1y|YYYY-MM-DD>]
       metrial token enable <name> | disable <name>
        metrial token revoke <name> --yes
-   remote (METRIAL_URL + METRIAL_TOKEN; a customer token sees only its subscriptions):
+   remote (METRIAL_URL + METRIAL_TOKEN; a customer token sees only its projects):
        metrial remote tools [--json]                tools the token may call
-       metrial remote <tool> [key=value ...] [--json]   e.g. remote files_ls subscription=a.test
+       metrial remote <tool> [key=value ...] [--json]   e.g. remote files_ls project=a.test
    no database:
        metrial site provision <domain> --user <name> [--php <version>|--no-php]
        metrial site suspend <domain> --user <name>
@@ -393,7 +393,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial site deploy <domain> --user <name> --repo <url> --branch <branch>
    Every command except serve, mcp and site takes --json.
    Server: METRIAL_BIND (default 127.0.0.1:8080).
-   <subscription> is an id or a domain; <database> is an id or a full name (m42_shop).";
+   <project> is an id or a domain; <database> is an id or a full name (m42_shop).";
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -437,7 +437,7 @@ pub enum Command {
     },
 }
 
-/// One CLI operation over the core. Subscriptions, customers and plans are kept as the user
+/// One CLI operation over the core. Projects, customers and plans are kept as the user
 /// typed them (id or name) and resolved when running.
 #[derive(Debug, PartialEq)]
 pub enum Op {
@@ -468,14 +468,14 @@ pub enum Op {
         changes: CustomerChanges,
     },
     CustomerRemove(String),
-    SubscriptionList {
+    ProjectList {
         /// Only subscriptions with attention items.
         attention: bool,
     },
-    SubscriptionHealth(String),
-    SubscriptionShow(String),
-    SubscriptionMap(String),
-    SubscriptionCreate {
+    ProjectHealth(String),
+    ProjectShow(String),
+    ProjectMap(String),
+    ProjectCreate {
         domain: String,
         /// `None`: the platform owner's own.
         customer: Option<String>,
@@ -485,7 +485,7 @@ pub enum Op {
         starts_at: Option<NaiveDate>,
         ends_at: Option<NaiveDate>,
     },
-    SubscriptionUpdate {
+    ProjectUpdate {
         subscription: String,
         plan: Option<String>,
         /// `Some(None)` moves it to the platform owner.
@@ -495,19 +495,19 @@ pub enum Op {
         ends_at: Option<Option<NaiveDate>>,
     },
     /// Without changes: shows the limits.
-    SubscriptionLimits {
+    ProjectLimits {
         subscription: String,
         changes: LimitChanges,
     },
-    SubscriptionCheckExpiry,
-    SubscriptionSuspend(String),
-    SubscriptionResume(String),
-    SubscriptionRemove(String),
-    SubscriptionTag {
+    ProjectCheckExpiry,
+    ProjectSuspend(String),
+    ProjectResume(String),
+    ProjectRemove(String),
+    ProjectTag {
         subscription: String,
         tags: Vec<String>,
     },
-    SubscriptionTier {
+    ProjectTier {
         subscription: String,
         tier: String,
         confirm: bool,
@@ -625,7 +625,7 @@ fn date(a: &mut Args, flag: &str) -> Result<Option<NaiveDate>, String> {
 }
 
 fn parse_op(a: &mut Args) -> Result<Op, String> {
-    let noun = a.required("noun")?;
+    let noun = crate::names::noun(a.required("noun")?);
     // The commands without a verb.
     if noun == "changelog" {
         return Ok(Op::Changelog { version: a.next() });
@@ -708,13 +708,13 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             confirmed(a, "customer remove")?;
             Op::CustomerRemove(key)
         }
-        ("subscription", "list") => Op::SubscriptionList {
+        ("project", "list") => Op::ProjectList {
             attention: a.switch("attention")?,
         },
-        ("subscription", "health") => Op::SubscriptionHealth(a.required("subscription")?),
-        ("subscription", "show") => Op::SubscriptionShow(a.required("subscription")?),
-        ("subscription", "map") => Op::SubscriptionMap(a.required("subscription")?),
-        ("subscription", "create") => Op::SubscriptionCreate {
+        ("project", "health") => Op::ProjectHealth(a.required("project")?),
+        ("project", "show") => Op::ProjectShow(a.required("project")?),
+        ("project", "map") => Op::ProjectMap(a.required("project")?),
+        ("project", "create") => Op::ProjectCreate {
             domain: a.required("domain")?,
             customer: a.value("customer")?,
             plan: a.value("plan")?,
@@ -722,14 +722,14 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             starts_at: date(a, "starts")?,
             ends_at: date(a, "ends")?,
         },
-        ("subscription", "update") => {
-            let subscription = a.required("subscription")?;
+        ("project", "update") => {
+            let subscription = a.required("project")?;
             let ends_at = match a.value("ends")?.as_deref() {
                 None => None,
                 Some("none") => Some(None),
                 Some(v) => Some(Some(parse_date("ends", v)?)),
             };
-            let op = Op::SubscriptionUpdate {
+            let op = Op::ProjectUpdate {
                 subscription,
                 plan: a.value("plan")?,
                 customer: a.value("customer")?.map(|c| (c != "none").then_some(c)),
@@ -738,7 +738,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             };
             if matches!(
                 &op,
-                Op::SubscriptionUpdate {
+                Op::ProjectUpdate {
                     plan: None,
                     customer: None,
                     starts_at: None,
@@ -750,8 +750,8 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             }
             op
         }
-        ("subscription", "limits") => Op::SubscriptionLimits {
-            subscription: a.required("subscription")?,
+        ("project", "limits") => Op::ProjectLimits {
+            subscription: a.required("project")?,
             changes: LimitChanges {
                 disk_mb: own_limit(a, "disk")?,
                 cpu_percent: own_limit(a, "cpu")?,
@@ -759,21 +759,21 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
                 tasks_max: own_limit(a, "tasks")?,
             },
         },
-        ("subscription", "check-expiry") => Op::SubscriptionCheckExpiry,
-        ("subscription", "suspend") => Op::SubscriptionSuspend(a.required("subscription")?),
-        ("subscription", "resume") => Op::SubscriptionResume(a.required("subscription")?),
-        ("subscription", "remove") => {
-            let key = a.required("subscription")?;
-            confirmed(a, "subscription remove")?;
-            Op::SubscriptionRemove(key)
+        ("project", "check-expiry") => Op::ProjectCheckExpiry,
+        ("project", "suspend") => Op::ProjectSuspend(a.required("project")?),
+        ("project", "resume") => Op::ProjectResume(a.required("project")?),
+        ("project", "remove") => {
+            let key = a.required("project")?;
+            confirmed(a, "project remove")?;
+            Op::ProjectRemove(key)
         }
-        ("subscription", "container-tier") => Op::SubscriptionTier {
-            subscription: a.required("subscription")?,
+        ("project", "container-tier") => Op::ProjectTier {
+            subscription: a.required("project")?,
             tier: a.required("tier (standard, extended, trusted or plan)")?,
             confirm: a.switch("yes")?,
         },
-        ("subscription", "tag") => Op::SubscriptionTag {
-            subscription: a.required("subscription")?,
+        ("project", "tag") => Op::ProjectTag {
+            subscription: a.required("project")?,
             tags: a
                 .required_value("tags")?
                 .split(',')
@@ -786,7 +786,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("database", verb) => Op::Database(database::parse(verb, a)?),
         ("php", verb) => Op::Php(php::parse(verb, a)?),
         ("action", "list") => Op::ActionList {
-            subscription: a.value("subscription")?,
+            subscription: a.value("project")?,
             customer: a.value("customer")?,
             filter: ActionFilter {
                 subscription_id: None,
@@ -808,9 +808,9 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ),
         ("notification", "read-all") => Op::NotificationReadAll,
         ("files", verb) => Op::Files(files::parse(verb, a)?),
-        ("terminal", "open") => Op::Terminal(a.required("subscription")?),
+        ("terminal", "open") => Op::Terminal(a.required("project")?),
         ("access", verb) => {
-            let subscription = a.required("subscription")?;
+            let subscription = a.required("project")?;
             let change = match verb {
                 "info" | "keys" => None,
                 "key-add" => Some(crate::core::shell_access::Change::AddKey {
@@ -940,20 +940,20 @@ mod tests {
         assert_eq!(op("plan list"), (Op::PlanList, false));
         assert_eq!(op("plan list --json"), (Op::PlanList, true));
         assert_eq!(
-            op("--json subscription list"),
-            (Op::SubscriptionList { attention: false }, true)
+            op("--json project list"),
+            (Op::ProjectList { attention: false }, true)
         );
     }
 
     #[test]
     fn health_and_attention_commands() {
         assert_eq!(
-            op("subscription list --attention"),
-            (Op::SubscriptionList { attention: true }, false)
+            op("project list --attention"),
+            (Op::ProjectList { attention: true }, false)
         );
         assert_eq!(
-            op("subscription health a.test --json"),
-            (Op::SubscriptionHealth("a.test".into()), true)
+            op("project health a.test --json"),
+            (Op::ProjectHealth("a.test".into()), true)
         );
         assert_eq!(
             op("attention"),
@@ -986,10 +986,45 @@ mod tests {
     }
 
     #[test]
-    fn subscription_commands() {
+    fn old_names_are_the_same_commands() {
+        for (old, new) in [
+            ("subscription list --attention", "project list --attention"),
+            ("subscription show 4", "project show 4"),
+            (
+                "subscription create a.test --plan Basic",
+                "project create a.test --plan Basic",
+            ),
+            ("subscription suspend a.test", "project suspend a.test"),
+            (
+                "subscription remove a.test --yes",
+                "project remove a.test --yes",
+            ),
+            (
+                "action list --subscription a.test",
+                "action list --project a.test",
+            ),
+            (
+                "deployment list --subscription a.test",
+                "deployment list --project a.test",
+            ),
+            (
+                "database list --subscription a.test",
+                "database list --project a.test",
+            ),
+            (
+                "backup-plan add --name n --subscriptions all",
+                "backup-plan add --name n --projects all",
+            ),
+        ] {
+            assert_eq!(op(old), op(new), "{old}");
+        }
+    }
+
+    #[test]
+    fn project_commands() {
         assert_eq!(
-            op("subscription create a.test --customer x@y.z --plan Basic --no-php").0,
-            Op::SubscriptionCreate {
+            op("project create a.test --customer x@y.z --plan Basic --no-php").0,
+            Op::ProjectCreate {
                 domain: "a.test".into(),
                 customer: Some("x@y.z".into()),
                 plan: Some("Basic".into()),
@@ -998,21 +1033,20 @@ mod tests {
                 ends_at: None,
             }
         );
-        let (Op::SubscriptionCreate { customer, .. }, _) =
-            op("subscription create a.test --plan Basic")
+        let (Op::ProjectCreate { customer, .. }, _) = op("project create a.test --plan Basic")
         else {
             panic!()
         };
         assert_eq!(customer, None, "no --customer: the platform owner's own");
-        let (Op::SubscriptionCreate { plan, .. }, _) = op("subscription create a.test") else {
+        let (Op::ProjectCreate { plan, .. }, _) = op("project create a.test") else {
             panic!()
         };
         assert_eq!(
             plan, None,
             "no --plan: own limits (core refuses it for a customer)"
         );
-        let (Op::SubscriptionLimits { changes, .. }, _) =
-            op("subscription limits a.test --memory 512 --disk default --cpu 0")
+        let (Op::ProjectLimits { changes, .. }, _) =
+            op("project limits a.test --memory 512 --disk default --cpu 0")
         else {
             panic!()
         };
@@ -1020,30 +1054,26 @@ mod tests {
         assert_eq!(changes.disk_mb, Some(None), "default drops the own value");
         assert_eq!(changes.cpu_percent, Some(Some(0)));
         assert_eq!(changes.tasks_max, None);
-        assert!(parse_line("subscription limits a.test --memory lots").is_err());
-        let (Op::SubscriptionUpdate { customer, .. }, _) =
-            op("subscription update a.test --customer none")
+        assert!(parse_line("project limits a.test --memory lots").is_err());
+        let (Op::ProjectUpdate { customer, .. }, _) = op("project update a.test --customer none")
         else {
             panic!()
         };
         assert_eq!(customer, Some(None), "none moves it to the platform owner");
-        let (Op::SubscriptionUpdate { customer, .. }, _) =
-            op("subscription update a.test --customer c@x.test")
+        let (Op::ProjectUpdate { customer, .. }, _) =
+            op("project update a.test --customer c@x.test")
         else {
             panic!()
         };
         assert_eq!(customer, Some(Some("c@x.test".into())));
         assert_eq!(
-            op("subscription suspend a.test").0,
-            Op::SubscriptionSuspend("a.test".into())
+            op("project suspend a.test").0,
+            Op::ProjectSuspend("a.test".into())
         );
+        assert_eq!(op("project show 4").0, Op::ProjectShow("4".into()));
         assert_eq!(
-            op("subscription show 4").0,
-            Op::SubscriptionShow("4".into())
-        );
-        assert_eq!(
-            op("--json subscription map a.test"),
-            (Op::SubscriptionMap("a.test".into()), true)
+            op("--json project map a.test"),
+            (Op::ProjectMap("a.test".into()), true)
         );
     }
 
@@ -1051,22 +1081,21 @@ mod tests {
     fn subscription_terms() {
         let d = |s: &str| s.parse::<NaiveDate>().unwrap();
         let (
-            Op::SubscriptionCreate {
+            Op::ProjectCreate {
                 starts_at, ends_at, ..
             },
             _,
-        ) = op("subscription create a.test --customer 1 --plan 1 --ends 2027-01-31")
+        ) = op("project create a.test --customer 1 --plan 1 --ends 2027-01-31")
         else {
             panic!()
         };
         assert_eq!((starts_at, ends_at), (None, Some(d("2027-01-31"))));
         assert!(
-            parse_line("subscription create a.test --customer 1 --plan 1 --ends 31.01.2027")
-                .is_err()
+            parse_line("project create a.test --customer 1 --plan 1 --ends 31.01.2027").is_err()
         );
         assert_eq!(
-            op("subscription update a.test --ends none --plan Pro").0,
-            Op::SubscriptionUpdate {
+            op("project update a.test --ends none --plan Pro").0,
+            Op::ProjectUpdate {
                 subscription: "a.test".into(),
                 plan: Some("Pro".into()),
                 customer: None,
@@ -1074,20 +1103,13 @@ mod tests {
                 ends_at: Some(None),
             }
         );
-        let (Op::SubscriptionUpdate { ends_at, .. }, _) =
-            op("subscription update 3 --ends 2027-02-01")
+        let (Op::ProjectUpdate { ends_at, .. }, _) = op("project update 3 --ends 2027-02-01")
         else {
             panic!()
         };
         assert_eq!(ends_at, Some(Some(d("2027-02-01"))));
-        assert!(
-            parse_line("subscription update 3").is_err(),
-            "nothing to change"
-        );
-        assert_eq!(
-            op("subscription check-expiry").0,
-            Op::SubscriptionCheckExpiry
-        );
+        assert!(parse_line("project update 3").is_err(), "nothing to change");
+        assert_eq!(op("project check-expiry").0, Op::ProjectCheckExpiry);
     }
 
     #[test]
@@ -1139,29 +1161,29 @@ mod tests {
 
     #[test]
     fn destructive_commands_need_yes() {
-        assert!(parse_line("subscription remove a.test").is_err());
+        assert!(parse_line("project remove a.test").is_err());
         assert_eq!(
-            op("subscription remove a.test --yes").0,
-            Op::SubscriptionRemove("a.test".into())
+            op("project remove a.test --yes").0,
+            Op::ProjectRemove("a.test".into())
         );
         assert!(parse_line("git disconnect 3").is_err());
         assert!(parse_line("git disconnect 3 --yes").is_ok());
         assert!(parse_line("token revoke claude").is_err());
         assert!(parse_line("token revoke claude --yes --json").is_ok());
         assert!(parse_line("user remove a@b.c").is_err());
-        assert!(parse_line("subscription remove a.test --yes=1").is_err());
+        assert!(parse_line("project remove a.test --yes=1").is_err());
     }
 
     #[test]
     fn subscription_tags() {
         assert_eq!(
-            op("subscription tag a.test --tags client-a,client-x").0,
-            Op::SubscriptionTag {
+            op("project tag a.test --tags client-a,client-x").0,
+            Op::ProjectTag {
                 subscription: "a.test".into(),
                 tags: vec!["client-a".into(), "client-x".into()],
             }
         );
-        assert!(parse_line("subscription tag a.test").is_err());
+        assert!(parse_line("project tag a.test").is_err());
     }
 
     #[test]
@@ -1344,7 +1366,7 @@ mod tests {
             Op::Database(DbOp::Remove("m1_shop".into()))
         );
         assert_eq!(
-            op("database list --subscription 3 --json"),
+            op("database list --project 3 --json"),
             (
                 Op::Database(DbOp::List {
                     subscription: Some("3".into())
@@ -1425,7 +1447,7 @@ mod tests {
             },
             json,
         ) = op(
-            "action list --subscription a.test --customer c@x.test --action subscription.* --limit 5 --json",
+            "action list --project a.test --customer c@x.test --action subscription.* --limit 5 --json",
         )
         else {
             panic!()

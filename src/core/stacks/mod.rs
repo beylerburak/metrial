@@ -213,8 +213,8 @@ pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
     }
     let (sub, name) = key
         .rsplit_once('/')
-        .ok_or_else(|| CoreError::invalid("a stack is its id or <subscription>/<name>"))?;
-    let sub = super::subscriptions::resolve(core, sub).await?;
+        .ok_or_else(|| CoreError::invalid("a stack is its id or <project>/<name>"))?;
+    let sub = super::projects::resolve(core, sub).await?;
     sqlx::query_scalar("SELECT id FROM compose_stacks WHERE subscription_id = $1 AND name = $2")
         .bind(sub)
         .bind(name.trim())
@@ -724,9 +724,7 @@ pub(crate) async fn sync(
         return Ok(());
     }
     if !available() {
-        eprintln!(
-            "subscription {subscription_id}: containers are not enabled; stacks stay as they are"
-        );
+        eprintln!("project {subscription_id}: containers are not enabled; stacks stay as they are");
         return Ok(());
     }
     for r in rows.iter().filter(|r| r.running) {

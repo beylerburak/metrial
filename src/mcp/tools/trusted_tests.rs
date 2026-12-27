@@ -18,7 +18,7 @@ const NO_RECORD_WRITES: &[&str] = &[
     "customer_create",
     "customer_update",
     "ssl_renew",
-    "subscription_create",
+    "project_create",
 ];
 
 /// Status tools that carry secrets: they must answer, or the leak check checks nothing.
@@ -37,7 +37,7 @@ const SECRET_TOOLS: &[&str] = &[
 
 fn value(arg: Arg, ids: &Ids, domain: &str) -> Value {
     match arg {
-        Arg::Subscription => json!(ids.subscription),
+        Arg::Project => json!(ids.subscription),
         Arg::Domain => json!(ids.domain),
         Arg::Database => json!(ids.database),
         Arg::CronJob => json!(ids.cron),
@@ -71,7 +71,7 @@ async fn staff_tools_only_show_status_of_a_trusted_subscription() {
         if rule.is_empty() && tool.kind != Kind::Read {
             assert!(
                 NO_RECORD_WRITES.contains(&tool.name),
-                "{}: a staff write naming no record; make core refuse trusted subscriptions it \
+                "{}: a staff write naming no record; make core refuse trusted projects it \
                  could reach, then list it here",
                 tool.name
             );

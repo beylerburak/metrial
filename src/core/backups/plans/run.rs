@@ -279,7 +279,7 @@ async fn work(core: &Core, plan_id: i64, run_id: i64) -> CoreResult<()> {
         .execute(&core.db)
         .await?;
 
-    // Subscriptions first, `concurrency` at a time; the panel last, so its database copy
+    // Projects first, `concurrency` at a time; the panel last, so its database copy
     // already lists this run's subscription snapshots (what a disaster recovery restores).
     let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(
         plan.concurrency.clamp(1, 4) as usize
@@ -562,7 +562,7 @@ pub async fn recover(
             .bind(plan_id)
             .fetch_optional(&core.db)
             .await?
-            .ok_or_else(|| CoreError::not_found("a run of this plan with subscription snapshots"))?,
+            .ok_or_else(|| CoreError::not_found("a run of this plan with project snapshots"))?,
         };
         log.detail("run", run_id);
         let rows: Vec<(i64, String, i64)> = sqlx::query_as(
@@ -575,7 +575,7 @@ pub async fn recover(
         .await?;
         let mut items = Vec::new();
         for (subscription_id, label, backup_id) in rows {
-            let domain = subscriptions::find(core, subscription_id)
+            let domain = projects::find(core, subscription_id)
                 .await
                 .map(|s| s.domain)
                 .unwrap_or(label);

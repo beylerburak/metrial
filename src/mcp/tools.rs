@@ -36,9 +36,8 @@ use crate::core::{
     customers::{self, CustomerChanges, NewCustomer},
     notifications::{self, NotificationFilter},
     plans::{self, NewPlan, PlanChanges},
-    some,
-    subscriptions::{self, NewSubscription, RemoveSubscription, SubscriptionChanges},
-    users,
+    projects::{self, NewProject, ProjectChanges, RemoveProject},
+    some, users,
 };
 
 mod files;
@@ -110,7 +109,7 @@ impl Tool {
             },
             "annotations": {
                 "readOnlyHint": self.kind == Kind::Read,
-                "destructiveHint": self.kind == Kind::Destructive || self.name == "subscription_suspend",
+                "destructiveHint": self.kind == Kind::Destructive || self.name == "project_suspend",
                 "openWorldHint": false,
             },
         })
@@ -133,8 +132,8 @@ fn key(description: &str) -> Value {
     json!({ "type": ["integer", "string"], "description": description })
 }
 
-fn subscription() -> Value {
-    key("Subscription id or domain.")
+fn project() -> Value {
+    key("Project id or domain.")
 }
 
 pub fn all() -> Vec<Tool> {
@@ -159,9 +158,9 @@ pub fn all() -> Vec<Tool> {
         let mut t = Tool::new(
             name,
             kind,
-            "Subscription SSH/SFTP connection info or credential change.",
+            "Project SSH/SFTP connection info or credential change.",
         )
-        .param("subscription", subscription());
+        .param("project", project());
         if name == "access_change" {
             t = t.param("change", json!({"type":"object", "description":"operation: add_key (public_key), remove_key (key_id), password (password: string or null)."}));
         }
@@ -190,14 +189,14 @@ fn core_tools() -> Vec<Tool> {
             .optional("max_domains", integer("Maximum domains incl. the main domain; 0 = unlimited."))
             .optional("max_databases", integer("Maximum databases; 0 = unlimited."))
             .optional("max_mailboxes", integer("Maximum mailboxes; 0 = unlimited."))
-            .optional("cpu_percent", integer("CPU limit per subscription in % of one core (default 100; 0 = unlimited)."))
-            .optional("memory_mb", integer("Memory limit per subscription in MB (default 1024; 0 = unlimited)."))
+            .optional("cpu_percent", integer("CPU limit per project in % of one core (default 100; 0 = unlimited)."))
+            .optional("memory_mb", integer("Memory limit per project in MB (default 1024; 0 = unlimited)."))
             .optional("shell_access", string("none, sftp (default), or ssh."))
-            .optional("tasks_max", integer("Process/thread limit per subscription (default 512; 0 = unlimited)."))
-            .optional("backup_max_count", integer("Max local backups per subscription (0 = unlimited)."))
-            .optional("backup_max_mb", integer("Max total MB of local backups per subscription (0 = unlimited)."))
-            .optional("container_tier", string("Container tier of the plan's subscriptions: standard (default) or extended (devices /dev/net/tun and /dev/fuse, SYS_ADMIN in the user namespace, nested sandboxes, ulimits; still rootless). trusted is only per platform-owned subscription (subscription_container_tier).")),
-        Tool::new("plan_update", Write, "Change a plan's name, limits or PHP version. Only given fields change. A new PHP version applies to its live subscriptions at once.")
+            .optional("tasks_max", integer("Process/thread limit per project (default 512; 0 = unlimited)."))
+            .optional("backup_max_count", integer("Max local backups per project (0 = unlimited)."))
+            .optional("backup_max_mb", integer("Max total MB of local backups per project (0 = unlimited)."))
+            .optional("container_tier", string("Container tier of the plan's projects: standard (default) or extended (devices /dev/net/tun and /dev/fuse, SYS_ADMIN in the user namespace, nested sandboxes, ulimits; still rootless). trusted is only per platform-owned project (project_container_tier).")),
+        Tool::new("plan_update", Write, "Change a plan's name, limits or PHP version. Only given fields change. A new PHP version applies to its live projects at once.")
             .param("plan", key("Plan id or name."))
             .optional("name", string("New unique plan name."))
             .optional("php_version", string("PHP version, e.g. 8.4."))
@@ -206,17 +205,17 @@ fn core_tools() -> Vec<Tool> {
             .optional("max_domains", integer("Maximum domains incl. the main domain; 0 = unlimited."))
             .optional("max_databases", integer("Maximum databases; 0 = unlimited."))
             .optional("max_mailboxes", integer("Maximum mailboxes; 0 = unlimited."))
-            .optional("cpu_percent", integer("CPU limit per subscription in % of one core (default 100; 0 = unlimited)."))
-            .optional("memory_mb", integer("Memory limit per subscription in MB (default 1024; 0 = unlimited)."))
+            .optional("cpu_percent", integer("CPU limit per project in % of one core (default 100; 0 = unlimited)."))
+            .optional("memory_mb", integer("Memory limit per project in MB (default 1024; 0 = unlimited)."))
             .optional("shell_access", string("none, sftp (default), or ssh."))
-            .optional("tasks_max", integer("Process/thread limit per subscription (default 512; 0 = unlimited)."))
-            .optional("backup_max_count", integer("Max local backups per subscription (0 = unlimited)."))
-            .optional("backup_max_mb", integer("Max total MB of local backups per subscription (0 = unlimited)."))
-            .optional("container_tier", string("standard or extended. Lowering is refused while a subscription on the plan runs something that needs more.")),
-        Tool::new("plan_remove", Destructive, "Delete a plan. Refused while subscriptions use it.")
+            .optional("tasks_max", integer("Process/thread limit per project (default 512; 0 = unlimited)."))
+            .optional("backup_max_count", integer("Max local backups per project (0 = unlimited)."))
+            .optional("backup_max_mb", integer("Max total MB of local backups per project (0 = unlimited)."))
+            .optional("container_tier", string("standard or extended. Lowering is refused while a project on the plan runs something that needs more.")),
+        Tool::new("plan_remove", Destructive, "Delete a plan. Refused while projects use it.")
             .param("plan", key("Plan id or name.")),
         Tool::new("customer_list", Read, "List customers."),
-        Tool::new("customer_show", Read, "Show one customer with contact details and their subscriptions.")
+        Tool::new("customer_show", Read, "Show one customer with contact details and their projects.")
             .param("customer", key("Customer id or email.")),
         Tool::new("customer_create", Write, "Create a customer.")
             .param("name", string("Name or company."))
@@ -231,52 +230,52 @@ fn core_tools() -> Vec<Tool> {
             .optional("phone", string("Phone number."))
             .optional("company", string("Company."))
             .optional("notes", string("Free-form notes.")),
-        Tool::new("customer_remove", Destructive, "Delete a customer. Refused while they have subscriptions.")
+        Tool::new("customer_remove", Destructive, "Delete a customer. Refused while they have projects.")
             .param("customer", key("Customer id or email.")),
-        Tool::new("subscription_list", Read, "List subscriptions (domain, status, customer, plan, system user, attention: {critical, warning} counts of what needs looking at). A subscription without a customer (customer_id null) is the platform owner's own.")
-            .optional("attention", boolean("Only subscriptions with something that needs attention.")),
-        Tool::new("subscription_health", Read, "Is it OK? One subscription's status, certificate (valid/expiring/expired/selfsigned/none, days left), last backup, uptime of the main domain (7 days), disk use against the plan limit, PHP version and the list of things that need attention (kind, severity, label, domain, tab).")
-            .param("subscription", subscription()),
-        Tool::new("subscription_show", Read, "Show one subscription with its plan limits and document root.")
-            .param("subscription", subscription()),
-        Tool::new("subscription_create", Write, "Open a subscription: creates the system user, site folders, nginx vhost and (optionally) PHP-FPM pool.")
+        Tool::new("project_list", Read, "List projects (domain, status, customer, plan, system user, attention: {critical, warning} counts of what needs looking at). A project without a customer (customer_id null) is the platform owner's own.")
+            .optional("attention", boolean("Only projects with something that needs attention.")),
+        Tool::new("project_health", Read, "Is it OK? One project's status, certificate (valid/expiring/expired/selfsigned/none, days left), last backup, uptime of the main domain (7 days), disk use against the plan limit, PHP version and the list of things that need attention (kind, severity, label, domain, tab).")
+            .param("project", project()),
+        Tool::new("project_show", Read, "Show one project with its plan limits and document root.")
+            .param("project", project()),
+        Tool::new("project_create", Write, "Open a project: creates the system user, site folders, nginx vhost and (optionally) PHP-FPM pool.")
             .param("domain", string("Main domain, e.g. example.com."))
-            .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email. Omit (or null) for the platform owner's own subscription." }))
-            .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (subscription_limits)."))
+            .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email. Omit (or null) for the platform owner's own project." }))
+            .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (project_limits)."))
             .optional("php_enabled", boolean("Enable PHP (default true)."))
             .optional("starts_at", date("First day of the term (default today)."))
             .optional("ends_at", date("Last day of the term (default: no end).")),
-        Tool::new("subscription_update", Write, "Change a subscription's plan, owner (a customer, or null for the platform owner) or term (renew/extend). Only given fields change. Extending an expired subscription serves it again; an end date in the past expires it at once.")
-            .param("subscription", subscription())
+        Tool::new("project_update", Write, "Change a project's plan, owner (a customer, or null for the platform owner) or term (renew/extend). Only given fields change. Extending an expired project serves it again; an end date in the past expires it at once.")
+            .param("project", project())
             .optional("plan", json!({ "type": ["integer", "string", "null"], "description": "Plan id or name; null takes it off its plan (only without a customer)." }))
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email to move it to; null moves it to the platform owner (no customer)." }))
             .optional("starts_at", date("First day of the term."))
             .optional("ends_at", json!({ "type": ["string", "null"], "format": "date", "description": "Last day of the term (YYYY-MM-DD); null removes the end." })),
-        Tool::new("subscription_container_tier", Write, "Set a subscription's container tier (admins only): standard, extended, trusted or plan (follow the plan). On a trusted subscription only admins write. trusted (rootful Podman, unconfined seccomp/AppArmor, any capability, host devices) is refused for a subscription that has a customer, and needs METRIAL_CONTAINERS_TRUSTED=1 on the server to take effect. Lowering is refused while a stack or container of the subscription needs more.")
-            .param("subscription", subscription())
+        Tool::new("project_container_tier", Write, "Set a project's container tier (admins only): standard, extended, trusted or plan (follow the plan). On a trusted project only admins write. trusted (rootful Podman, unconfined seccomp/AppArmor, any capability, host devices) is refused for a project that has a customer, and needs METRIAL_CONTAINERS_TRUSTED=1 on the server to take effect. Lowering is refused while a stack or container of the project needs more.")
+            .param("project", project())
             .param("tier", string("standard, extended, trusted or plan."))
             .optional("confirm", boolean("Needed for trusted: without it the refusal lists what stays in place (keys, jobs, repositories, apps).")),
-        Tool::new("subscription_limits", Write, "Set a subscription's own limits, overriding its plan (without a plan an unset limit is unlimited). Only given fields change; 0 = unlimited, null follows the plan again. The limits that apply are in subscription_show (plan, own_limits).")
-            .param("subscription", subscription())
+        Tool::new("project_limits", Write, "Set a project's own limits, overriding its plan (without a plan an unset limit is unlimited). Only given fields change; 0 = unlimited, null follows the plan again. The limits that apply are in project_show (plan, own_limits).")
+            .param("project", project())
             .optional("disk_mb", own_limit("Disk in MB."))
             .optional("cpu_percent", own_limit("CPU in percent of one core."))
             .optional("memory_mb", own_limit("Memory in MB."))
             .optional("tasks_max", own_limit("Most processes and threads.")),
-        Tool::new("subscription_check_expiry", Write, "Run the expiry job now (the server also runs it every 5 minutes): suspends active subscriptions whose term ended and notifies about those ending within 7 days."),
-        Tool::new("subscription_suspend", Write, "Suspend a subscription: the site answers 503 and PHP stops; files stay. Reversible with subscription_resume.")
-            .param("subscription", subscription()),
-        Tool::new("subscription_resume", Write, "Resume a suspended subscription.")
-            .param("subscription", subscription()),
-        Tool::new("subscription_remove", Destructive, "Delete a subscription and everything it owns on the server: vhost, PHP pool, system user and all files.")
-            .param("subscription", subscription()),
+        Tool::new("project_check_expiry", Write, "Run the expiry job now (the server also runs it every 5 minutes): suspends active projects whose term ended and notifies about those ending within 7 days."),
+        Tool::new("project_suspend", Write, "Suspend a project: the site answers 503 and PHP stops; files stay. Reversible with project_resume.")
+            .param("project", project()),
+        Tool::new("project_resume", Write, "Resume a suspended project.")
+            .param("project", project()),
+        Tool::new("project_remove", Destructive, "Delete a project and everything it owns on the server: vhost, PHP pool, system user and all files.")
+            .param("project", project()),
         Tool::new("action_list", Read, "List the action log (newest first): who did what, to which target, with which result.")
-            .optional("subscription", subscription())
-            .optional("customer", key("Customer id or email: entries about the customer and its subscriptions (admin)."))
+            .optional("project", project())
+            .optional("customer", key("Customer id or email: entries about the customer and its projects (admin)."))
             .optional("actor", string("Actor kind (user, cli, mcp, system, webhook) or label (e.g. mcp:claude)."))
             .optional("action", string("Exact action (subscription.suspend) or prefix ending in .* (subscription.*)."))
             .optional("limit", integer("Page size, default 50, max 200."))
             .optional("before", integer("Only entries older than this id (next_before of the previous page).")),
-        Tool::new("notification_list", Read, "List admin notifications (newest first) and the unread count: expiring/expired subscriptions, failed deployments and provisioning.")
+        Tool::new("notification_list", Read, "List admin notifications (newest first) and the unread count: expiring/expired projects, failed deployments and provisioning.")
             .optional("unread", boolean("Only unread ones."))
             .optional("limit", integer("Page size, default 20, max 100.")),
         Tool::new("notification_read", Write, "Mark one notification read.")
@@ -315,7 +314,7 @@ impl Key {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubArgs {
-    subscription: Key,
+    project: Key,
 }
 
 /// An own limit: a number, or `null` for the plan's.
@@ -326,7 +325,7 @@ fn own_limit(description: &str) -> Value {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubLimitsArgs {
-    subscription: Key,
+    project: Key,
     #[serde(default, deserialize_with = "some")]
     disk_mb: Option<Option<i32>>,
     #[serde(default, deserialize_with = "some")]
@@ -340,7 +339,7 @@ struct SubLimitsArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubTierArgs {
-    subscription: Key,
+    project: Key,
     tier: String,
     #[serde(default)]
     confirm: bool,
@@ -349,7 +348,7 @@ struct SubTierArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfirmedSubArgs {
-    subscription: Key,
+    project: Key,
     #[serde(default)]
     confirm: bool,
 }
@@ -456,7 +455,7 @@ struct CreateSubArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UpdateSubArgs {
-    subscription: Key,
+    project: Key,
     /// `null` takes it off its plan.
     #[serde(default, deserialize_with = "some")]
     plan: Option<Option<Key>>,
@@ -485,7 +484,7 @@ struct IdArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ActionArgs {
-    subscription: Option<Key>,
+    project: Option<Key>,
     customer: Option<Key>,
     actor: Option<String>,
     action: Option<String>,
@@ -509,7 +508,7 @@ fn confirm(given: bool, tool: &str) -> CoreResult<()> {
 }
 
 async fn sub(core: &Core, key: &Key) -> CoreResult<i64> {
-    subscriptions::resolve(core, &key.text()).await
+    projects::resolve(core, &key.text()).await
 }
 
 fn out<T: serde::Serialize>(value: T) -> CoreResult<Value> {
@@ -523,6 +522,7 @@ pub async fn call(
     name: &str,
     args: Value,
 ) -> Option<CoreResult<Value>> {
+    let name = &crate::names::tool(name);
     let tool = all().into_iter().find(|t| t.name == name)?;
     // Tools would also read positional (array) arguments, which the ownership check does not
     // see: named arguments only.
@@ -531,8 +531,19 @@ pub async fn call(
             "invalid arguments: expected an object",
         )));
     }
+    // Old names first: the access check only looks at the names it knows.
+    let mut args = match crate::names::arguments(args) {
+        Ok(args) => args,
+        Err(e) => return Some(Err(CoreError::invalid(format!("invalid arguments: {e}")))),
+    };
     if let Err(e) = policy::authorize(core, actor, &tool, &args).await {
         return Some(Err(e));
+    }
+    // Core inputs name the record by its column.
+    if let Some(map) = args.as_object_mut()
+        && let Some(id) = map.remove("project_id")
+    {
+        map.insert("subscription_id".into(), id);
     }
     Some(dispatch(core, actor, name, args).await)
 }
@@ -632,7 +643,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             let id = customers::find(core, &a.customer.text()).await?.id;
             out(customers::remove(core, actor, id).await?)
         }
-        "subscription_list" => {
+        "project_list" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct A {
@@ -644,22 +655,22 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                     .await?,
             )
         }
-        "subscription_health" => {
+        "project_health" => {
             let a: SubArgs = parse(args)?;
-            let id = sub(core, &a.subscription).await?;
-            out(subscriptions::health::health(core, actor, id).await?)
+            let id = sub(core, &a.project).await?;
+            out(projects::health::health(core, actor, id).await?)
         }
-        "subscription_show" => {
+        "project_show" => {
             let a: SubArgs = parse(args)?;
-            out(subscriptions::get(core, sub(core, &a.subscription).await?).await?)
+            out(projects::get(core, sub(core, &a.project).await?).await?)
         }
-        "subscription_map" => sitemap::dispatch(core, actor, args).await,
+        "project_map" => sitemap::dispatch(core, actor, args).await,
         "update_status" | "update_settings" | "update_install" => {
             updates::dispatch(core, actor, name, args).await
         }
-        "subscription_create" => {
+        "project_create" => {
             let a: CreateSubArgs = parse(args)?;
-            let input = NewSubscription {
+            let input = NewProject {
                 customer_id: match &a.customer {
                     Some(k) => Some(customers::find(core, &k.text()).await?.id),
                     None => None,
@@ -673,12 +684,12 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                 starts_at: a.starts_at,
                 ends_at: a.ends_at,
             };
-            out(subscriptions::create(core, actor, input).await?)
+            out(projects::create(core, actor, input).await?)
         }
-        "subscription_update" => {
+        "project_update" => {
             let a: UpdateSubArgs = parse(args)?;
-            let id = sub(core, &a.subscription).await?;
-            let changes = SubscriptionChanges {
+            let id = sub(core, &a.project).await?;
+            let changes = ProjectChanges {
                 plan_id: match &a.plan {
                     Some(Some(k)) => Some(Some(plans::find(core, &k.text()).await?.id)),
                     Some(None) => Some(None),
@@ -692,51 +703,51 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                 starts_at: a.starts_at,
                 ends_at: a.ends_at,
             };
-            out(subscriptions::update(core, actor, id, changes).await?)
+            out(projects::update(core, actor, id, changes).await?)
         }
-        "subscription_limits" => {
+        "project_limits" => {
             let a: SubLimitsArgs = parse(args)?;
-            let id = sub(core, &a.subscription).await?;
-            let changes = subscriptions::limits::LimitChanges {
+            let id = sub(core, &a.project).await?;
+            let changes = projects::limits::LimitChanges {
                 disk_mb: a.disk_mb,
                 cpu_percent: a.cpu_percent,
                 memory_mb: a.memory_mb,
                 tasks_max: a.tasks_max,
             };
-            out(subscriptions::limits::set_limits(core, actor, id, changes).await?)
+            out(projects::limits::set_limits(core, actor, id, changes).await?)
         }
-        "subscription_check_expiry" => {
+        "project_check_expiry" => {
             parse::<NoArgs>(args)?;
-            out(subscriptions::check_expiry(core, actor).await?)
+            out(projects::check_expiry(core, actor).await?)
         }
-        "subscription_suspend" => {
+        "project_suspend" => {
             let a: SubArgs = parse(args)?;
-            out(subscriptions::suspend(core, actor, sub(core, &a.subscription).await?).await?)
+            out(projects::suspend(core, actor, sub(core, &a.project).await?).await?)
         }
-        "subscription_container_tier" => {
+        "project_container_tier" => {
             let a: SubTierArgs = parse(args)?;
             let tier = crate::core::tiers::parse(&a.tier)?;
-            let id = sub(core, &a.subscription).await?;
+            let id = sub(core, &a.project).await?;
             out(crate::core::tiers::set_subscription_tier(core, actor, id, tier, a.confirm).await?)
         }
-        "subscription_resume" => {
+        "project_resume" => {
             let a: SubArgs = parse(args)?;
-            out(subscriptions::resume(core, actor, sub(core, &a.subscription).await?).await?)
+            out(projects::resume(core, actor, sub(core, &a.project).await?).await?)
         }
-        "subscription_remove" => {
+        "project_remove" => {
             let a: ConfirmedSubArgs = parse(args)?;
             confirm(a.confirm, name)?;
-            let id = sub(core, &a.subscription).await?;
-            let domain = subscriptions::find(core, id).await?.domain;
-            let input = RemoveSubscription {
+            let id = sub(core, &a.project).await?;
+            let domain = projects::find(core, id).await?.domain;
+            let input = RemoveProject {
                 id,
                 confirm: domain,
             };
-            out(subscriptions::remove(core, actor, input).await?)
+            out(projects::remove(core, actor, input).await?)
         }
         "action_list" => {
             let a: ActionArgs = parse(args)?;
-            let subscription_id = match &a.subscription {
+            let subscription_id = match &a.project {
                 Some(k) => Some(sub(core, k).await?),
                 None => None,
             };
@@ -777,7 +788,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         _ if name.starts_with("git_")
             || name.starts_with("deployment_")
             || name.starts_with("build_")
-            || name == "subscription_tag" =>
+            || name == "project_tag" =>
         {
             git::dispatch(core, actor, name, args)
                 .await
@@ -793,23 +804,23 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct A {
-                subscription: Key,
+                project: Key,
             }
             let a: A = parse(args)?;
-            out(crate::core::shell_access::info(core, sub(core, &a.subscription).await?).await?)
+            out(crate::core::shell_access::info(core, sub(core, &a.project).await?).await?)
         }
         "access_change" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct A {
-                subscription: Key,
+                project: Key,
                 change: crate::core::shell_access::Change,
             }
             let a: A = parse(args)?;
             out(crate::core::shell_access::change(
                 core,
                 actor,
-                sub(core, &a.subscription).await?,
+                sub(core, &a.project).await?,
                 a.change,
             )
             .await?)
@@ -898,15 +909,15 @@ mod tests {
             "no customer: the platform owner's own"
         );
         let a: UpdateSubArgs =
-            serde_json::from_value(json!({ "subscription": 1, "customer": null })).unwrap();
+            serde_json::from_value(json!({ "project": 1, "customer": null })).unwrap();
         assert!(
             matches!(a.customer, Some(None)),
             "null moves it to the platform owner"
         );
         let a: UpdateSubArgs =
-            serde_json::from_value(json!({ "subscription": 1, "customer": "c@x.test" })).unwrap();
+            serde_json::from_value(json!({ "project": 1, "customer": "c@x.test" })).unwrap();
         assert!(matches!(a.customer, Some(Some(_))));
-        let a: UpdateSubArgs = serde_json::from_value(json!({ "subscription": 1 })).unwrap();
+        let a: UpdateSubArgs = serde_json::from_value(json!({ "project": 1 })).unwrap();
         assert!(a.customer.is_none(), "absent keeps the owner");
     }
 
@@ -951,20 +962,20 @@ mod tests {
 
     #[test]
     fn keys_accept_ids_and_names() {
-        let a: SubArgs = parse(json!({ "subscription": 4 })).ok().unwrap();
-        assert_eq!(a.subscription.text(), "4");
-        let a: SubArgs = parse(json!({ "subscription": "a.test" })).ok().unwrap();
-        assert_eq!(a.subscription.text(), "a.test");
+        let a: SubArgs = parse(json!({ "project": 4 })).ok().unwrap();
+        assert_eq!(a.project.text(), "4");
+        let a: SubArgs = parse(json!({ "project": "a.test" })).ok().unwrap();
+        assert_eq!(a.project.text(), "a.test");
         assert!(parse::<SubArgs>(json!({})).is_err());
-        assert!(parse::<SubArgs>(json!({ "subscription": 1, "x": 2 })).is_err());
+        assert!(parse::<SubArgs>(json!({ "project": 1, "x": 2 })).is_err());
         assert!(parse::<NoArgs>(Value::Null).is_ok());
     }
 
     #[test]
     fn destructive_tools_need_confirm() {
-        assert!(confirm(false, "subscription_remove").is_err());
-        assert!(confirm(true, "subscription_remove").is_ok());
-        let a: ConfirmedSubArgs = parse(json!({ "subscription": 1 })).ok().unwrap();
+        assert!(confirm(false, "project_remove").is_err());
+        assert!(confirm(true, "project_remove").is_ok());
+        let a: ConfirmedSubArgs = parse(json!({ "project": 1 })).ok().unwrap();
         assert!(!a.confirm);
     }
 }

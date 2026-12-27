@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
-//! metrial remote files_ls subscription=example.com path=/ [--json]
+//! metrial remote files_ls project=example.com path=/ [--json]
 //! ```
 //! `key=value` arguments: a value that parses as JSON (numbers, `true`, `["a","b"]`) is sent as
 //! such, anything else as a string.

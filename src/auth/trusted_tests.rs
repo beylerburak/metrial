@@ -34,7 +34,7 @@ const OWN_WRITES: &[(&str, &str)] = &[
     ("POST", "/users/{id}/enable"),
     ("POST", "/users/{id}/password"),
     ("POST", "/users/{id}/totp/reset"),
-    ("POST", "/subscriptions"),
+    ("POST", "/projects"),
     // Body ids, checked in core.
     ("POST", "/backups"),
     ("POST", "/backups/restore"),
@@ -42,13 +42,13 @@ const OWN_WRITES: &[(&str, &str)] = &[
 
 /// Status reads that carry secrets: they must answer, or the leak check checks nothing.
 const SECRET_READS: &[&str] = &[
-    "/subscriptions/{id}/stacks",
+    "/projects/{id}/stacks",
     "/stacks/{id}",
-    "/subscriptions/{id}/apps",
+    "/projects/{id}/apps",
     "/domains/{id}/app",
-    "/subscriptions/{id}/git",
+    "/projects/{id}/git",
     "/domains/{id}/git",
-    "/subscriptions/{id}/cron",
+    "/projects/{id}/cron",
     "/cron/{id}",
     "/deployments/{id}",
 ];
@@ -205,7 +205,7 @@ async fn staff_only_see_status_of_a_trusted_subscription() {
                 assert!(
                     OWN_WRITES.contains(&(m.as_str(), p.as_str())),
                     "{m} {p}: a staff write without a record in the path; make core refuse \
-                     trusted subscriptions named in the body, then list it here"
+                     trusted projects named in the body, then list it here"
                 );
             }
             continue;
@@ -260,7 +260,7 @@ async fn staff_only_see_status_of_a_trusted_subscription() {
     let search = "/api/logs/search?range=24h";
     let (_, found) = call_json(&app, Method::GET, search, &admin, "").await;
     assert!(found.to_string().contains(secret), "{found}");
-    let tags = format!("/api/subscriptions/{own}/tags");
+    let tags = format!("/api/projects/{own}/tags");
     let (s, v) = call_json(&app, Method::PUT, &tags, &admin, r#"{"tags":[]}"#).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     sqlx::query("UPDATE subscriptions SET container_tier = NULL WHERE id = $1")

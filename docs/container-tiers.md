@@ -2,22 +2,22 @@
 
 Containers can run demanding workloads (VPN sidecars, FUSE, nested sandboxes) without breaking
 tenant isolation. Code: `src/hosting/container/tier.rs` (rules, seccomp profile), `src/core/tiers.rs`
-(subscription ceiling), `hosting::compose::parse` (what a compose file asks for).
+(project ceiling), `hosting::compose::parse` (what a compose file asks for).
 
 ## Model
 
 Every container (site runtime `container`, every service of a compose stack) has a **needed
-tier**, computed from what it asks for. The subscription has a **ceiling**: its own tier, else its
+tier**, computed from what it asks for. The project has a **ceiling**: its own tier, else its
 plan's. Anything above the ceiling is refused with a message naming the key and the tier
 (`service ts: devices /dev/net/tun:/dev/net/tun needs the extended container tier (this
-subscription: standard)`). Each service gets only what it asked for: in an extended stack, a
+project: standard)`). Each service gets only what it asked for: in an extended stack, a
 service that asks for nothing extra still runs with Podman's defaults.
 
 | Tier | Who | Runs as | What it adds |
 |---|---|---|---|
-| `standard` | every plan (default) | rootless, the subscription user `m<id>` | Podman's defaults: the distribution's seccomp profile, masked `/proc`/`/sys`, capability allowlist (AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_ADMIN, NET_BIND_SERVICE, NET_RAW, SETFCAP, SETGID, SETPCAP, SETUID) |
-| `extended` | per plan (`plan create --container-tier extended`), so customers can have it; or per subscription by an admin | rootless, `m<id>`, same user namespace | devices `/dev/net/tun`, `/dev/fuse`; capabilities SYS_ADMIN, SYS_CHROOT, SYS_PTRACE; `systempaths=unconfined` (unmasked `/proc`/`/sys`); `label=disable`; ulimits within the plan; metrial's seccomp profile (nested sandboxes); never `unconfined` |
-| `trusted` | only subscriptions without a customer (platform-owned), only set by an admin, only on servers with `METRIAL_CONTAINERS_TRUSTED=1` | rootless, or rootful with `x-metrial: {rootful: true}` | any capability, any host device, `privileged`, `seccomp=unconfined`, AppArmor profiles (rootful), ulimits without a ceiling |
+| `standard` | every plan (default) | rootless, the project user `m<id>` | Podman's defaults: the distribution's seccomp profile, masked `/proc`/`/sys`, capability allowlist (AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_ADMIN, NET_BIND_SERVICE, NET_RAW, SETFCAP, SETGID, SETPCAP, SETUID) |
+| `extended` | per plan (`plan create --container-tier extended`), so customers can have it; or per project by an admin | rootless, `m<id>`, same user namespace | devices `/dev/net/tun`, `/dev/fuse`; capabilities SYS_ADMIN, SYS_CHROOT, SYS_PTRACE; `systempaths=unconfined` (unmasked `/proc`/`/sys`); `label=disable`; ulimits within the plan; metrial's seccomp profile (nested sandboxes); never `unconfined` |
+| `trusted` | only projects without a customer (platform-owned), only set by an admin, only on servers with `METRIAL_CONTAINERS_TRUSTED=1` | rootless, or rootful with `x-metrial: {rootful: true}` | any capability, any host device, `privileged`, `seccomp=unconfined`, AppArmor profiles (rootful), ulimits without a ceiling |
 
 ### Why extended is safe for customers
 
@@ -26,7 +26,7 @@ shell, plus its own subordinate id block:
 
 - **Rootless stays rootless.** The container's uid 0 is `m<id>` on the host (`/proc/self/uid_map`:
   `0 <uid> 1`), other uids map to the user's subordinate block. Units run with `User=m<id>` in the
-  subscription's slice, so CPU, memory and task limits still apply.
+  project's slice, so CPU, memory and task limits still apply.
 - **Capabilities are namespaced.** The kernel checks each capability against the user namespace
   that owns the object (`ns_capable`):
   - `NET_ADMIN`, `NET_RAW` (already standard): the pod's own network namespace (routes,
@@ -71,18 +71,18 @@ shell, plus its own subordinate id block:
 
 `trusted` gives a container what root has. It needs:
 
-1. a subscription without a customer (core refuses it, and the database has
+1. a project without a customer (core refuses it, and the database has
    `CHECK (container_tier IS DISTINCT FROM 'trusted' OR customer_id IS NULL)`; giving a trusted
-   subscription to a customer is refused),
+   project to a customer is refused),
 2. an admin setting it (`subscription.container_tier` in the action log), and
 3. the server's own opt-in: `METRIAL_CONTAINERS_TRUSTED=1` in `/etc/metrial/metrial.env`
    (`install.sh --trusted-containers`). The helper refuses every trusted wire without it, so the
    panel's word alone (or a compromised web process) never gets a container more than the user
    has. With it, a panel admin can run root containers: enable it only on servers you run alone.
 
-### Only admins write on a trusted subscription
+### Only admins write on a trusted project
 
-Whoever can change a trusted subscription is root on the server, so on a trusted subscription only
+Whoever can change a trusted project is root on the server, so on a trusted project only
 admins write, on every surface (UI, API, CLI and MCP, API tokens included) and by any id that leads
 to it (domain, database, mailbox, backup, stack, cron job, deployment, monitor). It is checked in
 one place, `core::access::check`. Staff keep the status reads (`access::view`), with secrets
@@ -95,13 +95,13 @@ refused. Automatic work (webhooks, timers) keeps running.
 apps, stacks, databases, mailboxes and deployments set up earlier keep working, as do files,
 running processes (open SSH sessions too) and secrets already read. Nothing is revoked, because
 files and code cannot be cleaned by the panel and a partial revoke would only look safe. Marking a
-subscription trusted therefore needs a confirmation that lists what stays (UI dialog, `--yes`,
-`confirm`); check it, especially on a subscription staff have worked on. Temporary web database
+project trusted therefore needs a confirmation that lists what stays (UI dialog, `--yes`,
+`confirm`); check it, especially on a project staff have worked on. Temporary web database
 logins are dropped at that moment, and open terminals close at their next check.
 
 Rootful stacks (`x-metrial: {rootful: true}`, top level of the compose file) run their units as
-root in the subscription's slice with their own storage `<METRIAL_CONTAINERS_DIR>/rootful/<user>`
-(`0700 root`, removed with the subscription) and Podman's bridge network (netavark). Files they
+root in the project's slice with their own storage `<METRIAL_CONTAINERS_DIR>/rootful/<user>`
+(`0700 root`, removed with the project) and Podman's bridge network (netavark). Files they
 write into volumes belong to root. Because root runs these units, the volumes, env files, build
 contexts and Dockerfiles they take from the home must be plain files and folders: a symlink
 anywhere in such a path makes the start fail, and env files and Dockerfiles are at most 1 MiB
@@ -120,12 +120,12 @@ write to `/data`. This holds for every tier.
 | | UI | CLI | MCP | API | Action |
 |---|---|---|---|---|---|
 | Plan tier | plan form | `plan create/update --container-tier standard\|extended` | `plan_create`/`plan_update` `container_tier` | `container_tier` in the plan body | `plan.create`, `plan.update` |
-| Subscription tier | subscription overview, "Containers" | `subscription container-tier <sub> standard\|extended\|trusted\|plan [--yes]` | `subscription_container_tier` `confirm` | `PUT /api/subscriptions/:id/container-tier {tier, confirm}`; `GET` lists what stays | `subscription.container_tier` |
+| Project tier | project overview, "Containers" | `project container-tier <sub> standard\|extended\|trusted\|plan [--yes]` | `project_container_tier` `confirm` | `PUT /api/projects/:id/container-tier {tier, confirm}`; `GET` lists what stays | `subscription.container_tier` |
 | Container site | container settings: capabilities, devices, unmask | `app set --cap-add .. --devices .. --unmask on` | `app_set` `container.cap_add/devices/unmask` | `PUT /api/domains/:id/app` | `app.set` |
-| Stack | tier badge (needed vs subscription), per service | `stack show`/`stack check` print `tier:` | `stack_show`/`stack_check` `tier`, `container_tier` | `tier`, `rootful`, `container_tier` | `stack.*` |
+| Stack | tier badge (needed vs project), per service | `stack show`/`stack check` print `tier:` | `stack_show`/`stack_check` `tier`, `container_tier` | `tier`, `rootful`, `container_tier` | `stack.*` |
 
-Lowering a plan's or a subscription's tier (and moving a subscription to a plan with a lower
-tier) is refused while a stack or container of the subscription needs more, naming them.
+Lowering a plan's or a project's tier (and moving a project to a plan with a lower
+tier) is refused while a stack or container of the project needs more, naming them.
 
 ## Example workloads
 
@@ -152,15 +152,15 @@ volumes:
 ```
 
 ```sh
-metrial subscription create app.example.com --plan <plan>      # no --customer: platform-owned
-metrial subscription container-tier app.example.com extended
+metrial project create app.example.com --plan <plan>      # no --customer: platform-owned
+metrial project container-tier app.example.com extended
 metrial stack create app.example.com vpnapp --file docker-compose.yml \
   --env-file /root/vpnapp.env --secret VPN_AUTH_KEY
 ```
 
 When moving existing state into a stack, stop the old deployment first (a VPN node key must never
 run twice), copy each volume into `stacks/<name>/volumes/<volume>`, and `chown -R` the stack folder
-to the subscription user (root in the container is `m<id>` on the host).
+to the project user (root in the container is `m<id>` on the host).
 
 ### Sandbox runner
 

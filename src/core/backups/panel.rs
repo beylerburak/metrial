@@ -385,7 +385,7 @@ fn systemctl(args: &[&str]) {
 
 /// Restores the panel on a fresh install (root): the master key, the panel database (replaced,
 /// then migrated), DKIM keys and the certificate store; then every subscription's server side
-/// is rebuilt from the database (`subscriptions::rehydrate`) and the customer database accounts
+/// is rebuilt from the database (`projects::rehydrate`) and the customer database accounts
 /// are created with their old passwords. The content of the subscriptions comes back with
 /// `metrial backup-plan recover <plan>` afterwards.
 pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
@@ -431,7 +431,10 @@ pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or("no manifest.json: not a panel snapshot (use the metrial-panel repository)")?;
     if manifest["kind"] != "panel" {
-        return Err("this is a subscription snapshot, not the panel's; restore it with metrial backup restore".into());
+        return Err(
+            "this is a project snapshot, not the panel's; restore it with metrial backup restore"
+                .into(),
+        );
     }
     if manifest["format_version"].as_u64() != Some(FORMAT_VERSION) {
         return Err("unsupported panel snapshot format".into());
@@ -571,7 +574,7 @@ pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
     report.subscriptions = subs.len();
     for (id, domain) in &subs {
         say(&format!("rebuilding {domain}"));
-        if let Err(e) = subscriptions::rehydrate(&core, *id).await {
+        if let Err(e) = projects::rehydrate(&core, *id).await {
             eprintln!("    {domain}: {e}");
             report.failed.push(format!("{domain}: {e}"));
         }
@@ -587,9 +590,9 @@ pub async fn restore(input: RestorePanel) -> Result<PanelRestored, String> {
     }
     report.next = match report.plan_id {
         Some(p) => format!(
-            "metrial backup-plan recover {p} --yes   (restores every subscription's files, databases and mail from its snapshot)"
+            "metrial backup-plan recover {p} --yes   (restores every project's files, databases and mail from its snapshot)"
         ),
-        None => "metrial backup restore <backup id> <subscription> --mode full --yes".into(),
+        None => "metrial backup restore <backup id> <project> --mode full --yes".into(),
     };
     Ok(report)
 }

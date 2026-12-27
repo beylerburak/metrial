@@ -23,7 +23,7 @@ use crate::error::ApiError;
 pub enum Scope {
     /// No record in the path; the handler scopes to the actor.
     Own,
-    Subscription,
+    Project,
     Domain,
     CronJob,
     Database,
@@ -47,7 +47,7 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("*", "/account/tokens/{name}", Deny),
     // Own account and lists scoped by their handlers.
     ("*", "/account/**", Own),
-    ("GET", "/subscriptions", Own),
+    ("GET", "/projects", Own),
     ("GET", "/databases", Own),
     ("GET", "/database-engines", Own),
     ("GET", "/adminer", Own),
@@ -60,38 +60,38 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/backups/restore", Own),
     ("GET", "/mailboxes", Own),
     // One subscription and what belongs to it.
-    ("GET", "/subscriptions/{id}/stats", Subscription),
-    ("GET", "/subscriptions/{id}/health", Subscription),
-    ("GET", "/subscriptions/{id}/resources", Subscription),
-    ("GET", "/subscriptions/{id}/map", Subscription),
-    ("GET", "/subscriptions/{id}", Subscription),
-    ("GET", "/subscriptions/{id}/git", Subscription),
-    ("GET", "/subscriptions/{id}/deployments", Subscription),
-    ("*", "/subscriptions/{id}/env", Subscription),
-    ("*", "/subscriptions/{id}/databases", Subscription),
-    ("*", "/subscriptions/{id}/php", Subscription),
-    ("*", "/subscriptions/{id}/domains", Subscription),
-    ("*", "/subscriptions/{id}/cron", Subscription),
-    ("*", "/subscriptions/{id}/stacks", Subscription),
-    ("POST", "/subscriptions/{id}/stacks/check", Subscription),
+    ("GET", "/projects/{id}/stats", Project),
+    ("GET", "/projects/{id}/health", Project),
+    ("GET", "/projects/{id}/resources", Project),
+    ("GET", "/projects/{id}/map", Project),
+    ("GET", "/projects/{id}", Project),
+    ("GET", "/projects/{id}/git", Project),
+    ("GET", "/projects/{id}/deployments", Project),
+    ("*", "/projects/{id}/env", Project),
+    ("*", "/projects/{id}/databases", Project),
+    ("*", "/projects/{id}/php", Project),
+    ("*", "/projects/{id}/domains", Project),
+    ("*", "/projects/{id}/cron", Project),
+    ("*", "/projects/{id}/stacks", Project),
+    ("POST", "/projects/{id}/stacks/check", Project),
     ("*", "/stacks/{id}", Stack),
     ("*", "/stacks/{id}/**", Stack),
-    ("GET", "/subscriptions/{id}/apps", Subscription),
-    ("*", "/subscriptions/{id}/files", Subscription),
-    ("*", "/subscriptions/{id}/files/**", Subscription),
-    ("*", "/subscriptions/{id}/access", Subscription),
-    ("GET", "/subscriptions/{id}/terminal", Subscription),
-    ("GET", "/subscriptions/{id}/mail", Subscription),
-    ("GET", "/subscriptions/{id}/mail/spam", Subscription),
-    ("*", "/backup-schedules/{id}", Subscription),
-    ("GET", "/subscriptions/{id}/backup-quota", Subscription),
+    ("GET", "/projects/{id}/apps", Project),
+    ("*", "/projects/{id}/files", Project),
+    ("*", "/projects/{id}/files/**", Project),
+    ("*", "/projects/{id}/access", Project),
+    ("GET", "/projects/{id}/terminal", Project),
+    ("GET", "/projects/{id}/mail", Project),
+    ("GET", "/projects/{id}/mail/spam", Project),
+    ("*", "/backup-schedules/{id}", Project),
+    ("GET", "/projects/{id}/backup-quota", Project),
     ("DELETE", "/backups/{id}", Backup),
     ("GET", "/backups/{id}/download", Backup),
     ("POST", "/backups/{id}/recovery-key", Backup),
-    ("POST", "/subscriptions/{id}/backup-prune", Subscription),
+    ("POST", "/projects/{id}/backup-prune", Project),
     // Restore tests: customers read the results of their own subscriptions (starting one is
     // for admins and staff).
-    ("GET", "/subscriptions/{id}/backups/drills", Subscription),
+    ("GET", "/projects/{id}/backups/drills", Project),
     ("GET", "/backup-destinations", Own),
     ("POST", "/backup-destinations", Own),
     ("GET", "/backup-destinations/google", Own),
@@ -157,26 +157,26 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/customers/{id}/impersonate", Own),
     // Plans: read only.
     ("GET", "/plans", Own),
-    // Subscriptions: create, change plan/owner/term, suspend/resume, tags, container tier
+    // Projects: create, change plan/owner/term, suspend/resume, tags, container tier
     // (core refuses `trusted`); never delete.
-    ("POST", "/subscriptions", Own),
-    ("PATCH", "/subscriptions/{id}", Subscription),
-    ("POST", "/subscriptions/{id}/suspend", Subscription),
-    ("POST", "/subscriptions/{id}/resume", Subscription),
-    ("PUT", "/subscriptions/{id}/tags", Subscription),
-    ("PUT", "/subscriptions/{id}/container-tier", Subscription),
-    ("PUT", "/subscriptions/{id}/limits", Subscription),
+    ("POST", "/projects", Own),
+    ("PATCH", "/projects/{id}", Project),
+    ("POST", "/projects/{id}/suspend", Project),
+    ("POST", "/projects/{id}/resume", Project),
+    ("PUT", "/projects/{id}/tags", Project),
+    ("PUT", "/projects/{id}/container-tier", Project),
+    ("PUT", "/projects/{id}/limits", Project),
     // Mail on/off per domain. Removing mail and DKIM keys stay admin only.
     ("POST", "/domains/{id}/mail/disable", Domain),
     // Builds of every site and the PHP versions list.
     ("GET", "/builds", Own),
     ("GET", "/php/versions", Own),
     // Restore tests of a subscription's backups: starting one.
-    ("POST", "/subscriptions/{id}/backups/drill", Subscription),
+    ("POST", "/projects/{id}/backups/drill", Project),
     // ... and the overview of every subscription's (core refuses customers).
     ("GET", "/backups/drills", Own),
     // Threshold alerts: they go to the server-wide notification channels, so not for customers.
-    ("*", "/subscriptions/{id}/monitors", Subscription),
+    ("*", "/projects/{id}/monitors", Project),
     ("*", "/monitors/{id}", Monitor),
     // Read-only dashboard data.
     ("GET", "/server/overview", Own),
@@ -191,28 +191,28 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
 /// write, and reads of secrets, file contents, logs or output) is refused on a `trusted`
 /// subscription (see [`access::check`]), so a new route is closed there until listed here.
 pub const STATUS_READS: &[&str] = &[
-    "/subscriptions/{id}",
-    "/subscriptions/{id}/access",
-    "/subscriptions/{id}/apps",
-    "/subscriptions/{id}/backup-quota",
-    "/subscriptions/{id}/backups/drills",
-    "/subscriptions/{id}/cron",
-    "/subscriptions/{id}/databases",
-    "/subscriptions/{id}/deployments",
-    "/subscriptions/{id}/domains",
-    "/subscriptions/{id}/files",
-    "/subscriptions/{id}/files/stat",
-    "/subscriptions/{id}/files/usage",
-    "/subscriptions/{id}/git",
-    "/subscriptions/{id}/health",
-    "/subscriptions/{id}/mail",
-    "/subscriptions/{id}/mail/spam",
-    "/subscriptions/{id}/map",
-    "/subscriptions/{id}/monitors",
-    "/subscriptions/{id}/php",
-    "/subscriptions/{id}/resources",
-    "/subscriptions/{id}/stacks",
-    "/subscriptions/{id}/stats",
+    "/projects/{id}",
+    "/projects/{id}/access",
+    "/projects/{id}/apps",
+    "/projects/{id}/backup-quota",
+    "/projects/{id}/backups/drills",
+    "/projects/{id}/cron",
+    "/projects/{id}/databases",
+    "/projects/{id}/deployments",
+    "/projects/{id}/domains",
+    "/projects/{id}/files",
+    "/projects/{id}/files/stat",
+    "/projects/{id}/files/usage",
+    "/projects/{id}/git",
+    "/projects/{id}/health",
+    "/projects/{id}/mail",
+    "/projects/{id}/mail/spam",
+    "/projects/{id}/map",
+    "/projects/{id}/monitors",
+    "/projects/{id}/php",
+    "/projects/{id}/resources",
+    "/projects/{id}/stacks",
+    "/projects/{id}/stats",
     "/backup-schedules/{id}",
     "/cron/{id}",
     "/databases/{id}/extensions",
@@ -247,7 +247,7 @@ fn matches(pattern: &str, path: &str) -> bool {
 }
 
 /// The scope of a route for customers; `None` = admin only. `path` is the route pattern
-/// (`/subscriptions/{id}`), without the `/api` prefix.
+/// (`/projects/{id}`), without the `/api` prefix.
 pub fn customer_scope(method: &Method, path: &str) -> Option<Scope> {
     CUSTOMER_ROUTES
         .iter()
@@ -270,7 +270,7 @@ pub fn staff_scope(method: &Method, path: &str) -> Option<Scope> {
 fn target(scope: Scope, id: i64) -> Option<Target> {
     Some(match scope {
         Own => return None,
-        Subscription => Target::Subscription(id),
+        Project => Target::Project(id),
         Domain => Target::Domain(id),
         CronJob => Target::CronJob(id),
         Database => Target::Database(id),
@@ -355,15 +355,15 @@ pub(crate) mod tests {
         assert!(!matches("/domains/{id}/**", "/domains/{id}"));
         assert!(!matches("/domains/{id}/**", "/domains/{id}x/a"));
         assert_eq!(customer_scope(&Method::GET, "/plans"), None);
-        assert_eq!(customer_scope(&Method::GET, "/subscriptions"), Some(Own));
-        assert_eq!(customer_scope(&Method::POST, "/subscriptions"), None);
-        assert_eq!(customer_scope(&Method::DELETE, "/subscriptions/{id}"), None);
+        assert_eq!(customer_scope(&Method::GET, "/projects"), Some(Own));
+        assert_eq!(customer_scope(&Method::POST, "/projects"), None);
+        assert_eq!(customer_scope(&Method::DELETE, "/projects/{id}"), None);
         assert_eq!(
             customer_scope(
                 &Method::POST,
-                "/subscriptions/{id}/files/uploads/{upload}/finish"
+                "/projects/{id}/files/uploads/{upload}/finish"
             ),
-            Some(Subscription)
+            Some(Project)
         );
         assert_eq!(
             customer_scope(&Method::POST, "/customers/{id}/impersonate"),
@@ -509,7 +509,7 @@ pub(crate) mod tests {
         assert!(routes.contains(&(Method::GET, "/plans".to_string())));
         assert!(routes.contains(&(
             Method::POST,
-            "/subscriptions/{id}/files/uploads/{upload}/finish".to_string()
+            "/projects/{id}/files/uploads/{upload}/finish".to_string()
         )));
         // No stale rule: every allowlist entry matches at least one real route.
         for (m, p, _) in CUSTOMER_ROUTES.iter().chain(STAFF_ROUTES) {
@@ -542,8 +542,8 @@ pub(crate) mod tests {
             ]
             .iter()
             .any(|prefix| p == *prefix || p.starts_with(&format!("{prefix}/")))
-                || (p == "/subscriptions" && m == Method::POST)
-                || (p == "/subscriptions/{id}" && m != Method::GET)
+                || (p == "/projects" && m == Method::POST)
+                || (p == "/projects/{id}" && m != Method::GET)
                 || p.ends_with("/suspend")
                 || p.ends_with("/resume");
             if admin_only {
@@ -573,15 +573,12 @@ pub(crate) mod tests {
             }
         }
         for (m, p) in [
-            (Method::GET, "/subscriptions"),
-            (Method::GET, "/subscriptions/{id}"),
-            (
-                Method::POST,
-                "/subscriptions/{id}/files/uploads/{upload}/finish",
-            ),
+            (Method::GET, "/projects"),
+            (Method::GET, "/projects/{id}"),
+            (Method::POST, "/projects/{id}/files/uploads/{upload}/finish"),
             (Method::POST, "/domains/{id}/ssl/wildcard"),
             (Method::POST, "/domains/{id}/ssl/self-signed"),
-            (Method::GET, "/subscriptions/{id}/terminal"),
+            (Method::GET, "/projects/{id}/terminal"),
             (Method::POST, "/mailboxes/{id}/webmail"),
             (Method::POST, "/databases/{id}/adminer"),
             (Method::POST, "/backups/restore"),
@@ -605,13 +602,13 @@ pub(crate) mod tests {
             (Method::POST, "/users/{id}/totp/reset"),
             (Method::POST, "/customers/{id}/impersonate"),
             (Method::GET, "/plans"),
-            (Method::POST, "/subscriptions"),
-            (Method::PATCH, "/subscriptions/{id}"),
-            (Method::POST, "/subscriptions/{id}/suspend"),
-            (Method::POST, "/subscriptions/{id}/resume"),
-            (Method::PUT, "/subscriptions/{id}/tags"),
-            (Method::PUT, "/subscriptions/{id}/container-tier"),
-            (Method::PUT, "/subscriptions/{id}/limits"),
+            (Method::POST, "/projects"),
+            (Method::PATCH, "/projects/{id}"),
+            (Method::POST, "/projects/{id}/suspend"),
+            (Method::POST, "/projects/{id}/resume"),
+            (Method::PUT, "/projects/{id}/tags"),
+            (Method::PUT, "/projects/{id}/container-tier"),
+            (Method::PUT, "/projects/{id}/limits"),
             (Method::POST, "/domains/{id}/mail/enable"),
             (Method::POST, "/domains/{id}/mail/disable"),
             (Method::GET, "/server/overview"),
@@ -635,7 +632,7 @@ pub(crate) mod tests {
             (Method::GET, "/team"),
             (Method::POST, "/team"),
             (Method::DELETE, "/users/{id}"),
-            (Method::DELETE, "/subscriptions/{id}"),
+            (Method::DELETE, "/projects/{id}"),
             (Method::POST, "/plans"),
             (Method::PUT, "/plans/{id}"),
             (Method::DELETE, "/plans/{id}"),
@@ -705,20 +702,20 @@ pub(crate) mod tests {
             "GET /logs/search",
             "GET /php/versions",
             "GET /plans",
-            "POST /subscriptions",
-            "PATCH /subscriptions/{id}",
-            "PUT /subscriptions/{id}/container-tier",
-            "PUT /subscriptions/{id}/limits",
-            "POST /subscriptions/{id}/resume",
-            "POST /subscriptions/{id}/suspend",
-            "POST /subscriptions/{id}/backups/drill",
+            "POST /projects",
+            "PATCH /projects/{id}",
+            "PUT /projects/{id}/container-tier",
+            "PUT /projects/{id}/limits",
+            "POST /projects/{id}/resume",
+            "POST /projects/{id}/suspend",
+            "POST /projects/{id}/backups/drill",
             "GET /backups/drills",
-            "PUT /subscriptions/{id}/tags",
+            "PUT /projects/{id}/tags",
             "GET /server/overview",
             "GET /server/status",
             "GET /attention",
-            "GET /subscriptions/{id}/monitors",
-            "POST /subscriptions/{id}/monitors",
+            "GET /projects/{id}/monitors",
+            "POST /projects/{id}/monitors",
             "PATCH /monitors/{id}",
             "DELETE /monitors/{id}",
             "POST /users/{id}/disable",

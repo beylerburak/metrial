@@ -16,14 +16,14 @@ fn job() -> Value {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("cron_list", Read, "List the cron jobs of a subscription with schedule, a readable description, command, enabled and the last run.")
-            .param("subscription", super::subscription()),
+        Tool::new("cron_list", Read, "List the cron jobs of a project with schedule, a readable description, command, enabled and the last run.")
+            .param("project", super::project()),
         Tool::new("cron_show", Read, "Show one cron job with its last run.")
             .param("id", job()),
-        Tool::new("cron_add", Write, "Add a cron job: runs the shell command as the subscription user in its home (inside the plan's CPU/memory/process limits) on a schedule, in server time.")
-            .param("subscription", super::subscription())
+        Tool::new("cron_add", Write, "Add a cron job: runs the shell command as the project user in its home (inside the plan's CPU/memory/process limits) on a schedule, in server time.")
+            .param("project", super::project())
             .param("schedule", string("5-field cron expression (minute hour day-of-month month day-of-week), or @hourly, @daily, @weekly, @monthly, @yearly."))
-            .param("command", string("Shell command, run with /bin/sh -c in the subscription home."))
+            .param("command", string("Shell command, run with /bin/sh -c in the project home."))
             .optional("timeout_secs", integer("Kill the run after this many seconds (1-86400, default 3600)."))
             .optional("enabled", boolean("Schedule it (default true).")),
         Tool::new("cron_update", Write, "Change a cron job's schedule, command, timeout or enabled. Only given fields change.")
@@ -36,7 +36,7 @@ pub fn all() -> Vec<Tool> {
             .param("id", job()),
         Tool::new("cron_disable", Write, "Turn a cron job's schedule off (a running command is not killed).")
             .param("id", job()),
-        Tool::new("cron_run", Write, "Start a cron job now without waiting for it; see cron_runs for the result. Refused while the subscription is suspended.")
+        Tool::new("cron_run", Write, "Start a cron job now without waiting for it; see cron_runs for the result. Refused while the project is suspended.")
             .param("id", job()),
         Tool::new("cron_runs", Read, "The latest runs of a cron job (newest first): start, duration, exit code, result and output tail. Empty when the server has no systemd journal.")
             .param("id", job())
@@ -51,7 +51,7 @@ pub fn all() -> Vec<Tool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
@@ -71,7 +71,7 @@ struct ConfirmedId {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AddArgs {
-    subscription: Key,
+    project: Key,
     schedule: String,
     command: String,
     timeout_secs: Option<i32>,
@@ -108,7 +108,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             out(crate::core::conceal::view(
                 core,
                 actor,
-                cron::list(core, sub(core, &a.subscription).await?).await?,
+                cron::list(core, sub(core, &a.project).await?).await?,
             )
             .await?)
         }
@@ -119,7 +119,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         "cron_add" => {
             let a: AddArgs = parse(args)?;
             let input = NewCronJob {
-                subscription_id: sub(core, &a.subscription).await?,
+                subscription_id: sub(core, &a.project).await?,
                 schedule: a.schedule,
                 command: a.command,
                 timeout_secs: a.timeout_secs,

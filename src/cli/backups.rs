@@ -6,13 +6,13 @@ use crate::core::{
         destinations::{self, NewDestination, UpdateDestination},
         oauth::{self, Connect},
     },
-    subscriptions,
+    projects,
 };
 use crate::hosting::backup::S3Config;
 #[derive(Debug, PartialEq)]
 pub enum BackupOp {
     List(Option<String>),
-    /// Subscription key and the input (subscription id filled in at run time).
+    /// Project key and the input (subscription id filled in at run time).
     Create(String, Create),
     RecoveryKey(i64),
     Prune(String, Option<i64>),
@@ -82,10 +82,10 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
             .map_err(|_| "id must be a number".to_string())
     };
     Ok(match verb {
-        "list" => BackupOp::List(a.value("subscription")?),
+        "list" => BackupOp::List(a.value("project")?),
         "targets" => BackupOp::Targets,
-        "quota" => BackupOp::Quota(a.required("subscription")?),
-        "drill" => BackupOp::Drill(a.required("subscription")?),
+        "quota" => BackupOp::Quota(a.required("project")?),
+        "drill" => BackupOp::Drill(a.required("project")?),
         "drills" => {
             if a.switch("all")? {
                 let state = match a.value("status")?.as_deref() {
@@ -101,11 +101,11 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
                 };
                 BackupOp::DrillOverview(state.map(String::from))
             } else {
-                BackupOp::Drills(a.required("subscription")?)
+                BackupOp::Drills(a.required("project")?)
             }
         }
         "create" => BackupOp::Create(
-            a.required("subscription")?,
+            a.required("project")?,
             Create {
                 subscription_id: 0,
                 excludes: a
@@ -118,7 +118,7 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
             },
         ),
         "recovery-key" => BackupOp::RecoveryKey(id(a)?),
-        "prune" => BackupOp::Prune(a.required("subscription")?, a.number("destination")?),
+        "prune" => BackupOp::Prune(a.required("project")?, a.number("destination")?),
         "remove" => {
             let n = id(a)?;
             confirmed(a, "backup remove")?;
@@ -133,7 +133,7 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<BackupOp, String> {
         ),
         "restore" => {
             let n = id(a)?;
-            let sub = a.required("destination subscription")?;
+            let sub = a.required("destination project")?;
             confirmed(a, "backup restore")?;
             BackupOp::Restore(
                 sub,
@@ -436,7 +436,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
     let value = match op {
         BackupOp::Targets => serde_json::to_value(backups::targets().await),
         BackupOp::Quota(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             let q = backups::quota(core, id).await?;
             show(as_json, &q, |q| {
                 let limit = |v: i32, unit: &str| {
@@ -457,7 +457,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             return Ok(());
         }
         BackupOp::Drill(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             let started = backups::start_drill(core, actor, id).await?;
             // The test runs in the background of this process: wait for it.
             core.wait_background().await;
@@ -492,7 +492,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             return Ok(());
         }
         BackupOp::Drills(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             let rows = backups::drills(core, id, backups::DRILL_LIMIT).await?;
             show(as_json, &rows, |rows| {
                 let mut table = super::output::Table::new(&[
@@ -514,7 +514,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
         }
         BackupOp::List(key) => {
             let id = match key {
-                Some(s) => Some(subscriptions::resolve(core, &s).await?),
+                Some(s) => Some(projects::resolve(core, &s).await?),
                 None => None,
             };
             let backups = backups::list(core, id).await?;
@@ -538,12 +538,12 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             return Ok(());
         }
         BackupOp::Create(key, mut input) => {
-            input.subscription_id = subscriptions::resolve(core, &key).await?;
+            input.subscription_id = projects::resolve(core, &key).await?;
             serde_json::to_value(backups::create(core, actor, input).await?)
         }
         BackupOp::RecoveryKey(id) => serde_json::to_value(backups::recovery_key(core, actor, id).await?),
         BackupOp::Prune(key, dest) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             serde_json::to_value(backups::collect(core, actor, id, dest).await?)
         }
         BackupOp::DestList => {
@@ -586,11 +586,11 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
             serde_json::to_value(backups::remove(core, actor, id, force).await?)
         },
         BackupOp::Restore(key, mut input, _) => {
-            input.subscription_id = subscriptions::resolve(core, &key).await?;
+            input.subscription_id = projects::resolve(core, &key).await?;
             input.confirm = match &input.clone_domain {
                 Some(d) => d.clone(),
                 None => {
-                    subscriptions::get(core, input.subscription_id)
+                    projects::get(core, input.subscription_id)
                         .await?
                         .subscription
                         .domain

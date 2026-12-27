@@ -14,7 +14,7 @@ use crate::core::{
         MailboxChanges, MailboxCredentials, NewAlias, NewMailbox, RemoveMailDomain, RemoveMailbox,
         SetPassword,
     },
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -117,8 +117,8 @@ fn until(a: &mut Args) -> Result<Option<Option<NaiveDate>>, String> {
 /// `noun` is `mail`, `mailbox` or `mail-alias`.
 pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<MailOp, String> {
     Ok(match (noun, verb) {
-        ("mail", "list") => MailOp::List(a.value("subscription")?),
-        ("mail", "show") => MailOp::Show(a.required("subscription")?),
+        ("mail", "list") => MailOp::List(a.value("project")?),
+        ("mail", "show") => MailOp::Show(a.required("project")?),
         ("mail", "enable") => MailOp::Enable(a.required("domain")?, true),
         ("mail", "disable") => MailOp::Enable(a.required("domain")?, false),
         ("mail", "remove") => {
@@ -238,7 +238,7 @@ pub async fn run(core: &Core, op: MailOp, as_json: bool) -> CoreResult<()> {
     match op {
         MailOp::List(sub) => {
             let id = match sub {
-                Some(key) => Some(subscriptions::resolve(core, &key).await?),
+                Some(key) => Some(projects::resolve(core, &key).await?),
                 None => None,
             };
             show(as_json, &mail::list_mailboxes(core, id).await?, |m| {
@@ -246,7 +246,7 @@ pub async fn run(core: &Core, op: MailOp, as_json: bool) -> CoreResult<()> {
             });
         }
         MailOp::Show(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &mail::overview(core, id).await?, overview_text);
         }
         MailOp::Enable(domain, on) => {

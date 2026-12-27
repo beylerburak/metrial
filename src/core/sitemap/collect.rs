@@ -9,14 +9,14 @@ use super::build::{
 };
 use super::links::{dotenv, wp_db_name};
 use crate::core::{
-    Actor, Core, CoreResult, apps, cron, databases, domains, files, mail, stacks, subscriptions,
+    Actor, Core, CoreResult, apps, cron, databases, domains, files, mail, projects, stacks,
 };
 
 /// Most bytes read of one config file.
 const MAX_FILE: usize = 256 * 1024;
 
 pub(super) async fn gather(core: &Core, actor: &Actor, id: i64) -> CoreResult<Input> {
-    let sub = subscriptions::get(core, id).await?;
+    let sub = projects::get(core, id).await?;
     let domain_views = domains::list(core, id).await?;
     let app_views = apps::list(core, id).await?;
     let mut app_envs = apps::envs(core, id).await?;

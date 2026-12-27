@@ -144,7 +144,7 @@ pub(crate) struct Owner {
 }
 
 pub(crate) async fn lock_owner(conn: &mut PgConnection, id: i64) -> CoreResult<Owner> {
-    super::subscriptions::lock_row(conn, id).await?;
+    super::projects::lock_row(conn, id).await?;
     sqlx::query_as::<_, Owner>(
         "SELECT s.id, s.domain, s.sys_user, s.status, s.php_enabled, p.max_domains
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
@@ -458,7 +458,7 @@ pub(crate) async fn resync_all(core: &Core, ids: &[i64]) -> Vec<(i64, CoreResult
         Ok(()) => ids.iter().map(|id| (*id, Ok(()))).collect(),
         Err(e) if ids.len() == 1 => vec![(ids[0], Err(e))],
         Err(e) => {
-            eprintln!("re-rendering all vhosts at once failed ({e}); trying each subscription");
+            eprintln!("re-rendering all vhosts at once failed ({e}); trying each project");
             let mut out = Vec::new();
             for id in ids {
                 out.push((*id, resync_alone(core, *id).await));

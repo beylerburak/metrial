@@ -5,7 +5,7 @@ use chrono::NaiveDate;
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
 
-use super::{Subscription, find, term};
+use super::{Project, find, term};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
     actions::Entry,
@@ -68,7 +68,7 @@ enum Change {
 
 /// Serves the 503 "suspended" page instead of the site and stops its PHP pool. Files and the
 /// system user stay. Idempotent.
-pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
+pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.suspend").subscription(id);
@@ -78,7 +78,7 @@ pub async fn suspend(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscrip
 
 /// Serves the site again from the DB state. Idempotent. `Conflict` once the term has ended:
 /// extend it first (updating the end date resumes an expired subscription by itself).
-pub async fn resume(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
+pub async fn resume(core: &Core, actor: &Actor, id: i64) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.resume").subscription(id);
@@ -88,7 +88,7 @@ pub async fn resume(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscript
 
 /// Suspends an active subscription whose term ended (reason `expired`). Used by the expiry
 /// job; logged as `subscription.expire`.
-pub(super) async fn expire(core: &Core, actor: &Actor, id: i64) -> CoreResult<Subscription> {
+pub(super) async fn expire(core: &Core, actor: &Actor, id: i64) -> CoreResult<Project> {
     let mut log = Entry::new("subscription.expire").subscription(id);
     let result = change_status(core, &mut log, id, Change::Expire).await;
     let result = log.finish(core, actor, result).await;
@@ -116,7 +116,7 @@ async fn change_status(
     log: &mut Entry,
     id: i64,
     change: Change,
-) -> CoreResult<Subscription> {
+) -> CoreResult<Project> {
     let (status, reason) = match change {
         Change::Suspend => ("suspended", Some("manual")),
         Change::Expire => ("suspended", Some("expired")),
@@ -133,12 +133,12 @@ async fn change_status(
             log.detail("ends_at", end);
         }
         if changed && !expired {
-            return Err(CoreError::conflict("the subscription term has not ended"));
+            return Err(CoreError::conflict("the project term has not ended"));
         }
     }
     if changed && change == Change::Resume && expired {
         return Err(CoreError::conflict(
-            "the subscription term has ended; extend the end date first",
+            "the project term has ended; extend the end date first",
         ));
     }
     if changed {
@@ -221,18 +221,14 @@ pub(crate) fn switch_php(
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct RemoveSubscription {
+pub struct RemoveProject {
     pub id: i64,
     /// Must equal the subscription's domain.
     pub confirm: String,
 }
 
 /// Deletes the subscription and everything it owns on the server. Returns the removed row.
-pub async fn remove(
-    core: &Core,
-    actor: &Actor,
-    input: RemoveSubscription,
-) -> CoreResult<Subscription> {
+pub async fn remove(core: &Core, actor: &Actor, input: RemoveProject) -> CoreResult<Project> {
     crate::core::access::require_admin(actor)?;
     let mut log = Entry::new("subscription.remove").subscription(input.id);
     let result = delete(core, &mut log, input).await;
@@ -240,11 +236,7 @@ pub async fn remove(
     log.finish(core, actor, result).await
 }
 
-async fn delete(
-    core: &Core,
-    log: &mut Entry,
-    input: RemoveSubscription,
-) -> CoreResult<Subscription> {
+async fn delete(core: &Core, log: &mut Entry, input: RemoveProject) -> CoreResult<Project> {
     let id = input.id;
     let removed = find(core, id).await?;
     let mut tx = core.db.begin().await?;

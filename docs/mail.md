@@ -1,8 +1,8 @@
 # Email hosting
 
 Mail per domain: mailboxes (IMAP/POP3/SMTP), aliases and forwarders, catch-all, auto-replies,
-DKIM signing, mailbox quotas (unlimited within the subscription's disk, like Plesk), and the DNS records to publish with a live check. On all
-three surfaces (UI: subscription **Mail** tab and admin **Mail** page; CLI `metrial mail|mailbox|
+DKIM signing, mailbox quotas (unlimited within the project's disk, like Plesk), and the DNS records to publish with a live check. On all
+three surfaces (UI: project **Mail** tab and admin **Mail** page; CLI `metrial mail|mailbox|
 mail-alias ...`; MCP `mail_*`, `mailbox_*`, `mail_alias_*`), every write in the action log.
 
 ## Stack
@@ -28,7 +28,7 @@ instead **renders files** from its tables on every mail write:
 - Cost: a render per change. The whole state is rendered at once, which is cheap for thousands
   of mailboxes and makes it self-healing (any write fixes drift).
 
-Every write takes a transaction-scoped advisory lock (after the subscription row lock), loads the
+Every write takes a transaction-scoped advisory lock (after the project row lock), loads the
 whole mail state inside its transaction, renders and only then commits; a failed render rolls
 the change back.
 
@@ -43,7 +43,7 @@ Installed by `scripts/mail-setup.sh` (also `scripts/install.sh --mail`), then `M
 | `…/mailboxes` | `virtual_mailbox_maps`: `info@a.test a.test/info/Maildir/` |
 | `…/aliases` | `virtual_alias_maps`: entry per mailbox (identity `a@x a@x`; with [forwarding](#mailbox-forwarding) `a@x a@x,t1,t2` or `a@x t1,t2`), aliases (`a@x b@y,c@z`), catch-all (`@x t`) |
 | `…/senders` | `smtpd_sender_login_maps`: a mailbox sends as itself and as aliases that deliver to it |
-| `…/suspended` | `check_recipient_access`: `a.test 450 4.7.1 …` while the subscription is suspended |
+| `…/suspended` | `check_recipient_access`: `a.test 450 4.7.1 …` while the project is suspended |
 | `…/transport` | `transport_maps`: `a.test retry:4.7.1 …` (locally submitted mail is deferred too) |
 | `…/passwd` | Dovecot passwd-file (`root:dovecot 0640`): `addr:{ARGON2ID}…::::::userdb_quota_rule=*:storage=<n>M` (2.4: `userdb_quota_storage_size=<n>M`); Plesk-layout mailboxes carry the layout fields before the quota (see [Client compatibility](#client-compatibility)) |
 | `…/passwd-cram`, `…/passwd-digest`, `…/dovecot-auth.conf` | CRAM-MD5 / DIGEST-MD5 hashes (`root:dovecot 0640`) and the offered `auth_mechanisms`, only while `mail_legacy_auth` is on |
@@ -92,21 +92,21 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
   A/AAAA pointing here also qualifies. Admins and staff can enable mail before DNS moves, including
   for a Plesk migration. **Disable** stops accepting mail for it and its
   logins; mailboxes and mail stay. **Remove** (`confirm` = domain) deletes every mailbox with its
-  mail, aliases and the DKIM key. Removing the domain or the subscription does the same.
+  mail, aliases and the DKIM key. Removing the domain or the project does the same.
 - **Mailboxes**: within the plan's `max_mailboxes` (0 = unlimited, like every plan limit; to keep a
-  subscription off mail, leave mail disabled on its domains). Passwords: given (8-128 characters) or generated (20 characters) and
+  project off mail, leave mail disabled on its domains). Passwords: given (8-128 characters) or generated (20 characters) and
   returned **once**; stored as Dovecot `{ARGON2ID}` hashes (Argon2id PHC, verified by Dovecot via
   libsodium), never in clear. Usage is read from Dovecot's `maildirsize`.
-- **Mailbox quota** (Plesk semantics, MB): `0` = unlimited within the subscription's disk, an
+- **Mailbox quota** (Plesk semantics, MB): `0` = unlimited within the project's disk, an
   explicit quota is one mailbox's own limit. Quotas are **not summed**: an explicit quota only has
   to be 0 to 1 TiB and at most the plan's `disk_mb` (0 = no disk limit); the default for a new
   mailbox is 1024 MB, capped at the plan's disk. The shared pool is enforced in two places, and
   only there: (1) Dovecot gets an **effective quota**: an unlimited mailbox in a plan with a disk
   limit is rendered in the passwd-file with the plan's `disk_mb` (`userdb_quota_rule=*:storage=<disk>M`,
   2.4: `userdb_quota_storage_size=<disk>M`), so no single mailbox can store more than the
-  subscription's disk; the database keeps `0`, and a plan or subscription plan change renders it
+  project's disk; the database keeps `0`, and a plan or project plan change renders it
   again. (2) The panel refuses to **create** a mailbox (not an import, which only moves mail) while
-  the subscription's measured usage, its mailboxes (`maildirsize`) plus its home directory, is at
+  the project's measured usage, its mailboxes (`maildirsize`) plus its home directory, is at
   or over the disk limit, and the Mail tab shows the same state. Limits, honestly: there is no
   per-delivery check of the whole pool, so several unlimited mailboxes together can store more than
   `disk_mb` (each one up to the limit) until someone looks; mail is stored outside the home, so the
@@ -122,7 +122,7 @@ label, hashes `{ARGON2ID}$argon2id$…` without `:`, auto-reply subject one line
   addresses (identity entries keep real mailboxes working).
 - **Auto-reply**: sieve `vacation`, at most once a day per sender, optional last day.
 - **Mailbox forwarding**: a mailbox can forward copies of its incoming mail, see below.
-- **Suspend** the subscription (by hand or when its term ends): incoming mail gets `450 4.7.1`
+- **Suspend** the project (by hand or when its term ends): incoming mail gets `450 4.7.1`
   (senders retry), local mail is deferred by `retry:`, logins (IMAP/POP3/SMTP AUTH) fail. Resume,
   or extending an expired term, restores everything.
 - **Sending**: submission on 587 (STARTTLS) and 465 (TLS), SASL via Dovecot, the sender must be
@@ -244,7 +244,7 @@ not served (SRV hints cover clients that support them; others take the host from
 
 | Endpoint | |
 |---|---|
-| `GET /api/subscriptions/:id/mail` | Domains with mail settings and client setup, mailboxes, aliases, plan limits |
+| `GET /api/projects/:id/mail` | Domains with mail settings and client setup, mailboxes, aliases, plan limits |
 | `GET /api/mailboxes[?subscription=]` | Mailboxes (admin **Mail** page) |
 | `GET /api/domains/:id/mail` | One domain's mail |
 | `POST /api/domains/:id/mail/enable` / `disable` | |
@@ -278,7 +278,7 @@ domain: the ones already here are served locally, the others are passed through 
 until their own cutover. Nothing has to be migrated at once; nothing changes for a domain's users
 when it moves.
 
-UI: Tools & Settings › Mail (aliases, sources, remote domains) and the subscription **Mail** tab (state
+UI: Tools & Settings › Mail (aliases, sources, remote domains) and the project **Mail** tab (state
 per domain, cutover/rollback for admins). CLI `metrial mail-host|mail-source|mail-remote ...`, MCP
 `mail_host_*`, `mail_source_*`, `mail_remote_*`, API `/api/mail/{hosts,sources,remote-domains}`
 (admin only). Code: `src/core/mail/migration/`, rendering `src/hosting/mail/remote.rs`.
@@ -338,7 +338,7 @@ below, it (use a bind mount to put it on another volume). The cutover then: (1) 
 helper's own ownership for new files; no ACLs/xattrs: the root helper cannot write SELinux labels) of the domain's tree (Dovecot index files left out) while the domain is still
 served by the source; (2) `final`: mail is held, the same rsync again (only the last minutes' changes);
 (3) every mailbox is emptied and its staged `Maildir` copied in the way the import copies maildirs
-(`dovecot-uidlist`, `dovecot-keywords`, `subscriptions` kept, so UIDVALIDITY, UIDs, flags and the POP3
+(`dovecot-uidlist`, `dovecot-keywords`, `projects` kept, so UIDVALIDITY, UIDs, flags and the POP3
 UIDLs stay; indexes and `maildirsize` rebuilt by Dovecot; owner `vmail`; UTF-8 folder names to modified
 UTF-7); (4) `local`. The rsync runs in the root helper with the import source's key and pinned host key
 (`StrictHostKeyChecking yes`; test the import source once first), in a config the helper writes itself;
@@ -365,7 +365,7 @@ a remote domain is then neither proxied nor relayed.
 (`tests/docker/mailsource/plesk-like.sh`: `INBOX.` folders, `Spam`, a UTF-8 folder, UID gaps, flags
 and a keyword, POP3 UIDLs `UID<uid>-<uidvalidity>`, CRAM-MD5/DIGEST-MD5) through the remote domain and
 the cutover and checks from the client side: the IMAP view (folders with special-use flags,
-subscriptions, UIDVALIDITY, UIDNEXT, UIDs and flags) and the POP3 UIDLs identical to the source's, the
+projects, UIDVALIDITY, UIDNEXT, UIDs and flags) and the POP3 UIDLs identical to the source's, the
 pre-flight's dry run, the old passwords on IMAP 993/143, POP3 995/110, SMTP 465/587 with PLAIN,
 CRAM-MD5 and DIGEST-MD5, the alias certificate by SNI on all of those ports and 25, a login without TLS
 refused, and an outbound relay rule sending hotmail.com mail through a smarthost (the same container)
@@ -446,7 +446,7 @@ configuration has a `Spam` mailbox with `\Junk` and `auto = no`. The same fields
 userdb, so a cutover's copy writes the folders where the clients look.
 
 **UIDs.** The cutover copy (`doveadm backup -R` from `imapc`, see [Cutover](#cutover)) keeps each
-folder's UIDVALIDITY and every message's UID and flags (keywords included) and the subscriptions; the
+folder's UIDVALIDITY and every message's UID and flags (keywords included) and the projects; the
 maildir copy of the Plesk import keeps them too (`dovecot-uidlist` is copied). A folder that exists on
 the source only as a parent (`\Noselect`, e.g. `INBOX.Archive` above `INBOX.Archive.2024`) becomes an
 empty selectable folder here.
@@ -524,7 +524,7 @@ cannot change it with `ini_set`):
 
 | Case | Envelope sender | DKIM | SPF |
 |---|---|---|---|
-| chosen per site (PHP settings › Mail sender, `metrial php set <sub> --mail-from <address\|auto>`, MCP `php_set` `settings.mail_from`) | that address; it must be at one of the subscription's domains | the From domain's key when it has one here, else the host key | of that domain |
+| chosen per site (PHP settings › Mail sender, `metrial php set <sub> --mail-from <address\|auto>`, MCP `php_set` `settings.mail_from`) | that address; it must be at one of the project's domains | the From domain's key when it has one here, else the host key | of that domain |
 | automatic, the main domain's mail is here (enabled, not remote) | `noreply@<domain>` | the domain's key (WordPress' `From: wordpress@<domain>`) | the domain's (`mx ip4:..`) |
 | automatic, the domain's mail is elsewhere (Google, ...) | `<user>@<host name>` (no `-f`) | the host name's key | the host name's |
 
@@ -549,7 +549,7 @@ h<..>._domainkey.<host>      TXT "v=DKIM1; k=rsa; p=<key>"
 ```
 
 **Local senders.** `local_login_sender_maps = hash:…/local_senders, static:*` (Postfix 3.6+):
-a subscription's Linux user may use `-f` only with itself, `<user>@<host>` and any address of its
+a project's Linux user may use `-f` only with itself, `<user>@<host>` and any address of its
 own domains (`postdrop` refuses others: "not allowed to send mail as ..."); system users (root,
 `vmail` for Sieve redirects) keep any sender. SMTP from 127.0.0.1 without a login (`permit_mynetworks`)
 is not covered by this; it is rate-limited like `sendmail`.
@@ -558,7 +558,7 @@ is not covered by this; it is rate-limited like `sendmail`.
 
 Every domain hosted here is signed by OpenDKIM and passes SPF, so the server itself must stop one
 customer from sending as another customer's domain. The panel renders the owner of every hosted
-domain and subscription user into `spam/policy.json` (`senders`) and writes the rspamd rule
+domain and project user into `spam/policy.json` (`senders`) and writes the rspamd rule
 `spam/sender.lua`, loaded from `/etc/rspamd/rspamd.local.lua` (the panel adds the line itself, so
 existing servers get it with the new binary). For mail submitted on this server it compares every
 domain named in `From`, `Sender` and the envelope sender with the submitter:
@@ -567,13 +567,13 @@ domain named in `From`, `Sender` and the envelope sender with the submitter:
 - `sendmail` / PHP `mail()`: the owner of the envelope sender (`local_senders` above already limits a
   site's Linux user to its own domains);
 - SMTP without a login from this machine: the Linux user that owns the client's socket (a rootless
-  container's user counts as its subscription).
+  container's user counts as its project).
 
 A domain of another customer is refused (`5.7.1 Sending as <domain> is not allowed`); domains of the
 same customer, the server's own host name and domains not hosted here are not restricted, and mail
-from other servers is not looked at. Subscriptions without a customer belong to the platform (one
+from other servers is not looked at. Projects without a customer belong to the platform (one
 owner). A local client that closes its connection before the answer gets a temporary refusal. The
-owners follow at once when a subscription or domain is created, removed or moved to another
+owners follow at once when a project or domain is created, removed or moved to another
 customer. `metrial doctor` checks `mail.sender_guard` (the rule is loaded) and
 `mail.sender_guard.sendmail` (`local_login_sender_maps` is set; older installs: run the installer
 again with `--mail`). Without rspamd (`--no-spam`) there is no guard and doctor warns.
@@ -594,7 +594,7 @@ Mail moving here from Plesk is typically filtered by SpamAssassin, so a filter i
 flooded. `scripts/mail-setup.sh` (and `install.sh --mail`) installs **rspamd** and a local **unbound**
 resolver, rspamd's own Redis and (with >= 4 GB available memory) ClamAV by default; `--no-spam`
 leaves all of them out, `--no-resolver` only unbound, `--no-antivirus` only ClamAV. `install.sh` writes
-`METRIAL_SPAM=1`. UI: subscription **Mail** tab › Spam filter (domains and mailboxes; customers too)
+`METRIAL_SPAM=1`. UI: project **Mail** tab › Spam filter (domains and mailboxes; customers too)
 and Tools & Settings › Mail server (server settings, status, counters; admin). CLI `metrial mail-spam
 show|set|list|domain|mailbox`, MCP `mail_spam_show|set|list`, `mail_spam_domain_show|set`,
 `mailbox_spam_show|set`, actions `mail_spam.server|domain|mailbox`.
@@ -707,7 +707,7 @@ moving a message there in Roundcube trains the same way.
 The rule counts per hour (inbound and outbound: scanned, junked, rejected; per recipient domain)
 in `/var/lib/rspamd/metrial-stats.json` (8 days kept, written at most every 10 s by the scanning
 process). The panel shows the last 24 hours and 7 days, the Bayes counts and rspamd's version
-(`GET /api/mail/spam`, per subscription `GET /api/subscriptions/:id/mail/spam`). `metrial doctor`
+(`GET /api/mail/spam`, per project `GET /api/projects/:id/mail/spam`). `metrial doctor`
 checks `mail.spam.rspamd` (the controller answers), `mail.spam.milter` (Postfix uses it) and
 `mail.spam.redis`, `mail.spam.antivirus` (ClamAV runs; a warning when it is not installed) and
 `mail.spam.resolver` (unbound runs); with mail but without rspamd it warns.
@@ -717,7 +717,7 @@ checks `mail.spam.rspamd` (the controller answers), `mail.spam.milter` (Postfix 
 | Endpoint | |
 |---|---|
 | `GET` / `PATCH /api/mail/spam` | Server settings, status, counters (admin). `PATCH` with any of `{enabled, action, junk_score, reject, reject_score, greylist}` |
-| `GET /api/subscriptions/:id/mail/spam` | Domains and mailboxes: `override` (own), `effective`, domain counters |
+| `GET /api/projects/:id/mail/spam` | Domains and mailboxes: `override` (own), `effective`, domain counters |
 | `GET` / `PATCH /api/domains/:id/mail/spam` | `{enabled?, action?, junk_score?, reject?, reject_score?, allow?, deny?}`; `null` inherits, lists replace |
 | `GET` / `PATCH /api/mailboxes/:id/spam` | Same for a mailbox |
 
@@ -817,7 +817,7 @@ the site's protection settings (rate limits, IP rules, basic auth) which belong 
   forces HTTPS, and HSTS/HTTP/3 follow the domain's settings. `metrial doctor` warns about
   uncovered served names that point here (`tls.coverage`: A/AAAA to this server, or to Cloudflare's
   proxy for HTTP names); uncovered names without such a record are only listed as ignored.
-- **Suspended subscription:** the block answers with the same `503` page as the site; resume
+- **Suspended project:** the block answers with the same `503` page as the site; resume
   restores it. Removing mail from the domain removes the block.
 - **DNS:** `webmail.<domain>` A/AAAA is in the domain's DNS record list and in `mail dns` (optional;
   mail works without it).
@@ -828,8 +828,8 @@ the site's protection settings (rate limits, IP rules, basic auth) which belong 
 (like Plesk's webmail button and the panel's phpMyAdmin link):
 
 1. The panel (`POST /api/mailboxes/:id/webmail`, CLI `metrial mailbox webmail <address>`, MCP
-   `mailbox_webmail`) checks access (admins: any mailbox; a customer: only their subscriptions'),
-   that mail is on for the domain, the subscription is active and the domain's mail is local, then
+   `mailbox_webmail`) checks access (admins: any mailbox; a customer: only their projects'),
+   that mail is on for the domain, the project is active and the domain's mail is local, then
    stores a random 256-bit token as its SHA-256 only (`webmail_sso_tokens`, migration 0044), bound to
    the mailbox, to its `webmail.<domain>` host and, when made in the web UI, to the client's address
    (IPv4 exact, IPv6 the same /64; CLI/MCP links are not bound). It is valid for **60 seconds** and
@@ -867,7 +867,7 @@ login page instead and says why.
   Roundcube's status and version.
 - CLI: `metrial mail show|dns <..>` include the webmail address/record, `metrial mail webmail [--json]`
   shows the install (enabled, installed, running, version, number of domains).
-- API: `webmail` on each domain of `GET /api/subscriptions/:id/mail`, `GET /api/mail/webmail` (admin).
+- API: `webmail` on each domain of `GET /api/projects/:id/mail`, `GET /api/mail/webmail` (admin).
   MCP: `mail_show`, `mail_dns`, `mail_webmail`.
 
 ### Brute force
@@ -908,4 +908,4 @@ parser. The end-to-end test runs the real stack: build `tests/docker/mail/Docker
 METRIAL_MAIL=1`: mailbox via CLI, `swaks` delivery and alias fan-out, IMAP read (Python
 `imaplib`), submission on 587/465 with DKIM signature, sender spoofing refused, quota (LMTP and
 policy), auto-reply, catch-all, suspend (`450`, login refused) and resume, mailbox/alias/domain
-and subscription removal deleting the data.
+and project removal deleting the data.

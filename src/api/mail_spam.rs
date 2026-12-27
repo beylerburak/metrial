@@ -9,7 +9,7 @@ use axum::{
 use crate::core::{
     Actor, Core,
     mail::spam::{
-        self, DomainSpam, MailboxSpam, ServerChanges, SpamChanges, SpamServer, SubscriptionSpam,
+        self, DomainSpam, MailboxSpam, ProjectSpam, ServerChanges, SpamChanges, SpamServer,
     },
 };
 use crate::error::ApiResult;
@@ -18,7 +18,7 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/mail/spam", get(server).patch(set_server))
-        .route("/subscriptions/{id}/mail/spam", get(subscription))
+        .route("/projects/{id}/mail/spam", get(subscription))
         .route("/domains/{id}/mail/spam", get(domain).patch(set_domain))
         .route("/mailboxes/{id}/spam", get(mailbox).patch(set_mailbox))
 }
@@ -39,7 +39,7 @@ async fn set_server(
 async fn subscription(
     State(core): State<Core>,
     Path(id): Path<i64>,
-) -> ApiResult<Json<SubscriptionSpam>> {
+) -> ApiResult<Json<ProjectSpam>> {
     Ok(Json(spam::subscription(&core, id).await?))
 }
 

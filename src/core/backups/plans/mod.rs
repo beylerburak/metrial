@@ -220,10 +220,10 @@ pub fn validate(p: &mut PlanInput) -> CoreResult<()> {
         return bad("retain at least one backup");
     }
     if !SELECTIONS.contains(&p.subscriptions.as_str()) {
-        return bad("subscriptions must be all, except, only or none");
+        return bad("projects must be all, except, only or none");
     }
     if p.subscriptions == "none" && !p.include_panel {
-        return bad("back up the panel, subscriptions, or both");
+        return bad("back up the panel, projects, or both");
     }
     if p.subscriptions != "none" && !p.content.any() {
         return bad("select at least one of files, databases and mail");
@@ -240,12 +240,12 @@ pub fn validate(p: &mut PlanInput) -> CoreResult<()> {
         }
     }
     if p.selected.len() > 10_000 {
-        return bad("too many subscriptions");
+        return bad("too many projects");
     }
     let mut seen = std::collections::HashSet::new();
     for s in &p.selected {
         if !seen.insert(s.subscription_id) {
-            return bad("a subscription is listed twice");
+            return bad("a project is listed twice");
         }
     }
     // Entries that change nothing are not stored.

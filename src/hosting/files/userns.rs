@@ -74,7 +74,7 @@ pub fn backup_to_fd(
         path(e, false)?;
     }
     let home = guard::site_dir(&hosting.vhosts_root, &site.domain)?
-        .ok_or_else(|| FilesError::InvalidPath("subscription home missing".into()))?;
+        .ok_or_else(|| FilesError::InvalidPath("project home missing".into()))?;
     identity::resolve(&site.sys_user)?;
     let cc = ContainerConfig::from_env();
     let exe = std::env::current_exe()?;

@@ -8,7 +8,7 @@ use super::DbError;
 pub const MAX_NAME_LEN: usize = 32;
 const MAX_SUFFIX_LEN: usize = 24;
 
-/// Subscription owner (`m42`): `[a-z][a-z0-9]*`. No underscore, so `m1_a_x` can never be
+/// Project owner (`m42`): `[a-z][a-z0-9]*`. No underscore, so `m1_a_x` can never be
 /// claimed by two owners (`m1` and `m1_a`).
 pub fn valid_owner(owner: &str) -> bool {
     let mut chars = owner.chars();

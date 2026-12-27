@@ -142,7 +142,7 @@ fn record(tool: &str, name: &str, ids: &Ids, extra: &Extra, tag: &str) -> Option
         (_, "id") if tool.starts_with("cron_") => json!(ids.cron),
         (_, "id") if tool.starts_with("backup_destination_") => json!(ids.destination),
         (_, "id") if tool.starts_with("backup_") => json!(ids.backup),
-        (_, "subscription" | "subscription_id" | "scope") => json!(ids.subscription),
+        (_, "project" | "project_id" | "scope") => json!(ids.subscription),
         (_, "domain") => json!(ids.domain),
         (_, "database") => json!(ids.database),
         (_, "mailbox") => json!(ids.mailbox),
@@ -192,6 +192,20 @@ fn plain(tool: &str, name: &str) -> Value {
     }
 }
 
+/// A call as it was written before projects were called projects.
+fn old_names(tool: &str, args: &Map<String, Value>) -> (String, Map<String, Value>) {
+    let old = |name: &str| match name {
+        "project" => "subscription".to_string(),
+        "project_id" => "subscription_id".to_string(),
+        name => name.to_string(),
+    };
+    (
+        tool.strip_prefix("project_")
+            .map_or(tool.to_string(), |rest| format!("subscription_{rest}")),
+        args.iter().map(|(k, v)| (old(k), v.clone())).collect(),
+    )
+}
+
 fn refused(result: &CoreResult<Value>) -> bool {
     matches!(
         result,
@@ -234,6 +248,7 @@ async fn a_customer_naming_another_customers_records_is_refused_by_every_tool() 
     };
     let before = snapshot(&f, &f.own, &a).await;
     let mut calls = 0;
+    let mut old_calls = 0;
     let mut wrong = Vec::new();
     for tool in all() {
         if customer_rule(tool.name).is_none() {
@@ -289,10 +304,23 @@ async fn a_customer_naming_another_customers_records_is_refused_by_every_tool() 
             if !acceptable(&tool, &result, &a_tag) {
                 wrong.push(format!("{} {set:?}: {result:?}", tool.name));
             }
+            // The names from before projects were called projects end at the same check.
+            let (old_tool, old_args) = old_names(tool.name, &args);
+            if old_tool == tool.name && old_args == args {
+                continue;
+            }
+            let result = call(&f.core, &customer_b, &old_tool, Value::Object(old_args))
+                .await
+                .unwrap();
+            old_calls += 1;
+            if !acceptable(&tool, &result, &a_tag) {
+                wrong.push(format!("{old_tool} (old names) {set:?}: {result:?}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "not refused:\n{}", wrong.join("\n"));
     assert!(calls > 150, "only {calls} calls");
+    assert!(old_calls > 40, "only {old_calls} calls with old names");
     assert_eq!(
         snapshot(&f, &f.own, &a).await,
         before,
@@ -383,7 +411,7 @@ fn tools_are_open_to_the_same_roles_as_their_routes() {
     };
     use crate::auth::policy::{STATUS_READS, customer_scope, staff_scope};
 
-    const FILES: &str = "/subscriptions/{id}/files";
+    const FILES: &str = "/projects/{id}/files";
     const PROTECT: &str = "/domains/{id}/protection";
     let file = |p: &str| format!("{FILES}{p}");
     let protect = |p: &str| format!("{PROTECT}{p}");
@@ -419,17 +447,9 @@ fn tools_are_open_to_the_same_roles_as_their_routes() {
             M::POST,
             protect("/rewrites/import"),
         ),
-        ("subscription_map", M::GET, "/subscriptions/{id}/map".into()),
-        (
-            "monitor_list",
-            M::GET,
-            "/subscriptions/{id}/monitors".into(),
-        ),
-        (
-            "monitor_create",
-            M::POST,
-            "/subscriptions/{id}/monitors".into(),
-        ),
+        ("project_map", M::GET, "/projects/{id}/map".into()),
+        ("monitor_list", M::GET, "/projects/{id}/monitors".into()),
+        ("monitor_create", M::POST, "/projects/{id}/monitors".into()),
         ("monitor_update", M::PATCH, "/monitors/{id}".into()),
         ("monitor_remove", M::DELETE, "/monitors/{id}".into()),
         ("attention_list", M::GET, "/attention".into()),

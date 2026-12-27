@@ -726,7 +726,7 @@ fn loopback_check(status: Option<&super::security::loopback::Status>, loaded: bo
     Check::pass(
         ID,
         format!(
-            "{} app port(s) on loopback reachable only by their subscription, nginx and the panel",
+            "{} app port(s) on loopback reachable only by their project, nginx and the panel",
             status.ports
         ),
     )

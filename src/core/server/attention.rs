@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::core::{
     Actor, Core, CoreResult, access, backups, domains, monitors, notifications,
-    subscriptions::term::{self, EXPIRY_WARNING_DAYS},
+    projects::term::{self, EXPIRY_WARNING_DAYS},
     today,
 };
 
@@ -575,7 +575,7 @@ async fn certificates(
     Ok(counts)
 }
 
-/// Subscriptions whose latest deployment failed.
+/// Projects whose latest deployment failed.
 async fn deployments(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, i64, String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT id, subscription_id, domain, finished_at FROM (
@@ -604,7 +604,7 @@ async fn deployments(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> Co
     Ok(())
 }
 
-/// Subscriptions whose latest finished backup of the last 30 days failed.
+/// Projects whose latest finished backup of the last 30 days failed.
 async fn backups(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT subscription_id, domain, finished_at FROM (
@@ -631,7 +631,7 @@ async fn backups(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreRe
     Ok(())
 }
 
-/// Subscriptions suspended by hand: the site is offline until someone resumes it.
+/// Projects suspended by hand: the site is offline until someone resumes it.
 async fn suspended(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, domain FROM subscriptions
@@ -672,10 +672,10 @@ async fn provisioning(core: &Core, out: &mut Vec<Attention>) -> CoreResult<()> {
     Ok(())
 }
 
-/// Subscription id, domain, bytes used, plan limit in MB, measured at.
+/// Project id, domain, bytes used, plan limit in MB, measured at.
 type DiskRow = (i64, String, i64, i32, Option<DateTime<Utc>>);
 
-/// Subscription id, domain, created, last successful backup.
+/// Project id, domain, created, last successful backup.
 type StaleRow = (i64, String, DateTime<Utc>, Option<DateTime<Utc>>);
 
 /// Active subscriptions near or over the plan's disk limit, from the cached measurement.
@@ -746,7 +746,7 @@ async fn uptime(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreRes
 }
 
 /// Active subscriptions covered by an own schedule or an enabled backup plan whose last
-/// successful backup is older than [`BACKUP_STALE_DAYS`] (or missing). Subscriptions that
+/// successful backup is older than [`BACKUP_STALE_DAYS`] (or missing). Projects that
 /// already have a `backup.failed` item are not listed twice.
 async fn backups_stale(
     core: &Core,

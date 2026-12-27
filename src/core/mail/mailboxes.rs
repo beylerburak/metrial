@@ -217,7 +217,7 @@ pub(crate) fn effective_quota_mb(quota_mb: i32, disk_mb: i32) -> i32 {
 pub(super) fn check_disk_room(disk_mb: i32, used_bytes: u64) -> CoreResult<()> {
     if disk_mb > 0 && used_bytes >= (disk_mb as u64) * 1024 * 1024 {
         return Err(CoreError::conflict(
-            "the subscription's disk is full, so no new mailbox can be added",
+            "the project's disk is full, so no new mailbox can be added",
         ));
     }
     Ok(())
@@ -360,7 +360,7 @@ async fn insert(
     .bind(t.subscription_id)
     .fetch_one(&mut *tx)
     .await?;
-    crate::core::plans::check_room(t.max_mailboxes, count, "mailbox(es) for this subscription")?;
+    crate::core::plans::check_room(t.max_mailboxes, count, "mailbox(es) for this project")?;
     address_free(&mut tx, t.domain_id, &local).await?;
     let quota = input.quota_mb.unwrap_or_else(|| default_quota(t.disk_mb));
     check_quota(t.disk_mb, quota)?;

@@ -533,7 +533,7 @@ struct Target {
 }
 
 async fn lock_target(conn: &mut PgConnection, domain_id: i64) -> CoreResult<Target> {
-    // Lock first, read the limits after it (see `subscriptions::lock_row`).
+    // Lock first, read the limits after it (see `projects::lock_row`).
     sqlx::query(
         "SELECT s.id FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
          WHERE d.id = $1 FOR UPDATE OF s",

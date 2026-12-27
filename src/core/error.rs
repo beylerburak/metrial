@@ -44,6 +44,8 @@ impl fmt::Display for CoreError {
             | CoreError::Conflict(m)
             | CoreError::Forbidden(m)
             | CoreError::Internal(m) => f.write_str(m),
+            // The code stays `subscription_not_found`, see names.rs.
+            CoreError::NotFound(what) if what == "subscription" => f.write_str("project not found"),
             CoreError::NotFound(what) => write!(f, "{what} not found"),
         }
     }

@@ -23,7 +23,7 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/subscriptions/{id}/mail", get(overview))
+        .route("/projects/{id}/mail", get(overview))
         .route("/mail/webmail", get(webmail))
         .route("/mail/server", get(server_mail))
         .route("/mailboxes", get(list_mailboxes))

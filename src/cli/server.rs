@@ -156,7 +156,7 @@ fn overview_text(o: &Overview) -> String {
     let c = &o.certificates;
     let mut out = fields(&[
         (
-            "subscriptions",
+            "projects",
             format!(
                 "{} active, {} suspended, {} expired, {} expiring",
                 s.active, s.suspended, s.expired, s.expiring

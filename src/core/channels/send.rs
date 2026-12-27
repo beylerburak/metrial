@@ -35,8 +35,8 @@ impl Payload {
 
     pub fn title_for(kind: &str) -> String {
         match kind {
-            "subscription.expiring" => "Subscription expiring",
-            "subscription.expired" => "Subscription expired and suspended",
+            "subscription.expiring" => "Project expiring",
+            "subscription.expired" => "Project expired and suspended",
             "deployment.failed" => "Deployment failed",
             "subscription.provision_failed" => "Provisioning failed",
             "ssl.renew_failed" | "certificate.renew_failed" => "Certificate renewal failed",

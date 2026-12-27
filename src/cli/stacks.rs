@@ -6,9 +6,8 @@ use super::output::{Table, fields, time};
 use super::parse::confirmed;
 use super::run::show;
 use crate::core::{
-    Actor, Core, CoreError, CoreResult, domains,
+    Actor, Core, CoreError, CoreResult, domains, projects,
     stacks::{self, NewStack, StackChange, StackCheck, StackExpose, StackSource, StackView},
-    subscriptions,
 };
 
 /// The compose file of a create/update/check: a local file (`-` = stdin) or a site's release.
@@ -101,10 +100,10 @@ fn on_off(a: &mut Args, name: &str) -> Result<Option<bool>, String> {
 
 pub fn parse(verb: &str, a: &mut Args) -> Result<StackOp, String> {
     Ok(match verb {
-        "list" => StackOp::List(a.required("subscription")?),
+        "list" => StackOp::List(a.required("project")?),
         "show" => StackOp::Show(a.required("stack")?),
         "check" => {
-            let subscription = a.required("subscription")?;
+            let subscription = a.required("project")?;
             let name = a.value("name")?;
             let source = source(a)?;
             if source.file.is_none() && source.site.is_none() {
@@ -117,7 +116,7 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<StackOp, String> {
             }
         }
         "create" => {
-            let subscription = a.required("subscription")?;
+            let subscription = a.required("project")?;
             let name = a.required("name")?;
             let source = source(a)?;
             if source.file.is_none() && source.site.is_none() {
@@ -214,7 +213,7 @@ pub async fn run(core: &Core, op: StackOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
         StackOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &stacks::list(core, id).await?, |l| table(l));
         }
         StackOp::Show(key) => {
@@ -226,7 +225,7 @@ pub async fn run(core: &Core, op: StackOp, as_json: bool) -> CoreResult<()> {
             name,
             source,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let mut src = core_source(core, source).await?;
             src.name = name;
             show(as_json, &stacks::check(core, id, src).await?, check_text);
@@ -238,7 +237,7 @@ pub async fn run(core: &Core, op: StackOp, as_json: bool) -> CoreResult<()> {
             start,
             redeploy,
         } => {
-            let subscription_id = subscriptions::resolve(core, &subscription).await?;
+            let subscription_id = projects::resolve(core, &subscription).await?;
             let src = core_source(core, source).await?;
             let input = NewStack {
                 subscription_id,
@@ -398,7 +397,7 @@ fn view(v: &StackView) -> String {
         (
             "tier",
             format!(
-                "{}{} (subscription: {})",
+                "{}{} (project: {})",
                 v.tier.map_or("-".to_string(), |t| t.to_string()),
                 if v.rootful { ", rootful" } else { "" },
                 v.container_tier
@@ -484,7 +483,7 @@ fn check_text(c: &StackCheck) -> String {
     }
     let mut out = t.render();
     out.push_str(&format!(
-        "tier: {} (subscription: {})\n",
+        "tier: {} (project: {})\n",
         c.tier, c.container_tier
     ));
     for w in &c.warnings {

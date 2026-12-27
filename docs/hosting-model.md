@@ -35,6 +35,12 @@ Rules that follow from this:
 
 ## Projects and limits
 
+Code, API, CLI and MCP say **project**; a project given to a customer is their subscription. The
+names from before (`/api/subscriptions`, `metrial subscription`, `--subscription`, `subscription_*`
+tools and arguments) keep working: `src/names.rs` translates them before routing and before any
+access check. The tables, JSON fields (`subscription_id`), action names (`subscription.suspend`) and
+error codes keep their names, so the previous release still runs on the database after a rollback.
+
 One record (`subscriptions`) is a site space: a Linux user with its home, domains, databases, mail
 and backups. Two things about it are optional:
 
@@ -49,7 +55,7 @@ A limit is resolved in one place, the database view `effective_limits`: the subs
 reads that view, never `plans`. Own limits: disk, CPU, memory, tasks. Without a plan SSH is on, the
 container tier is `standard` and the PHP version is fixed when the project is created.
 
-Lock the row first (`subscriptions::lock_row`), then read the view in the next statement: a single
+Lock the row first (`projects::lock_row`), then read the view in the next statement: a single
 query that does both would keep the limits from before a change it waited for.
 
 ## Shell access options

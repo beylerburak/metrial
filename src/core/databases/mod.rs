@@ -232,7 +232,7 @@ async fn open(core: &Core, log: &mut Entry, input: NewDatabase) -> CoreResult<Da
     let suffix = input.name.trim().to_lowercase();
     let mut tx = core.db.begin().await?;
     // The row lock serialises creates of one subscription, so the limit cannot be overrun.
-    super::subscriptions::lock_row(&mut tx, input.subscription_id).await?;
+    super::projects::lock_row(&mut tx, input.subscription_id).await?;
     let (sys_user, max): (String, i32) = sqlx::query_as(
         "SELECT s.sys_user, p.max_databases FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
@@ -253,7 +253,7 @@ async fn open(core: &Core, log: &mut Entry, input: NewDatabase) -> CoreResult<Da
             .bind(input.subscription_id)
             .fetch_one(&mut *tx)
             .await?;
-    crate::core::plans::check_room(max, count, "database(s) for this subscription")?;
+    crate::core::plans::check_room(max, count, "database(s) for this project")?;
     let service = service(core).await?;
     let created = service
         .create(input.engine, &sys_user, &suffix, DEFAULT_CONNECTION_LIMIT)

@@ -147,7 +147,7 @@ options.
 | `--mariadb` | MariaDB server plus an admin account `metrial_admin` for customer databases. |
 | `--postgres-customers` | Customer PostgreSQL databases on the panel's cluster (superuser role `metrial_admin`). |
 | `--with-pgvector` | Install `postgresql-<major>-pgvector` on the panel's cluster, so customers can enable the `vector` extension (`metrial database extension enable <db> vector`). Debian 12 has no such package: the install notes it and continues, and `metrial doctor` warns; Debian 13 and Ubuntu 24.04 have it. |
-| `--trusted-containers` | Allows the `trusted` container tier ([container-tiers.md](container-tiers.md)): rootful Podman, unconfined seccomp/AppArmor, any capability and host devices, for platform-owned subscriptions an admin marks trusted. Off by default: then the helper refuses trusted containers whatever the panel says. Implies `--containers`. |
+| `--trusted-containers` | Allows the `trusted` container tier ([container-tiers.md](container-tiers.md)): rootful Podman, unconfined seccomp/AppArmor, any capability and host devices, for platform-owned projects an admin marks trusted. Off by default: then the helper refuses trusted containers whatever the panel says. Implies `--containers`. |
 | `--build-tools` | `nodejs`, `npm`, `composer` for git deploy build commands. |
 | `--containers` | Rootless Podman (`podman`, `uidmap`, `passt`, `slirp4netns`, `fuse-overlayfs`, `catatonit`) and `/var/lib/metrial/containers` for the `container` site runtime; sets `METRIAL_CONTAINERS=1`. Without it the runtime is off and refused. `metrial doctor` checks Podman, `newuidmap`/`newgidmap`, the rootless network backend (`METRIAL_CONTAINER_NETWORK=auto|pasta|slirp4netns`; auto picks slirp4netns where AppArmor confines pasta, [container-tiers.md](container-tiers.md#server-notes)), user namespaces and the storage folder. |
 | `--mail` | Email hosting: Postfix, Dovecot (IMAP/POP3/LMTP, sieve), OpenDKIM via `scripts/mail-setup.sh`, and Roundcube webmail (`webmail.<domain>`) via `scripts/webmail-setup.sh` (needs `scripts/webmail/` next to it: the single sign-on plugin); sets `METRIAL_MAIL=1` and `METRIAL_WEBMAIL=1`. See [mail.md](mail.md); Dovecot 2.3 and 2.4 are both supported. |
@@ -194,7 +194,7 @@ the action log (`setup.*`, the plan step `plan.create`).
 | Mail server name | `mail_hostname` | The helper sets Postfix `myhostname` and `/etc/mailname`, and SMTP/IMAP/POP3 serve the panel's certificate when it covers the name, else a self-signed one made for the name (never another domain's certificate). Checks: forward DNS; **reverse DNS (PTR)** of the public IP must name the mail host (one setting per server IP at the provider or router, "Reverse DNS"/"rDNS"/"PTR", not per customer); outbound port 25 on request (`metrial setup smtp-check`: a connection to a well-known MX); inbound 25/465/587/993 can only be described. |
 | Let's Encrypt contact | `acme_email` | |
 | Defaults | a first plan (`plan.create`) | New plans start at 10 GB disk, 100 GB traffic, 10 domains, 10 databases, 50 mailboxes, newest PHP. |
-| Customer (optional) | first customer and subscription | |
+| Customer (optional) | first customer and project | |
 | Summary | | `metrial doctor` |
 
 A step is done when its value is saved in the panel (an environment value alone does not count),
@@ -447,7 +447,7 @@ the panel cannot start.
 The end-to-end run uses a privileged Debian 12 container with systemd as PID 1
 (`--privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock
 --sysctl net.ipv6.conf.all.disable_ipv6=0`; IPv6 must be enabled because vhosts listen on
-`[::]`): dry run (nothing changed), install, panel login through nginx, `subscription create`
+`[::]`): dry run (nothing changed), install, panel login through nginx, `project create`
 served by nginx with PHP, git deploy with a build step as the site user, a second run
 (idempotent, settings kept), doctor with no failures.
 
@@ -484,7 +484,7 @@ anything. Customer database passwords are not stored by the panel, so restoring 
 place needs `--password-file` (see [backups.md](backups.md)).
 
 What is checked: install (dry run, idempotent re-run, doctor, panel login); plan, customer,
-subscription `site.test` with Linux user, docroot, vhost, file upload through the HTTP file API,
+project `site.test` with Linux user, docroot, vhost, file upload through the HTTP file API,
 static and PHP-FPM served by nginx; SFTP with key and password and the chroot; MariaDB and
 PostgreSQL databases with real connections; local and S3 (MinIO) backups with file and database
 restores; suspend and resume; TLS from Pebble (https, HSTS, redirect, renew); mail (mailbox,

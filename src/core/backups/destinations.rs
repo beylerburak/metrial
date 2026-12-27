@@ -253,7 +253,7 @@ pub async fn usable_for(
         (Some(c), _) if owner == Some(c) => Ok(()),
         (Some(_), Some(_)) => Err(CoreError::not_found("backup destination")),
         (Some(_), None) => Err(CoreError::invalid(
-            "a customer's backup destination serves only that customer's subscriptions",
+            "a customer's backup destination serves only that customer's projects",
         )),
     }
 }

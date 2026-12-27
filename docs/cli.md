@@ -7,7 +7,7 @@ Conventions:
 - Commands are logged in the action log with actor `cli`.
 - Add `--json` to any command for machine-readable output; errors then print `{"error": "...", "code": "..."}` (exit 2 for invalid input, 1 otherwise).
 - Destructive commands need `--yes`.
-- `<subscription>` (`<sub>`) is an id or a domain.
+- `<project>` (`<sub>`) is an id or a domain. Projects were called subscriptions: `metrial subscription ...`, `--subscription` and `/api/subscriptions` still work, and JSON fields, action names and error codes keep the old word.
 - `metrial help` prints the full usage.
 - MCP tool details (transports, tokens) are in [mcp.md](mcp.md); building and running metrial locally is in [development.md](development.md).
 
@@ -25,7 +25,7 @@ Conventions:
 - [Domains and SSL](#domains-and-ssl)
 - [Importing from Plesk](#importing-from-plesk)
 - [Cron jobs and app runtimes](#cron-jobs-and-app-runtimes)
-- [Hosting](#hosting) and the [Subscription API](#subscription-api)
+- [Hosting](#hosting) and the [Project API](#project-api)
 - [Files](#files)
 - [Git deploy](#git-deploy)
 - [SFTP, SSH and web terminal](#sftp-ssh-and-web-terminal)
@@ -42,7 +42,7 @@ API errors answer `{"error": "<English text>", "code": "<stable code>", "field"?
 metrial server status                      # host, load, memory, disks, services, panel version + RSS
 metrial server overview                    # counts and what needs attention (the dashboard)
 metrial attention [--json]                 # what needs looking at across the server (severity, kind, target, detail)
-metrial search <term> [--limit 5]          # subscriptions, customers and domains
+metrial search <term> [--limit 5]          # projects, customers and domains
 metrial doctor [--json]                    # production readiness checks (no database needed to run)
 metrial settings get <key> [--stored] [--json]
 metrial setup status|checklist|public-ip|detect-ip|panel-host|db-ui-host|mail-host|acme-email|smtp-check|default-plan|skip|dismiss|complete|reopen [--json]
@@ -52,8 +52,8 @@ metrial setup status|checklist|public-ip|detect-ip|panel-host|db-ui-host|mail-ho
 | Request | Effect |
 |---|---|
 | `GET /api/server/status` | `hostname`, `os`, `kernel`, `uptime_seconds`, `load` (1/5/15 min), `cpus`, `memory`, `disks` (data file systems from `/proc/mounts` via `statvfs`), `services` (nginx, each installed `php<v>-fpm`, mariadb or mysql, postgresql: `state` from `systemctl show` and `version`, only with `METRIAL_SYSTEM=1`, else `unknown`), `panel` (`version`, `pid`, `rss_bytes`). |
-| `GET /api/server/overview` | Counts (`subscriptions` active/suspended/expired/expiring, `customers`, `plans`, `domains`, `databases`, `certificates` total/expiring within 14 days/failing) and `attention`: expiring (7 days) or expired terms, certificates expiring within 14 days, expired or failing renewal, subscriptions whose latest deployment failed, unread provisioning failures (30 days), most severe first. |
-| `GET /api/search?q=&limit=5` | Up to `limit` (max 20) hits per kind: subscriptions (domain, system user), customers (name, email, company), additional domains; `{kind, id, label, detail, subscription_id}`. |
+| `GET /api/server/overview` | Counts (`projects` active/suspended/expired/expiring, `customers`, `plans`, `domains`, `databases`, `certificates` total/expiring within 14 days/failing) and `attention`: expiring (7 days) or expired terms, certificates expiring within 14 days, expired or failing renewal, projects whose latest deployment failed, unread provisioning failures (30 days), most severe first. |
+| `GET /api/search?q=&limit=5` | Up to `limit` (max 20) hits per kind: projects (domain, system user), customers (name, email, company), additional domains; `{kind, id, label, detail, subscription_id}`. |
 
 Search ignores case and accents (`cafe` finds `Café`, `istanbul` finds `İstanbul`); list pages filter the same way in the browser. All three are reads (no action log). MCP: `server_status`, `server_overview`, `search`. The web UI shows them on **Overview** and in the ⌘K menu; list pages open their create panel for `?new=1` (quick actions).
 
@@ -86,12 +86,12 @@ Admins only. MCP: `update_status` (`check: true` asks now), `update_settings`, `
 ## Action log
 
 ```sh
-metrial action list [--subscription <sub>] [--customer <id|email>] [--actor <kind|label>] [--action <name|prefix.*>] [--limit 50] [--before <id>]
+metrial action list [--project <sub>] [--customer <id|email>] [--actor <kind|label>] [--action <name|prefix.*>] [--limit 50] [--before <id>]
 ```
 
 Every write through the core (UI, CLI, MCP, webhook, system) records one row in `action_log`: time, actor (`user` + admin email, `cli`, `mcp:<token name>`, `system`, `webhook`), action (`subscription.suspend`, `git.deploy`, ...), target, `subscription_id`, result (`ok`/`error` + message) and a JSON `detail`. Failed attempts are logged too.
 
-`GET /api/actions?subscription_id=&customer_id=&actor=&action=&limit=&before=` answers `{"items": [...], "next_before": <id>|null}`, newest first (`customer_id` matches the customer record and all its subscriptions; `action` is exact or a prefix like `subscription.*`; `actor` is a kind or a label; `limit` default 50, max 200; pass `next_before` as `before` for the next page). The UI shows it under **Activity** and on each subscription page and customer page; the CLI as `metrial action list`; MCP as `action_list`.
+`GET /api/actions?subscription_id=&customer_id=&actor=&action=&limit=&before=` answers `{"items": [...], "next_before": <id>|null}`, newest first (`customer_id` matches the customer record and all its projects; `action` is exact or a prefix like `subscription.*`; `actor` is a kind or a label; `limit` default 50, max 200; pass `next_before` as `before` for the next page). The UI shows it under **Activity** and on each project page and customer page; the CLI as `metrial action list`; MCP as `action_list`.
 
 ## Logins, roles and access
 
@@ -104,34 +104,34 @@ Logins have one of three roles:
 
 | | admin | staff | customer |
 |---|---|---|---|
-| Scope | everything | every customer's subscriptions and records | the subscriptions of one customer |
-| Subscriptions | create, change, suspend/resume, delete | create, change (plan, owner, term, tags, settings), suspend/resume; no delete | read and use their own |
+| Scope | everything | every customer's projects and records | the projects of one customer |
+| Projects | create, change, suspend/resume, delete | create, change (plan, owner, term, tags, settings), suspend/resume; no delete | read and use their own |
 | Customers and plans | create, edit, delete | customers: list, show, create, edit (no delete); plans: list and show | none |
 | Customer logins | all | list, create, invite, reset password, disable/enable, reset 2FA (never for admin or staff logins) | none |
-| Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of subscriptions, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every subscription (including platform-owned ones) | own subscriptions |
+| Site work (domains, SSL, DNS checks, web protection, PHP, files, databases, cron, git deploy, builds, apps, stacks, terminal, mail, backups of projects, webmail and phpMyAdmin/pgweb sign-in) | all | all, on every project (including platform-owned ones) | own projects |
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
-| Action log, `/server/overview`, `/server/status`, search | all | all | own subscriptions |
+| Action log, `/server/overview`, `/server/status`, search | all | all | own projects |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
-| The panel's own disaster-recovery snapshots (`backup list/download/remove/recovery-key/prune` of subscription 0) | yes | no | no |
+| The panel's own disaster-recovery snapshots (`backup list/download/remove/recovery-key/prune` of project 0) | yes | no | no |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |
 | Own API tokens (`/account/tokens`, `metrial token create --user`) | yes | yes | no |
 
-A customer sees only the subscriptions of their customer, in the same UI with a reduced
-navigation (subscriptions, databases; inside a subscription files, domains/SSL, PHP, cron, git,
-activity, backups, mail, SFTP/SSH and the web terminal). Plans, customers, other subscriptions,
-server status, notifications, tokens and the subscription lifecycle (create, change, suspend,
+A customer sees only the projects of their customer, in the same UI with a reduced
+navigation (projects, databases; inside a project files, domains/SSL, PHP, cron, git,
+activity, backups, mail, SFTP/SSH and the web terminal). Plans, customers, other projects,
+server status, notifications, tokens and the project lifecycle (create, change, suspend,
 delete) stay with admins (and, as above, staff).
 
-**Staff** reach every subscription (customer-owned and platform-owned) with everything a
+**Staff** reach every project (customer-owned and platform-owned) with everything a
 customer may do, plus the extras in the table. Their route allowlist is `auth::policy::STAFF_ROUTES`
 (on top of `CUSTOMER_ROUTES`, minus backup destinations), their MCP allowlist
 `mcp::tools::policy::STAFF_TOOLS`; everything else stays admin-only, so a new route or tool is
 closed to staff until it is listed. In core, `Actor::is_admin()` means full admin (false for
 staff) and `access::require_operator` (admin or staff) opens an operation to staff, so every
 plain `require_admin` stays closed. Staff may use a configured DNS provider (wildcard SSL) but
-not list or edit provider accounts, and may restore, download and run subscription backups but
+not list or edit provider accounts, and may restore, download and run project backups but
 not touch backup destinations, plans or Google OAuth. A full restore and a clone are open to
 both.
 
@@ -141,15 +141,15 @@ A token owned by a login acts with that login's role at every call: an admin's t
 token, a staff login's token is a staff token (actor label `mcp:<token name>`), and tokens of a
 disabled or deleted login are rejected. Users and tokens stay CLI and web only, never MCP.
 
-Within a customer's own subscriptions:
+Within a customer's own projects:
 - **SFTP/SSH/terminal**: connection info always; SSH keys and the password only while the
   plan's shell access is not `none`; the web terminal like the admin one.
 - **Backups**: list, create (local storage, shared admin destinations or their own S3 / Google
   Drive destinations), schedule, download, delete, recovery key and restore (files, a mailbox or a
-  database, also into another of their subscriptions). A *full* restore (rewrites plan and
-  term) and a *clone* (creates a subscription) are admin-only, as are the S3 target and the
+  database, also into another of their projects). A *full* restore (rewrites plan and
+  term) and a *clone* (creates a project) are admin-only, as are the S3 target and the
   storage-target list. Schedules: a customer reads and sets the schedule of their own
-  subscription (local target); the global default (scope 0) is admin-only.
+  project (local target); the global default (scope 0) is admin-only.
 - **Mail**: mailboxes, aliases, catch-all, DNS records and turning mail on for their domains.
   Turning mail off, removing mail from a domain and DKIM key rotation are admin-only.
 
@@ -159,8 +159,8 @@ Within a customer's own subscriptions:
   Staff get the same routes on every record plus `STAFF_ROUTES`.
 - MCP: `mcp::tools::policy::CUSTOMER_TOOLS` does the same per tool and argument; customer
   tokens only see their tools in `tools/list`, staff tokens the customer tools plus `STAFF_TOOLS`.
-- Core writes check `core::access` themselves (`require_admin`, `subscription`, `domain`, ...);
-  cross-subscription reads go through `core::scoped` (lists, search, action log, certificates).
+- Core writes check `core::access` themselves (`require_admin`, `project`, `domain`, ...);
+  cross-project reads go through `core::scoped` (lists, search, action log, certificates).
 - Tests: `auth::matrix_tests` reads every route from the router source and asserts 403 for
   each unlisted route; with `METRIAL_TEST_DATABASE_URL` (a throwaway database) it also logs in
   a real customer and asserts 404 on every scoped route of another customer and no leaks in
@@ -204,7 +204,7 @@ metrial token create sam-mcp --user sam@agency.test         # token that acts as
 
 # A customer (or anyone with a token) uses the CLI against the panel over HTTP:
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
-METRIAL_URL=... METRIAL_TOKEN=... metrial remote files_ls subscription=acme.test path=/
+METRIAL_URL=... METRIAL_TOKEN=... metrial remote files_ls project=acme.test path=/
 ```
 
 ## Plans, customers, terms and notifications
@@ -217,40 +217,40 @@ metrial plan update <id|name> [--name ..] [--php ..] [same limit flags] | remove
 metrial customer list | show <id|email> | remove <id|email> --yes
 metrial customer create <name> --email <email> [--phone ..] [--company ..] [--notes ..]
 metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--company ..] [--notes ..]   # "" clears
-metrial subscription list [--attention] | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
-metrial subscription map <sub> [--json]   # how the site is wired: domains, routes, apps/processes/services, databases, mail, cron (read-only)
-metrial subscription health <sub> [--json]   # is it OK?: status, certificate, last backup, uptime, disk, PHP, what needs attention
-metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]   # no --customer: the platform owner's own
-metrial subscription update <sub> [--plan ..] [--customer <id|email|none>] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]   # none: move to the platform
-metrial subscription check-expiry          # what the server's expiry job does every 5 minutes
+metrial project list [--attention] | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
+metrial project map <sub> [--json]   # how the site is wired: domains, routes, apps/processes/services, databases, mail, cron (read-only)
+metrial project health <sub> [--json]   # is it OK?: status, certificate, last backup, uptime, disk, PHP, what needs attention
+metrial project create <domain> --plan <id|name> [--customer <id|email>] [--no-php] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]   # no --customer: the platform owner's own
+metrial project update <sub> [--plan ..] [--customer <id|email|none>] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]   # none: move to the platform
+metrial project check-expiry          # what the server's expiry job does every 5 minutes
 metrial notification list [--unread] [--limit 20] | read <id> | read-all
-metrial subscription tag <sub> --tags client-a,client-b   # groups for the subscription list ("" clears)
+metrial project tag <sub> --tags client-a,client-b   # groups for the project list ("" clears)
 ```
 
 | Request | Effect |
 |---|---|
-| `PUT /api/plans/:id` | Replaces name, limits and `php_version` (same body as create). Live subscriptions of the plan with PHP on move to the new version at once; if one fails, the others go back and nothing is saved. |
-| `DELETE /api/plans/:id` | `204`; `409` while subscriptions use the plan. |
-| `GET /api/customers/:id` | The customer (`name`, `email`, `phone`, `company`, `notes`) plus `subscriptions`. |
-| `PUT /api/customers/:id` / `DELETE /api/customers/:id` | Replace the customer (empty optional fields become `null`) / delete it (`409` while it has subscriptions). |
-| `PATCH /api/subscriptions/:id` | Any of `plan_id`, `customer_id`, `starts_at`, `ends_at` (`null` = no end). A live site switches to the new plan's PHP version; extending a subscription suspended because it expired serves it again; an end date in the past expires it at once. Logged as `subscription.update`. |
-| `GET /api/subscriptions/:id/map` | The site map (read-only, no action-log entry): `{subscription_id, nodes, edges}`. A node (`id`, `kind` domain/redirect/app/process/service/database/mail/cron, `name`, `ref_id`, `runtime`, `tech`, `version`, `image`, `ports`, `status`, `memory_mb`, `https`, `redirect`, `suspended`, `volumes`, `stack`, `count`) has a stable id (`domain:<id>`, `app:<domain id>`, `process:<domain id>:<name>`, `service:<stack id>:<name>`, `database:<id>`, `mail:<domain id>`, `cron`). An edge (`from`, `to`, `kind` route/uses/depends/alias/redirect/mail, `path` for routes, `via`) says what proves a `uses`/`depends` link (variable names, `wp-config.php`, `.env`, `depends_on`); `via` is always empty for customers. Customers can read their own subscriptions. MCP: `subscription_map`. |
+| `PUT /api/plans/:id` | Replaces name, limits and `php_version` (same body as create). Live projects of the plan with PHP on move to the new version at once; if one fails, the others go back and nothing is saved. |
+| `DELETE /api/plans/:id` | `204`; `409` while projects use the plan. |
+| `GET /api/customers/:id` | The customer (`name`, `email`, `phone`, `company`, `notes`) plus `projects`. |
+| `PUT /api/customers/:id` / `DELETE /api/customers/:id` | Replace the customer (empty optional fields become `null`) / delete it (`409` while it has projects). |
+| `PATCH /api/projects/:id` | Any of `plan_id`, `customer_id`, `starts_at`, `ends_at` (`null` = no end). A live site switches to the new plan's PHP version; extending a project suspended because it expired serves it again; an end date in the past expires it at once. Logged as `subscription.update`. |
+| `GET /api/projects/:id/map` | The site map (read-only, no action-log entry): `{subscription_id, nodes, edges}`. A node (`id`, `kind` domain/redirect/app/process/service/database/mail/cron, `name`, `ref_id`, `runtime`, `tech`, `version`, `image`, `ports`, `status`, `memory_mb`, `https`, `redirect`, `suspended`, `volumes`, `stack`, `count`) has a stable id (`domain:<id>`, `app:<domain id>`, `process:<domain id>:<name>`, `service:<stack id>:<name>`, `database:<id>`, `mail:<domain id>`, `cron`). An edge (`from`, `to`, `kind` route/uses/depends/alias/redirect/mail, `path` for routes, `via`) says what proves a `uses`/`depends` link (variable names, `wp-config.php`, `.env`, `depends_on`); `via` is always empty for customers. Customers can read their own projects. MCP: `project_map`. |
 | `GET /api/notifications?unread=&limit=` | `{"items": [...], "unread": n}`, newest first (limit default 20, max 100). |
 | `POST /api/notifications/:id/read`, `POST /api/notifications/read` | Mark one / all read. |
 
-**Terms.** A subscription runs from `starts_at` (default today) through `ends_at` (inclusive; `null` = no end). The server runs an expiry job at startup and every 5 minutes: active subscriptions whose last day has passed are suspended (`subscription.expire`, actor `system`, `suspend_reason = expired`; manual suspensions keep `manual`). An expired subscription cannot be resumed; extend `ends_at` instead (this resumes it: site, other domains, cron, apps, shell access and mail).
+**Terms.** A project runs from `starts_at` (default today) through `ends_at` (inclusive; `null` = no end). The server runs an expiry job at startup and every 5 minutes: active projects whose last day has passed are suspended (`subscription.expire`, actor `system`, `suspend_reason = expired`; manual suspensions keep `manual`). An expired project cannot be resumed; extend `ends_at` instead (this resumes it: site, other domains, cron, apps, shell access and mail).
 
-**Notifications** (header bell, CLI `notification list`, MCP `notification_list`): `subscription.expiring` (once per subscription and end date, 7 days or less before the end), `subscription.expired`, `deployment.failed` and `subscription.provision_failed`.
+**Notifications** (header bell, CLI `notification list`, MCP `notification_list`): `subscription.expiring` (once per project and end date, 7 days or less before the end), `subscription.expired`, `deployment.failed` and `subscription.provision_failed`.
 
 ## Databases
 
 ```sh
-metrial database engines | server list | server set <engine> --host <h> [--port <n>] --user <u> [--password-stdin] [--force] | server check <engine> --host <h> [--port <n>] | server test <engine> | server clear <engine> --yes [--force] | list [--subscription <sub>] | create <sub> <name> --engine mysql|postgres
+metrial database engines | server list | server set <engine> --host <h> [--port <n>] --user <u> [--password-stdin] [--force] | server check <engine> --host <h> [--port <n>] | server test <engine> | server clear <engine> --yes [--force] | list [--project <sub>] | create <sub> <name> --engine mysql|postgres
 metrial database password <db> | update <db> --connection-limit <1-500> (admin, staff; default 20) | open-ui <db> [--lang en|tr] (alias adminer) | ui-status | remove <db> --yes | export <db> [--output <file>] | import <db> --file <file.sql> [--password-stdin]
 metrial database extensions <db> | extension enable <db> <name> | extension disable <db> <name> --yes   # PostgreSQL extensions (allowlisted)
 ```
 
-Customer databases on MariaDB/MySQL and/or PostgreSQL. Each database is `<system user>_<name>` (`m42_shop`, name `[a-z0-9_]`, at most 32 characters) with one same-named user and a generated password that is shown once and never stored. Rows live in the `databases` table, so the plan's `max_databases` is enforced (`409` at the limit) and removing a subscription drops its databases first (logged in the `subscription.remove` detail). Sizes are read live from the server. An engine without a database server is disabled; the UI shows "No database server is set up." Admins set the servers in the panel (**Tools & Settings → Database servers**, `metrial database server ...`); the admin password is stored encrypted. A server set in the panel wins over the environment variables below, which stay as a fallback.
+Customer databases on MariaDB/MySQL and/or PostgreSQL. Each database is `<system user>_<name>` (`m42_shop`, name `[a-z0-9_]`, at most 32 characters) with one same-named user and a generated password that is shown once and never stored. Rows live in the `databases` table, so the plan's `max_databases` is enforced (`409` at the limit) and removing a project drops its databases first (logged in the `subscription.remove` detail). Sizes are read live from the server. An engine without a database server is disabled; the UI shows "No database server is set up." Admins set the servers in the panel (**Tools & Settings → Database servers**, `metrial database server ...`); the admin password is stored encrypted. A server set in the panel wins over the environment variables below, which stay as a fallback.
 
 A server is its host and port (case-insensitive; `localhost`, `127.0.0.1` and `::1` are one host), so saving a new password or admin user is never a change of server. Moving an engine to another host/port while it has customer databases would leave them behind on the old server (the panel no longer reaches them), so `set` (and a `clear` whose environment fallback is at another address) is refused with `409 database_server_in_use` naming the databases, unless `force` is given. A forced change returns the databases left on the old server (`left_behind: [{name, subscription_id, domain, server}]`) and records them in the action log (`left_on_old_server`). Nothing is moved; copy the data yourself (export/import) before or after. `check` previews a change without credentials.
 
@@ -272,8 +272,8 @@ A server is its host and port (case-insensitive; `localhost`, `127.0.0.1` and `:
 | `POST /api/database-servers/:engine/test` | Admin. Checks the current server, returns the item |
 | `DELETE /api/database-servers/:engine[?force=true]` | Admin. Removes the panel setting (the environment applies again): `{cleared, left_behind}`; `409 database_server_required` while customer databases exist and no environment fallback (no force); `409 database_server_in_use` when the fallback is another server, unless `force=true` |
 | `GET /api/databases` | All databases (admin page **Databases**) |
-| `GET /api/subscriptions/:id/databases` | Databases of one subscription |
-| `POST /api/subscriptions/:id/databases` | `{engine, name}` -> `201` with `password` (once) |
+| `GET /api/projects/:id/databases` | Databases of one project |
+| `POST /api/projects/:id/databases` | `{engine, name}` -> `201` with `password` (once) |
 | `POST /api/databases/:id/password` | New generated password (once) |
 | `PATCH /api/databases/:id` | Admin and staff. `{connection_limit}` (1-500, default 20): the simultaneous connections of the database account, applied on the server and stored. Returns the database (`connection_limit` is in every database item). Customers get `403` |
 | `DELETE /api/databases/:id` | `{"confirm": "<name>"}`; drops database and user, `204` |
@@ -283,14 +283,14 @@ A server is its host and port (case-insensitive; `localhost`, `127.0.0.1` and `:
 | `POST /api/databases/:id/extensions` | `{name}` (`vector`, `pg_trgm`, `citext`, `uuid-ossp`, `pgcrypto`, `unaccent`); `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA public` as the panel's admin, connected to that database. Another name is `400` (nothing runs), a MariaDB database `400`, an extension the server lacks `409` (pgvector: `install.sh --with-pgvector`) |
 | `DELETE /api/databases/:id/extensions/:name` | `{"confirm": true}`; `DROP EXTENSION` without `CASCADE`: `409` while columns, indexes or functions use it |
 | `GET /api/databases/:id/export` | Streamed SQL dump, made by a short-lived least-privilege account of the database (never the admin; see [security.md](security.md#database-dumps)) |
-| `POST /api/databases/:id/import` | Raw SQL body (max 1 GB), password of the database user in `X-Database-Password`. The client logs in as the database user and, in system mode, runs as the subscription's Linux user (`runuser`), so `\!` escapes in the file cannot act as the panel. An aborted upload kills the client; statements already run stay. |
+| `POST /api/databases/:id/import` | Raw SQL body (max 1 GB), password of the database user in `X-Database-Password`. The client logs in as the database user and, in system mode, runs as the project's Linux user (`runuser`), so `\!` escapes in the file cannot act as the panel. An aborted upload kills the client; statements already run stay. |
 
 MCP: `database_engines`, `database_server_list`, `database_server_test`, `database_server_check` (set/clear are CLI and UI only, like API tokens), `database_list`, `database_create`, `database_password`, `database_update` (connection limit; admin and staff), `database_remove` (confirm), `database_export` / `database_import` (inline SQL up to 5 MB), `database_extensions`, `database_extension_enable`, `database_extension_disable` (confirm). Actions: `database.create|password|update|remove|export|import|extension_enable|extension_disable` (extension in the detail), `database_server.set|clear` (never the password).
 
 ## Mail
 
 ```sh
-metrial mail list [--subscription <sub>] | show <sub> | enable|disable|dkim|dns <domain> | remove <domain> --yes
+metrial mail list [--project <sub>] | show <sub> | enable|disable|dkim|dns <domain> | remove <domain> --yes
 metrial mail catch-all <domain> --to <addr,..|none>
 metrial mailbox create <address> [--quota-mb 1024] [--password-stdin] | show|password <address> | remove <address> --yes
 metrial mailbox update <address> [--quota-mb ..] [--autoreply on|off] [--subject ..] [--body-file <file|->] [--until YYYY-MM-DD|none] [--forward <addr,..|none>] [--keep-copy on|off]
@@ -307,8 +307,8 @@ Email hosting with Postfix, Dovecot and OpenDKIM, configured from panel-rendered
 mailboxes (generated password shown once, Dovecot `{ARGON2ID}` hashes, quota within the plan's
 `max_mailboxes` and `disk_mb`), aliases/forwarders to several addresses, mailbox forwarding (copies, with or without a copy kept),
 catch-all, auto-reply (sieve vacation), DKIM key per domain, and the MX/SPF/DKIM/DMARC/SRV records with a live check.
-Suspending a subscription answers its mail with `450` and stops logins; removing mail, a mailbox,
-the domain or the subscription deletes the stored mail. UI: subscription tab **Mail**, admin page
+Suspending a project answers its mail with `450` and stops logins; removing mail, a mailbox,
+the domain or the project deletes the stored mail. UI: project tab **Mail**, admin page
 **Mail**. API, files and design: [mail.md](mail.md).
 
 Moving mail from another server domain by domain without touching any client: extra mail host
@@ -325,8 +325,8 @@ CLI counterparts for the migration tools are `mail-host remove <name> --yes` (`m
 Spam filtering with rspamd (installed by `mail-setup.sh`, `--no-spam` leaves it out; `METRIAL_SPAM=1`):
 thresholds per server with per-domain and per-mailbox overrides (mark, file into Junk, reject at SMTP),
 sender allow/deny lists, learning from moves into and out of Junk, counters (scanned, junked,
-rejected) and `metrial doctor` checks. UI: subscription **Mail** tab › Spam filter, Tools & Settings ›
-Mail server. API: `GET|PATCH /api/mail/spam` (admin), `GET /api/subscriptions/:id/mail/spam`,
+rejected) and `metrial doctor` checks. UI: project **Mail** tab › Spam filter, Tools & Settings ›
+Mail server. API: `GET|PATCH /api/mail/spam` (admin), `GET /api/projects/:id/mail/spam`,
 `GET|PATCH /api/domains/:id/mail/spam`, `GET|PATCH /api/mailboxes/:id/spam`. See
 [mail.md › Spam filtering](mail.md#spam-filtering).
 
@@ -339,9 +339,9 @@ metrial php versions | show <sub> | set <sub> [--php on|off] [--version 8.3] [--
                         [--max-execution-time 30] [--max-input-vars 1000] [--display-errors on|off] [--opcache on|off] [--timezone UTC] [--directives-file <file|->]
 ```
 
-Per subscription: on/off (`subscriptions.php_enabled`), the version (one of the installed PHP-FPM versions: `METRIAL_PHP_VERSIONS=8.2,8.3`, else `/etc/php/*/fpm` in system mode) and pool settings (`subscription_php`): `memory_limit`, `upload_max_filesize` (<= `post_max_size`), `post_max_size`, `max_execution_time`, `max_input_vars`, `display_errors`, `opcache`, `timezone`, plus allowlisted additional directives (`key = value` lines; `open_basedir`, `disable_functions` and other security keys are never accepted). Panel values are written as `php_admin_*`.
+Per project: on/off (`subscriptions.php_enabled`), the version (one of the installed PHP-FPM versions: `METRIAL_PHP_VERSIONS=8.2,8.3`, else `/etc/php/*/fpm` in system mode) and pool settings (`subscription_php`): `memory_limit`, `upload_max_filesize` (<= `post_max_size`), `post_max_size`, `max_execution_time`, `max_input_vars`, `display_errors`, `opcache`, `timezone`, plus allowlisted additional directives (`key = value` lines; `open_basedir`, `disable_functions` and other security keys are never accepted). Panel values are written as `php_admin_*`.
 
-`GET /api/subscriptions/:id/php` returns the state plus installed versions and allowed keys; `PUT` takes any of `{enabled, version, settings, directives}`. Validation errors answer `400 {"error", "field"}` so the form shows them at the field. On an active site a version switch writes the new pool, reloads its FPM, repoints nginx (`nginx -t` + reload when enabled) and only then removes the old pool; a failure keeps the old pool. A settings change rewrites the pool in place and restores it on failure. A suspended site only stores the change; resume renders it. `GET /api/php/versions` (administrators) returns `{installed (newest first), default}`, which the plan form offers (CLI `metrial php versions`, MCP `php_versions`; a plan whose version is not installed is shown as such). MCP: `php_show`, `php_set`; action `php.update`.
+`GET /api/projects/:id/php` returns the state plus installed versions and allowed keys; `PUT` takes any of `{enabled, version, settings, directives}`. Validation errors answer `400 {"error", "field"}` so the form shows them at the field. On an active site a version switch writes the new pool, reloads its FPM, repoints nginx (`nginx -t` + reload when enabled) and only then removes the old pool; a failure keeps the old pool. A settings change rewrites the pool in place and restores it on failure. A suspended site only stores the change; resume renders it. `GET /api/php/versions` (administrators) returns `{installed (newest first), default}`, which the plan form offers (CLI `metrial php versions`, MCP `php_versions`; a plan whose version is not installed is shown as such). MCP: `php_show`, `php_set`; action `php.update`.
 
 ## Domains and SSL
 
@@ -357,19 +357,19 @@ metrial dns-provider update <id|name> [--name ..] [--token-stdin] | test <id|nam
 metrial ssl set <domain> [--force-https on|off] [--hsts on|off] [--http3 on|off] [--auto-renew on|off]
 ```
 
-A subscription has its main domain plus additional **domains**, **subdomains** (under the main or an additional domain of the same subscription), **aliases** (serve the main `httpdocs`) and **redirects** (301/302/307/308 to an `http(s)://` URL; with `keep_path` the request path and query are appended, `old.com/a?x=1` -> `<target>/a?x=1`, and the target then has no `?query`/`#fragment`). All of them count against the plan's `max_domains` (the main domain included). Names are unique across all subscriptions, a name under another subscription's domain is refused, and `www.<name>` (on by default except for subdomains) may not overlap another domain.
+A project has its main domain plus additional **domains**, **subdomains** (under the main or an additional domain of the same project), **aliases** (serve the main `httpdocs`) and **redirects** (301/302/307/308 to an `http(s)://` URL; with `keep_path` the request path and query are appended, `old.com/a?x=1` -> `<target>/a?x=1`, and the target then has no `?query`/`#fragment`). All of them count against the plan's `max_domains` (the main domain included). Names are unique across all projects, a name under another project's domain is refused, and `www.<name>` (on by default except for subdomains) may not overlap another domain.
 
 - Every domain gets its own vhost `<nginx-sites>/<name>.conf`. Served domains share the
-  subscription's PHP-FPM pool and Linux user. Docroots are relative to `<vhosts>/<main>` and
+  project's PHP-FPM pool and Linux user. Docroots are relative to `<vhosts>/<main>` and
   default to `<name>` or `httpdocs` for aliases. Path segments may contain letters, digits,
   `.`, `_` and `-` and must start with a character other than a dot. The home-root directories
-  `logs`, `repo` and `shared` are reserved. The panel prepares the docroot as the subscription
+  `logs`, `repo` and `shared` are reserved. The panel prepares the docroot as the project
   user and checks every path component for symlinks before rendering the vhost. Logs go to the
   root-owned tree `/var/log/metrial/sites/<main>/<name>/`. Removing a domain removes its vhost
-  and certificates. Site files and logs stay until the subscription is removed. See
+  and certificates. Site files and logs stay until the project is removed. See
   [observability.md](observability.md) for the log layout.
-- Suspend, resume, PHP changes and term renewals re-render every vhost of the subscription (the main one included, so its certificate and toggles survive); removing the subscription removes the extra vhosts and all certificates first. All vhosts of a change are written together and tested with one `nginx -t` (everything is restored if it fails).
-- **Extra host names** (`domains.hosts`; `metrial domain hosts <domain> [--add a,b] [--remove a] [--clear]`, `PATCH /api/domains/:id` `{hosts: [...]}` replaces the list, MCP `domain_hosts`, UI Hostnames in the SSL panel; `domain show` lists them; action `domain.update` records `hosts`): a served domain (not a redirect; at most 20) can answer on more fully qualified names. They go into `server_name` of both the plain and the TLS block of the domain's vhost, so every location (app proxy, static, PHP, node path routes, container, compose routes, the suspended page, the ACME challenge) behaves the same for them, and nginx passes the original `Host` header to the app. A name must be unique across all domains, `www.` names, extra names and mail host aliases of every subscription and must not be under a domain or extra name of another subscription (`409`). Each needs its own DNS record (listed with the domain's records and checked by `domain dns`). TLS: a Let's Encrypt order includes the names that resolve (`hosts_skipped` in the `ssl.issue` log; like `www.`), a self-signed certificate covers all of them, an uploaded certificate lists those its SANs cover; a name the certificate does not cover is served on plain HTTP only until the next order or upload, so changing the list does not reissue anything: run `ssl issue <domain>` afterwards. With force HTTPS an extra name the certificate covers redirects to `https://<that name>`, any other name to the domain. Backups carry the list (a name taken meanwhile is skipped on restore); removing the domain removes it.
+- Suspend, resume, PHP changes and term renewals re-render every vhost of the project (the main one included, so its certificate and toggles survive); removing the project removes the extra vhosts and all certificates first. All vhosts of a change are written together and tested with one `nginx -t` (everything is restored if it fails).
+- **Extra host names** (`domains.hosts`; `metrial domain hosts <domain> [--add a,b] [--remove a] [--clear]`, `PATCH /api/domains/:id` `{hosts: [...]}` replaces the list, MCP `domain_hosts`, UI Hostnames in the SSL panel; `domain show` lists them; action `domain.update` records `hosts`): a served domain (not a redirect; at most 20) can answer on more fully qualified names. They go into `server_name` of both the plain and the TLS block of the domain's vhost, so every location (app proxy, static, PHP, node path routes, container, compose routes, the suspended page, the ACME challenge) behaves the same for them, and nginx passes the original `Host` header to the app. A name must be unique across all domains, `www.` names, extra names and mail host aliases of every project and must not be under a domain or extra name of another project (`409`). Each needs its own DNS record (listed with the domain's records and checked by `domain dns`). TLS: a Let's Encrypt order includes the names that resolve (`hosts_skipped` in the `ssl.issue` log; like `www.`), a self-signed certificate covers all of them, an uploaded certificate lists those its SANs cover; a name the certificate does not cover is served on plain HTTP only until the next order or upload, so changing the list does not reissue anything: run `ssl issue <domain>` afterwards. With force HTTPS an extra name the certificate covers redirects to `https://<that name>`, any other name to the domain. Backups carry the list (a name taken meanwhile is skipped on restore); removing the domain removes it.
 - **Access log mode** (`domains.access_log_query`; `metrial domain set <domain> --access-log-query full|strip|off`, `PATCH /api/domains/:id` `{access_log_query}`, MCP `domain_set`, UI Access log in the SSL panel; `domain show` lists it; action `domain.update` records `access_log_query`): what the site's nginx access log keeps of the request URI. `full` (default) is nginx's `combined` format; `strip` names the server-wide `metrial_noquery` format (path without query string); `off` writes no access log, which also empties the site's traffic statistics. Details in [observability.md](observability.md#query-strings-in-access-logs). Backups carry the mode.
 - DNS: each domain lists the `A`/`AAAA` records to set (`METRIAL_PUBLIC_IPV4`/`METRIAL_PUBLIC_IPV6`); `GET /api/domains/:id/dns` resolves the names now and compares (`ok`, `partial`, `mismatch`, `missing`, `cloudflare` when every name resolves only to Cloudflare, `unconfigured` without public IPs).
 - Cloudflare: the visitor IP is restored server-wide (`conf.d/metrial-realip.conf`: nginx believes `CF-Connecting-IP` only from Cloudflare's validated ranges, refreshed daily), and Let's Encrypt for a domain behind Cloudflare runs a reachability probe first that explains "Always Use HTTPS", redirect rules, Full (strict) and WAF failures. See [cloudflare.md](cloudflare.md) (`metrial cloudflare ...`, `metrial ssl probe <domain>`).
@@ -380,8 +380,8 @@ A subscription has its main domain plus additional **domains**, **subdomains** (
 
 | Request | Effect |
 |---|---|
-| `GET /api/subscriptions/:id/domains` | Domains with certificate, absolute docroot and DNS records to set. |
-| `POST /api/subscriptions/:id/domains` | `{name, kind?, docroot?, www?, redirect_url?, redirect_code?, redirect_keep_path?}`; `201`. `409` for duplicates or the plan limit. |
+| `GET /api/projects/:id/domains` | Domains with certificate, absolute docroot and DNS records to set. |
+| `POST /api/projects/:id/domains` | `{name, kind?, docroot?, www?, redirect_url?, redirect_code?, redirect_keep_path?}`; `201`. `409` for duplicates or the plan limit. |
 | `GET /api/domains/:id`, `DELETE /api/domains/:id` | One domain; delete with `{"confirm": "<name>"}` (not the main domain). |
 | `GET /api/domains/:id/dns` | Live DNS check. |
 | `POST /api/domains/:id/ssl/letsencrypt` | Issue (or renew) a Let's Encrypt certificate; ACME errors answer `400` with the reason. Behind Cloudflare a failed reachability probe answers `400` before Let's Encrypt is asked. |
@@ -394,7 +394,7 @@ A subscription has its main domain plus additional **domains**, **subdomains** (
 | `GET/POST /api/mail/sources`, `GET/PUT/DELETE /api/mail/sources/:id`, `POST /api/mail/sources/:id/test` | Old mail servers (admin); passwords are stored encrypted and never returned. |
 | `GET/POST /api/mail/remote-domains`, `GET/PUT/DELETE /api/mail/remote-domains/:id`, `POST /api/mail/remote-domains/:id/{cutover,rollback}` | Domains whose mail is still on an old server (`{name, source}`); cutover runs in the background; rollback and delete take `{"confirm": "<domain>"}`. |
 | `GET/POST /api/import/sources`, `DELETE /api/import/sources/:id`, `POST /api/import/sources/:id/test` | Import sources (admin only): `{host, port?, username?, jump?, name?, private_key?}`; answers the source with its `public_key` and `reachable`. See [import.md](import.md). |
-| `GET /api/import/sources/:id/discovery`, `POST /api/import/sources/:id/discover` | The source's subscriptions (cached / asked now). |
+| `GET /api/import/sources/:id/discovery`, `POST /api/import/sources/:id/discover` | The source's projects (cached / asked now). |
 | `POST /api/import/sources/:id/plan`, `POST /api/import/sources/:id/runs` | Plan one `{key, options?}` (answers a `digest`); start runs `{keys, options?, approved: {key: digest}}` (answers `[{key, run, error, plan_changed}]`; a key without a digest is not started). |
 | `GET /api/import/runs[?source_id=]`, `GET /api/import/runs/:id`, `POST /api/import/runs/:id/cancel`, `POST /api/import/runs/:id/resume` | Runs with steps, logs and the cutover checklist. |
 | `PUT /api/domains/:id/ssl` | Upload `{private_key, certificate}` (PEM). |
@@ -482,11 +482,11 @@ their existing image. Git build env changes apply on the next deployment.
 value, and keys omitted from the file are removed. The existing `--secret KEY,KEY` flag marks
 the values supplied in the file.
 
-Everything the panel runs as a subscription's user lives in its systemd slice `metrial-<user>.slice`, capped by the plan's `cpu_percent` (of one core), `memory_mb` and `tasks_max` (0 = unlimited; defaults 100 / 1024 / 512). Units are sandboxed (read-only system, writable home only, private `/tmp`, other homes hidden). Suspend stops every app and disables every timer; resume (also by extending an expired term) brings back what was enabled/running; removing the subscription removes all units and the slice before the user is deleted.
+Everything the panel runs as a project's user lives in its systemd slice `metrial-<user>.slice`, capped by the plan's `cpu_percent` (of one core), `memory_mb` and `tasks_max` (0 = unlimited; defaults 100 / 1024 / 512). Units are sandboxed (read-only system, writable home only, private `/tmp`, other homes hidden). Suspend stops every app and disables every timer; resume (also by extending an expired term) brings back what was enabled/running; removing the project removes all units and the slice before the user is deleted.
 
 - **Cron jobs** (`cron_jobs`): 5-field expression or `@hourly`/`@daily`/`@weekly`/`@monthly`/`@yearly` (server time), shell command (`/bin/sh -c` in the home), timeout (1-86400 s), enabled. Each job is `metrial-cron-<user>-<id>.timer` + `.service`. Runs (start, duration, exit code, result, output tail) are read from journald; empty without systemd.
-- **Runtimes** (`site_runtimes`, per domain except redirects): `static` (files, `.php` forbidden), `php` (the subscription's pool; the default when PHP is on) or `node`: a command (default `npm start`) in a working directory relative to the home, as `metrial-app-<domain>.service` (restart on failure). It gets a unique port from `METRIAL_APP_PORT_RANGE` (default `20000-29999`) as `$PORT` with `HOST=127.0.0.1`; nginx reverse-proxies to it with WebSocket upgrade headers, optionally serving existing files first (`static_fallback`). TLS, HTTP/3, force-HTTPS and the suspended page work as for any vhost. Environment variables go to a root-only `EnvironmentFile` (`METRIAL_SYSTEMD_ENV_DIR`); secret values are never returned or logged and are stored encrypted (see [Secrets at rest](development.md#secrets-at-rest)). A successful git deployment or rollback of the site restarts its running node app (with its extra processes) with `restart_on_deploy` (logged as `app.restart` by `system`).
-- **Extra processes** (`site_processes`, node sites only, at most 10 per site): a named process (`[a-z0-9-]`, e.g. `web`, `api`, `worker`) with its own command and working directory runs as `metrial-app-<domain>-<name>.service`: same user, slice, sandbox and restart-on-failure as the site's app, with the site's environment plus the process's own variables (which override). With an own port it gets `$PORT`; without one (a worker) it gets no `PORT`. A process runs only while the site's app runs: stopping the site stops them, starting/restarting the site (and a deployment that restarts it) restarts the ones not stopped by hand; suspend/resume and subscription removal treat them like the app. The plan's CPU, memory and task limits (the slice) cover the site and all its processes together. A domain whose last label could itself read as `<tld>-<process name>` (`a.test-api`) gets `metrial-app-<domain>_.service` (and `<domain>_<name>` for its processes), so that two sites never share a unit; a unit an older version wrote under the plain name moves at the site's next apply.
+- **Runtimes** (`site_runtimes`, per domain except redirects): `static` (files, `.php` forbidden), `php` (the project's pool; the default when PHP is on) or `node`: a command (default `npm start`) in a working directory relative to the home, as `metrial-app-<domain>.service` (restart on failure). It gets a unique port from `METRIAL_APP_PORT_RANGE` (default `20000-29999`) as `$PORT` with `HOST=127.0.0.1`; nginx reverse-proxies to it with WebSocket upgrade headers, optionally serving existing files first (`static_fallback`). TLS, HTTP/3, force-HTTPS and the suspended page work as for any vhost. Environment variables go to a root-only `EnvironmentFile` (`METRIAL_SYSTEMD_ENV_DIR`); secret values are never returned or logged and are stored encrypted (see [Secrets at rest](development.md#secrets-at-rest)). A successful git deployment or rollback of the site restarts its running node app (with its extra processes) with `restart_on_deploy` (logged as `app.restart` by `system`).
+- **Extra processes** (`site_processes`, node sites only, at most 10 per site): a named process (`[a-z0-9-]`, e.g. `web`, `api`, `worker`) with its own command and working directory runs as `metrial-app-<domain>-<name>.service`: same user, slice, sandbox and restart-on-failure as the site's app, with the site's environment plus the process's own variables (which override). With an own port it gets `$PORT`; without one (a worker) it gets no `PORT`. A process runs only while the site's app runs: stopping the site stops them, starting/restarting the site (and a deployment that restarts it) restarts the ones not stopped by hand; suspend/resume and project removal treat them like the app. The plan's CPU, memory and task limits (the slice) cover the site and all its processes together. A domain whose last label could itself read as `<tld>-<process name>` (`a.test-api`) gets `metrial-app-<domain>_.service` (and `<domain>_<name>` for its processes), so that two sites never share a unit; a unit an older version wrote under the plain name moves at the site's next apply.
 - **Per-site memory limit** (node, `site_runtimes.memory_mb`; `app set <domain> --memory-mb 512`, `0` clears; 16-1048576 MiB, same as the container's): written as `MemoryMax=<n>M` on `metrial-app-<domain>.service` and, the same value for each, on every extra process unit `metrial-app-<domain>-<name>.service` (no per-site sub-slice: a site with N running processes may use up to N times the limit, bounded by the slice). Changing it rewrites the units and restarts a running app and its processes like any other runtime change; `app show` prints it and the action log records `memory_mb`. On a container site the same flag sets the container's own limit (`container.memory_mb`, which wins if both are given in the API); the node value is kept while another runtime is chosen. Backups carry it in the runtime row.
 - **Path routes** (`site_routes`): a process with its own port can take path prefixes of the site (`/api/`, `/socket.io/`; letters, digits, `.`, `_`, `~`, `-`; not `/.well-known/`, at most 20). nginx proxies `location <path>` to the process (WebSocket headers as for the app), optionally stripping the prefix (`/api/users` -> `/users`); everything else still goes to the site's app. Example (one hostname, web + api):
 
@@ -495,18 +495,18 @@ Everything the panel runs as a subscription's user lives in its systemd slice `m
   metrial app process set app.example.com api --command "node api/server.js" --port on --routes /api/
   metrial app process set shop.example.com sim --command "node sim.js" --env-file sim.env
   ```
-- **Container runtime** (`container`, needs `install.sh --containers`; off and refused otherwise): a rootless Podman container run as the subscription user, in its slice, never rootful and never through a Docker socket. Source `build` runs `podman build` on a Dockerfile in the site's files (`context` relative to the home, default empty = the site's document root, where per-site git deploy puts the live release, so set the site's publish directory to the folder with the Dockerfile; `dockerfile` relative to it; the site's variables are passed as build args) or source `image` pulls a registry reference (normalized to `docker.io/library/nginx:alpine` form; transports such as `docker://`, local or IP registries and anything option-like are refused). The container listens on `container_port` (default 3000, also passed as `$PORT`); Podman publishes it on the site's pooled port on 127.0.0.1 and nginx proxies to it exactly as for node (WebSocket, TLS, suspended page). `volumes` mount folders of the home (`name`, `path` relative to the home, default `volumes/<name>`, `target` in the container; no symlinks on the way), so backups include them; image storage lives outside the home in `METRIAL_CONTAINERS_DIR/<user>`. Root inside the container is the subscription user outside, so files the container writes as root belong to that user; other container uids map to the user's subordinate id range. Variables (plain and secret, plus the subscription's shared variables) are as for node; `memory_mb` adds a per-site `MemoryMax` on top of the plan's slice. `cap_add`, `devices` and `unmask` (`/proc`/`/sys` unmasked) go beyond Podman's defaults within the subscription's container tier ([container-tiers.md](container-tiers.md)); `SYS_ADMIN`, `/dev/fuse` or `unmask` also switch the container to metrial's extended seccomp profile. Three units: `metrial-podman-<user>.service` holds the user's rootless namespace, `metrial-build-<domain>.service` builds or pulls (the old container keeps serving meanwhile), `metrial-app-<domain>.service` runs `podman run` in the foreground (restart on failure, logs in its journal). Saving, start, restart and a deployment or rollback of the site with `restart_on_deploy` rebuild (layers are cached) and restart; a failed build answers `409` with the build log's tail and keeps the running container. Removing the subscription removes the user's Podman and image storage.
-- **Compose stacks** (`compose_stacks`, `compose_routes`, needs `install.sh --containers`): a compose file run as the subscription user with rootless Podman, on the container runtime's machinery (holder unit, per-user storage, slice, subordinate ids). Source: pasted YAML (stored; its project folder is `stacks/<name>` of the home) or a file in the live release of one of the subscription's git-deployed sites (`--site <domain> --path compose.yaml`; relative paths start at the file's folder; a deployment or rollback of that site rebuilds and restarts the running stack, `redeploy_on_deploy`, logged as `stack.rebuild` by `system`). Variables (plain/secret, encrypted like app variables, over the subscription's shared ones) feed `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:?error}`, `${VAR:+alt}` and `$$`; an unset variable becomes empty with a warning, as in Compose. One stack = one **pod** `metrial-stack-<id>` (unit `metrial-stack-<id>.service`, oneshot: its infra process and network helper live there, so stopping a service never takes the others' network down) + one unit per service `metrial-stack-<id>.<service>.service` (`podman run --pod ... --cgroups=disabled` in the foreground: slice limits, `MemoryMax` from `mem_limit`, journal, restart policy) + `metrial-stackbuild-<id>.service` (builds with cached layers, pulls missing images) and `metrial-stackpull-<id>.service` (pulls again). Services share the pod's network: each reaches the others by service name or alias (`/etc/hosts` -> 127.0.0.1) or `localhost`, so two services cannot listen on the same port; `network_mode: service:<name>` is accepted (it is the same network). `ports` are not published; `stack expose <stack> <domain> --service <s> --port <p>` routes a domain of the subscription (not running a node/container app) to the port: the pod publishes it on a pooled port on 127.0.0.1 and nginx proxies as for apps (the pod is recreated, so a running stack restarts). `depends_on` orders the units (`After=`/`Wants=`); `condition: service_healthy` waits (`ExecStartPre`) until `podman healthcheck run` of the dependency passes (interval, retries, start_period from its `healthcheck`; Podman's own health timer needs user systemd and stays off). Named volumes are folders `stacks/<name>/volumes/<volume>` of the home (shared between services, backed up, kept when the stack is removed); bind mounts and `env_file` only inside the home (relative to the compose file, or an absolute path inside the home; checked by the path guard, no symlinks). Supported keys: `image`, `build` (`context`, `dockerfile`, `args`, `target`; an `image:` name given with a build is reused by services naming the same image), `command`, `entrypoint`, `environment`, `env_file`, `volumes`, `tmpfs`, `depends_on`, `healthcheck`, `restart`, `ports`/`expose` (route candidates), `network_mode: service:`, `networks` (aliases), `links`, `extra_hosts`, `hostname`, `user`, `working_dir`, `mem_limit`, `cpus`, `pids_limit`, `deploy.resources.limits`, `cap_add` (allowlist: AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_ADMIN, NET_BIND_SERVICE, NET_RAW, SETFCAP, SETGID, SETPCAP, SETUID; the container runs in the user's namespace, so NET_ADMIN only reaches the pod's own network), `cap_drop`, `security_opt: no-new-privileges`, `init`, `read_only`, `stop_signal`, `stop_grace_period`, `profiles` (such services are not started). With the subscription's **container tier** ([container-tiers.md](container-tiers.md)) `extended`: `devices` `/dev/net/tun` and `/dev/fuse`, `cap_add` SYS_ADMIN/SYS_CHROOT/SYS_PTRACE, `security_opt` `seccomp=<profile>` (replaced by metrial's extended profile: nested user namespaces, mounts in them, keyrings), `apparmor=<profile>` (ignored rootless), `systempaths=unconfined`, `label=disable`, and `ulimits` within the plan; still rootless as the user. `trusted` (platform-owned subscriptions, admin-set, server opt-in `METRIAL_CONTAINERS_TRUSTED=1`): any capability and device, `privileged`, `seccomp=unconfined`, and `x-metrial: {rootful: true}` for rootful Podman. Each service needs the lowest tier that covers what it asks for; above the subscription's tier the key is refused naming the tier. An empty named volume is filled from the image (content and owner at the target) before the first start, as in Compose. Ignored with a warning: `container_name`, `labels`, `logging`, `pull_policy`, external networks, network driver/IPAM settings. Refused with the key named: `network_mode: host`, `pid`/`ipc`/`userns_mode`, `sysctls`, `device_cgroup_rules`, `gpus`, external volumes and volume drivers, anonymous volumes, top-level `secrets`/`configs`/`include`, unknown keys. `stack check` shows what a file would run without saving. A suspended subscription's stacks stop; resume restarts those that are up; removing the subscription removes every stack unit before the user's Podman storage.
+- **Container runtime** (`container`, needs `install.sh --containers`; off and refused otherwise): a rootless Podman container run as the project user, in its slice, never rootful and never through a Docker socket. Source `build` runs `podman build` on a Dockerfile in the site's files (`context` relative to the home, default empty = the site's document root, where per-site git deploy puts the live release, so set the site's publish directory to the folder with the Dockerfile; `dockerfile` relative to it; the site's variables are passed as build args) or source `image` pulls a registry reference (normalized to `docker.io/library/nginx:alpine` form; transports such as `docker://`, local or IP registries and anything option-like are refused). The container listens on `container_port` (default 3000, also passed as `$PORT`); Podman publishes it on the site's pooled port on 127.0.0.1 and nginx proxies to it exactly as for node (WebSocket, TLS, suspended page). `volumes` mount folders of the home (`name`, `path` relative to the home, default `volumes/<name>`, `target` in the container; no symlinks on the way), so backups include them; image storage lives outside the home in `METRIAL_CONTAINERS_DIR/<user>`. Root inside the container is the project user outside, so files the container writes as root belong to that user; other container uids map to the user's subordinate id range. Variables (plain and secret, plus the project's shared variables) are as for node; `memory_mb` adds a per-site `MemoryMax` on top of the plan's slice. `cap_add`, `devices` and `unmask` (`/proc`/`/sys` unmasked) go beyond Podman's defaults within the project's container tier ([container-tiers.md](container-tiers.md)); `SYS_ADMIN`, `/dev/fuse` or `unmask` also switch the container to metrial's extended seccomp profile. Three units: `metrial-podman-<user>.service` holds the user's rootless namespace, `metrial-build-<domain>.service` builds or pulls (the old container keeps serving meanwhile), `metrial-app-<domain>.service` runs `podman run` in the foreground (restart on failure, logs in its journal). Saving, start, restart and a deployment or rollback of the site with `restart_on_deploy` rebuild (layers are cached) and restart; a failed build answers `409` with the build log's tail and keeps the running container. Removing the project removes the user's Podman and image storage.
+- **Compose stacks** (`compose_stacks`, `compose_routes`, needs `install.sh --containers`): a compose file run as the project user with rootless Podman, on the container runtime's machinery (holder unit, per-user storage, slice, subordinate ids). Source: pasted YAML (stored; its project folder is `stacks/<name>` of the home) or a file in the live release of one of the project's git-deployed sites (`--site <domain> --path compose.yaml`; relative paths start at the file's folder; a deployment or rollback of that site rebuilds and restarts the running stack, `redeploy_on_deploy`, logged as `stack.rebuild` by `system`). Variables (plain/secret, encrypted like app variables, over the project's shared ones) feed `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:?error}`, `${VAR:+alt}` and `$$`; an unset variable becomes empty with a warning, as in Compose. One stack = one **pod** `metrial-stack-<id>` (unit `metrial-stack-<id>.service`, oneshot: its infra process and network helper live there, so stopping a service never takes the others' network down) + one unit per service `metrial-stack-<id>.<service>.service` (`podman run --pod ... --cgroups=disabled` in the foreground: slice limits, `MemoryMax` from `mem_limit`, journal, restart policy) + `metrial-stackbuild-<id>.service` (builds with cached layers, pulls missing images) and `metrial-stackpull-<id>.service` (pulls again). Services share the pod's network: each reaches the others by service name or alias (`/etc/hosts` -> 127.0.0.1) or `localhost`, so two services cannot listen on the same port; `network_mode: service:<name>` is accepted (it is the same network). `ports` are not published; `stack expose <stack> <domain> --service <s> --port <p>` routes a domain of the project (not running a node/container app) to the port: the pod publishes it on a pooled port on 127.0.0.1 and nginx proxies as for apps (the pod is recreated, so a running stack restarts). `depends_on` orders the units (`After=`/`Wants=`); `condition: service_healthy` waits (`ExecStartPre`) until `podman healthcheck run` of the dependency passes (interval, retries, start_period from its `healthcheck`; Podman's own health timer needs user systemd and stays off). Named volumes are folders `stacks/<name>/volumes/<volume>` of the home (shared between services, backed up, kept when the stack is removed); bind mounts and `env_file` only inside the home (relative to the compose file, or an absolute path inside the home; checked by the path guard, no symlinks). Supported keys: `image`, `build` (`context`, `dockerfile`, `args`, `target`; an `image:` name given with a build is reused by services naming the same image), `command`, `entrypoint`, `environment`, `env_file`, `volumes`, `tmpfs`, `depends_on`, `healthcheck`, `restart`, `ports`/`expose` (route candidates), `network_mode: service:`, `networks` (aliases), `links`, `extra_hosts`, `hostname`, `user`, `working_dir`, `mem_limit`, `cpus`, `pids_limit`, `deploy.resources.limits`, `cap_add` (allowlist: AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_ADMIN, NET_BIND_SERVICE, NET_RAW, SETFCAP, SETGID, SETPCAP, SETUID; the container runs in the user's namespace, so NET_ADMIN only reaches the pod's own network), `cap_drop`, `security_opt: no-new-privileges`, `init`, `read_only`, `stop_signal`, `stop_grace_period`, `profiles` (such services are not started). With the project's **container tier** ([container-tiers.md](container-tiers.md)) `extended`: `devices` `/dev/net/tun` and `/dev/fuse`, `cap_add` SYS_ADMIN/SYS_CHROOT/SYS_PTRACE, `security_opt` `seccomp=<profile>` (replaced by metrial's extended profile: nested user namespaces, mounts in them, keyrings), `apparmor=<profile>` (ignored rootless), `systempaths=unconfined`, `label=disable`, and `ulimits` within the plan; still rootless as the user. `trusted` (platform-owned projects, admin-set, server opt-in `METRIAL_CONTAINERS_TRUSTED=1`): any capability and device, `privileged`, `seccomp=unconfined`, and `x-metrial: {rootful: true}` for rootful Podman. Each service needs the lowest tier that covers what it asks for; above the project's tier the key is refused naming the tier. An empty named volume is filled from the image (content and owner at the target) before the first start, as in Compose. Ignored with a warning: `container_name`, `labels`, `logging`, `pull_policy`, external networks, network driver/IPAM settings. Refused with the key named: `network_mode: host`, `pid`/`ipc`/`userns_mode`, `sysctls`, `device_cgroup_rules`, `gpus`, external volumes and volume drivers, anonymous volumes, top-level `secrets`/`configs`/`include`, unknown keys. `stack check` shows what a file would run without saving. A suspended project's stacks stop; resume restarts those that are up; removing the project removes every stack unit before the user's Podman storage.
 - **Serving options** (same row, changed with `app set`; for static, PHP and node with `static_fallback`): `url_mode` `files` (default: `$uri $uri/`, then 404 / `index.php` / the app), `clean_urls` (also `$uri.html`) or `spa` (unknown paths serve `/index.html`; static runtime only); `asset_cache` `off` or `sensible` (images and fonts `expires 1y`, CSS/JS `7d`; regex locations placed after the dotfile/PHP/protection rules, a missing asset stays 404); `headers` `[{name, value}]` (max 20) added to every response with `always`, at server level and repeated in every location (nginx drops inherited `add_header` in a location that sets its own). Names from an allowlist: `Content-Security-Policy(-Report-Only)`, `Cross-Origin-Embedder|Opener|Resource-Policy`, `Origin-Agent-Cluster`, `Permissions-Policy`, `Referrer-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `X-Permitted-Cross-Domain-Policies`, `X-Robots-Tag`; a custom header replaces metrial's own line of the same name (HSTS toggle, protection headers). Values: printable ASCII, no `\`, `$`, `{`, `}`; quotes are escaped inside the quoted nginx string. The suspended page is unaffected. The action log records the header names, not the values.
 
 | Request | Effect |
 |---|---|
-| `GET /api/subscriptions/:id/cron`, `POST` | Jobs with `description` and `last_run` / `{schedule, command, timeout_secs?, enabled?}` -> `201` |
+| `GET /api/projects/:id/cron`, `POST` | Jobs with `description` and `last_run` / `{schedule, command, timeout_secs?, enabled?}` -> `201` |
 | `GET /api/cron/:id`, `PATCH`, `DELETE` | One job / change any field / delete it and its units |
 | `POST /api/cron/:id/enable`, `/disable`, `/run` | Timer on/off; start now (`409` while suspended) |
 | `GET /api/cron/:id/runs?limit=` | Latest runs, newest first (max 50) |
 | `GET /api/cron/preview?schedule=` | `{schedule, description, on_calendar}` or `400` |
-| `GET /api/subscriptions/:id/apps` | Runtime of every domain with live status (`state`, `pid`, `memory_bytes`, `uptime_secs`, `restarts`) |
+| `GET /api/projects/:id/apps` | Runtime of every domain with live status (`state`, `pid`, `memory_bytes`, `uptime_secs`, `restarts`) |
 | `GET /api/domains/:id/app`, `PUT` | One runtime (with `containers_available` and `container`) / `{runtime?, command?, workdir?, env?: [{key, value, secret}], static_fallback?, restart_on_deploy?, memory_mb?, url_mode?, headers?: [{name, value}], asset_cache?, container?: {source?, image?, context?, dockerfile?, container_port?, volumes?: [{name, path?, target}], memory_mb?}}` (a secret with `value: null` keeps its stored value; `headers` replaces all; `memory_mb: null` clears, for node or container) |
 | `GET /api/domains/:id/app/env`, `PUT`, `DELETE` | List owned variables / upsert `{env: [{key, value, secret?}]}` / remove `{keys: ["KEY"]}`. Select a scope with `?process=worker` or `?build=true`. Each returns `[{key, value, secret}]` with secret values masked. |
 | `POST /api/domains/:id/app/start`, `/stop`, `/restart` | Control the app; stop persists across resume and reboots |
@@ -515,8 +515,8 @@ Everything the panel runs as a subscription's user lives in its systemd slice `m
 | `DELETE /api/domains/:id/app/processes/:name` | Stop it, remove its unit and routes |
 | `POST /api/domains/:id/app/processes/:name/start`, `/stop`, `/restart` | Control one process (`409` to start while the site's app is stopped) |
 | `GET /api/domains/:id/app/processes/:name/logs?lines=` | Journal tail of the process |
-| `GET /api/subscriptions/:id/stacks`, `POST` | Stacks with services (`status`), routes, warnings / `{name, yaml? \| domain_id? + file?, env?, start?, redeploy_on_deploy?}` (builds and starts; a failed build answers `409` with the log tail, the stack stays) |
-| `POST /api/subscriptions/:id/stacks/check` | `{name?, yaml? \| domain_id? + file?, env?}` -> `{services, warnings}` or `400` naming the refused key; nothing saved |
+| `GET /api/projects/:id/stacks`, `POST` | Stacks with services (`status`), routes, warnings / `{name, yaml? \| domain_id? + file?, env?, start?, redeploy_on_deploy?}` (builds and starts; a failed build answers `409` with the log tail, the stack stays) |
+| `POST /api/projects/:id/stacks/check` | `{name?, yaml? \| domain_id? + file?, env?}` -> `{services, warnings}` or `400` naming the refused key; nothing saved |
 | `GET /api/stacks/:id`, `PUT`, `DELETE` | One stack / `{yaml?, domain_id?, file?, env?, redeploy_on_deploy?}` (a running stack is rebuilt) / `{confirm: "<name>"}` (units and routes go; `stacks/<name>` stays) |
 | `POST /api/stacks/:id/up`, `/down`, `/restart`, `/pull`, `/rebuild` | Start (build missing) / stop (persists) / restart / pull again + restart / build + restart |
 | `POST /api/stacks/:id/routes`, `DELETE /api/stacks/:id/routes/:domain_id[?path=/api/]` | `{domain_id, service, port, path?, strip_prefix?}` route a domain (`/`, default) or a path prefix of it (`/api/`, needs the `/` route) to a service port; routes to the same container port share a host port / remove every route of the domain or one path |
@@ -533,14 +533,14 @@ Everything the panel runs as a subscription's user lives in its systemd slice `m
 | `METRIAL_CONTAINERS_TRUSTED` | off | `1` with `install.sh --trusted-containers`: the `trusted` container tier is allowed ([container-tiers.md](container-tiers.md)) |
 | `METRIAL_PODMAN` | `/usr/bin/podman` | |
 
-MCP: `cron_list`, `cron_show`, `cron_add`, `cron_update`, `cron_enable`, `cron_disable`, `cron_run`, `cron_runs`, `cron_remove` (confirm), `cron_preview`, `app_list`, `app_show`, `app_set`, `app_start`, `app_stop`, `app_restart`, `app_logs`, `app_process_set`, `app_process_start`, `app_process_stop`, `app_process_restart`, `app_process_logs`, `app_process_remove` (confirm), `stack_list`, `stack_show`, `stack_check`, `stack_logs`, `stack_create`, `stack_update`, `stack_up`, `stack_down`, `stack_restart`, `stack_pull`, `stack_rebuild`, `stack_expose`, `stack_unexpose`, `stack_remove` (confirm), `subscription_container_tier`. Actions: `cron.create|update|enable|disable|run|remove`, `app.set|start|stop|restart`, `app.process_set|process_remove|process_start|process_stop|process_restart`, `stack.create|update|up|down|restart|pull|rebuild|expose|unexpose|remove`, `subscription.container_tier`. Integration tests against a real systemd: `docker build -t mt-cronrt-systemd tests/docker/systemd && METRIAL_TEST_SYSTEMD_IMAGE=mt-cronrt-systemd cargo test docker_tests`.
+MCP: `cron_list`, `cron_show`, `cron_add`, `cron_update`, `cron_enable`, `cron_disable`, `cron_run`, `cron_runs`, `cron_remove` (confirm), `cron_preview`, `app_list`, `app_show`, `app_set`, `app_start`, `app_stop`, `app_restart`, `app_logs`, `app_process_set`, `app_process_start`, `app_process_stop`, `app_process_restart`, `app_process_logs`, `app_process_remove` (confirm), `stack_list`, `stack_show`, `stack_check`, `stack_logs`, `stack_create`, `stack_update`, `stack_up`, `stack_down`, `stack_restart`, `stack_pull`, `stack_rebuild`, `stack_expose`, `stack_unexpose`, `stack_remove` (confirm), `project_container_tier`. Actions: `cron.create|update|enable|disable|run|remove`, `app.set|start|stop|restart`, `app.process_set|process_remove|process_start|process_stop|process_restart`, `stack.create|update|up|down|restart|pull|rebuild|expose|unexpose|remove`, `subscription.container_tier`. Integration tests against a real systemd: `docker build -t mt-cronrt-systemd tests/docker/systemd && METRIAL_TEST_SYSTEMD_IMAGE=mt-cronrt-systemd cargo test docker_tests`.
 
 The per-key MCP tools are `app_env_list`, `app_env_set` and `app_env_unset`. Edits log variable
 names under `app.env_set` / `app.env_unset` or `git.build_env_set` / `git.build_env_unset`.
 
 ## Hosting
 
-Each subscription is one Linux user (`m<subscription id>`, stored as `sys_user`) that owns its site. Static files are always served; PHP is an optional per-subscription handler (`php_enabled`; version and settings per subscription, see [PHP](#php), defaulting to the plan's `php_version`). Opening a subscription creates `<vhosts>/<domain>/{httpdocs,logs}` with a placeholder `index.html`, writes `<nginx-sites>/<domain>.conf` and, with PHP on, a dedicated PHP-FPM pool `metrial-<domain>` listening on `/run/php/metrial-<domain>-<version>.sock` (versioned, so a version switch can run both pools side by side). The subscription row is only committed when this succeeds; on failure the user, pool file, nginx config and new folders created by that call are removed again. Without PHP, `.php` requests answer 403 (source is never served).
+Each project is one Linux user (`m<project id>`, stored as `sys_user`) that owns its site. Static files are always served; PHP is an optional per-project handler (`php_enabled`; version and settings per project, see [PHP](#php), defaulting to the plan's `php_version`). Opening a project creates `<vhosts>/<domain>/{httpdocs,logs}` with a placeholder `index.html`, writes `<nginx-sites>/<domain>.conf` and, with PHP on, a dedicated PHP-FPM pool `metrial-<domain>` listening on `/run/php/metrial-<domain>-<version>.sock` (versioned, so a version switch can run both pools side by side). The project row is only committed when this succeeds; on failure the user, pool file, nginx config and new folders created by that call are removed again. Without PHP, `.php` requests answer 403 (source is never served).
 
 | Env | Dev default | Server |
 |---|---|---|
@@ -559,14 +559,14 @@ Provision a site without the database (same code path as the API):
 metrial site provision example.com --user m42 [--php 8.3 | --no-php]   # default: no PHP
 ```
 
-### Subscription API
+### Project API
 
 | Request | Effect |
 |---|---|
-| `GET /api/subscriptions/:id` | The subscription plus `plan` (limits and `php_version`) and `docroot` (as configured). `404` when missing. |
-| `POST /api/subscriptions/:id/suspend` | Replaces the nginx config with a suspended server block (same `server_name`, `503` with a built-in "This site is temporarily unavailable" page, no docroot, no PHP) and removes the PHP pool. The system user and files stay. Idempotent: suspending a suspended subscription answers `200` without changes. |
-| `POST /api/subscriptions/:id/resume` | Renders the normal nginx config and PHP pool again from the DB state (PHP on/off, plan version). Idempotent. If it fails, the pool it wrote is removed and the suspended config stays. |
-| `DELETE /api/subscriptions/:id` | Body `{"confirm": "<domain>"}` must equal the domain (`400` otherwise). Removes the nginx config (test + reload), the PHP pool (+ reload), then in system mode the Linux user (`userdel`, retried briefly while pool workers exit) and finally `<vhosts>/<domain>` recursively (also in dev mode). Answers `204`. |
+| `GET /api/projects/:id` | The project plus `plan` (limits and `php_version`) and `docroot` (as configured). `404` when missing. |
+| `POST /api/projects/:id/suspend` | Replaces the nginx config with a suspended server block (same `server_name`, `503` with a built-in "This site is temporarily unavailable" page, no docroot, no PHP) and removes the PHP pool. The system user and files stay. Idempotent: suspending a suspended project answers `200` without changes. |
+| `POST /api/projects/:id/resume` | Renders the normal nginx config and PHP pool again from the DB state (PHP on/off, plan version). Idempotent. If it fails, the pool it wrote is removed and the suspended config stays. |
+| `DELETE /api/projects/:id` | Body `{"confirm": "<domain>"}` must equal the domain (`400` otherwise). Removes the nginx config (test + reload), the PHP pool (+ reload), then in system mode the Linux user (`userdel`, retried briefly while pool workers exit) and finally `<vhosts>/<domain>` recursively (also in dev mode). Answers `204`. |
 
 `status` and the row are only written/deleted in a transaction that commits after the hosting change succeeded. Teardown is idempotent: pieces that are already gone are fine, so a failed delete can be retried. Before the recursive delete, the folder is canonicalized and must be a direct child of the canonical vhosts root whose name equals the validated domain; symlinks, `..` and look-alikes are refused (nothing is removed, not even the nginx config). PHP pools are found on disk by name, so they are removed even after the plan's PHP version changed.
 
@@ -580,9 +580,9 @@ metrial site remove example.com --user m42
 
 ## Files
 
-A file manager over the subscription home (`<vhosts>/<domain>`: `httpdocs`, `logs`, ...). Every operation goes through the engine in `src/hosting/files` (see its README): paths are confined to the home with cap-std, links and special files are refused, and in system mode each call runs on a thread that switched to the subscription's Linux user. Paths are relative to the home (`httpdocs/index.html`, a leading `/` is ignored, `..` is refused). Writes are logged as `file.<verb>` (`upload`, `write`, `create`, `mkdir`, `move`, `copy`, `delete`, `chmod`, `zip`, `extract`) with paths and sizes, never file contents. Downloaded and created ZIPs keep each entry's modification time (UTC). Operations that add bytes (upload, save, copy, zip, extract) are capped by what the plan's `disk_mb` still allows (`0` = no limit).
+A file manager over the project home (`<vhosts>/<domain>`: `httpdocs`, `logs`, ...). Every operation goes through the engine in `src/hosting/files` (see its README): paths are confined to the home with cap-std, links and special files are refused, and in system mode each call runs on a thread that switched to the project's Linux user. Paths are relative to the home (`httpdocs/index.html`, a leading `/` is ignored, `..` is refused). Writes are logged as `file.<verb>` (`upload`, `write`, `create`, `mkdir`, `move`, `copy`, `delete`, `chmod`, `zip`, `extract`) with paths and sizes, never file contents. Downloaded and created ZIPs keep each entry's modification time (UTC). Operations that add bytes (upload, save, copy, zip, extract) are capped by what the plan's `disk_mb` still allows (`0` = no limit).
 
-UI: **Files** on the subscription page opens `/subscriptions/:id/files?path=httpdocs`: breadcrumb, toolbar (upload, new file, new folder, archive, extract, download, delete, refresh), multi-select (checkbox, Shift/⌘-click, ⌘A, Delete key), row context menu, drag & drop uploads of files and whole folders (structure kept; missing folders are created by the upload; empty folders are skipped) with per-file progress, and a CodeMirror 6 editor in a side peek (`&edit=<path>`) or a full page (`/subscriptions/:id/files/edit?path=`), ⌘S/Ctrl+S saves, unsaved changes are guarded. CodeMirror and every language load lazily.
+UI: **Files** on the project page opens `/subscriptions/:id/files?path=httpdocs`: breadcrumb, toolbar (upload, new file, new folder, archive, extract, download, delete, refresh), multi-select (checkbox, Shift/⌘-click, ⌘A, Delete key), row context menu, drag & drop uploads of files and whole folders (structure kept; missing folders are created by the upload; empty folders are skipped) with per-file progress, and a CodeMirror 6 editor in a side peek (`&edit=<path>`) or a full page (`/subscriptions/:id/files/edit?path=`), ⌘S/Ctrl+S saves, unsaved changes are guarded. CodeMirror and every language load lazily.
 
 ```sh
 metrial files ls <sub> [path]                       # MODE SIZE MODIFIED NAME
@@ -600,7 +600,7 @@ metrial files du <sub>                              # used bytes vs. plan quota
 
 MCP tools: `files_ls`, `files_cat`, `files_put` (text content), `files_rm` (destructive, `confirm: true`), `files_mv`, `files_cp`, `files_mkdir`, `files_chmod`, `files_zip`, `files_unzip`, `files_du`.
 
-| Request (under `/api/subscriptions/:id/files`) | Effect |
+| Request (under `/api/projects/:id/files`) | Effect |
 |---|---|
 | `GET ?path=` | `{path, entries}`, folders first; entries have `name, kind, size, modified_unix, mode, symlink_target` |
 | `GET /stat?path=` | One entry |
@@ -617,7 +617,7 @@ MCP tools: `files_ls`, `files_cat`, `files_put` (text content), `files_rm` (dest
 | `PUT /uploads/:upload?offset=N` (raw body) | Appends a chunk at `offset` (= `received`); streamed to disk, 60 s idle timeout, 8 chunks at once panel-wide |
 | `GET /uploads/:upload`, `POST /uploads/:upload/finish`, `DELETE /uploads/:upload` | Resume point, publish atomically (replaces an existing file), cancel |
 
-Upload tokens are stored in `file_uploads`; unfinished uploads untouched for 24 h are cancelled when the subscription starts its next upload.
+Upload tokens are stored in `file_uploads`; unfinished uploads untouched for 24 h are cancelled when the project starts its next upload.
 
 | Env | Meaning |
 |---|---|
@@ -633,24 +633,24 @@ metrial git rollback <domain> [--to <deployment id>]   # default: the newest kep
 metrial git build <domain> [--command "npm ci && npm run build"] [--publish dist] [--env-file <file|->] [--secret-env-file <file|->]
 metrial git detect <domain>                # suggests build command + publish dir from the site's folder
 metrial git env <sub> [--env-file <file|->] [--secret-env-file <file|->]   # shared variables of all sites
-metrial deployment list <domain> | list --subscription <sub> | show <id>
+metrial deployment list <domain> | list --project <sub> | show <id>
 ```
 
 Per site (domain): every site deploys its own branch and **subdirectory** of a repository
-(monorepos), with its own build settings and **releases**. Every git/rsync/ssh-keygen command runs as the subscription's system user (system mode: `runuser -u <user> -- env -i ...`, so the panel's environment never reaches it; dev mode: as the panel's own user), without a shell, with `HOME=<base>`, `GIT_TERMINAL_PROMPT=0` and `GIT_ALLOW_PROTOCOL=https:ssh` (plus `file` only when allowed).
+(monorepos), with its own build settings and **releases**. Every git/rsync/ssh-keygen command runs as the project's system user (system mode: `runuser -u <user> -- env -i ...`, so the panel's environment never reaches it; dev mode: as the panel's own user), without a shell, with `HOME=<base>`, `GIT_TERMINAL_PROMPT=0` and `GIT_ALLOW_PROTOCOL=https:ssh` (plus `file` only when allowed).
 
-- **Sources**: a subscription's repository URL is a *git source* (`git_sources`) with one deploy key and one webhook. Several sites of the subscription with the same URL share them; another URL gets its own key (`<base>/.ssh/git-<id>`; the first key keeps the old name `id_ed25519`), because git hosts accept a deploy key on one repository only. Sites in different subscriptions using the same repository each have their own key and webhook.
+- **Sources**: a project's repository URL is a *git source* (`git_sources`) with one deploy key and one webhook. Several sites of the project with the same URL share them; another URL gets its own key (`<base>/.ssh/git-<id>`; the first key keeps the old name `id_ed25519`), because git hosts accept a deploy key on one repository only. Sites in different projects using the same repository each have their own key and webhook.
 - **Connect** (`PUT /api/domains/:id/git`, body `{url, branch?, subdir?, watch_paths?, auto_deploy?, keep_releases?}`; omitted optional fields keep their value; action `git.connect`): URL is `https://host/path`, `ssh://[user@]host/path` or `user@host:path` (no credentials in the URL, no whitespace, no leading `-`, no `ext::`); `file://` only in dev mode or with `METRIAL_GIT_ALLOW_FILE=1` (tests). The branch must be ref-safe (no leading `-`, no `..`), the subdirectory and watch paths are relative folders (no `..`, at most 20 watch paths), `keep_releases` 1–50 (default 5). The ed25519 key lives in `<base>/.ssh/` (dir `700`, key `600`, owned by the site user, known hosts in `<base>/.ssh/known_hosts`); the public key is shown to add as a read-only deploy key. Redirect domains cannot deploy.
 - **Deploy** (`POST /api/domains/:id/deployments`, answers `202` with the queued deployment; action `git.deploy`): the working copy is `<base>/.deploy/<site>/repo` (`git clone --branch <b> --single-branch`, later `remote set-url` + `fetch` + `reset --hard`); the build runs in `<repo>/<subdir>`; then `<subdir>/<publish_dir>` is copied with `rsync -rlt --checksum --safe-links --delete --exclude=.git` into a new release folder `<base>/.deploy/<site>/releases/<deployment id>` (unchanged files are hard links into the previous release, `--link-dest`). **Going live**: a hard-linked copy of the release is prepared next to the docroot (`.<docroot>.metrial-next`) and exchanged with the docroot in one `renameat2(RENAME_EXCHANGE)` (run as the site user through `metrial __swap-dirs`), so the docroot is never missing or half-written and stays a plain directory (no symlink in the served path); the previous content is removed. Releases beyond `keep_releases` are pruned (never the live one). Published files are `644`/`755`. A failed clone, build, missing subdirectory or publish folder never touches the live site. One deployment at a time per site, none while suspended (`409`). Deployments left `queued`/`running` by a restart are marked failed on startup. A node app of the site restarts after a deployment or rollback (`restart_on_deploy`), a container site is rebuilt from the live release first; a node app's working directory and a container's build context should be the site's docroot (the container default).
 - **Rollback** (`POST /api/deployments/:id/rollback`, CLI `git rollback <domain> [--to <id>]`, MCP `git_rollback`, action `git.rollback`): makes a kept release live again with the same exchange; recorded as a deployment of kind `rollback` (`release_of`). Deployments carry `kind`, `release_kept`, `live` and `can_rollback`.
-- `GET /api/domains/:id/git` (`null` without git; with `shared_with`, `last_deployment`, `live_deployment_id`), `GET /api/subscriptions/:id/git` (all sites with git), `GET /api/domains/:id/deployments` and `GET /api/subscriptions/:id/deployments` (latest 30, no log), `GET /api/deployments/:id` (with log), `DELETE /api/domains/:id/git` body `{confirm: "<domain>"}` (removes `<base>/.deploy/<site>` and, when no other site uses the repository, its deploy key; live files stay; `409` while deploying). Removing a domain removes its git state too.
+- `GET /api/domains/:id/git` (`null` without git; with `shared_with`, `last_deployment`, `live_deployment_id`), `GET /api/projects/:id/git` (all sites with git), `GET /api/domains/:id/deployments` and `GET /api/projects/:id/deployments` (latest 30, no log), `GET /api/deployments/:id` (with log), `DELETE /api/domains/:id/git` body `{confirm: "<domain>"}` (removes `<base>/.deploy/<site>` and, when no other site uses the repository, its deploy key; live files stay; `409` while deploying). Removing a domain removes its git state too.
 - **Webhook** `POST /hooks/git/:token` (no session; the 64-hex token of the source is the credential, compared in constant time): accepts GitHub (JSON or form-encoded), GitLab and Gitea push payloads. It deploys the source's sites with `auto_deploy` whose branch was pushed and whose subdirectory or watch paths contain a changed file (from `commits[].added/modified/removed`); for a package of a pnpm/npm/yarn workspace whose dependency graph is known, its workspace dependencies and the root files replace watch paths that point at package folders ([git-deploy.md › Monorepos](git-deploy.md#monorepos); why a site was deployed or skipped is on `git show` and the deployment); when the payload cannot tell (force push, no commit list, GitLab's cut-off list) every site of the branch deploys. Answers `202 {"status": "queued"|"unchanged"|"ignored", "deployments": [{id, domain}], "skipped": [{domain, reason}]}`. The URL shown in the UI is built from `METRIAL_PUBLIC_URL` (e.g. `https://panel.example.com`), falling back to the browser origin.
-- **Builds** ([git-deploy.md](git-deploy.md)): on a server each build command runs in its own transient unit `metrial-deploy-<site>-<id>.service` under the subscription's slice with its own memory cap (`metrial build memory <domain> <MB|default>`, MCP `build_memory`, action `build.memory`), low CPU/IO weight and a shared per-subscription package store (`/var/lib/metrial/cache/<user>`); an out-of-memory build fails alone with `build ran out of memory: peak …, limit …` and the live release stays. A server-wide queue (`build_jobs`) admits builds by slots (`build_concurrency`, `build_concurrency_subscription`) and free memory against each site's learned peak (`build_memory_reserve_mb`, `build_memory_default_mb`); waiting deployments carry `queue_position`/`queue_reason`. `metrial build show|queue`, MCP `build_show`/`build_queue`, `GET/PUT /api/domains/:id/build`, `GET /api/builds`, *Settings › Builds*.
-- **Shared environment** (`GET/PUT /api/subscriptions/:id/env` `{env: [{key, value?, secret}]}`, CLI `git env`, MCP `git_env`/`git_env_set`, action `subscription.env`): variables of the subscription merged under every site's build variables and node app environment (the site's own variable wins); secrets encrypted like build secrets. Saving restarts the subscription's running node apps.
+- **Builds** ([git-deploy.md](git-deploy.md)): on a server each build command runs in its own transient unit `metrial-deploy-<site>-<id>.service` under the project's slice with its own memory cap (`metrial build memory <domain> <MB|default>`, MCP `build_memory`, action `build.memory`), low CPU/IO weight and a shared per-project package store (`/var/lib/metrial/cache/<user>`); an out-of-memory build fails alone with `build ran out of memory: peak …, limit …` and the live release stays. A server-wide queue (`build_jobs`) admits builds by slots (`build_concurrency`, `build_concurrency_subscription`) and free memory against each site's learned peak (`build_memory_reserve_mb`, `build_memory_default_mb`); waiting deployments carry `queue_position`/`queue_reason`. `metrial build show|queue`, MCP `build_show`/`build_queue`, `GET/PUT /api/domains/:id/build`, `GET /api/builds`, *Settings › Builds*.
+- **Shared environment** (`GET/PUT /api/projects/:id/env` `{env: [{key, value?, secret}]}`, CLI `git env`, MCP `git_env`/`git_env_set`, action `subscription.env`): variables of the project merged under every site's build variables and node app environment (the site's own variable wins); secrets encrypted like build secrets. Saving restarts the project's running node apps.
 
 For `git build` and `git env`, a bare `KEY` line in `--secret-env-file` keeps that key's saved
 value. Use `app env set|unset|list <domain> --build` to manage individual site build variables.
-- **Groups** (`PUT /api/subscriptions/:id/tags` `{tags}`, admin only, CLI `subscription tag`, MCP `subscription_tag`, action `subscription.tags`): free-form lower-case tags; the subscriptions list filters and groups by them.
+- **Groups** (`PUT /api/projects/:id/tags` `{tags}`, admin only, CLI `project tag`, MCP `project_tag`, action `subscription.tags`): free-form lower-case tags; the projects list filters and groups by them.
 
 | Env | Meaning |
 |---|---|
@@ -668,26 +668,26 @@ metrial site deploy example.com --user m42 --repo https://github.com/acme/site.g
 ## SFTP, SSH and web terminal
 
 Plans support `shell_access: none | sftp | ssh` (default SFTP). Manage login keys/passwords
-with `metrial access info|keys|key-add|key-remove|password|password-disable <subscription>`;
-`metrial terminal open <subscription>` opens a PTY. API: `GET/POST
-/api/subscriptions/:id/access`, WebSocket `GET /api/subscriptions/:id/terminal`. MCP:
-`access_info`, `access_change`, `terminal_info`; the subscription Terminal tab exposes the
+with `metrial access info|keys|key-add|key-remove|password|password-disable <project>`;
+`metrial terminal open <project>` opens a PTY. API: `GET/POST
+/api/projects/:id/access`, WebSocket `GET /api/projects/:id/terminal`. MCP:
+`access_info`, `access_change`, `terminal_info`; the project Terminal tab exposes the
 same settings. See [shell access](shell-access.md) for exact arguments, chroot layout,
 PAM/resource limits, deployment prerequisites and WebSocket protocol.
 
 ## Backups
 
-Subscription and admin Backups pages, backup destinations (local folders, S3, Google Drive through
+Project and admin Backups pages, backup destinations (local folders, S3, Google Drive through
 each install's own OAuth client) owned by the admin or a customer, hourly/daily/weekly/monthly UTC
 schedules with content selection and retention, incremental snapshots (deduplicated, encrypted,
 only new data uploaded) or full archives, file/database/mailbox/full restore, cloning and offline
 recovery (`metrial backup-repo extract`) are shared by HTTP, `metrial backup …`,
 `metrial backup-destination …` and MCP `backup_*`. **Server backup plans** (admin) back up every
-subscription (or all but some, or only some, with per-subscription content) and the panel itself
+project (or all but some, or only some, with per-project content) and the panel itself
 on one schedule (every N hours, times of day, daily, weekly, monthly) with run history;
 `metrial restore-panel` and `metrial backup-plan recover` rebuild a dead server on a fresh install
-from them. **Restore tests** (`metrial backup drill <subscription>`, `metrial backup drills
-<subscription>`, `metrial backup drills --all` for every subscription at once, MCP `backup_drill`,
+from them. **Restore tests** (`metrial backup drill <project>`, `metrial backup drills
+<project>`, `metrial backup drills --all` for every project at once, MCP `backup_drill`,
 `backup_drill_list` and `backup_drill_overview`, the Backups tab, Tools & Settings › Backups) restore a backup's
 databases into throwaway databases, count tables and rows and record pass or fail; a weekly job
 runs them and a failed or missing test shows up in the attention list. See [backups](backups.md),
@@ -697,8 +697,8 @@ runs them and a failed or missing test shows up in the attention list. See [back
 
 ### Observability
 
-Subscription traffic/resource charts, per-domain logs with live follow, and optional HTTP(S)
-uptime checks are available in the subscription's Observability tab. CLI: `metrial logs tail|follow`, `metrial logs search` (admin and staff: every site at once, see [observability.md](observability.md#search-across-all-sites-admin-and-staff)), `metrial stats show|resources`, `metrial uptime show|set` (all support `--json`).
+Project traffic/resource charts, per-domain logs with live follow, and optional HTTP(S)
+uptime checks are available in the project's Observability tab. CLI: `metrial logs tail|follow`, `metrial logs search` (admin and staff: every site at once, see [observability.md](observability.md#search-across-all-sites-admin-and-staff)), `metrial stats show|resources`, `metrial uptime show|set` (all support `--json`).
 
 Threshold alerts (admin and staff): `metrial monitor list <sub>`, `metrial monitor add <sub> --metric
 cpu_percent|memory_percent|disk_percent|http_5xx_percent|uptime_down_minutes --above 5 --for 10

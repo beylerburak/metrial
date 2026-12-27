@@ -576,7 +576,7 @@ async fn control(
     let mut p = find(&procs, name)?.clone();
     if verb != Verb::Stop {
         if !owner.active() {
-            return Err(CoreError::conflict("the subscription is suspended"));
+            return Err(CoreError::conflict("the project is suspended"));
         }
         if !site.running {
             return Err(CoreError::conflict(

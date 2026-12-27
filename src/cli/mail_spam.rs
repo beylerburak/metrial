@@ -8,10 +8,10 @@ use crate::core::{
     mail::{
         self,
         spam::{
-            self, DomainSpam, MailboxSpam, ServerChanges, SpamChanges, SpamServer, SubscriptionSpam,
+            self, DomainSpam, MailboxSpam, ProjectSpam, ServerChanges, SpamChanges, SpamServer,
         },
     },
-    subscriptions,
+    projects,
 };
 use crate::hosting::mail::spam::{Counts, Effective, SpamAction, SpamOverride};
 
@@ -119,7 +119,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<SpamOp, Stri
                 }
                 SpamOp::Set(ch)
             }
-            "list" => SpamOp::List(a.required("subscription")?),
+            "list" => SpamOp::List(a.required("project")?),
             "domain" => {
                 let d = a.required("domain")?;
                 SpamOp::Domain(d, changes(a)?)
@@ -260,7 +260,7 @@ fn mailbox_text(m: &MailboxSpam) -> String {
     ])
 }
 
-fn list_text(s: &SubscriptionSpam) -> String {
+fn list_text(s: &ProjectSpam) -> String {
     let mut t = Table::new(&["DOMAIN/MAILBOX", "OWN", "EFFECTIVE", "24 H"]);
     for d in &s.domains {
         t.row(vec![
@@ -295,7 +295,7 @@ pub async fn run(core: &Core, op: SpamOp, as_json: bool) -> CoreResult<()> {
             server_text,
         ),
         SpamOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &spam::subscription(core, id).await?, list_text);
         }
         SpamOp::Domain(key, ch) => {

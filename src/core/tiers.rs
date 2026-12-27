@@ -15,8 +15,8 @@ use super::{
     Actor, Core, CoreError, CoreResult, access,
     actions::Entry,
     apps::ContainerSettings,
+    projects::{self, Project},
     slice,
-    subscriptions::{self, Subscription},
 };
 use crate::hosting::container::tier::Tier;
 
@@ -98,14 +98,14 @@ pub(crate) async fn refuse_below(
 #[derive(Debug, Serialize)]
 pub struct TierChange {
     #[serde(flatten)]
-    pub subscription: Subscription,
+    pub subscription: Project,
     pub remaining: Vec<Leftover>,
 }
 
 /// What would stay in place if the subscription became `trusted`. Admins only.
 pub async fn trusted_leftovers(core: &Core, actor: &Actor, id: i64) -> CoreResult<Vec<Leftover>> {
     access::require_admin(actor)?;
-    subscriptions::find(core, id).await?;
+    projects::find(core, id).await?;
     leftovers::of(core, id).await
 }
 
@@ -139,7 +139,7 @@ pub async fn set_subscription_tier(
         Vec::new()
     };
     Ok(TierChange {
-        subscription: subscriptions::find(core, id).await?,
+        subscription: projects::find(core, id).await?,
         remaining,
     })
 }
@@ -153,7 +153,7 @@ async fn apply(
     confirm: bool,
 ) -> CoreResult<bool> {
     let mut tx = core.db.begin().await?;
-    subscriptions::lock_row(&mut tx, id).await?;
+    projects::lock_row(&mut tx, id).await?;
     let (domain, customer, own, plan): (String, Option<i64>, Option<String>, String) =
         sqlx::query_as(
             "SELECT s.domain, s.customer_id, s.container_tier, p.container_tier
@@ -168,7 +168,7 @@ async fn apply(
     log.detail("from", own.as_deref().unwrap_or("plan"));
     if tier == Some(Tier::Trusted) && customer.is_some() {
         return Err(CoreError::invalid(
-            "trusted is only for platform-owned subscriptions (no customer): a customer's containers stay rootless and confined",
+            "trusted is only for platform-owned projects (no customer): a customer's containers stay rootless and confined",
         ));
     }
     let new = tier.unwrap_or_else(|| Tier::parse(&plan).unwrap_or_default());

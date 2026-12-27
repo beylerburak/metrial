@@ -4,11 +4,11 @@ use chrono::Duration;
 use serde::Serialize;
 
 use super::attention::{self, Attention, CertificateCounts, Scope};
-use crate::core::{Core, CoreResult, subscriptions::term::EXPIRY_WARNING_DAYS, today};
+use crate::core::{Core, CoreResult, projects::term::EXPIRY_WARNING_DAYS, today};
 
 #[derive(Debug, Serialize)]
 pub struct Overview {
-    pub subscriptions: SubscriptionCounts,
+    pub subscriptions: ProjectCounts,
     pub customers: i64,
     pub plans: i64,
     pub domains: i64,
@@ -19,7 +19,7 @@ pub struct Overview {
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct SubscriptionCounts {
+pub struct ProjectCounts {
     pub total: i64,
     pub active: i64,
     /// Suspended by hand.
@@ -41,7 +41,7 @@ struct Counts {
 pub async fn overview(core: &Core) -> CoreResult<Overview> {
     let today = today();
     let warn_until = today + Duration::days(EXPIRY_WARNING_DAYS);
-    let subscriptions = sqlx::query_as::<_, SubscriptionCounts>(
+    let subscriptions = sqlx::query_as::<_, ProjectCounts>(
         "SELECT count(*) AS total,
                 count(*) FILTER (WHERE status = 'active') AS active,
                 count(*) FILTER (WHERE status = 'suspended'

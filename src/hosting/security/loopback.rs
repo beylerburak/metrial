@@ -79,7 +79,7 @@ pub fn check(owners: &[PortOwner], range: &RangeInclusive<u16>) -> io::Result<()
             )));
         }
         if !crate::privsep::account::customer_name(&o.user) {
-            return Err(invalid(&format!("{:?} is not a subscription user", o.user)));
+            return Err(invalid(&format!("{:?} is not a project user", o.user)));
         }
         match seen.insert(o.port, &o.user) {
             Some(prev) if prev != o.user => {

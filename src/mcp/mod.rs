@@ -22,7 +22,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "metrial is a hosting control panel. Subscriptions are sites \
+const INSTRUCTIONS: &str = "metrial is a hosting control panel. Projects are sites \
 (one Linux user each) of customers on plans. Tools mirror the `metrial <noun> <verb>` CLI. \
 Destructive tools require confirm: true. Every write is recorded in the action log \
 (action_list).";
@@ -199,7 +199,7 @@ mod tests {
         let tools = r["result"]["tools"].as_array().unwrap();
         let remove = tools
             .iter()
-            .find(|t| t["name"] == "subscription_remove")
+            .find(|t| t["name"] == "project_remove")
             .unwrap();
         assert_eq!(remove["annotations"]["destructiveHint"], true);
         assert!(
@@ -238,7 +238,7 @@ mod tests {
     #[tokio::test]
     async fn destructive_call_without_confirm_is_a_tool_error() {
         let r = call(json!({"jsonrpc":"2.0","id":7,"method":"tools/call",
-            "params":{"name":"subscription_remove","arguments":{"subscription":"a.test"}}}))
+            "params":{"name":"project_remove","arguments":{"project":"a.test"}}}))
         .await
         .unwrap();
         assert_eq!(r["result"]["isError"], true);
@@ -252,10 +252,10 @@ mod tests {
         assert_eq!(r["structuredContent"], json!({ "items": [1] }));
         assert_eq!(r["content"][0]["type"], "text");
         let r = tool_result(Err(CoreError::not_found("subscription")), false);
-        assert_eq!(r["content"][0]["text"], "subscription not found");
+        assert_eq!(r["content"][0]["text"], "project not found");
         assert_eq!(
             r["structuredContent"],
-            json!({ "error": "subscription not found", "code": "subscription_not_found" })
+            json!({ "error": "project not found", "code": "subscription_not_found" })
         );
         let r = tool_result(Err(CoreError::Internal("secret path".into())), false);
         assert_eq!(r["content"][0]["text"], "internal error");

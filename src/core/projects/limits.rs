@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 
-use super::{SubscriptionDetail, get, lock_row};
+use super::{ProjectDetail, get, lock_row};
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry, some};
 
 /// The stored values: `None` = the plan's, else unlimited; `0` = unlimited.
@@ -107,7 +107,7 @@ pub async fn set_limits(
     actor: &Actor,
     id: i64,
     changes: LimitChanges,
-) -> CoreResult<SubscriptionDetail> {
+) -> CoreResult<ProjectDetail> {
     crate::core::access::require_operator(actor)?;
     crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.limits").subscription(id);
@@ -120,7 +120,7 @@ async fn apply(
     log: &mut Entry,
     id: i64,
     changes: LimitChanges,
-) -> CoreResult<SubscriptionDetail> {
+) -> CoreResult<ProjectDetail> {
     if changes.is_empty() {
         return Err(CoreError::invalid("nothing to change"));
     }
@@ -185,7 +185,7 @@ mod tests {
     /// own limits over a plan, moving on and off a plan, and the rule for customers.
     #[tokio::test]
     async fn projects_and_own_limits_against_a_database() {
-        use crate::core::{customers, plans, subscriptions};
+        use crate::core::{customers, plans, projects};
         let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
             return;
         };
@@ -204,7 +204,7 @@ mod tests {
         core.systemd = std::sync::Arc::new(systemd);
         let tag = format!("{:x}", chrono::Utc::now().timestamp_micros());
         let actor = Actor::Cli;
-        let new = |domain: String, customer_id, plan_id| subscriptions::NewSubscription {
+        let new = |domain: String, customer_id, plan_id| projects::NewProject {
             customer_id,
             plan_id,
             domain,
@@ -228,7 +228,7 @@ mod tests {
         let plan = plans::create(&core, &actor, basic).await.unwrap();
 
         // A project needs no plan: unlimited, listed, with a fixed PHP version.
-        let p = subscriptions::create(&core, &actor, new(format!("p-{tag}.test"), None, None))
+        let p = projects::create(&core, &actor, new(format!("p-{tag}.test"), None, None))
             .await
             .unwrap();
         assert_eq!((p.plan_id, p.plan_name.as_deref()), (None, None));
@@ -239,7 +239,7 @@ mod tests {
         );
         let php = d.php_version.clone();
         assert!(
-            subscriptions::list(&core)
+            projects::list(&core)
                 .await
                 .unwrap()
                 .iter()
@@ -248,7 +248,7 @@ mod tests {
 
         // A customer's subscription does; neither create nor update gets around it.
         assert!(
-            subscriptions::create(
+            projects::create(
                 &core,
                 &actor,
                 new(format!("c-{tag}.test"), Some(customer.id), None)
@@ -256,13 +256,13 @@ mod tests {
             .await
             .is_err()
         );
-        let change = |plan_id, customer_id| subscriptions::SubscriptionChanges {
+        let change = |plan_id, customer_id| projects::ProjectChanges {
             plan_id,
             customer_id,
             ..Default::default()
         };
         assert!(
-            subscriptions::update(&core, &actor, p.id, change(None, Some(Some(customer.id))))
+            projects::update(&core, &actor, p.id, change(None, Some(Some(customer.id))))
                 .await
                 .is_err()
         );
@@ -275,7 +275,7 @@ mod tests {
         assert_eq!((d.plan.memory_mb, d.plan.cpu_percent), (512, 0));
 
         // Given to a customer with a plan: the plan fills in, the own value stays.
-        subscriptions::update(
+        projects::update(
             &core,
             &actor,
             p.id,
@@ -291,14 +291,14 @@ mod tests {
             .unwrap();
         assert_eq!(d.plan.memory_mb, 1024, "null follows the plan again");
         assert!(
-            subscriptions::update(&core, &actor, p.id, change(Some(None), None))
+            projects::update(&core, &actor, p.id, change(Some(None), None))
                 .await
                 .is_err(),
             "a customer's stays on a plan"
         );
 
         // Back to the owner and off the plan: the PHP version the site runs does not move.
-        subscriptions::update(&core, &actor, p.id, change(Some(None), Some(None)))
+        projects::update(&core, &actor, p.id, change(Some(None), Some(None)))
             .await
             .unwrap();
         let d = get(&core, p.id).await.unwrap();

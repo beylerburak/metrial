@@ -16,13 +16,13 @@ fn domain() -> Value {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("domain_list", Read, "List the domains of a subscription (main, additional domains, subdomains, aliases, redirects) with docroot, certificate and the DNS records to set.")
-            .param("subscription", super::subscription()),
-        Tool::new("domain_add", Write, "Add a domain to a subscription (counts against the plan's max_domains). Creates its docroot inside the subscription home and its own nginx vhost sharing the subscription's PHP pool.")
-            .param("subscription", super::subscription())
+        Tool::new("domain_list", Read, "List the domains of a project (main, additional domains, subdomains, aliases, redirects) with docroot, certificate and the DNS records to set.")
+            .param("project", super::project()),
+        Tool::new("domain_add", Write, "Add a domain to a project (counts against the plan's max_domains). Creates its docroot inside the project home and its own nginx vhost sharing the project's PHP pool.")
+            .param("project", super::project())
             .param("name", string("Domain name, e.g. shop.example.com."))
-            .optional("kind", string("domain (default), subdomain (under a domain of this subscription), alias (serves the main httpdocs) or redirect."))
-            .optional("docroot", string("Folder relative to the subscription home (default: the domain name; aliases use httpdocs)."))
+            .optional("kind", string("domain (default), subdomain (under a domain of this project), alias (serves the main httpdocs) or redirect."))
+            .optional("docroot", string("Folder relative to the project home (default: the domain name; aliases use httpdocs)."))
             .optional("www", boolean("Also serve www.<name> (default: true for a registrable domain like example.com or example.com.tr, false for hosts under one like app.example.com and for subdomains)."))
             .optional("redirect_url", string("Target URL for kind=redirect, http(s)://..."))
             .optional("redirect_code", integer("301 (default), 302, 307 or 308."))
@@ -33,12 +33,12 @@ pub fn all() -> Vec<Tool> {
             .param("domain", domain())
             .optional("www", boolean("Also serve www.<name>."))
             .optional("access_log_query", json!({ "type": "string", "enum": ["full", "strip", "off"], "description": "full: nginx combined format (default); strip: log the path without the query string (tokens, emails, reset codes stay out of the log); off: no access log, so the site's traffic statistics stay empty." })),
-        Tool::new("domain_hosts", Write, "Set the extra host names of a served domain (not a redirect): the vhost answers on them too, on HTTP and HTTPS, with the original Host header passed unchanged to the app, path routes, PHP or static files (several hosts to one app, like server aliases). Replaces the whole list; [] clears. At most 20 fully qualified names, each unique across all domains, www names and extra names, and not under another subscription's domain. Point their DNS at the server, then ssl_issue (names that resolve are added to the certificate; the others are served on HTTP only until then). domain_show lists them.")
+        Tool::new("domain_hosts", Write, "Set the extra host names of a served domain (not a redirect): the vhost answers on them too, on HTTP and HTTPS, with the original Host header passed unchanged to the app, path routes, PHP or static files (several hosts to one app, like server aliases). Replaces the whole list; [] clears. At most 20 fully qualified names, each unique across all domains, www names and extra names, and not under another project's domain. Point their DNS at the server, then ssl_issue (names that resolve are added to the certificate; the others are served on HTTP only until then). domain_show lists them.")
             .param("domain", domain())
             .param("hosts", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list of extra host names, e.g. [\"katalog.example.com\"]; [] clears." })),
         Tool::new("domain_dns", Read, "Resolve the domain (and www) now and compare with the server's public addresses.")
             .param("domain", domain()),
-        Tool::new("domain_remove", Destructive, "Remove an additional domain: its vhost and certificates. Files stay in the subscription home. The main domain cannot be removed.")
+        Tool::new("domain_remove", Destructive, "Remove an additional domain: its vhost and certificates. Files stay in the project home. The main domain cannot be removed.")
             .param("domain", domain()),
         Tool::new("ssl_list", Read, "List all certificates, soonest expiry first, with renewal status."),
         Tool::new("ssl_issue", Write, "Issue a Let's Encrypt certificate for the domain (and www when served) via HTTP-01 and serve it. DNS must already point to the server. With wildcard=true it orders `*.domain` + `domain` through DNS-01: an automatic DNS provider (Cloudflare) publishes the TXT records and the certificate is issued; without one the TXT records are returned (status pending) and ssl_verify finishes the order.")
@@ -95,13 +95,13 @@ struct ConfirmedDomainArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AddArgs {
-    subscription: Key,
+    project: Key,
     name: String,
     kind: Option<String>,
     docroot: Option<String>,
@@ -152,12 +152,12 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "domain_list" => {
             let a: SubOnly = parse(args)?;
-            out(domains::list(core, sub(core, &a.subscription).await?).await?)
+            out(domains::list(core, sub(core, &a.project).await?).await?)
         }
         "domain_add" => {
             let a: AddArgs = parse(args)?;
             let input = NewDomain {
-                subscription_id: sub(core, &a.subscription).await?,
+                subscription_id: sub(core, &a.project).await?,
                 name: a.name,
                 kind: a.kind,
                 docroot: a.docroot,

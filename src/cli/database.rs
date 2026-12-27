@@ -11,7 +11,7 @@ use crate::core::{
         self, Database, DatabaseCredentials, DatabaseExtension, Engine, ImportDatabase, LeftBehind,
         NewDatabase, RemoveDatabase, ServerStatus, SetServer, UpdateDatabase, adminer::Lang,
     },
-    subscriptions,
+    projects,
 };
 use crate::hosting::database::export_to_file;
 
@@ -126,10 +126,10 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<DbOp, String> {
         "engines" => DbOp::Engines,
         "ui-status" => DbOp::UiStatus,
         "list" => DbOp::List {
-            subscription: a.value("subscription")?,
+            subscription: a.value("project")?,
         },
         "create" => DbOp::Create {
-            subscription: a.required("subscription")?,
+            subscription: a.required("project")?,
             name: a.required("name")?,
             engine: a
                 .required_value("engine")?
@@ -237,7 +237,7 @@ pub async fn run(core: &Core, op: DbOp, as_json: bool) -> CoreResult<()> {
         }),
         DbOp::List { subscription } => {
             let id = match subscription {
-                Some(key) => Some(subscriptions::resolve(core, &key).await?),
+                Some(key) => Some(projects::resolve(core, &key).await?),
                 None => None,
             };
             show(as_json, &databases::list(core, id).await?, |d| table(d));
@@ -248,7 +248,7 @@ pub async fn run(core: &Core, op: DbOp, as_json: bool) -> CoreResult<()> {
             engine,
         } => {
             let input = NewDatabase {
-                subscription_id: subscriptions::resolve(core, &subscription).await?,
+                subscription_id: projects::resolve(core, &subscription).await?,
                 engine,
                 name,
             };
@@ -416,7 +416,7 @@ async fn run_server(core: &Core, op: ServerOp, as_json: bool) -> CoreResult<()> 
                         c.databases.len(),
                         c.current.as_deref().unwrap_or("-")
                     ));
-                    let mut t = Table::new(&["DATABASE", "SUBSCRIPTION", "DOMAIN"]);
+                    let mut t = Table::new(&["DATABASE", "PROJECT", "DOMAIN"]);
                     for d in &c.databases {
                         t.row(vec![
                             d.name.clone(),
@@ -449,7 +449,7 @@ fn left_behind(list: &[LeftBehind]) -> String {
     if list.is_empty() {
         return String::new();
     }
-    let mut t = Table::new(&["LEFT ON OLD SERVER", "SUBSCRIPTION", "DOMAIN", "OLD SERVER"]);
+    let mut t = Table::new(&["LEFT ON OLD SERVER", "PROJECT", "DOMAIN", "OLD SERVER"]);
     for d in list {
         t.row(vec![
             d.name.clone(),
@@ -522,14 +522,7 @@ fn size(bytes: Option<i64>) -> String {
 
 fn table(list: &[Database]) -> String {
     let mut t = Table::new(&[
-        "ID",
-        "SUBSCRIPTION",
-        "ENGINE",
-        "NAME",
-        "USER",
-        "SIZE",
-        "CONN",
-        "CREATED",
+        "ID", "PROJECT", "ENGINE", "NAME", "USER", "SIZE", "CONN", "CREATED",
     ]);
     for d in list {
         t.row(vec![

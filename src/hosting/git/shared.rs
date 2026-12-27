@@ -37,7 +37,7 @@ fn directory(home: &Dir, path: &Path, create: bool) -> io::Result<Dir> {
     for component in path.components() {
         let Component::Normal(name) = component else {
             return Err(io::Error::other(
-                "expected a path relative to the subscription home",
+                "expected a path relative to the project home",
             ));
         };
         if create {

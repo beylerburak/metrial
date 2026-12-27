@@ -29,6 +29,7 @@ mod notifications;
 mod observability;
 mod php;
 mod plans;
+mod projects;
 mod security;
 mod server;
 mod services;
@@ -36,7 +37,6 @@ mod settings;
 mod setup;
 mod stacks;
 mod stream;
-mod subscriptions;
 mod tokens;
 mod updates;
 mod users;
@@ -61,12 +61,9 @@ pub fn router() -> Router<AppState> {
             "/domains/{id}/uptime",
             get(observability::uptime).put(observability::configure),
         )
-        .route("/subscriptions/{id}/stats", get(observability::stats))
-        .route("/subscriptions/{id}/map", get(subscriptions::map))
-        .route(
-            "/subscriptions/{id}/resources",
-            get(observability::resources),
-        )
+        .route("/projects/{id}/stats", get(observability::stats))
+        .route("/projects/{id}/map", get(projects::map))
+        .route("/projects/{id}/resources", get(observability::resources))
         .route(
             "/domains/{id}/protection/auth",
             get(security::auth_show)
@@ -108,21 +105,21 @@ pub fn router() -> Router<AppState> {
             get(security::protection).put(security::protect),
         )
         .route(
-            "/subscriptions/{id}/access",
+            "/projects/{id}/access",
             get(access::info).post(access::change),
         )
-        .route("/subscriptions/{id}/terminal", get(access::terminal))
+        .route("/projects/{id}/terminal", get(access::terminal))
         .route("/backups", get(backups::list).post(backups::create))
         .route("/backups/restore", post(backups::restore))
         .route("/backups/drills", get(backups::drill_overview))
-        .route("/subscriptions/{id}/backup-quota", get(backups::quota))
+        .route("/projects/{id}/backup-quota", get(backups::quota))
         .route("/backup-targets", get(backups::targets))
         .route("/backups/{id}", delete(backups::remove))
         .route("/backups/{id}/download", get(backups::download))
         .route("/backups/{id}/recovery-key", post(backups::recovery_key))
-        .route("/subscriptions/{id}/backup-prune", post(backups::prune))
-        .route("/subscriptions/{id}/backups/drill", post(backups::drill))
-        .route("/subscriptions/{id}/backups/drills", get(backups::drills))
+        .route("/projects/{id}/backup-prune", post(backups::prune))
+        .route("/projects/{id}/backups/drill", post(backups::drill))
+        .route("/projects/{id}/backups/drills", get(backups::drills))
         .route(
             "/backup-destinations",
             get(backup_destinations::list).post(backup_destinations::create),
@@ -181,32 +178,26 @@ pub fn router() -> Router<AppState> {
                 .put(customers::update)
                 .delete(customers::remove),
         )
+        .route("/projects", get(projects::list).post(projects::create))
         .route(
-            "/subscriptions",
-            get(subscriptions::list).post(subscriptions::create),
+            "/projects/{id}",
+            get(projects::get)
+                .patch(projects::update)
+                .delete(projects::remove),
         )
+        .route("/projects/{id}/health", get(projects::health))
+        .route("/projects/{id}/suspend", post(projects::suspend))
+        .route("/projects/{id}/resume", post(projects::resume))
+        .route("/projects/{id}/tags", put(projects::set_tags))
+        .route("/projects/{id}/limits", put(projects::set_limits))
         .route(
-            "/subscriptions/{id}",
-            get(subscriptions::get)
-                .patch(subscriptions::update)
-                .delete(subscriptions::remove),
+            "/projects/{id}/container-tier",
+            get(projects::trusted_leftovers).put(projects::set_container_tier),
         )
-        .route("/subscriptions/{id}/health", get(subscriptions::health))
-        .route("/subscriptions/{id}/suspend", post(subscriptions::suspend))
-        .route("/subscriptions/{id}/resume", post(subscriptions::resume))
-        .route("/subscriptions/{id}/tags", put(subscriptions::set_tags))
-        .route("/subscriptions/{id}/limits", put(subscriptions::set_limits))
+        .route("/projects/{id}/git", get(git::list_sites))
+        .route("/projects/{id}/deployments", get(git::list_deployments))
         .route(
-            "/subscriptions/{id}/container-tier",
-            get(subscriptions::trusted_leftovers).put(subscriptions::set_container_tier),
-        )
-        .route("/subscriptions/{id}/git", get(git::list_sites))
-        .route(
-            "/subscriptions/{id}/deployments",
-            get(git::list_deployments),
-        )
-        .route(
-            "/subscriptions/{id}/env",
+            "/projects/{id}/env",
             get(git::shared_env).put(git::set_shared_env),
         )
         .route(
@@ -227,10 +218,10 @@ pub fn router() -> Router<AppState> {
         .route("/deployments/{id}", get(git::get_deployment))
         .route("/deployments/{id}/rollback", post(git::rollback))
         .route(
-            "/subscriptions/{id}/databases",
+            "/projects/{id}/databases",
             get(databases::list).post(databases::create),
         )
-        .route("/subscriptions/{id}/php", get(php::show).put(php::update))
+        .route("/projects/{id}/php", get(php::show).put(php::update))
         .route("/php/versions", get(php::versions))
         .route("/database-engines", get(databases::engines))
         .route("/database-servers", get(database_servers::list))
@@ -268,7 +259,7 @@ pub fn router() -> Router<AppState> {
         .route("/actions", get(actions::list))
         .route("/doctor", get(doctor::report))
         .route(
-            "/subscriptions/{id}/domains",
+            "/projects/{id}/domains",
             get(domains::list).post(domains::add),
         )
         .route(
@@ -316,10 +307,7 @@ pub fn router() -> Router<AppState> {
         .route("/import/runs/{id}/cancel", post(import::cancel))
         .route("/import/runs/{id}/resume", post(import::resume))
         .route("/certificates", get(domains::certificates))
-        .route(
-            "/subscriptions/{id}/cron",
-            get(cron::list).post(cron::create),
-        )
+        .route("/projects/{id}/cron", get(cron::list).post(cron::create))
         .route("/cron/preview", get(cron::preview))
         .route(
             "/cron/{id}",
@@ -330,14 +318,14 @@ pub fn router() -> Router<AppState> {
         .route("/cron/{id}/run", post(cron::run))
         .route("/cron/{id}/runs", get(cron::runs))
         .route(
-            "/subscriptions/{id}/monitors",
+            "/projects/{id}/monitors",
             get(monitors::list).post(monitors::create),
         )
         .route(
             "/monitors/{id}",
             axum::routing::patch(monitors::update).delete(monitors::remove),
         )
-        .route("/subscriptions/{id}/apps", get(apps::list))
+        .route("/projects/{id}/apps", get(apps::list))
         .route("/domains/{id}/app", get(apps::get).put(apps::set))
         .route(
             "/domains/{id}/app/env",
@@ -370,10 +358,10 @@ pub fn router() -> Router<AppState> {
             get(apps::process_logs),
         )
         .route(
-            "/subscriptions/{id}/stacks",
+            "/projects/{id}/stacks",
             get(stacks::list).post(stacks::create),
         )
-        .route("/subscriptions/{id}/stacks/check", post(stacks::check))
+        .route("/projects/{id}/stacks/check", post(stacks::check))
         .route(
             "/stacks/{id}",
             get(stacks::get).put(stacks::update).delete(stacks::remove),

@@ -12,13 +12,16 @@ who run a server.
 
 ### Added
 
-- Your own sites no longer need a plan: leave `--plan` out of `metrial subscription create`. They
+- Your own sites no longer need a plan: leave `--plan` out of `metrial project create`. They
   start without limits.
-- Disk, CPU, memory and process limits can be set for a single subscription, over its plan
-  (`metrial subscription limits`, the API and MCP). Existing subscriptions keep their limits.
+- Disk, CPU, memory and process limits can be set for a single project, over its plan
+  (`metrial project limits`, the API and MCP). Existing sites keep their limits.
 
 ### Changed
 
+- Subscriptions are called projects in the command line, the API and MCP (`metrial project list`,
+  `/api/projects`, `project_show`). The old names keep working, so scripts and connected tools need
+  no change. Field names in answers, error codes and action names stay as they were.
 - `plan_id` and `plan_name` of a subscription are `null` in the API when it has no plan. Sending
   `"plan_id": null` when updating one takes it off its plan (refused for a customer's).
 

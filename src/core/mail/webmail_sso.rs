@@ -138,7 +138,7 @@ fn refusal(core: &Core, t: &Target, secret_ok: bool) -> Option<&'static str> {
     } else if !t.mail_enabled {
         Some("mail is not enabled for this domain")
     } else if !t.active {
-        Some("the subscription is suspended")
+        Some("the project is suspended")
     } else if t.remote {
         Some("this domain's mail is still on the old server")
     } else if t.own_site {

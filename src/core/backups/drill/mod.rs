@@ -129,7 +129,7 @@ async fn pick_backup(core: &Core, subscription_id: i64) -> CoreResult<Backup> {
         .collect();
     let targets: Vec<&str> = finished.iter().map(|b| b.target.as_str()).collect();
     let at = pick(&targets)
-        .ok_or_else(|| CoreError::conflict("this subscription has no finished backup to test"))?;
+        .ok_or_else(|| CoreError::conflict("this project has no finished backup to test"))?;
     Ok(finished[at].clone())
 }
 
@@ -197,7 +197,7 @@ async fn begin(
     let lock = lock(core, subscription_id).await?;
     let backup = pick_backup(core, subscription_id).await?;
     let slot = Slot::take().ok_or_else(|| {
-        CoreError::conflict("restore tests are running for other subscriptions; try again later")
+        CoreError::conflict("restore tests are running for other projects; try again later")
     })?;
     // A test holds the lock until it has recorded its result, so a row still `running` while
     // this one holds the lock belongs to a process that died; it must not block this test.

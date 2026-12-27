@@ -1,5 +1,5 @@
 //! MCP tools for per-site git deploy (`git_*`, `deployment_*`) and subscription groups
-//! (`subscription_tag`).
+//! (`project_tag`).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8,7 +8,7 @@ use super::{Key, Kind, Tool, boolean, confirm, integer, key, out, parse, string,
 use crate::core::{
     Actor, Core, CoreError, CoreResult, builds, domains,
     git::{self, ConnectSite, DisconnectSite, EnvVarInput, SetBuild, SetSharedEnv},
-    subscriptions,
+    projects,
 };
 
 fn domain() -> Value {
@@ -35,11 +35,11 @@ fn env_list(description: &str) -> Value {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("git_list", Read, "List the sites (domains) of a subscription that deploy from git, with repository, branch, subdirectory, last deployment and live release.")
-            .param("subscription", super::subscription()),
+        Tool::new("git_list", Read, "List the sites (domains) of a project that deploy from git, with repository, branch, subdirectory, last deployment and live release.")
+            .param("project", super::project()),
         Tool::new("git_show", Read, "Show a site's git deploy: repository URL, branch, subdirectory, watch paths, persistent shared paths, releases kept, deploy key, webhook, build settings, live deployment; null when not connected.")
             .param("domain", domain()),
-        Tool::new("git_connect", Write, "Connect a site (domain) to a git repository or change its settings. Sites of one subscription that use the same URL share one deploy key and one webhook; a monorepo site sets `subdir`. Only given optional fields change. Returns the public deploy key to add (read-only) at the git host.")
+        Tool::new("git_connect", Write, "Connect a site (domain) to a git repository or change its settings. Sites of one project that use the same URL share one deploy key and one webhook; a monorepo site sets `subdir`. Only given optional fields change. Returns the public deploy key to add (read-only) at the git host.")
             .param("domain", domain())
             .param("url", string("https://host/path, ssh://host/path or user@host:path."))
             .optional("branch", string("Branch to deploy (default main)."))
@@ -55,21 +55,21 @@ pub fn all() -> Vec<Tool> {
         Tool::new("git_rollback", Write, "Make an earlier release of a site live again (atomic switch, node apps restart). Without `to`: the newest kept release before the live one. Returns the queued rollback; poll deployment_show.")
             .param("domain", domain())
             .optional("to", integer("Deployment id whose release to make live.")),
-        Tool::new("git_build", Write, "Set the build step of a site: a shell command run as the site user in the site's build folder (e.g. `npm ci && npm run build`), the folder that becomes the release (e.g. dist, public or .; for node apps the folder the app runs in) and build variables (the subscription's shared variables apply under them). A failed build leaves the live site untouched. Omitted fields stay; secret values are never returned.")
+        Tool::new("git_build", Write, "Set the build step of a site: a shell command run as the site user in the site's build folder (e.g. `npm ci && npm run build`), the folder that becomes the release (e.g. dist, public or .; for node apps the folder the app runs in) and build variables (the project's shared variables apply under them). A failed build leaves the live site untouched. Omitted fields stay; secret values are never returned.")
             .param("domain", domain())
             .optional("command", json!({ "type": ["string", "null"], "description": "Build command; empty or null removes the build step." }))
             .optional("publish_dir", string("Folder of the site's subdirectory to release, relative (dist, public, .)."))
             .optional("env", env_list("The complete list of build variables (replaces the current one). Omit `value` to keep a stored value, e.g. a secret.")),
         Tool::new("git_detect", Read, "Look at the site's folder of the repository (package.json, framework configs, composer.json) and suggest a build command and publish directory. Does not change anything.")
             .param("domain", domain()),
-        Tool::new("git_env", Read, "Show the shared environment variables of a subscription (secret values hidden). They apply to every site's builds and node apps; a site's own variable with the same name wins.")
-            .param("subscription", super::subscription()),
-        Tool::new("git_env_set", Write, "Replace the shared environment variables of a subscription. Running node apps restart with them; builds use them from the next deployment.")
-            .param("subscription", super::subscription())
+        Tool::new("git_env", Read, "Show the shared environment variables of a project (secret values hidden). They apply to every site's builds and node apps; a site's own variable with the same name wins.")
+            .param("project", super::project()),
+        Tool::new("git_env_set", Write, "Replace the shared environment variables of a project. Running node apps restart with them; builds use them from the next deployment.")
+            .param("project", super::project())
             .param("env", env_list("The complete list (replaces the current one). Omit `value` to keep a stored value, e.g. a secret.")),
-        Tool::new("deployment_list", Read, "List the latest 30 deployments (deploys and rollbacks) of a site, or of all sites of a subscription; with status, commit, live/kept release.")
+        Tool::new("deployment_list", Read, "List the latest 30 deployments (deploys and rollbacks) of a site, or of all sites of a project; with status, commit, live/kept release.")
             .optional("domain", domain())
-            .optional("subscription", super::subscription()),
+            .optional("project", super::project()),
         Tool::new("deployment_show", Read, "Show one deployment including its log.")
             .param("id", integer("Deployment id.")),
         Tool::new("build_show", Read, "Show a site's build memory: its own setting or the default (server default, at most the plan's memory limit), the cap its next build runs with, the learned peak of its builds and what the build queue expects it to need.")
@@ -77,9 +77,9 @@ pub fn all() -> Vec<Tool> {
         Tool::new("build_memory", Write, "Set the memory cap (MiB) of a site's builds (git build commands and container image builds run in their own unit with this MemoryMax); null returns to the default. Admins only; 256 up to the server's memory.")
             .param("domain", domain())
             .param("memory_mb", json!({ "type": ["integer", "null"], "description": "MiB, or null for the default." })),
-        Tool::new("build_queue", Read, "Show the server-wide build queue: running builds (memory now, expected, cap) and waiting ones with their position and why they wait (slots, subscription, group, memory, queue), plus the queue's limits and the server's memory."),
-        Tool::new("subscription_tag", Write, "Replace the tags (groups) of a subscription; the subscription list can group and filter by them. Letters, digits, - _ . ; lower-cased.")
-            .param("subscription", super::subscription())
+        Tool::new("build_queue", Read, "Show the server-wide build queue: running builds (memory now, expected, cap) and waiting ones with their position and why they wait (slots, subscription (its own limit), group, memory, queue), plus the queue's limits and the server's memory."),
+        Tool::new("project_tag", Write, "Replace the tags (groups) of a project; the project list can group and filter by them. Letters, digits, - _ . ; lower-cased.")
+            .param("project", super::project())
             .param("tags", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list; [] clears." })),
     ]
 }
@@ -101,7 +101,7 @@ struct ConfirmedDomainArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubArgs {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +137,7 @@ struct BuildArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EnvArgs {
-    subscription: Key,
+    project: Key,
     env: Vec<EnvVarInput>,
 }
 
@@ -145,7 +145,7 @@ struct EnvArgs {
 #[serde(deny_unknown_fields)]
 struct ListArgs {
     domain: Option<Key>,
-    subscription: Option<Key>,
+    project: Option<Key>,
 }
 
 #[derive(Deserialize)]
@@ -168,7 +168,7 @@ struct NoArgs {}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TagArgs {
-    subscription: Key,
+    project: Key,
     tags: Vec<String>,
 }
 
@@ -196,7 +196,7 @@ pub async fn dispatch(
         "git_env_set" => env_set(core, actor, args).await,
         "deployment_list" => deployments(core, args).await,
         "deployment_show" => deployment(core, actor, args).await,
-        "subscription_tag" => tag(core, actor, args).await,
+        "project_tag" => tag(core, actor, args).await,
         "build_show" => build_show(core, args).await,
         "build_memory" => build_memory(core, actor, args).await,
         "build_queue" => build_queue(core, args).await,
@@ -228,7 +228,7 @@ async fn list(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     out(crate::core::conceal::view(
         core,
         actor,
-        git::list_sites(core, sub(core, &a.subscription).await?).await?,
+        git::list_sites(core, sub(core, &a.project).await?).await?,
     )
     .await?)
 }
@@ -314,13 +314,13 @@ async fn detect(core: &Core, args: Value) -> CoreResult<Value> {
 
 async fn env(core: &Core, args: Value) -> CoreResult<Value> {
     let a: SubArgs = parse(args)?;
-    out(git::shared_env(core, sub(core, &a.subscription).await?).await?)
+    out(git::shared_env(core, sub(core, &a.project).await?).await?)
 }
 
 async fn env_set(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: EnvArgs = parse(args)?;
     let input = SetSharedEnv {
-        subscription_id: sub(core, &a.subscription).await?,
+        subscription_id: sub(core, &a.project).await?,
         env: a.env,
     };
     out(git::set_shared_env(core, actor, input).await?)
@@ -328,10 +328,10 @@ async fn env_set(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
 
 async fn deployments(core: &Core, args: Value) -> CoreResult<Value> {
     let a: ListArgs = parse(args)?;
-    match (a.domain, a.subscription) {
+    match (a.domain, a.project) {
         (Some(d), None) => out(git::list_site_deployments(core, dom(core, &d).await?).await?),
         (None, Some(s)) => out(git::list_deployments(core, sub(core, &s).await?).await?),
-        _ => Err(CoreError::invalid("give either domain or subscription")),
+        _ => Err(CoreError::invalid("give either domain or project")),
     }
 }
 
@@ -342,6 +342,6 @@ async fn deployment(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value
 
 async fn tag(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: TagArgs = parse(args)?;
-    let id = sub(core, &a.subscription).await?;
-    out(subscriptions::set_tags(core, actor, id, a.tags).await?)
+    let id = sub(core, &a.project).await?;
+    out(projects::set_tags(core, actor, id, a.tags).await?)
 }

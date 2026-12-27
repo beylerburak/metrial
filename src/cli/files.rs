@@ -1,4 +1,4 @@
-//! `metrial files <verb> <subscription> ...`: the file manager on the shell.
+//! `metrial files <verb> <project> ...`: the file manager on the shell.
 
 use std::os::fd::{AsFd, OwnedFd};
 
@@ -11,7 +11,7 @@ use super::output::{Table, fields, json};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
     files::{self, Entry, EntryKind},
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -59,7 +59,7 @@ fn rest(a: &mut Args, what: &str) -> Result<Vec<String>, String> {
 }
 
 pub fn parse(verb: &str, a: &mut Args) -> Result<FilesOp, String> {
-    let sub = a.required("subscription")?;
+    let sub = a.required("project")?;
     Ok(match verb {
         "ls" => FilesOp::Ls(sub, a.next().unwrap_or_default()),
         "cat" => FilesOp::Cat(sub, a.required("path")?),
@@ -111,7 +111,7 @@ pub async fn run(core: &Core, op: FilesOp, as_json: bool) -> CoreResult<bool> {
     let actor = &Actor::Cli;
     let id = |key: &str| {
         let key = key.to_string();
-        async move { subscriptions::resolve(core, &key).await }
+        async move { projects::resolve(core, &key).await }
     };
     match op {
         FilesOp::Ls(sub, path) => {

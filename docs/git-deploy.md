@@ -10,8 +10,8 @@ The connection, deploy, rollback and webhook API are in the [README](../README.m
 
 On a server (systemd mode) the build command of a deployment does not run inside the
 `metrial-helper` service itself. The helper starts it with `systemd-run` as a transient unit
-`metrial-deploy-<site>-<deployment>.service` under the subscription's slice
-(`metrial-m<id>.slice`), as the subscription user, with:
+`metrial-deploy-<site>-<deployment>.service` under the project's slice
+(`metrial-m<id>.slice`), as the project user, with:
 
 - `MemoryMax=<build memory>`, `MemorySwapMax=0`, no `MemoryHigh` (throttling below the cap
   lets a runaway build crawl just under it until the timeout instead of dying at once);
@@ -29,7 +29,7 @@ stays, and the deployment fails with
 
 (`build_oom`, `build_peak_mb`, `build_memory_mb` on the deployment; `metrial deployment show`
 prints them, the UI marks the deployment *Out of memory*). An out-of-memory kill below the
-build's own cap (the subscription's slice or the server ran short while other builds ran) is
+build's own cap (the project's slice or the server ran short while other builds ran) is
 retried once with the build's full cap reserved in the queue.
 
 Container image builds (`metrial-build-<site>.service`) get the same limits and go through the
@@ -49,7 +49,7 @@ by a heartbeat and dropped 60 s after their process died). A build starts when
 
 1. fewer than `build_concurrency` builds run on the server (default: half the cores, at most
    one per 4 GB of RAM, at least 1);
-2. its subscription runs fewer than `build_concurrency_subscription` (default 2);
+2. its project runs fewer than `build_concurrency_subscription` (default 2);
 3. its repository's package store is warm: the first build of a burst of one repository runs
    alone, the other sites follow once it finished (they then reuse the store);
 4. `MemAvailable` minus `build_memory_reserve_mb` (default 10 % of RAM, at least 1 GB) minus
@@ -59,10 +59,10 @@ by a heartbeat and dropped 60 s after their process died). A build starts when
 
 The expected peak is learned per site: the highest peak of its builds (up at once, down
 slowly: 70 % old, 30 % new) plus 15 % and 64 MB, at most the cap; the cap until the first
-build. Order is fair across subscriptions, then first come first served.
+build. Order is fair across projects, then first come first served.
 
 Waiting deployments show their place and reason: *waiting for memory (needs 2.3 GB, 1.1 GB
-free), position 3* (`queue_position`, `queue_reason` = `slots` | `subscription` | `group` |
+free), position 3* (`queue_position`, `queue_reason` = `slots` | `project` | `group` |
 `memory` | `queue`, `queue_need_mb`, `queue_free_mb` on deployments). `metrial build queue`,
 MCP `build_queue`, `GET /api/builds` and *Settings › Builds* show running builds (memory now,
 expected, cap) and the waiting ones.
@@ -74,9 +74,9 @@ Settings (`metrial settings set <key> <value>`, *Settings › Builds*): `build_c
 
 Builds get `npm_config_store_dir` (pnpm), `npm_config_cache`, `YARN_CACHE_FOLDER`,
 `COREPACK_HOME` and `BUN_INSTALL_CACHE_DIR` pointing into `/var/lib/metrial/cache/<user>`
-(`0700`, owned by the subscription user; `METRIAL_BUILD_CACHE_DIR` moves the root). All sites
-of a subscription, so all sites of one repository, share one pnpm store and download each
-package once. A build variable of the same name overrides it. Removing the subscription
+(`0700`, owned by the project user; `METRIAL_BUILD_CACHE_DIR` moves the root). All sites
+of a project, so all sites of one repository, share one pnpm store and download each
+package once. A build variable of the same name overrides it. Removing the project
 removes its cache.
 
 ## Shared paths
@@ -103,12 +103,12 @@ underscores, hyphens and slashes. Use plain relative paths and keep them disjoin
 supports apps that replace files with an atomic rename. Limit the paths to data you intend to
 expose through the deployed tree, since static files may be served by the site's web server.
 
-The subscription user stores each item under `<subscription home>/shared/<site domain>/<path>`.
+The project user stores each item under `<project home>/shared/<site domain>/<path>`.
 For example, `example.com` and `shop.example.com` can each declare `data` and get separate
 directories. The top-level `shared` folder is reserved for this storage. A Git publish directory
 is relative to the build folder inside the checkout or build workspace, so it can be named
 `shared` there. If an existing site's document root is under the top-level `shared` folder,
-relocate it before enabling shared paths for the subscription. To bring existing production
+relocate it before enabling shared paths for the project. To bring existing production
 data into shared storage, copy it into the site's directory before the first deployment with
 shared paths.
 
@@ -129,7 +129,7 @@ during runtime and during builds, and those changes persist even if a build fail
 Rollback uses the selected release's recorded paths to recreate links to the site's current
 shared data. Older releases that predate shared path configuration keep their original files.
 Pruning releases, clearing the settings, and disconnecting Git leave the shared data in place.
-Subscription backups include the contents of `shared/<site domain>` with the home files unless
+Project backups include the contents of `shared/<site domain>` with the home files unless
 excluded. After restoring those files, redeploy to recreate the links. For a clone with
 renamed domains, move the restored directories to their new domain names before redeploying.
 

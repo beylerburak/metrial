@@ -61,6 +61,15 @@ pub(crate) fn concrete(path: &str, id: i64) -> String {
     out
 }
 
+/// The address, and for a project's the one it had before (see `names`).
+fn both_names(uri: &str) -> Vec<String> {
+    let mut uris = vec![uri.to_string()];
+    if let Some(rest) = uri.strip_prefix("/api/projects") {
+        uris.push(format!("/api/subscriptions{rest}"));
+    }
+    uris
+}
+
 pub(crate) async fn status(
     app: &Router,
     method: &Method,
@@ -75,6 +84,8 @@ pub(crate) async fn status(
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from("{}"))
         .unwrap();
+    // As in `main`: old addresses are translated before routing.
+    let req = crate::names::rewrite_path(req);
     let res = app.clone().oneshot(req).await.unwrap();
     let s = res.status();
     let bytes = axum::body::to_bytes(res.into_body(), 1 << 22)
@@ -368,7 +379,7 @@ pub(crate) async fn fixture(url: &str) -> Fixture {
 pub(crate) fn id_for(scope: Scope, ids: &Ids) -> i64 {
     match scope {
         Scope::Own => 0,
-        Scope::Subscription => ids.subscription,
+        Scope::Project => ids.subscription,
         Scope::Domain => ids.domain,
         Scope::CronJob => ids.cron,
         Scope::Database => ids.database,
@@ -397,22 +408,21 @@ async fn customer_session_matrix_against_a_database() {
     for (m, p) in protected_routes() {
         match customer_scope(&m, &p) {
             None => {
-                let (s, body) = status(
-                    &app,
-                    &m,
-                    &format!("/api{}", concrete(&p, f.other.subscription)),
-                    cookie,
-                )
-                .await;
-                assert_eq!(s, StatusCode::FORBIDDEN, "{m} {p}: {body}");
+                let uri = format!("/api{}", concrete(&p, f.other.subscription));
+                for uri in both_names(&uri) {
+                    let (s, body) = status(&app, &m, &uri, cookie).await;
+                    assert_eq!(s, StatusCode::FORBIDDEN, "{m} {uri}: {body}");
+                }
             }
             // No record the scope check covers: see the test of nested and own records below.
             Some(Scope::Own) => continue,
             Some(scope) => {
                 for ids in [&f.other, &f.platform] {
                     let uri = format!("/api{}", concrete(&p, id_for(scope, ids)));
-                    let (s, body) = status(&app, &m, &uri, cookie).await;
-                    assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}: {body}");
+                    for uri in both_names(&uri) {
+                        let (s, body) = status(&app, &m, &uri, cookie).await;
+                        assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}: {body}");
+                    }
                 }
             }
         }
@@ -422,7 +432,7 @@ async fn customer_session_matrix_against_a_database() {
     // Scoped lists show only the customer's own records.
     let search = format!("/api/search?q={}", f.tag);
     for uri in [
-        "/api/subscriptions",
+        "/api/projects",
         "/api/databases",
         "/api/certificates",
         "/api/backups",
@@ -435,17 +445,20 @@ async fn customer_session_matrix_against_a_database() {
         assert!(!body.contains(&other), "{uri} leaks: {body}");
         assert!(!body.contains(&platform), "{uri} leaks platform: {body}");
     }
-    let (s, body) = status(&app, &Method::GET, "/api/subscriptions", cookie).await;
+    let (s, body) = status(&app, &Method::GET, "/api/projects", cookie).await;
     assert_eq!(s, StatusCode::OK);
     assert!(
         body.contains(&format!("\"id\":{}", f.own.subscription)),
         "{body}"
     );
+    // The old address answers the same.
+    let (s, old) = status(&app, &Method::GET, "/api/subscriptions", cookie).await;
+    assert_eq!((s, old), (StatusCode::OK, body));
     // The own subscription is reachable.
     let (s, body) = status(
         &app,
         &Method::GET,
-        &format!("/api/subscriptions/{}", f.own.subscription),
+        &format!("/api/projects/{}", f.own.subscription),
         cookie,
     )
     .await;
@@ -525,7 +538,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
             )
             .await
             .map(|_| ()),
-            "remove foreign key on foreign subscription",
+            "remove foreign key on foreign project",
         );
         nf(
             shell_access::change(
@@ -536,7 +549,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
             )
             .await
             .map(|_| ()),
-            "remove foreign key on own subscription",
+            "remove foreign key on own project",
         );
         nf(
             terminal::open(core, &me, o.subscription).await.map(|_| ()),
@@ -608,7 +621,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
             backups::restore(core, &me, restore(f.own.backup, o.subscription, None, None))
                 .await
                 .map(|_| ()),
-            "restore onto a foreign subscription",
+            "restore onto a foreign project",
         );
         forbidden(
             backups::restore(
@@ -809,7 +822,7 @@ async fn customer_core_scope_for_shell_backups_and_mail() {
 /// subscription cannot be given to a customer.
 #[tokio::test]
 async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
-    use crate::core::{CoreError, subscriptions, tiers};
+    use crate::core::{CoreError, projects, tiers};
     use crate::hosting::container::tier::Tier;
     let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
         return;
@@ -862,11 +875,11 @@ async fn trusted_container_tier_is_refused_for_customer_subscriptions() {
     .unwrap();
     assert_eq!(s.subscription.container_tier.as_deref(), Some("trusted"));
     // ... but then it cannot go to a customer.
-    let r = subscriptions::update(
+    let r = projects::update(
         core,
         &admin,
         f.platform.subscription,
-        subscriptions::SubscriptionChanges {
+        projects::ProjectChanges {
             customer_id: Some(Some(customer_id)),
             ..Default::default()
         },
@@ -976,10 +989,10 @@ async fn staff_session_and_tokens_against_a_database() {
         f.other.subscription,
         f.platform.subscription,
     ] {
-        let (s, _) = g(format!("/api/subscriptions/{id}"), &staff).await;
-        assert_eq!(s, StatusCode::OK, "subscription {id}");
+        let (s, _) = g(format!("/api/projects/{id}"), &staff).await;
+        assert_eq!(s, StatusCode::OK, "project {id}");
     }
-    let (s, list) = g("/api/subscriptions".into(), &staff).await;
+    let (s, list) = g("/api/projects".into(), &staff).await;
     assert_eq!(s, StatusCode::OK);
     let ids: Vec<i64> = list
         .as_array()
@@ -1008,7 +1021,7 @@ async fn staff_session_and_tokens_against_a_database() {
         (Method::GET, "/api/backup-destinations".to_string()),
         (
             Method::DELETE,
-            format!("/api/subscriptions/{}", f.own.subscription),
+            format!("/api/projects/{}", f.own.subscription),
         ),
         (Method::POST, "/api/plans".to_string()),
         (Method::DELETE, format!("/api/customers/{customer_id}")),
@@ -1067,7 +1080,7 @@ async fn staff_session_and_tokens_against_a_database() {
     let (s, v) = call_json(
         &app,
         Method::PUT,
-        &format!("/api/subscriptions/{platform}/container-tier"),
+        &format!("/api/projects/{platform}/container-tier"),
         &staff,
         r#"{"tier":"trusted"}"#,
     )
@@ -1076,7 +1089,7 @@ async fn staff_session_and_tokens_against_a_database() {
     let (s, v) = call_json(
         &app,
         Method::PUT,
-        &format!("/api/subscriptions/{platform}/container-tier"),
+        &format!("/api/projects/{platform}/container-tier"),
         &staff,
         r#"{"tier":"extended"}"#,
     )
@@ -1223,17 +1236,12 @@ async fn staff_session_and_tokens_against_a_database() {
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
-    for want in [
-        "subscription_list",
-        "customer_create",
-        "plan_list",
-        "files_ls",
-    ] {
+    for want in ["project_list", "customer_create", "plan_list", "files_ls"] {
         assert!(names.iter().any(|n| n == want), "{want}");
     }
     for not in [
         "plan_create",
-        "subscription_remove",
+        "project_remove",
         "settings_show",
         "user_list",
         "backup_destination_list",
@@ -1340,7 +1348,7 @@ async fn open_terminal(
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
     let request = format!(
-        "GET /api/subscriptions/{subscription}/terminal HTTP/1.1\r\nHost: {addr}\r\n\
+        "GET /api/projects/{subscription}/terminal HTTP/1.1\r\nHost: {addr}\r\n\
          Origin: http://{addr}\r\nCookie: metrial_session={cookie}\r\nConnection: Upgrade\r\n\
          Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
          Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
@@ -1590,7 +1598,7 @@ fn address(route: &str, scope: Scope, parent: &Ids, record: &Named) -> Option<St
     if route.starts_with("/domains/{id}/app/processes/") {
         path = path.replace("{name}", &record.process);
     }
-    if route.starts_with("/subscriptions/{id}/files/uploads/") {
+    if route.starts_with("/projects/{id}/files/uploads/") {
         path = path.replace("{upload}", &record.upload);
     }
     if route.starts_with("/stacks/{id}/routes/") {
@@ -1600,7 +1608,7 @@ fn address(route: &str, scope: Scope, parent: &Ids, record: &Named) -> Option<St
         !path.contains('{'),
         "{route}: a path parameter needs a record here"
     );
-    if route == "/subscriptions/{id}/files/uploads/{upload}" {
+    if route == "/projects/{id}/files/uploads/{upload}" {
         path.push_str("?offset=0");
     }
     Some(format!("/api{path}"))

@@ -13,7 +13,7 @@ use crate::core::{
     git::{
         self, ConnectSite, Deployment, DeploymentDetail, DisconnectSite, SetSharedEnv, SiteGitView,
     },
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -74,7 +74,7 @@ fn shared_args(paths: Vec<String>) -> Result<Option<Vec<String>>, String> {
 pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
     Ok(match (noun, verb) {
         ("git", "show") => GitOp::Show(a.required("domain")?),
-        ("git", "list") => GitOp::List(a.required("subscription")?),
+        ("git", "list") => GitOp::List(a.required("project")?),
         ("git", "connect") => GitOp::Connect {
             domain: a.required("domain")?,
             url: a.required_value("url")?,
@@ -100,7 +100,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
         ("git", verb @ ("build" | "detect")) => GitOp::Build(super::build::parse(verb, a)?),
         ("git", "env") => {
             let op = GitOp::Env {
-                subscription: a.required("subscription")?,
+                subscription: a.required("project")?,
                 env_file: a.value("env-file")?,
                 secret_env_file: a.value("secret-env-file")?,
             };
@@ -117,7 +117,7 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
             op
         }
         ("deployment", "list") => {
-            let subscription = a.value("subscription")?;
+            let subscription = a.value("project")?;
             let domain = if subscription.is_some() {
                 None
             } else {
@@ -149,7 +149,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
             });
         }
         GitOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &git::list_sites(core, id).await?, |l| {
                 sites_table(l)
             });
@@ -210,7 +210,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
             env_file,
             secret_env_file,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let current = git::shared_env(core, id).await?;
             if env_file.is_none() && secret_env_file.is_none() {
                 show(as_json, &current, |e| env_fields(&e.env));
@@ -240,7 +240,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
         } => {
             let list = match (domain, subscription) {
                 (_, Some(key)) => {
-                    let id = subscriptions::resolve(core, &key).await?;
+                    let id = projects::resolve(core, &key).await?;
                     git::list_deployments(core, id).await?
                 }
                 (Some(key), None) => {
@@ -508,7 +508,7 @@ mod tests {
         assert!(parse_words("git disconnect a.test").is_err());
         assert!(parse_words("git disconnect a.test --yes").is_ok());
         assert_eq!(
-            parse_words("deployment list --subscription 3").unwrap(),
+            parse_words("deployment list --project 3").unwrap(),
             GitOp::DeploymentList {
                 domain: None,
                 subscription: Some("3".into())

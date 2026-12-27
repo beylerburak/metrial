@@ -160,7 +160,7 @@ pub struct ImportPlan {
     pub plan: PlanChoice,
     /// PHP version of the new subscription (`null` = PHP off).
     pub php_version: Option<String>,
-    /// Subscription end date taken over from the source.
+    /// Project end date taken over from the source.
     pub ends_at: Option<chrono::NaiveDate>,
     pub items: Vec<PlanItem>,
     /// Blocking problems: the run cannot start while there is one.
@@ -461,7 +461,7 @@ pub fn build(
         conflicts.push("the chosen plan does not exist".into());
     }
 
-    // Subscription and domains.
+    // Project and domains.
     let resume = snap
         .resumable_subscription
         .filter(|_| snap.imported.is_none());

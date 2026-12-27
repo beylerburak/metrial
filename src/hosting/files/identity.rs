@@ -5,7 +5,7 @@ use std::process::Command;
 
 pub(super) fn resolve(user: &str) -> Result<(u32, u32)> {
     if !super::super::validate::valid_sys_user(user) {
-        return Err(FilesError::Identity("invalid subscription user".into()));
+        return Err(FilesError::Identity("invalid project user".into()));
     }
     let id = |flag| -> Result<u32> {
         let out = Command::new("id")

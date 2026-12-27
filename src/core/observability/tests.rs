@@ -1,6 +1,6 @@
 //! Opt-in real nginx + Postgres test. Only the dedicated metrial_obs database is accepted.
 use super::*;
-use crate::core::{customers, plans, subscriptions};
+use crate::core::{customers, plans, projects};
 use std::{process::Command, sync::Arc};
 struct Container(String);
 impl Drop for Container {
@@ -62,10 +62,10 @@ async fn real_nginx_incremental_stats_and_scope() {
     )
     .await
     .unwrap();
-    let subscription = subscriptions::create(
+    let subscription = projects::create(
         &core,
         &Actor::Cli,
-        subscriptions::NewSubscription {
+        projects::NewProject {
             customer_id: Some(customer.id),
             plan_id: Some(plan.id),
             domain: domain.clone(),

@@ -46,8 +46,8 @@ pub async fn verb(core: &Core, actor: &Actor, input: Input) -> CoreResult<Output
   not scoped. `is_admin()` means full admin (false for staff), `is_operator()` admin or staff.
 - **Access** (`core/access.rs`): core writes start with `access::require_admin(actor)?`
   (`require_operator` where staff may too) or
-  `access::subscription|domain|cron_job|database(core, actor, id).await?` (another customer's
-  record is `NotFound`, admin-only is `Forbidden`). Reads that span subscriptions go through
+  `access::project|domain|cron_job|database(core, actor, id).await?` (another customer's
+  record is `NotFound`, admin-only is `Forbidden`). Reads that span projects go through
   `core/scoped.rs`. Adapters check single-record reads before calling them: HTTP by the
   allowlist in `auth/policy.rs`, MCP by `mcp/tools/policy.rs`. Both deny customers and staff by
   default, so a new route or tool is admin-only until you add it to the allowlist
@@ -57,22 +57,22 @@ pub async fn verb(core: &Core, actor: &Actor, input: Input) -> CoreResult<Output
   `Conflict` (409), `Internal` (500, message only in logs). `sqlx` unique/fk/check
   violations map to `Conflict`/`Invalid` automatically.
 - Reads take no actor and write no log entry: `list(core)`, `get(core, id)`,
-  `find(core, key)` (id or name), `subscriptions::resolve(core, "42" | "example.com")`.
-- Inputs are typed structs (`NewPlan`, `NewSubscription`, `ConnectRepo`,
-  `RemoveSubscription { id, confirm }`, ...) or a plain id. Outputs are `Serialize` structs;
+  `find(core, key)` (id or name), `projects::resolve(core, "42" | "example.com")`.
+- Inputs are typed structs (`NewPlan`, `NewProject`, `ConnectRepo`,
+  `RemoveProject { id, confirm }`, ...) or a plain id. Outputs are `Serialize` structs;
   the HTTP API returns them unchanged.
 - **Every write records exactly one action-log entry**, including failures. Action names are
   `<noun>.<verb>` (`subscription.suspend`, `git.deploy`). Set `subscription_id` whenever the
-  action belongs to a subscription, so it shows on the subscription page.
+  action belongs to a project, so it shows on the project page.
 - Destructive operations are confirmed by the adapter: API body (`confirm: "<domain>"`),
-  CLI `--yes`, MCP `confirm: true`. Core may still require the domain (`RemoveSubscription`).
+  CLI `--yes`, MCP `confirm: true`. Core may still require the domain (`RemoveProject`).
 
 ## Adding an MCP tool
 
 In `src/mcp/tools.rs`:
 
 1. Add an entry to `all()`:
-   `Tool::new("noun_verb", Kind::Write, "What it does.").param("subscription", subscription())`
+   `Tool::new("noun_verb", Kind::Write, "What it does.").param("project", project())`
    (`Kind::Read`, `Kind::Write` or `Kind::Destructive`; destructive tools get a required
    `confirm` parameter automatically). Use `.optional(...)` for optional parameters.
 2. Add a match arm in `dispatch()` that parses the arguments into a
@@ -81,7 +81,7 @@ In `src/mcp/tools.rs`:
    returns `out(core_fn(core, actor, input).await?)`.
 3. `cargo test` fails (`every_listed_tool_is_handled`) when a listed tool has no arm.
 
-Tool names mirror the CLI: `metrial subscription suspend` = `subscription_suspend`.
+Tool names mirror the CLI: `metrial project suspend` = `project_suspend`.
 
 ## Privileged work
 
@@ -129,13 +129,13 @@ src/
     actions.rs, actor.rs     action log (Entry, list) and who acts (User/Cli/Mcp/System/Webhook)
     error.rs, error_code.rs  CoreError and the stable `code` + `field` clients translate
     plans.rs, customers.rs   plans (limits, CPU/memory/tasks), customers
-    subscriptions/           create/update/suspend/resume/remove, terms, expiry ticker
+    projects/           create/update/suspend/resume/remove, terms, expiry ticker
     domains/                 domains, redirects, DNS check, SSL issue/upload/renew, wildcard DNS-01
     dns_providers.rs         DNS providers (Cloudflare, manual) for wildcard certificates, credentials encrypted
     databases/               customer MariaDB/PostgreSQL databases, export/import; adminer.rs: one-click
                              phpMyAdmin/pgweb (temporary accounts, login tokens, sweep); servers.rs: the
                              database servers (panel setting > environment, tested before saving)
-    php.rs                   PHP version and settings per subscription
+    php.rs                   PHP version and settings per project
     git/                     per-site git deploy: sources (key, webhook), site settings, releases,
                              rollback, monorepo-aware webhook (paths.rs: workspace graph), shared env
     builds/                  build memory per site and the server-wide, memory-aware build queue
@@ -145,7 +145,7 @@ src/
     stacks/                  compose stacks: source (pasted or a site's git release), variables,
                              routes to domains, up/down/pull/rebuild, redeploy after deployments
     cron/                    cron jobs (systemd timers) and their runs
-    sitemap/                 read-only site map of a subscription (nodes + edges): domains, routes, apps,
+    sitemap/                 read-only site map of a project (nodes + edges): domains, routes, apps,
                              stack services, databases, mail, cron; links.rs = matching rules (pure)
     mail/                    email: mail domains, mailboxes, aliases, DKIM, DNS records + check;
                              migration/: mail host aliases, old mail servers, remote domains, cutover
@@ -155,9 +155,9 @@ src/
     updates/                 the panel's own updates: signed release list, notes, install through the
                              helper ([updates.md](updates.md)); schema.rs: migrations at start
     server/                  server status, overview, search; attention.rs: the attention items
-                             (scoped by actor), subscriptions/health.rs: one subscription's health
+                             (scoped by actor), projects/health.rs: one project's health
     notifications.rs         notifications (expiring, failed deployments, ...)
-    monitors/                threshold alerts per subscription: eval.rs (pure rules), run.rs (minute evaluator)
+    monitors/                threshold alerts per project: eval.rs (pure rules), run.rs (minute evaluator)
     users.rs, tokens.rs      admin users and API tokens (credentials stay on the shell)
     doctor.rs                `metrial doctor` (panel, database, secret key, server checks)
     setup/                   first-run setup wizard: status with live checks (checks.rs: address
@@ -201,16 +201,16 @@ scripts/install.sh           server installer
 
 ## MCP tools
 
-Same names as the CLI (`metrial subscription suspend` = `subscription_suspend`). Read tools
+Same names as the CLI (`metrial project suspend` = `project_suspend`). Read tools
 only read, write tools change state and log an action, destructive tools additionally require
 `confirm: true`. Not exposed on purpose: `user add/remove`, `token create/revoke/enable/disable`,
 `database open-ui`/`adminer` and `database server set/clear`.
 
 | Kind | Tools |
 |---|---|
-| Read | `action_list` `app_list` `app_logs` `app_process_logs` `app_show` `attention_list` `backup_destination_list` `backup_drill_list` `backup_drill_overview` `backup_plan_list` `backup_plan_run_show` `backup_plan_runs` `backup_plan_show` `backup_quota` `build_queue` `build_show` `cron_list` `cron_preview` `cron_runs` `cron_show` `customer_list` `customer_show` `database_engines` `database_extensions` `database_list` `database_server_check` `database_server_list` `database_server_test` `deployment_list` `deployment_show` `dns_provider_list` `doctor` `domain_dns` `domain_list` `domain_show` `files_cat` `files_du` `files_ls` `git_detect` `git_env` `git_list` `git_show` `import_plan` `import_sources` `import_status` `logs_search` `mail_dns` `mail_host_list` `mail_list` `mail_remote_list` `mail_remote_show` `mail_show` `mail_source_list` `mailbox_show` `monitor_list` `notification_list` `php_show` `php_versions` `plan_list` `search` `server_overview` `server_status` `setup_checklist` `setup_status` `ssl_list` `stack_check` `stack_list` `stack_logs` `stack_show` `subscription_health` `subscription_list` `subscription_map` `subscription_show` `update_status` `user_list` |
-| Write | `app_process_restart` `app_process_set` `app_process_start` `app_process_stop` `app_restart` `app_set` `app_start` `app_stop` `backup_create` `backup_destination_connect_google` `backup_destination_create` `backup_destination_test` `backup_destination_update` `backup_drill` `backup_plan_create` `backup_plan_disable` `backup_plan_enable` `backup_plan_run` `backup_plan_update` `backup_prune` `backup_schedule_set` `build_memory` `cron_add` `cron_disable` `cron_enable` `cron_run` `cron_update` `customer_create` `customer_update` `database_create` `database_export` `database_extension_enable` `database_import` `database_password` `database_update` `dns_provider_create` `dns_provider_test` `dns_provider_update` `domain_add` `files_chmod` `files_cp` `files_mkdir` `files_mv` `files_put` `files_unzip` `files_zip` `git_build` `git_connect` `git_deploy` `git_env_set` `git_rollback` `import_cancel` `import_connect` `import_discover` `import_resume` `import_run` `import_test` `mail_alias_create` `mail_alias_update` `mail_catch_all` `mail_disable` `mail_dkim` `mail_enable` `mail_host_add` `mail_host_import` `mail_host_issue` `mail_remote_add` `mail_remote_cutover` `mail_remote_update` `mail_source_create` `mail_source_test` `mail_source_update` `mailbox_create` `mailbox_password` `mailbox_update` `monitor_create` `monitor_update` `notification_read` `notification_read_all` `php_set` `plan_create` `plan_update` `setup_acme_email` `setup_complete` `setup_db_ui_host` `setup_default_plan` `setup_detect_ip` `setup_dismiss` `setup_mail_host` `setup_panel_host` `setup_public_ip` `setup_reopen` `setup_skip` `setup_smtp_check` `ssl_issue` `ssl_renew` `ssl_set` `ssl_upload` `ssl_verify` `stack_create` `stack_down` `stack_expose` `stack_pull` `stack_rebuild` `stack_restart` `stack_unexpose` `stack_up` `stack_update` `subscription_check_expiry` `subscription_create` `subscription_resume` `subscription_suspend` `subscription_tag` `subscription_update` `update_settings` |
-| Destructive | `update_install` `app_process_remove` `backup_destination_remove` `backup_plan_recover` `backup_plan_remove` `backup_remove` `backup_restore` `cron_remove` `customer_remove` `database_extension_disable` `database_remove` `dns_provider_remove` `domain_remove` `files_rm` `git_disconnect` `import_remove` `mail_alias_remove` `mail_host_remove` `mail_remote_remove` `mail_remote_rollback` `mail_remove` `mail_source_remove` `mailbox_remove` `monitor_remove` `plan_remove` `ssl_remove` `stack_remove` `subscription_remove` |
+| Read | `action_list` `app_list` `app_logs` `app_process_logs` `app_show` `attention_list` `backup_destination_list` `backup_drill_list` `backup_drill_overview` `backup_plan_list` `backup_plan_run_show` `backup_plan_runs` `backup_plan_show` `backup_quota` `build_queue` `build_show` `cron_list` `cron_preview` `cron_runs` `cron_show` `customer_list` `customer_show` `database_engines` `database_extensions` `database_list` `database_server_check` `database_server_list` `database_server_test` `deployment_list` `deployment_show` `dns_provider_list` `doctor` `domain_dns` `domain_list` `domain_show` `files_cat` `files_du` `files_ls` `git_detect` `git_env` `git_list` `git_show` `import_plan` `import_sources` `import_status` `logs_search` `mail_dns` `mail_host_list` `mail_list` `mail_remote_list` `mail_remote_show` `mail_show` `mail_source_list` `mailbox_show` `monitor_list` `notification_list` `php_show` `php_versions` `plan_list` `search` `server_overview` `server_status` `setup_checklist` `setup_status` `ssl_list` `stack_check` `stack_list` `stack_logs` `stack_show` `project_health` `project_list` `project_map` `project_show` `update_status` `user_list` |
+| Write | `app_process_restart` `app_process_set` `app_process_start` `app_process_stop` `app_restart` `app_set` `app_start` `app_stop` `backup_create` `backup_destination_connect_google` `backup_destination_create` `backup_destination_test` `backup_destination_update` `backup_drill` `backup_plan_create` `backup_plan_disable` `backup_plan_enable` `backup_plan_run` `backup_plan_update` `backup_prune` `backup_schedule_set` `build_memory` `cron_add` `cron_disable` `cron_enable` `cron_run` `cron_update` `customer_create` `customer_update` `database_create` `database_export` `database_extension_enable` `database_import` `database_password` `database_update` `dns_provider_create` `dns_provider_test` `dns_provider_update` `domain_add` `files_chmod` `files_cp` `files_mkdir` `files_mv` `files_put` `files_unzip` `files_zip` `git_build` `git_connect` `git_deploy` `git_env_set` `git_rollback` `import_cancel` `import_connect` `import_discover` `import_resume` `import_run` `import_test` `mail_alias_create` `mail_alias_update` `mail_catch_all` `mail_disable` `mail_dkim` `mail_enable` `mail_host_add` `mail_host_import` `mail_host_issue` `mail_remote_add` `mail_remote_cutover` `mail_remote_update` `mail_source_create` `mail_source_test` `mail_source_update` `mailbox_create` `mailbox_password` `mailbox_update` `monitor_create` `monitor_update` `notification_read` `notification_read_all` `php_set` `plan_create` `plan_update` `setup_acme_email` `setup_complete` `setup_db_ui_host` `setup_default_plan` `setup_detect_ip` `setup_dismiss` `setup_mail_host` `setup_panel_host` `setup_public_ip` `setup_reopen` `setup_skip` `setup_smtp_check` `ssl_issue` `ssl_renew` `ssl_set` `ssl_upload` `ssl_verify` `stack_create` `stack_down` `stack_expose` `stack_pull` `stack_rebuild` `stack_restart` `stack_unexpose` `stack_up` `stack_update` `project_check_expiry` `project_create` `project_resume` `project_suspend` `project_tag` `project_update` `update_settings` |
+| Destructive | `update_install` `app_process_remove` `backup_destination_remove` `backup_plan_recover` `backup_plan_remove` `backup_remove` `backup_restore` `cron_remove` `customer_remove` `database_extension_disable` `database_remove` `dns_provider_remove` `domain_remove` `files_rm` `git_disconnect` `import_remove` `mail_alias_remove` `mail_host_remove` `mail_remote_remove` `mail_remote_rollback` `mail_remove` `mail_source_remove` `mailbox_remove` `monitor_remove` `plan_remove` `ssl_remove` `stack_remove` `project_remove` |
 
 The registry is `all()` in `src/mcp/tools.rs` (area files in `src/mcp/tools/`); the test
 `every_listed_tool_is_handled` keeps it and `dispatch()` in sync. Update this table when you

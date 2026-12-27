@@ -434,7 +434,7 @@ pub(crate) fn check_tier(owner: &Owner, c: &ContainerSettings) -> CoreResult<()>
         what.push("unmask".into());
     }
     Err(CoreError::invalid(format!(
-        "{} needs the {} container tier (this subscription: {ceiling})",
+        "{} needs the {} container tier (this project: {ceiling})",
         what.join(", "),
         c.tier
     )))

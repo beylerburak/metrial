@@ -52,7 +52,7 @@ async fn start(
     log.label(&site.name);
     log.set_subscription(site.subscription_id);
     if site.status != "active" {
-        return Err(CoreError::conflict("the subscription is suspended"));
+        return Err(CoreError::conflict("the project is suspended"));
     }
     let docroot = site.docroot()?;
     let g = git_row(&mut *tx, domain_id)

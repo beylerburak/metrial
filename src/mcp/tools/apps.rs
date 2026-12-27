@@ -51,8 +51,8 @@ fn env_tool(name: &'static str, kind: Kind, description: &'static str) -> Tool {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("app_list", Read, "List the runtime of every domain of a subscription (static, php, node or container) with the app's port and live status.")
-            .param("subscription", super::subscription()),
+        Tool::new("app_list", Read, "List the runtime of every domain of a project (static, php, node or container) with the app's port and live status.")
+            .param("project", super::project()),
         Tool::new("app_show", Read, "Show a domain's runtime: command, working directory, environment (secret values hidden), port, status (state, pid, memory, uptime, restarts).")
             .param("domain", domain()),
         env_tool("app_env_list", Read, "List the app's own variables, or select a process or Git build. Secret values are null."),
@@ -73,15 +73,15 @@ pub fn all() -> Vec<Tool> {
             })),
         env_tool("app_env_unset", Write, "Remove individual variables of the app, process or Git build. Already absent keys are ignored.")
             .param("keys", json!({ "type": "array", "minItems": 1, "items": { "type": "string" } })),
-        Tool::new("app_set", Write, "Set a domain's runtime and app settings. static serves files, php adds the subscription's PHP pool, node runs the command as a systemd service of the subscription user on an assigned port ($PORT, HOST=127.0.0.1) that nginx reverse-proxies to (WebSockets included). container runs a rootless Podman container as the subscription user (built from a Dockerfile in the site's files, or pulled from a registry), proxied the same way; saving builds/pulls and restarts it, a failed build answers an error with the build log. Only given fields change.")
+        Tool::new("app_set", Write, "Set a domain's runtime and app settings. static serves files, php adds the project's PHP pool, node runs the command as a systemd service of the project user on an assigned port ($PORT, HOST=127.0.0.1) that nginx reverse-proxies to (WebSockets included). container runs a rootless Podman container as the project user (built from a Dockerfile in the site's files, or pulled from a registry), proxied the same way; saving builds/pulls and restarts it, a failed build answers an error with the build log. Only given fields change.")
             .param("domain", domain())
             .optional("runtime", json!({ "type": "string", "enum": ["static", "php", "node", "container"], "description": "Runtime (container needs Podman on the server)." }))
             .optional("command", string("node: shell command (default `npm start`)."))
-            .optional("workdir", string("node: working directory relative to the subscription home (default: the domain's docroot)."))
+            .optional("workdir", string("node: working directory relative to the project home (default: the domain's docroot)."))
             .optional("env", env_param("Replaces all environment variables. A secret with value null keeps its stored value. PORT, HOST, HOME, USER and LOGNAME are set by the panel."))
             .optional("static_fallback", boolean("Serve existing files from the docroot first, proxy the rest."))
             .optional("restart_on_deploy", boolean("Restart the app after a successful git deployment (default true); a container is rebuilt first."))
-            .optional("memory_mb", json!({ "type": ["integer", "null"], "description": "node or container: per-site memory limit in MiB (16-1048576, MemoryMax) on top of the subscription's; for node it applies to the app and to each extra process; null clears." }))
+            .optional("memory_mb", json!({ "type": ["integer", "null"], "description": "node or container: per-site memory limit in MiB (16-1048576, MemoryMax) on top of the project's; for node it applies to the app and to each extra process; null clears." }))
             .optional("url_mode", json!({ "type": "string", "enum": ["files", "clean_urls", "spa"], "description": "How paths map to files: files ($uri, $uri/; default), clean_urls (also $uri.html: /about serves about.html), spa (unknown paths serve /index.html; static runtime only)." }))
             .optional("headers", json!({
                 "type": "array",
@@ -100,12 +100,12 @@ pub fn all() -> Vec<Tool> {
                 "properties": {
                     "source": { "type": "string", "enum": ["build", "image"], "description": "build: Dockerfile from the site's files; image: a registry image." },
                     "image": { "type": "string", "description": "Registry reference (nginx:1.27, ghcr.io/owner/app:1.0, name@sha256:...). No transports or local registries." },
-                    "context": { "type": "string", "description": "Build context relative to the subscription home (default repo, the git checkout)." },
+                    "context": { "type": "string", "description": "Build context relative to the project home (default repo, the git checkout)." },
                     "dockerfile": { "type": "string", "description": "Dockerfile path relative to the context (default Dockerfile)." },
                     "container_port": { "type": "integer", "description": "Port the app listens on inside the container ($PORT; default 3000)." },
                     "volumes": {
                         "type": "array",
-                        "description": "Replaces all volumes: folders of the subscription home (backed up with it) mounted into the container.",
+                        "description": "Replaces all volumes: folders of the project home (backed up with it) mounted into the container.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -117,7 +117,7 @@ pub fn all() -> Vec<Tool> {
                             "additionalProperties": false
                         }
                     },
-                    "memory_mb": { "type": ["integer", "null"], "description": "Per-site memory limit in MiB (16-1048576) on top of the subscription's; null clears." },
+                    "memory_mb": { "type": ["integer", "null"], "description": "Per-site memory limit in MiB (16-1048576) on top of the project's; null clears." },
                     "cap_add": { "type": "array", "items": { "type": "string" }, "description": "Replaces the added capabilities. standard tier: AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_ADMIN, NET_BIND_SERVICE, NET_RAW, SETFCAP, SETGID, SETPCAP, SETUID; extended adds SYS_ADMIN, SYS_CHROOT, SYS_PTRACE (inside the user namespace); trusted any." },
                     "devices": { "type": "array", "items": { "type": "string" }, "description": "Replaces the devices (HOST[:CONTAINER[:PERMS]]). extended tier: /dev/net/tun and /dev/fuse at the same path; trusted any /dev path." },
                     "unmask": { "type": "boolean", "description": "Unmask /proc and /sys (systempaths=unconfined; extended tier): nested Podman, sandboxes that mount a fresh /proc." }
@@ -133,11 +133,11 @@ pub fn all() -> Vec<Tool> {
         Tool::new("app_logs", Read, "The last log lines of a domain's node or container app (journald; for a container also its builds; empty without systemd).")
             .param("domain", domain())
             .optional("lines", integer("How many lines, 1-1000 (default 200).")),
-        Tool::new("app_process_set", Write, "Create or change an extra process of a node site (a worker, or a second server such as an api): its own systemd unit metrial-app-<domain>-<name>.service as the subscription user, with the site's environment plus its own variables, restarted on failure and with the site (also on deploy). With port true it gets its own $PORT; routes proxy paths of the site to it (prefixes like /api/ or /api, exact paths like /health). Only given fields change; a new process needs a command.")
+        Tool::new("app_process_set", Write, "Create or change an extra process of a node site (a worker, or a second server such as an api): its own systemd unit metrial-app-<domain>-<name>.service as the project user, with the site's environment plus its own variables, restarted on failure and with the site (also on deploy). With port true it gets its own $PORT; routes proxy paths of the site to it (prefixes like /api/ or /api, exact paths like /health). Only given fields change; a new process needs a command.")
             .param("domain", domain())
             .param("name", process())
             .optional("command", string("Shell command, e.g. `node worker.js`."))
-            .optional("workdir", string("Working directory relative to the subscription home (new process: the site's)."))
+            .optional("workdir", string("Working directory relative to the project home (new process: the site's)."))
             .optional("env", env_param("Replaces the process's own variables (added to the site's, overriding them). A secret with value null keeps its stored value."))
             .optional("port", boolean("Give the process its own port ($PORT); routes need one."))
             .optional("routes", json!({
@@ -212,7 +212,7 @@ struct ProcessRemoveArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
@@ -286,7 +286,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             out(crate::core::conceal::view(
                 core,
                 actor,
-                apps::list(core, sub(core, &a.subscription).await?).await?,
+                apps::list(core, sub(core, &a.project).await?).await?,
             )
             .await?)
         }

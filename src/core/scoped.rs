@@ -10,8 +10,8 @@ use super::{
     databases::{self, Database},
     domains::{self, CertificateOverview},
     mail::{self, Mailbox},
+    projects::{self, ProjectRow},
     server::{self, SearchHit, SearchQuery, attention},
-    subscriptions::{self, SubscriptionRow},
 };
 
 /// The subscriptions `actor` sees, each with its attention counts from one aggregation;
@@ -20,10 +20,10 @@ pub async fn subscriptions(
     core: &Core,
     actor: &Actor,
     attention_only: bool,
-) -> CoreResult<Vec<SubscriptionRow>> {
+) -> CoreResult<Vec<ProjectRow>> {
     let rows = match actor.customer_scope() {
-        None => subscriptions::list(core).await?,
-        Some(customer) => subscriptions::list_for_customer(core, customer).await?,
+        None => projects::list(core).await?,
+        Some(customer) => projects::list_for_customer(core, customer).await?,
     };
     let visible = actor
         .customer_scope()
@@ -32,7 +32,7 @@ pub async fn subscriptions(
     let mut counts = attention::counts_by_subscription(core, &scope).await?;
     Ok(rows
         .into_iter()
-        .map(|s| SubscriptionRow {
+        .map(|s| ProjectRow {
             attention: counts.remove(&s.id).unwrap_or_default(),
             subscription: s,
         })

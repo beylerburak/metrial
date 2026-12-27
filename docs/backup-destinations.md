@@ -8,9 +8,9 @@ Extends [backups.md](backups.md); Google Drive operator setup is in
 - **Destination** (`backup_destinations`): where backups go. Kinds:
   `local` (a folder on this server), `s3` (S3-compatible bucket), `gdrive` (a Google Drive
   account through OAuth, scope `drive.file`). Owner: `customer_id = NULL` is an admin
-  destination, usable for every subscription; admins decide with `customer_access` whether
-  customers may pick it for their own subscriptions. A customer's destination is usable only for
-  that customer's subscriptions. Credentials (S3 keys, the Drive refresh token) are stored
+  destination, usable for every project; admins decide with `customer_access` whether
+  customers may pick it for their own projects. A customer's destination is usable only for
+  that customer's projects. Credentials (S3 keys, the Drive refresh token) are stored
   encrypted (`core::crypto`) in `config` and never returned.
 - The built-in destination **Local storage** (`builtin = true`, kind `local`, the backup folder of
   [backups.md](backups.md#archive-and-permissions)) always exists and cannot be removed. Customers
@@ -41,27 +41,27 @@ Extends [backups.md](backups.md); Google Drive operator setup is in
   on the LAN; customers who pick an admin destination with `customer_access` use it as the admin
   configured it. Customer destinations that were saved with `http` or a private endpoint before
   this rule fail their next test or run until the endpoint is changed.
-- **Server backup plans** (admin): one schedule for many subscriptions and the panel itself, see
+- **Server backup plans** (admin): one schedule for many projects and the panel itself, see
   [backup-plans.md](backup-plans.md).
-- **Schedule** (`backup_schedules`, scope 0 = the defaults of a new subscription schedule, never
-  enabled; scope N = subscription N):
+- **Schedule** (`backup_schedules`, scope 0 = the defaults of a new project schedule, never
+  enabled; scope N = project N):
   `frequency` hourly | daily | weekly | monthly, `hour`, `minute`, `weekday` (ISO 1 = Monday ..
   7), `day_of_month` (1..28), `destination_id` (null = Local storage), `mode` incremental |
   archive, `content` `{files, databases, mail}`, retention `keep_last`, `keep_daily`,
   `keep_weekly`, `keep_monthly` (union of the four rules; at least one > 0 when enabled),
   `excludes` (relative paths in the home). All times UTC. Customers save their own
-  subscription's schedule with their own destinations or admin destinations with
+  project's schedule with their own destinations or admin destinations with
   `customer_access`; admins may pick any admin destination or a destination of the
-  subscription's customer. `mode` defaults to `incremental`.
+  project's customer. `mode` defaults to `incremental`.
 - **Run** (`backups` row): one archive (`mode = archive`) or one snapshot (`mode =
   incremental`, `snapshot` = snapshot id in the repository) on one destination, with `content`,
   `stats` (`files`, `bytes` read, `bytes_added` uploaded, `blobs_new`, `packs`), `error`.
 
 ## Incremental repositories
 
-One repository per (destination, subscription), at `<destination base>/<server>/<domain>/repo`
+One repository per (destination, project), at `<destination base>/<server>/<domain>/repo`
 (`<server>` = the panel host name). Its password is random (32 bytes), generated on first use,
-stored encrypted in `backup_repos` and shown to the subscription owner as the **recovery key**.
+stored encrypted in `backup_repos` and shown to the project owner as the **recovery key**.
 
 ### Why a native format
 
@@ -69,7 +69,7 @@ The repository format is metrial's own, not restic-compatible:
 
 1. Restic-style libraries open files by path, in parallel, after listing. metrial never reads a
    customer home as the panel user: the home arrives as a tar stream written by the privileged
-   helper as the subscription user. A path-based library would need every home extracted to a
+   helper as the project user. A path-based library would need every home extracted to a
    staging folder on every run (disk and I/O equal to the whole site, hourly).
 2. The format reuses crates already in the tree (zstd, chacha20poly1305, argon2, sha2, ring,
    reqwest), so it adds no dependencies.
@@ -88,7 +88,7 @@ repo/config              encrypted JSON {version, id, chunker: {min, avg, max}, 
 repo/keys/<id>           JSON {kdf: "argon2id", m, t, p, salt, data: <master key sealed with the password key>}
 repo/data/<pack id>      packs: encrypted blobs back to back
 repo/index/<id>          encrypted JSON {packs: [{id, blobs: [{id, t, o, l, r}]}]}, 500,000 blobs at most
-repo/snapshots/<id>      encrypted JSON {time, tree, subscription, domain, content, stats, manifest}
+repo/snapshots/<id>      encrypted JSON {time, tree, project, domain, content, stats, manifest}
 ```
 
 - Master key: 64 random bytes = 32 encryption key (XChaCha20-Poly1305, random 24-byte nonce
@@ -124,7 +124,7 @@ repo/snapshots/<id>      encrypted JSON {time, tree, subscription, domain, conte
   from a failed run is removed by the next prune.
 - Retention removes runs (for snapshots: deletes the snapshot object) before and after each
   scheduled run. Garbage collection (`metrial backup prune`, `POST
-  /api/subscriptions/:id/backup-prune`, and automatically after a scheduled run that removed
+  /api/projects/:id/backup-prune`, and automatically after a scheduled run that removed
   snapshots, at most every 12 hours): packs whose blobs are all unreferenced are deleted, packs
   with more than half unreferenced bytes are rewritten (blobs copied still encrypted), packs no
   index lists (a failed run) are deleted, and the indexes are replaced by one.
@@ -166,7 +166,7 @@ repo/snapshots/<id>      encrypted JSON {time, tree, subscription, domain, conte
 
 A failed run sets `backups.status = failed` with `error`; a revoked token sets the destination
 `needs_reconnect`. Each raises a `backup.failed` notification (admin notifications and channels)
-and, when panel SMTP is configured, mails the subscription's customer.
+and, when panel SMTP is configured, mails the project's customer.
 
 An interrupted incremental run (panel restart, network error, full disk) is resumed by the next
 one: while uploading, a backup writes an interim index after every 1 GiB of packs, so the next

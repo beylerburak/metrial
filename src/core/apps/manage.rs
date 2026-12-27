@@ -436,7 +436,7 @@ async fn control(core: &Core, log: &mut Entry, domain_id: i64, verb: Verb) -> Co
         return Err(CoreError::conflict("the domain does not run an app"));
     }
     if verb != Verb::Stop && !owner.active() {
-        return Err(CoreError::conflict("the subscription is suspended"));
+        return Err(CoreError::conflict("the project is suspended"));
     }
     s.running = verb != Verb::Stop;
     save(&mut tx, d.id, &s).await?;

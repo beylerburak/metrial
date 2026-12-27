@@ -12,7 +12,7 @@ use crate::core::{
 };
 
 fn stack() -> Value {
-    key("Stack id or <subscription>/<name>.")
+    key("Stack id or <project>/<name>.")
 }
 
 fn env_schema() -> Value {
@@ -41,20 +41,20 @@ macro_rules! subset {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("stack_list", Read, "List the compose stacks of a subscription with their services, routes and live state.")
-            .param("subscription", super::subscription()),
+        Tool::new("stack_list", Read, "List the compose stacks of a project with their services, routes and live state.")
+            .param("project", super::project()),
         Tool::new("stack_show", Read, "Show a compose stack: source, services (image, ports, dependencies, state), routes, warnings, variables (secret values hidden).")
             .param("stack", stack()),
         Tool::new("stack_check", Read, concat!("Check what a compose file would run (services, warnings, refusals) without saving anything. Give yaml, or domain (a git-deployed site) and file. ", subset!()))
-            .param("subscription", super::subscription())
+            .param("project", super::project())
             .optional("name", string("Stack name the volumes would be named after (default stack)."))
             .optional("yaml", string("The compose file."))
             .optional("domain", key("Git-deployed site (domain id or name) whose live release holds the compose file."))
             .optional("file", string("Compose file path in the site's release (default compose.yaml)."))
             .optional("env", env_schema()),
-        Tool::new("stack_create", Write, concat!("Create a compose stack and (by default) build, pull and start it as the subscription user with rootless Podman: one pod, one systemd unit per service. Give yaml (pasted) or domain + file (from the site's per-site git release; redeployed after each deployment of that site). ", subset!()))
-            .param("subscription", super::subscription())
-            .param("name", string("[a-z0-9][a-z0-9-]{0,31}, unique in the subscription."))
+        Tool::new("stack_create", Write, concat!("Create a compose stack and (by default) build, pull and start it as the project user with rootless Podman: one pod, one systemd unit per service. Give yaml (pasted) or domain + file (from the site's per-site git release; redeployed after each deployment of that site). ", subset!()))
+            .param("project", super::project())
+            .param("name", string("[a-z0-9][a-z0-9-]{0,31}, unique in the project."))
             .optional("yaml", string("The compose file."))
             .optional("domain", key("Git-deployed site (domain id or name) whose live release holds the compose file."))
             .optional("file", string("Compose file path in the site's release (default compose.yaml)."))
@@ -78,9 +78,9 @@ pub fn all() -> Vec<Tool> {
             .param("stack", stack()),
         Tool::new("stack_rebuild", Write, "Build the stack's images (cached layers), pull missing ones, then restart it.")
             .param("stack", stack()),
-        Tool::new("stack_expose", Write, "Route a domain of the subscription (path /, the default) or a path prefix of it (e.g. /api/, after the domain's / route exists) to a service port of the stack: nginx proxies it (HTTP, WebSockets), longest prefix wins. Routes to the same container port share one published port. A running stack restarts.")
+        Tool::new("stack_expose", Write, "Route a domain of the project (path /, the default) or a path prefix of it (e.g. /api/, after the domain's / route exists) to a service port of the stack: nginx proxies it (HTTP, WebSockets), longest prefix wins. Routes to the same container port share one published port. A running stack restarts.")
             .param("stack", stack())
-            .param("domain", key("Domain id or name (same subscription, not running a node or container app)."))
+            .param("domain", key("Domain id or name (same project, not running a node or container app)."))
             .param("service", string("Service name."))
             .param("port", integer("Port the service listens on inside the stack."))
             .optional("path", string("/ (default, the whole domain) or a path prefix like /api/."))
@@ -100,7 +100,7 @@ pub fn all() -> Vec<Tool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
@@ -112,7 +112,7 @@ struct StackOnly {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CheckArgs {
-    subscription: Key,
+    project: Key,
     name: Option<String>,
     yaml: Option<String>,
     domain: Option<Key>,
@@ -123,7 +123,7 @@ struct CheckArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateArgs {
-    subscription: Key,
+    project: Key,
     name: String,
     yaml: Option<String>,
     domain: Option<Key>,
@@ -199,7 +199,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             out(crate::core::conceal::view(
                 core,
                 actor,
-                stacks::list(core, sub(core, &a.subscription).await?).await?,
+                stacks::list(core, sub(core, &a.project).await?).await?,
             )
             .await?)
         }
@@ -221,12 +221,12 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 file: a.file,
                 env: a.env,
             };
-            out(stacks::check(core, sub(core, &a.subscription).await?, src).await?)
+            out(stacks::check(core, sub(core, &a.project).await?, src).await?)
         }
         "stack_create" => {
             let a: CreateArgs = parse(args)?;
             let input = NewStack {
-                subscription_id: sub(core, &a.subscription).await?,
+                subscription_id: sub(core, &a.project).await?,
                 name: a.name,
                 yaml: a.yaml,
                 domain_id: dom(core, &a.domain).await?,

@@ -2,7 +2,7 @@ use super::args::Args;
 use crate::core::{
     Actor, Core, CoreResult, domains,
     observability::{self as obs, LogQuery, SearchInput, UptimeConfig},
-    subscriptions,
+    projects,
 };
 #[derive(Debug, PartialEq)]
 pub enum ObsOp {
@@ -27,11 +27,11 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<ObsOp, String> {
         ),
         ("logs", "search") => ObsOp::Search(parse_search(a)?),
         ("stats", "show") => ObsOp::Stats(
-            a.required("subscription")?,
+            a.required("project")?,
             a.value("domain")?,
             a.number("days")?.unwrap_or(1),
         ),
-        ("stats", "resources") => ObsOp::Resources(a.required("subscription")?),
+        ("stats", "resources") => ObsOp::Resources(a.required("project")?),
         ("uptime", "show") => ObsOp::Uptime(a.required("domain")?),
         ("uptime", "set") => ObsOp::Configure(
             a.required("domain")?,
@@ -158,7 +158,7 @@ pub async fn run(core: &Core, op: ObsOp, json: bool) -> CoreResult<()> {
             super::run::show(json, &found, search_text);
         }
         ObsOp::Stats(key, domain, days) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             let domain = match domain {
                 Some(d) => Some(domains::resolve(core, &d).await?),
                 None => None,
@@ -170,7 +170,7 @@ pub async fn run(core: &Core, op: ObsOp, json: bool) -> CoreResult<()> {
             );
         }
         ObsOp::Resources(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             super::run::show(
                 json,
                 &obs::resources(core, actor, id).await?,

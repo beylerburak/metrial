@@ -179,7 +179,7 @@ async fn check_existing(
         }
         if *sub != owner.id && new.name.ends_with(&format!(".{host}")) {
             return Err(CoreError::conflict(
-                "this name is under a domain of another subscription",
+                "this name is under a domain of another project",
             ));
         }
     }
@@ -200,7 +200,7 @@ async fn check_existing(
         }
         if *sub != owner.id && new.name.ends_with(&format!(".{name}")) {
             return Err(CoreError::conflict(
-                "this name is under a domain of another subscription",
+                "this name is under a domain of another project",
             ));
         }
     }
@@ -212,7 +212,7 @@ async fn check_existing(
         })
     {
         return Err(CoreError::invalid(
-            "a subdomain must be under the main domain or an additional domain of this subscription",
+            "a subdomain must be under the main domain or an additional domain of this project",
         ));
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM domains WHERE subscription_id = $1")
@@ -336,7 +336,7 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveDomain) -> CoreResult
     }
     if d.kind == "main" {
         return Err(CoreError::invalid(
-            "the main domain is removed together with its subscription",
+            "the main domain is removed together with its project",
         ));
     }
     // The stack's pod holds the route's port until it is recreated: unexpose first.

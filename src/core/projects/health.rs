@@ -206,7 +206,7 @@ const DNS_FRESH_MINUTES: i32 = 50;
 const DNS_PER_PASS: i64 = 100;
 /// A disk measurement younger than this is not repeated by the pass.
 const DISK_FRESH_HOURS: i32 = 6;
-/// Subscriptions measured per pass (the oldest first): measuring walks the whole home.
+/// Projects measured per pass (the oldest first): measuring walks the whole home.
 const DISK_PER_PASS: i64 = 10;
 
 /// Refreshes the stored DNS state of served domains and the disk measurements of active

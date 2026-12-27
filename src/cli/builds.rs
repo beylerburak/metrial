@@ -86,7 +86,7 @@ fn site_fields(b: &SiteBuild) -> String {
 pub fn reason_text(reason: &str, need: Option<i32>, free: Option<i32>) -> String {
     match reason {
         "slots" => "all build slots of the server are busy".into(),
-        "subscription" => "the subscription's builds are at their limit".into(),
+        "subscription" => "the project's builds are at their limit".into(),
         "group" => "another site of the repository warms the package cache first".into(),
         "memory" => format!(
             "waiting for memory (needs {} MB, {} MB free)",
@@ -104,7 +104,7 @@ fn queue_table(q: &QueueView) -> String {
         (
             "limits",
             format!(
-                "{} at once, {} per subscription, {} MB reserve, default build memory {} MB",
+                "{} at once, {} per project, {} MB reserve, default build memory {} MB",
                 l.global, l.per_subscription, l.reserve_mb, l.default_memory_mb
             ),
         ),

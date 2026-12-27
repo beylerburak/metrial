@@ -24,7 +24,7 @@ use super::ssh::Session;
 use super::{credentials, pin};
 use crate::core::{
     Actor, Core, CoreError, CoreResult, actions::Entry, cron, customers, databases, domains, files,
-    mail, php as core_php, plans, subscriptions,
+    mail, php as core_php, plans, projects,
 };
 use crate::hosting::files::{ImportReport, Limits};
 use crate::hosting::lines::{Piece, Pieces};
@@ -37,7 +37,7 @@ static RUNNING: Mutex<()> = Mutex::const_new(());
 pub const STEPS: &[(&str, &str)] = &[
     ("customer", "Customer"),
     ("plan", "Plan"),
-    ("subscription", "Subscription and system user"),
+    ("subscription", "Project and system user"),
     ("domains", "Domains, subdomains and aliases"),
     ("php", "PHP version and settings"),
     ("files", "Web files"),
@@ -372,7 +372,7 @@ impl Ctx<'_> {
 
 async fn step_customer(ctx: &mut Ctx<'_>) -> StepResult {
     if let Some(s) = ctx.subscription_id {
-        let sub = subscriptions::find(ctx.core, s).await?;
+        let sub = projects::find(ctx.core, s).await?;
         ctx.customer_id = sub.customer_id;
         ctx.log(format!(
             "continuing the earlier import: customer {}",
@@ -458,7 +458,7 @@ async fn step_customer(ctx: &mut Ctx<'_>) -> StepResult {
 
 async fn step_plan(ctx: &mut Ctx<'_>) -> StepResult {
     if let Some(s) = ctx.subscription_id {
-        let sub = subscriptions::find(ctx.core, s).await?;
+        let sub = projects::find(ctx.core, s).await?;
         ctx.plan_id = sub.plan_id;
         ctx.log(format!(
             "continuing the earlier import: plan {}",
@@ -514,10 +514,10 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
         )));
     };
     let customer_id = ctx.customer_id;
-    let created = subscriptions::create_for_recovery(
+    let created = projects::create_for_recovery(
         ctx.core,
         ctx.actor,
-        subscriptions::NewSubscription {
+        projects::NewProject {
             customer_id,
             plan_id: Some(plan_id),
             domain: ctx.plan.key.clone(),
@@ -879,7 +879,7 @@ async fn step_databases(ctx: &mut Ctx<'_>) -> StepResult {
         ctx.skip("no databases").await;
         return Ok(());
     }
-    let s = subscriptions::find(ctx.core, sub).await?;
+    let s = projects::find(ctx.core, sub).await?;
     let existing = databases::list(ctx.core, Some(sub)).await?;
     let host = app_db_host(ctx.core).await;
     for db in ctx.inv.databases.clone() {

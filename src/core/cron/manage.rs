@@ -106,7 +106,7 @@ async fn insert(core: &Core, log: &mut Entry, input: NewCronJob) -> CoreResult<i
             .await?;
     if count >= MAX_JOBS {
         return Err(CoreError::conflict(format!(
-            "a subscription can have at most {MAX_JOBS} cron jobs"
+            "a project can have at most {MAX_JOBS} cron jobs"
         )));
     }
     let job = sqlx::query_as::<_, CronJob>(
@@ -251,7 +251,7 @@ async fn start(core: &Core, log: &mut Entry, id: i64) -> CoreResult<()> {
     log.set_subscription(owner.id);
     label(log, &owner, &job);
     if !owner.active() {
-        return Err(CoreError::conflict("the subscription is suspended"));
+        return Err(CoreError::conflict("the project is suspended"));
     }
     // Units may be missing (restored database, manual cleanup): write them first.
     install(core, &owner, vec![job]).await?;

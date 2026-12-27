@@ -154,7 +154,7 @@ fn status_text(s: &SetupStatus) -> String {
             "acme_email" => format!("{} ({})", opt(&s.acme.email), s.acme.source),
             "defaults" => format!("{} plan(s)", s.defaults.plans),
             "customer" => format!(
-                "{} customer(s), {} subscription(s)",
+                "{} customer(s), {} project(s)",
                 s.customer.customers, s.customer.subscriptions
             ),
             _ => String::new(),

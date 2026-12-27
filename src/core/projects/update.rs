@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use serde::Deserialize;
 
 use super::{
-    Subscription, find,
+    Project, find,
     lifecycle::{expire, switch_php},
     term,
 };
@@ -14,7 +14,7 @@ use crate::hosting::SiteSpec;
 /// Fields to change; absent fields stay as they are.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SubscriptionChanges {
+pub struct ProjectChanges {
     /// `null` takes it off its plan (only without a customer); its PHP version stays, limits it
     /// does not set itself become unlimited.
     #[serde(default, deserialize_with = "some")]
@@ -28,7 +28,7 @@ pub struct SubscriptionChanges {
     pub ends_at: Option<Option<NaiveDate>>,
 }
 
-impl SubscriptionChanges {
+impl ProjectChanges {
     fn is_empty(&self) -> bool {
         *self == Self::default()
     }
@@ -61,8 +61,8 @@ pub async fn update(
     core: &Core,
     actor: &Actor,
     id: i64,
-    changes: SubscriptionChanges,
-) -> CoreResult<Subscription> {
+    changes: ProjectChanges,
+) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.update").subscription(id);
@@ -78,12 +78,7 @@ pub async fn update(
     result
 }
 
-async fn apply(
-    core: &Core,
-    log: &mut Entry,
-    id: i64,
-    c: SubscriptionChanges,
-) -> CoreResult<Subscription> {
+async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> CoreResult<Project> {
     if c.is_empty() {
         return Err(CoreError::invalid("nothing to change"));
     }
@@ -110,7 +105,7 @@ async fn apply(
     let customer_id = c.customer_id.unwrap_or(cur.customer_id);
 
     if customer_id.is_some() && plan_id.is_none() {
-        return Err(CoreError::invalid("a customer's subscription needs a plan"));
+        return Err(CoreError::invalid("a customer's project needs a plan"));
     }
     // The new plan's PHP version and container tier; no plan: the version stays, tier standard.
     let (php_version, plan_tier) = match plan_id {
@@ -128,7 +123,7 @@ async fn apply(
     {
         if cur.container_tier.as_deref() == Some("trusted") {
             return Err(CoreError::conflict(
-                "a trusted subscription cannot be given to a customer: set its container tier to standard or extended first",
+                "a trusted project cannot be given to a customer: set its container tier to standard or extended first",
             ));
         }
         crate::core::customers::lock_existing(&mut tx, c).await?;
@@ -259,29 +254,27 @@ mod tests {
 
     #[test]
     fn changes_tell_absent_from_null() {
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"plan_id": 2}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"plan_id": 2}"#).unwrap();
         assert_eq!(c.plan_id, Some(Some(2)));
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"plan_id": null}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"plan_id": null}"#).unwrap();
         assert_eq!(c.plan_id, Some(None), "null takes it off the plan");
         assert_eq!(c.ends_at, None, "absent keeps the end date");
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"ends_at": null}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"ends_at": null}"#).unwrap();
         assert_eq!(c.ends_at, Some(None), "null clears it");
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"ends_at": "2027-01-31"}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"ends_at": "2027-01-31"}"#).unwrap();
         assert_eq!(c.ends_at, Some(Some("2027-01-31".parse().unwrap())));
-        assert!(
-            serde_json::from_str::<SubscriptionChanges>(r#"{"ends_at": "31.01.2027"}"#).is_err()
-        );
-        assert!(serde_json::from_str::<SubscriptionChanges>(r#"{"domain": "x.test"}"#).is_err());
-        assert!(SubscriptionChanges::default().is_empty());
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"customer_id": null}"#).unwrap();
+        assert!(serde_json::from_str::<ProjectChanges>(r#"{"ends_at": "31.01.2027"}"#).is_err());
+        assert!(serde_json::from_str::<ProjectChanges>(r#"{"domain": "x.test"}"#).is_err());
+        assert!(ProjectChanges::default().is_empty());
+        let c: ProjectChanges = serde_json::from_str(r#"{"customer_id": null}"#).unwrap();
         assert_eq!(
             c.customer_id,
             Some(None),
             "null moves it to the platform owner"
         );
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"customer_id": 4}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"customer_id": 4}"#).unwrap();
         assert_eq!(c.customer_id, Some(Some(4)));
-        let c: SubscriptionChanges = serde_json::from_str(r#"{"plan_id": 1}"#).unwrap();
+        let c: ProjectChanges = serde_json::from_str(r#"{"plan_id": 1}"#).unwrap();
         assert_eq!(c.customer_id, None, "absent keeps the owner");
     }
 }

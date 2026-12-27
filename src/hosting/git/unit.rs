@@ -226,7 +226,7 @@ impl BuildStats {
         let why = if self.own_cap() {
             "raise this site's build memory (metrial build memory <domain> <MB>)"
         } else {
-            "the subscription's or the server's memory ran short"
+            "the project's or the server's memory ran short"
         };
         format!(
             "build ran out of memory: peak {}, limit {}; {why}",

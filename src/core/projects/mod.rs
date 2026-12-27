@@ -1,4 +1,4 @@
-//! Subscriptions: a site space owned by one Linux user (`m<id>`). It belongs to a customer (then
+//! Projects: a site space owned by one Linux user (`m<id>`). It belongs to a customer (then
 //! it is on a plan), or to nobody: then it is the platform owner's own project, needs no plan,
 //! and no customer actor ever reaches it.
 
@@ -11,10 +11,10 @@ pub mod term;
 mod update;
 
 pub use expiry::{check_expiry, spawn_expiry_ticker};
-pub use lifecycle::{RemoveSubscription, remove, resume, suspend};
+pub use lifecycle::{RemoveProject, remove, resume, suspend};
 pub(crate) use lifecycle::{rehydrate, switch_php};
 pub use tags::set_tags;
-pub use update::{SubscriptionChanges, update};
+pub use update::{ProjectChanges, update};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ use super::{
 use crate::hosting::{SiteSpec, valid_domain};
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct Subscription {
+pub struct Project {
     pub id: i64,
     /// `None`: the platform owner's own subscription.
     pub customer_id: Option<i64>,
@@ -59,14 +59,14 @@ pub struct Subscription {
 
 /// A row of the subscriptions list: the subscription and how many attention items it has.
 #[derive(Debug, Serialize)]
-pub struct SubscriptionRow {
+pub struct ProjectRow {
     #[serde(flatten)]
-    pub subscription: Subscription,
+    pub subscription: Project,
     pub attention: crate::core::server::attention::Counts,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct NewSubscription {
+pub struct NewProject {
     /// `None`: the platform owner's own subscription.
     #[serde(default)]
     pub customer_id: Option<i64>,
@@ -100,9 +100,9 @@ pub struct PlanLimits {
 
 /// A subscription plus what its detail page shows.
 #[derive(Debug, Serialize)]
-pub struct SubscriptionDetail {
+pub struct ProjectDetail {
     #[serde(flatten)]
-    pub subscription: Subscription,
+    pub subscription: Project,
     pub plan: PlanLimits,
     /// Which of them the subscription sets itself.
     pub own_limits: limits::OwnLimits,
@@ -124,17 +124,17 @@ macro_rules! select {
     };
 }
 
-pub async fn list(core: &Core) -> CoreResult<Vec<Subscription>> {
+pub async fn list(core: &Core) -> CoreResult<Vec<Project>> {
     Ok(
-        sqlx::query_as::<_, Subscription>(concat!(select!(), " ORDER BY s.id"))
+        sqlx::query_as::<_, Project>(concat!(select!(), " ORDER BY s.id"))
             .fetch_all(&core.db)
             .await?,
     )
 }
 
 /// The subscriptions of one customer.
-pub async fn list_for_customer(core: &Core, customer_id: i64) -> CoreResult<Vec<Subscription>> {
-    Ok(sqlx::query_as::<_, Subscription>(concat!(
+pub async fn list_for_customer(core: &Core, customer_id: i64) -> CoreResult<Vec<Project>> {
+    Ok(sqlx::query_as::<_, Project>(concat!(
         select!(),
         " WHERE s.customer_id = $1 ORDER BY s.id"
     ))
@@ -144,8 +144,8 @@ pub async fn list_for_customer(core: &Core, customer_id: i64) -> CoreResult<Vec<
 }
 
 /// One subscription by id.
-pub async fn find(core: &Core, id: i64) -> CoreResult<Subscription> {
-    sqlx::query_as::<_, Subscription>(concat!(select!(), " WHERE s.id = $1"))
+pub async fn find(core: &Core, id: i64) -> CoreResult<Project> {
+    sqlx::query_as::<_, Project>(concat!(select!(), " WHERE s.id = $1"))
         .bind(id)
         .fetch_optional(&core.db)
         .await?
@@ -176,7 +176,7 @@ pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
         .ok_or_else(|| CoreError::not_found("subscription"))
 }
 
-pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
+pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
     let subscription = find(core, id).await?;
     let plan = sqlx::query_as::<_, PlanLimits>(
         "SELECT disk_mb, traffic_mb, max_domains, max_databases, max_mailboxes,
@@ -201,7 +201,7 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
         .join("httpdocs")
         .display()
         .to_string();
-    Ok(SubscriptionDetail {
+    Ok(ProjectDetail {
         subscription,
         plan,
         own_limits,
@@ -213,11 +213,7 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
 /// Opens a subscription and provisions its site. The row is only committed once the system
 /// user, site folders and web server config exist, so a failed provision leaves nothing behind
 /// in the DB.
-pub async fn create(
-    core: &Core,
-    actor: &Actor,
-    input: NewSubscription,
-) -> CoreResult<Subscription> {
+pub async fn create(core: &Core, actor: &Actor, input: NewProject) -> CoreResult<Project> {
     let check_reservation = super::domains::reservation::user_request(actor).is_some();
     create_with_reservation(core, actor, input, check_reservation).await
 }
@@ -226,17 +222,17 @@ pub async fn create(
 pub(crate) async fn create_for_recovery(
     core: &Core,
     actor: &Actor,
-    input: NewSubscription,
-) -> CoreResult<Subscription> {
+    input: NewProject,
+) -> CoreResult<Project> {
     create_with_reservation(core, actor, input, false).await
 }
 
 async fn create_with_reservation(
     core: &Core,
     actor: &Actor,
-    input: NewSubscription,
+    input: NewProject,
     check_reservation: bool,
-) -> CoreResult<Subscription> {
+) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
     let domain = input.domain.trim().trim_end_matches('.').to_lowercase();
@@ -279,10 +275,10 @@ async fn create_with_reservation(
 
 async fn open(
     core: &Core,
-    s: NewSubscription,
+    s: NewProject,
     domain: String,
     check_reservation: bool,
-) -> CoreResult<Subscription> {
+) -> CoreResult<Project> {
     if !valid_domain(&domain) {
         return Err(CoreError::invalid("invalid domain"));
     }
@@ -295,7 +291,7 @@ async fn open(
         return Err(CoreError::invalid("the end date is in the past"));
     }
     if s.customer_id.is_some() && s.plan_id.is_none() {
-        return Err(CoreError::invalid("a customer's subscription needs a plan"));
+        return Err(CoreError::invalid("a customer's project needs a plan"));
     }
     let mut tx = core.db.begin().await?;
     if let Some(c) = s.customer_id {
@@ -321,7 +317,7 @@ async fn open(
         let version = super::plans::newest_php(core)?;
         limits::set_base_php(&mut tx, id, &version).await?;
     }
-    let row = sqlx::query_as::<_, Subscription>(concat!(select!(), " WHERE s.id = $1"))
+    let row = sqlx::query_as::<_, Project>(concat!(select!(), " WHERE s.id = $1"))
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;

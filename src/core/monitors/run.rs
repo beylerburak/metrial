@@ -455,7 +455,7 @@ fn observe_disk(
 async fn refresh_disks(core: &Core, subscriptions: &BTreeSet<i64>) {
     for &sub in subscriptions.iter().take(DISK_REFRESH_PER_RUN) {
         if let Err(e) = crate::core::files::usage(core, sub).await {
-            eprintln!("monitors: disk of subscription {sub}: {e}");
+            eprintln!("monitors: disk of project {sub}: {e}");
         }
     }
 }

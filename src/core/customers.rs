@@ -8,7 +8,7 @@ use super::{
     actions::Entry,
     as_id,
     plans::in_use,
-    subscriptions::{self, Subscription},
+    projects::{self, Project},
 };
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -77,7 +77,7 @@ impl CustomerChanges {
 pub struct CustomerDetail {
     #[serde(flatten)]
     pub customer: Customer,
-    pub subscriptions: Vec<Subscription>,
+    pub subscriptions: Vec<Project>,
 }
 
 macro_rules! columns {
@@ -125,7 +125,7 @@ pub async fn find(core: &Core, key: &str) -> CoreResult<Customer> {
 
 pub async fn get(core: &Core, id: i64) -> CoreResult<CustomerDetail> {
     let customer = find(core, &id.to_string()).await?;
-    let subscriptions = subscriptions::list_for_customer(core, id).await?;
+    let subscriptions = projects::list_for_customer(core, id).await?;
     Ok(CustomerDetail {
         customer,
         subscriptions,

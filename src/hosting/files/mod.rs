@@ -1,4 +1,4 @@
-//! Subscription-scoped, blocking file engine. See README.md for the adapter contract.
+//! Project-scoped, blocking file engine. See README.md for the adapter contract.
 mod archive;
 pub use archive::zip_time;
 mod backup;
@@ -35,7 +35,7 @@ impl Files {
     pub fn new(cfg: &HostingConfig, site: &SiteSpec, limits: Limits) -> Result<Self> {
         site.validate()?;
         let home = guard::site_dir(&cfg.vhosts_root, &site.domain)?
-            .ok_or_else(|| FilesError::InvalidPath("subscription home missing".into()))?;
+            .ok_or_else(|| FilesError::InvalidPath("project home missing".into()))?;
         let home = std::sync::Arc::new(Dir::open_ambient_dir(home, ambient_authority())?);
         Ok(Self {
             home,

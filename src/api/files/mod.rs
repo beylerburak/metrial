@@ -1,4 +1,4 @@
-//! File manager API under `/subscriptions/:id/files`. Thin: parse, call
+//! File manager API under `/projects/:id/files`. Thin: parse, call
 //! [`crate::core::files`], stream bodies in and out without buffering whole files.
 
 mod limits;
@@ -22,7 +22,7 @@ use crate::error::ApiResult;
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
-    let base = "/subscriptions/{id}/files";
+    let base = "/projects/{id}/files";
     let route = |p: &str| format!("{base}{p}");
     Router::new()
         .route(base, get(list))

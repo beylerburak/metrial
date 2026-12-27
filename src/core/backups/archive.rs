@@ -3,7 +3,7 @@ use super::*;
 
 /// Versioned metadata, deliberately excludes webhook tokens, build/runtime secrets and TLS keys.
 async fn manifest(core: &Core, id: i64) -> CoreResult<Value> {
-    let sub = subscriptions::get(core, id).await?;
+    let sub = projects::get(core, id).await?;
     let mailboxes: Vec<String> = super::incremental::mailboxes(core, id)
         .await?
         .into_iter()

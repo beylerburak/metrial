@@ -180,7 +180,7 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
         Some("redirect_url"),
     ),
     (
-        Exact("the main domain is removed together with its subscription"),
+        Exact("the main domain is removed together with its project"),
         "main_domain_remove",
         None,
     ),
@@ -630,7 +630,7 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         Some("name"),
     ),
     (
-        Exact("a backup operation is active for this subscription"),
+        Exact("a backup operation is active for this project"),
         "backup_busy",
         None,
     ),
@@ -698,7 +698,7 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         Some("name"),
     ),
     (
-        Exact("this name is under a domain of another subscription"),
+        Exact("this name is under a domain of another project"),
         "domain_of_other_subscription",
         Some("name"),
     ),
@@ -708,23 +708,23 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         None,
     ),
     (
-        Contains("database(s) for this subscription"),
+        Contains("database(s) for this project"),
         "database_limit",
         None,
     ),
     (
-        Exact("the subscription is suspended"),
+        Exact("the project is suspended"),
         "subscription_suspended",
         None,
     ),
     (Prefix("a deployment is"), "deployment_running", None),
     (
-        Prefix("the subscription term has ended"),
+        Prefix("the project term has ended"),
         "term_ended",
         Some("ends_at"),
     ),
     (
-        Exact("the subscription term has not ended"),
+        Exact("the project term has not ended"),
         "term_not_ended",
         None,
     ),
@@ -741,7 +741,7 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         None,
     ),
     (
-        Contains("mailbox(es) for this subscription"),
+        Contains("mailbox(es) for this project"),
         "mailbox_limit",
         None,
     ),
@@ -751,7 +751,7 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         Some("quota_mb"),
     ),
     (
-        Prefix("the subscription's disk is full"),
+        Prefix("the project's disk is full"),
         "subscription_disk_full",
         None,
     ),
@@ -1045,7 +1045,7 @@ mod tests {
         );
         assert_eq!(
             code(CoreError::conflict(
-                "the plan allows 3 mailbox(es) for this subscription"
+                "the plan allows 3 mailbox(es) for this project"
             )),
             ("mailbox_limit".into(), None, Some(3))
         );
@@ -1063,7 +1063,7 @@ mod tests {
         );
         assert_eq!(
             code(CoreError::conflict(
-                "the subscription's disk is full, so no new mailbox can be added"
+                "the project's disk is full, so no new mailbox can be added"
             ))
             .0,
             "subscription_disk_full"

@@ -1,7 +1,7 @@
-//! Subscription groups: free-form tags (`client-a`, `client-x`) the list view groups and
+//! Project groups: free-form tags (`client-a`, `client-x`) the list view groups and
 //! filters by.
 
-use super::{Subscription, find};
+use super::{Project, find};
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry};
 
 /// Most tags per subscription.
@@ -42,7 +42,7 @@ pub async fn set_tags(
     actor: &Actor,
     id: i64,
     tags: Vec<String>,
-) -> CoreResult<Subscription> {
+) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     crate::core::access::subscription(core, actor, id).await?;
     let mut log = Entry::new("subscription.tags").subscription(id);

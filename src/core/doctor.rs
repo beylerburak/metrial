@@ -235,7 +235,7 @@ fn backup_skipped_check_for(skipped: &[(String, i64, i64)]) -> Check {
     Check::warn(
         "backups.skipped_paths",
         format!("last backup run skipped unreadable paths: {shown}"),
-        "see the paths in metrial backup-plan run-show <run>; give the subscription user access to them (or exclude them) so they are backed up",
+        "see the paths in metrial backup-plan run-show <run>; give the project user access to them (or exclude them) so they are backed up",
     )
     .key("backups.skipped_paths.some")
     .param("count", skipped.len())

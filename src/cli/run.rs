@@ -8,10 +8,7 @@ use super::output::{Table, fields, json, opt, opt_time, time};
 use super::parse::Op;
 use crate::core::{
     Actor, Core, CoreError, CoreResult, actions, customers, notifications, plans,
-    subscriptions::{
-        self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges,
-        SubscriptionDetail,
-    },
+    projects::{self, NewProject, Project, ProjectChanges, ProjectDetail, RemoveProject},
 };
 
 /// Prints `value` as JSON or through `human`.
@@ -45,7 +42,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             super::observability::run(core, op, as_json).await?;
         }
         Op::Terminal(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             if as_json {
                 show(
                     true,
@@ -60,7 +57,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             subscription,
             change,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let info = match change {
                 Some(c) => crate::core::shell_access::change(core, actor, id, c).await?,
                 None => crate::core::shell_access::info(core, id).await?,
@@ -124,26 +121,26 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 format!("customer removed: {}\n", c.email)
             });
         }
-        Op::SubscriptionList { attention } => {
+        Op::ProjectList { attention } => {
             let rows = crate::core::scoped::subscriptions(core, actor, attention).await?;
             show(as_json, &rows, |r| subscription_rows_table(r))
         }
-        Op::SubscriptionMap(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+        Op::ProjectMap(key) => {
+            let id = projects::resolve(core, &key).await?;
             show(
                 as_json,
                 &crate::core::sitemap::map(core, actor, id).await?,
                 super::sitemap::text,
             );
         }
-        Op::SubscriptionHealth(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
-            let h = subscriptions::health::health(core, actor, id).await?;
+        Op::ProjectHealth(key) => {
+            let id = projects::resolve(core, &key).await?;
+            let h = projects::health::health(core, actor, id).await?;
             show(as_json, &h, |h| health_text(&key, h));
         }
-        Op::SubscriptionShow(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
-            let detail = subscriptions::get(core, id).await?;
+        Op::ProjectShow(key) => {
+            let id = projects::resolve(core, &key).await?;
+            let detail = projects::get(core, id).await?;
             show(as_json, &detail, |d| {
                 let s = &d.subscription;
                 fields(&[
@@ -175,7 +172,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 ])
             });
         }
-        Op::SubscriptionCreate {
+        Op::ProjectCreate {
             domain,
             customer,
             plan,
@@ -183,7 +180,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             starts_at,
             ends_at,
         } => {
-            let input = NewSubscription {
+            let input = NewProject {
                 customer_id: match customer {
                     Some(key) => Some(customers::find(core, &key).await?.id),
                     None => None,
@@ -197,18 +194,18 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 starts_at,
                 ends_at,
             };
-            let s = subscriptions::create(core, actor, input).await?;
+            let s = projects::create(core, actor, input).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
         }
-        Op::SubscriptionUpdate {
+        Op::ProjectUpdate {
             subscription,
             plan,
             customer,
             starts_at,
             ends_at,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
-            let changes = SubscriptionChanges {
+            let id = projects::resolve(core, &subscription).await?;
+            let changes = ProjectChanges {
                 plan_id: match plan {
                     Some(key) => Some(plan_or_none(core, &key).await?),
                     None => None,
@@ -221,23 +218,23 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 starts_at,
                 ends_at,
             };
-            let s = subscriptions::update(core, actor, id, changes).await?;
+            let s = projects::update(core, actor, id, changes).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
         }
-        Op::SubscriptionLimits {
+        Op::ProjectLimits {
             subscription,
             changes,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let detail = if changes.is_empty() {
-                subscriptions::get(core, id).await?
+                projects::get(core, id).await?
             } else {
-                subscriptions::limits::set_limits(core, actor, id, changes).await?
+                projects::limits::set_limits(core, actor, id, changes).await?
             };
             show(as_json, &detail, limits_table);
         }
-        Op::SubscriptionCheckExpiry => {
-            let report = subscriptions::check_expiry(core, actor).await?;
+        Op::ProjectCheckExpiry => {
+            let report = projects::check_expiry(core, actor).await?;
             show(as_json, &report, |r| {
                 let list = |v: &[String]| {
                     if v.is_empty() {
@@ -253,29 +250,29 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 ])
             });
         }
-        Op::SubscriptionSuspend(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
-            let s = subscriptions::suspend(core, actor, id).await?;
+        Op::ProjectSuspend(key) => {
+            let id = projects::resolve(core, &key).await?;
+            let s = projects::suspend(core, actor, id).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
         }
-        Op::SubscriptionResume(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
-            let s = subscriptions::resume(core, actor, id).await?;
+        Op::ProjectResume(key) => {
+            let id = projects::resolve(core, &key).await?;
+            let s = projects::resume(core, actor, id).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
         }
-        Op::SubscriptionRemove(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+        Op::ProjectRemove(key) => {
+            let id = projects::resolve(core, &key).await?;
             // `--yes` is the confirmation; the core still wants the domain.
-            let confirm = subscriptions::find(core, id).await?.domain;
-            let s = subscriptions::remove(core, actor, RemoveSubscription { id, confirm }).await?;
+            let confirm = projects::find(core, id).await?.domain;
+            let s = projects::remove(core, actor, RemoveProject { id, confirm }).await?;
             show(as_json, &s, |s| format!("removed {}\n", s.domain));
         }
-        Op::SubscriptionTier {
+        Op::ProjectTier {
             subscription,
             tier,
             confirm,
         } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
+            let id = projects::resolve(core, &subscription).await?;
             let tier = crate::core::tiers::parse(&tier)?;
             let change =
                 crate::core::tiers::set_subscription_tier(core, actor, id, tier, confirm).await?;
@@ -298,9 +295,9 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 )
             });
         }
-        Op::SubscriptionTag { subscription, tags } => {
-            let id = subscriptions::resolve(core, &subscription).await?;
-            let s = subscriptions::set_tags(core, actor, id, tags).await?;
+        Op::ProjectTag { subscription, tags } => {
+            let id = projects::resolve(core, &subscription).await?;
+            let s = projects::set_tags(core, actor, id, tags).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
         }
         Op::Git(op) => return super::git::run(core, op, as_json).await,
@@ -322,7 +319,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             mut filter,
         } => {
             if let Some(key) = subscription {
-                filter.subscription_id = Some(subscriptions::resolve(core, &key).await?);
+                filter.subscription_id = Some(projects::resolve(core, &key).await?);
             }
             if let Some(key) = customer {
                 filter.customer_id = Some(customers::find(core, &key).await?.id);
@@ -462,14 +459,14 @@ fn customer_table(customers: &[customers::Customer]) -> String {
 }
 
 /// `suspended (expired)` / `suspended (manual)` / `active`.
-fn status(s: &Subscription) -> String {
+fn status(s: &Project) -> String {
     match &s.suspend_reason {
         Some(reason) if s.status == "suspended" => format!("suspended ({reason})"),
         _ => s.status.clone(),
     }
 }
 
-fn ends(s: &Subscription) -> String {
+fn ends(s: &Project) -> String {
     s.ends_at
         .map(|d| d.to_string())
         .unwrap_or_else(|| "no end".into())
@@ -478,14 +475,14 @@ fn ends(s: &Subscription) -> String {
 /// How the CLI names the owner of a subscription without a customer.
 const PLATFORM: &str = "platform";
 
-fn owner(s: &Subscription) -> String {
+fn owner(s: &Project) -> String {
     match (&s.customer_name, s.customer_id) {
         (Some(name), Some(id)) => format!("{name} (#{id})"),
         _ => format!("{PLATFORM} (no customer)"),
     }
 }
 
-fn subscription_rows_table(rows: &[subscriptions::SubscriptionRow]) -> String {
+fn subscription_rows_table(rows: &[projects::ProjectRow]) -> String {
     let mut t = Table::new(&[
         "ID",
         "DOMAIN",
@@ -521,8 +518,8 @@ fn subscription_rows_table(rows: &[subscriptions::SubscriptionRow]) -> String {
     t.render()
 }
 
-/// `metrial subscription health`: one block, then what needs attention.
-fn health_text(key: &str, h: &subscriptions::health::Health) -> String {
+/// `metrial project health`: one block, then what needs attention.
+fn health_text(key: &str, h: &projects::health::Health) -> String {
     use super::server::attention_table;
     let size = |b: i64| {
         const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -571,7 +568,7 @@ fn health_text(key: &str, h: &subscriptions::health::Health) -> String {
         (Some(u), ..) => format!("{} (no limit)", size(u)),
     };
     let mut out = fields(&[
-        ("subscription", key.to_string()),
+        ("project", key.to_string()),
         ("status", status),
         ("certificate", certificate),
         ("last backup", backup),
@@ -588,7 +585,7 @@ fn health_text(key: &str, h: &subscriptions::health::Health) -> String {
     out
 }
 
-fn subscription_table(subs: &[Subscription]) -> String {
+fn subscription_table(subs: &[Project]) -> String {
     let mut t = Table::new(&[
         "ID", "DOMAIN", "STATUS", "CUSTOMER", "PLAN", "USER", "PHP", "ENDS",
     ]);
@@ -615,7 +612,7 @@ async fn plan_or_none(core: &Core, key: &str) -> CoreResult<Option<i64>> {
     }
 }
 
-fn plan_label(s: &Subscription) -> String {
+fn plan_label(s: &Project) -> String {
     match (&s.plan_name, s.plan_id) {
         (Some(name), Some(id)) => format!("{name} (#{id})"),
         _ => "none (own limits)".into(),
@@ -623,7 +620,7 @@ fn plan_label(s: &Subscription) -> String {
 }
 
 /// The limits that apply and where each comes from.
-fn limits_table(d: &SubscriptionDetail) -> String {
+fn limits_table(d: &ProjectDetail) -> String {
     let source = |own: Option<i32>| match (own, &d.subscription.plan_name) {
         (Some(_), _) => "own".to_string(),
         (None, Some(plan)) => format!("plan {plan}"),

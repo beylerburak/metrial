@@ -224,7 +224,7 @@ async fn check_free(
     .await?;
     if foreign {
         return Err(CoreError::conflict(format!(
-            "{host} is under a domain of another subscription"
+            "{host} is under a domain of another project"
         )));
     }
     Ok(())

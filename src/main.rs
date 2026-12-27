@@ -6,6 +6,7 @@ mod core;
 mod error;
 mod hosting;
 mod mcp;
+mod names;
 mod privsep;
 mod state;
 #[cfg(test)]
@@ -316,7 +317,7 @@ async fn serve(core: Core) {
     // the host DKIM key) exist before the first mail change.
     core::mail::refresh_tls(&core).await;
     // Suspends subscriptions whose term ended (now and every few minutes).
-    core::subscriptions::spawn_expiry_ticker(&core);
+    core::projects::spawn_expiry_ticker(&core);
     core::backups::spawn_ticker(&core);
     core::observability::spawn_ticker(&core);
     core::monitors::spawn_ticker(&core);
@@ -332,7 +333,7 @@ async fn serve(core: Core) {
     core::domains::start_renewal(&core);
     core::domains::start_replacement(&core);
     // Keeps the stored DNS state and disk measurements the attention list reads fresh.
-    core::subscriptions::health::spawn_refresh_ticker(&core);
+    core::projects::health::spawn_refresh_ticker(&core);
     // Records finished updates; on a server also looks for new releases daily.
     core::updates::spawn_ticker(&core);
     core::cloudflare::start(&core);
@@ -374,10 +375,14 @@ async fn serve(core: Core) {
         .layer(axum::middleware::from_fn(ui::security_headers));
 
     println!("metrial listening on http://{addr}");
+    // Around the router: old API paths are rewritten before a route is chosen.
+    let app = tower::util::MapRequest::new(app, names::rewrite_path);
     // The peer address decides whether forwarded client addresses are believed.
     axum::serve(
         listener,
-        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        axum::ServiceExt::<axum::extract::Request>::into_make_service_with_connect_info::<
+            std::net::SocketAddr,
+        >(app),
     )
     .with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;

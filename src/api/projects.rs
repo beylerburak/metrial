@@ -7,11 +7,11 @@ use serde::Deserialize;
 
 use crate::core::{
     Actor, Core,
-    sitemap::{self, SiteMap},
-    subscriptions::{
-        self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges,
-        SubscriptionDetail, SubscriptionRow, health::Health,
+    projects::{
+        self, NewProject, Project, ProjectChanges, ProjectDetail, ProjectRow, RemoveProject,
+        health::Health,
     },
+    sitemap::{self, SiteMap},
 };
 use crate::error::ApiResult;
 
@@ -22,37 +22,32 @@ pub struct ListQuery {
     attention: Option<String>,
 }
 
-/// `GET /api/subscriptions[?attention=1]`: each row carries `attention: {critical, warning}`.
+/// `GET /api/projects[?attention=1]`: each row carries `attention: {critical, warning}`.
 pub async fn list(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Query(query): Query<ListQuery>,
-) -> ApiResult<Json<Vec<SubscriptionRow>>> {
+) -> ApiResult<Json<Vec<ProjectRow>>> {
     let only = matches!(query.attention.as_deref(), Some("1" | "true"));
     Ok(Json(
         crate::core::scoped::subscriptions(&core, &actor, only).await?,
     ))
 }
 
-/// `GET /api/subscriptions/{id}/health`
+/// `GET /api/projects/{id}/health`
 pub async fn health(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Health>> {
-    Ok(Json(
-        subscriptions::health::health(&core, &actor, id).await?,
-    ))
+    Ok(Json(projects::health::health(&core, &actor, id).await?))
 }
 
-pub async fn get(
-    State(core): State<Core>,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<SubscriptionDetail>> {
-    Ok(Json(subscriptions::get(&core, id).await?))
+pub async fn get(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<ProjectDetail>> {
+    Ok(Json(projects::get(&core, id).await?))
 }
 
-/// `GET /subscriptions/:id/map`: how the subscription is wired (read-only graph).
+/// `GET /projects/:id/map`: how the subscription is wired (read-only graph).
 pub async fn map(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
@@ -64,9 +59,9 @@ pub async fn map(
 pub async fn create(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
-    Json(input): Json<NewSubscription>,
-) -> ApiResult<(StatusCode, Json<Subscription>)> {
-    let row = subscriptions::create(&core, &actor, input).await?;
+    Json(input): Json<NewProject>,
+) -> ApiResult<(StatusCode, Json<Project>)> {
+    let row = projects::create(&core, &actor, input).await?;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -75,11 +70,9 @@ pub async fn update(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
-    Json(changes): Json<SubscriptionChanges>,
-) -> ApiResult<Json<Subscription>> {
-    Ok(Json(
-        subscriptions::update(&core, &actor, id, changes).await?,
-    ))
+    Json(changes): Json<ProjectChanges>,
+) -> ApiResult<Json<Project>> {
+    Ok(Json(projects::update(&core, &actor, id, changes).await?))
 }
 
 #[derive(serde::Deserialize)]
@@ -88,28 +81,28 @@ pub struct Tags {
     tags: Vec<String>,
 }
 
-/// `PUT /subscriptions/:id/tags` `{tags: [...]}` (admin only).
+/// `PUT /projects/:id/tags` `{tags: [...]}` (admin only).
 pub async fn set_tags(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
     Json(body): Json<Tags>,
-) -> ApiResult<Json<Subscription>> {
+) -> ApiResult<Json<Project>> {
     Ok(Json(
-        subscriptions::set_tags(&core, &actor, id, body.tags).await?,
+        projects::set_tags(&core, &actor, id, body.tags).await?,
     ))
 }
 
-/// `PUT /subscriptions/:id/limits`: any of `disk_mb`, `cpu_percent`, `memory_mb`, `tasks_max`
+/// `PUT /projects/:id/limits`: any of `disk_mb`, `cpu_percent`, `memory_mb`, `tasks_max`
 /// (`0` = unlimited, `null` = the plan's).
 pub async fn set_limits(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
-    Json(changes): Json<subscriptions::limits::LimitChanges>,
-) -> ApiResult<Json<SubscriptionDetail>> {
+    Json(changes): Json<projects::limits::LimitChanges>,
+) -> ApiResult<Json<ProjectDetail>> {
     Ok(Json(
-        subscriptions::limits::set_limits(&core, &actor, id, changes).await?,
+        projects::limits::set_limits(&core, &actor, id, changes).await?,
     ))
 }
 
@@ -128,7 +121,7 @@ pub struct Leftovers {
     remaining: Vec<crate::core::tiers::Leftover>,
 }
 
-/// `GET /subscriptions/:id/container-tier` (admins): what would stay in place if the
+/// `GET /projects/:id/container-tier` (admins): what would stay in place if the
 /// subscription became `trusted`.
 pub async fn trusted_leftovers(
     State(core): State<Core>,
@@ -140,7 +133,7 @@ pub async fn trusted_leftovers(
     }))
 }
 
-/// `PUT /subscriptions/:id/container-tier` `{tier, confirm?}` (admin only; `trusted` only
+/// `PUT /projects/:id/container-tier` `{tier, confirm?}` (admin only; `trusted` only
 /// without a customer).
 pub async fn set_container_tier(
     State(core): State<Core>,
@@ -158,16 +151,16 @@ pub async fn suspend(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
-) -> ApiResult<Json<Subscription>> {
-    Ok(Json(subscriptions::suspend(&core, &actor, id).await?))
+) -> ApiResult<Json<Project>> {
+    Ok(Json(projects::suspend(&core, &actor, id).await?))
 }
 
 pub async fn resume(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,
     Path(id): Path<i64>,
-) -> ApiResult<Json<Subscription>> {
-    Ok(Json(subscriptions::resume(&core, &actor, id).await?))
+) -> ApiResult<Json<Project>> {
+    Ok(Json(projects::resume(&core, &actor, id).await?))
 }
 
 #[derive(Deserialize)]
@@ -182,10 +175,10 @@ pub async fn remove(
     Path(id): Path<i64>,
     Json(req): Json<DeleteRequest>,
 ) -> ApiResult<StatusCode> {
-    let input = RemoveSubscription {
+    let input = RemoveProject {
         id,
         confirm: req.confirm,
     };
-    subscriptions::remove(&core, &actor, input).await?;
+    projects::remove(&core, &actor, input).await?;
     Ok(StatusCode::NO_CONTENT)
 }

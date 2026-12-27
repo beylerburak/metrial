@@ -148,7 +148,7 @@ pub fn zip_body(
             Err(e) => Err(e.to_string()),
         };
         if let Err(why) = &result {
-            eprintln!("zip download of subscription {subscription_id} failed: {why}");
+            eprintln!("zip download of project {subscription_id} failed: {why}");
         }
         let _ = report.send(result);
     });

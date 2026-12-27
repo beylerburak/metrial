@@ -278,7 +278,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - Hover controls (`SidebarHoverControl`, `data-sidebar-hover-control`): a 22px `+` button
   (`size-5.5 rounded-md`, 14px icon at 50% → 70%, hover `bg-gray-alpha-150`) at the item's right
   edge, shown only while its own row is hovered or has keyboard focus (always on touch). On
-  Subscriptions, Customers and Plans it opens the page's create peek (`<list>?new=1`).
+  Projects, Customers and Plans it opens the page's create peek (`<list>?new=1`).
   `external: true` in `config/navigation.ts` gives an item the passive ↗ arrow instead.
 - Bottom (`px-3 pt-1 pb-3`): the account row (initials in the icon box, name as label,
   `aria-haspopup="menu"`); its menu opens upward (theme, language, password, two-factor, sessions,
@@ -287,7 +287,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   hover). It goes away for good, per browser, once opened or closed; the Help menu and Updates keep
   the link. No star count: the panel never contacts GitHub for it.
 - No record counts next to items.
-- Customers get their own short list (Subscriptions, Activity); see Information architecture.
+- Customers get their own short list (Projects, Activity); see Information architecture.
 
 ### Header
 
@@ -320,7 +320,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - `/` focuses the list search: the DataView search input carries `data-hotkey-search`; a page
   with its own search field adds the same attribute. `?` opens the shortcuts dialog (also in
   Help → Keyboard shortcuts), mounted once in the app shell. `1`–`9` switch the n-th visible
-  subscription tab. `⌘K` and `⌘B` stay with the shell.
+  project tab. `⌘K` and `⌘B` stay with the shell.
 - A new shortcut is listed in `ShortcutsDialog` (en + tr in the workspace `messages.ts`); key
   caps use the shared `Shortcut` (`components/shared/shortcut.tsx`).
 
@@ -426,7 +426,7 @@ Grouping (optional): `groupings: [{ id, label, values(row) => string[], ... }]` 
 `defaultGrouping`; a "Group by" menu sits next to "Customize table" and the choice lives in the
 URL (`group=<id>`). Groups render as a small header row (label + count) above their rows; a row
 with several values appears in each group, rows without one in a trailing "none" group (the
-subscriptions list groups by tag).
+projects list groups by tag).
 
 **Small lists**: filtering three rows is pointless, so while a view has at most
 `smallListThreshold` rows (default **3**; counted before search/filters, `server.total` in server
@@ -472,9 +472,9 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 
 ### Side peek and dialogs
 
-- Top-level creates (subscription, customer, plan) open the right **side peek**
+- Top-level creates (project, customer, plan) open the right **side peek**
   (`CreateSidePeek`, `?new=1`), edits `EditSidePeek`, read-only details `DetailPeek`; all on
-  `SidePeek` (Sheet). The sidebar `+` on Subscriptions/Customers/Plans opens the same peek.
+  `SidePeek` (Sheet). The sidebar `+` on Projects/Customers/Plans opens the same peek.
 - Small creates and edits: `FormDialog` (Dialog: `rounded-3xl p-5 gap-5`, title `text-lg
   font-semibold`, footer buttons right-aligned, Cancel outline + primary).
 - Confirmations: `ConfirmDialog`; deleting: `ConfirmDeleteDialog` (destructive button).
@@ -484,16 +484,16 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 Key facts at the top of a detail page: one `rounded-xl` bordered container, cells side by side
 with dividers, label `text-xs text-secondary`, value `text-sm`.
 
-**Health strip** (subscription Overview, under `TermNotice`): Status, Certificate, Last backup,
+**Health strip** (project Overview, under `TermNotice`): Status, Certificate, Last backup,
 Uptime, Disk, PHP. A value that is not fine shows an icon next to its tone (`text-status-warning`
 for "Expires in 9 days", "Never", "Self-signed", disk from 90%; `text-error` for "Failed",
 "Expired", site down, disk full), muted for "None" and "Not monitored". Directly under it, only
 when non-empty, the shared "Needs attention" list (`AttentionList` from `features/attention`,
-`scoped`), each row opening its tab of this subscription. The dashboard uses the same component.
+`scoped`), each row opening its tab of this project. The dashboard uses the same component.
 
 ### Metadata grid (`metadata-grid.tsx`)
 
-Read-only overview of a record (subscription Overview, customer details): `MetadataSection` with
+Read-only overview of a record (project Overview, customer details): `MetadataSection` with
 an optional group title, **one** action for the whole group (an outline "Edit" that opens the edit
 peek; no per-row "Change" buttons), and a grid of label (`text-[13px] text-secondary`) over value
 (`text-sm text-foreground`), 1/2/3 columns (`sm`/`lg`). Links (customer, plan, email) use
@@ -510,13 +510,13 @@ Used by Overview:
   collapsible footer row (32px icon tile, semibold title, `CountChip`, Show/Hide chevron).
 - `GetStarted` (a whole page: big light title, `text-md` lead, outline action), `Steps`/`Step`
   (24px round markers, check when done) and `StatusBar` (pinging dot, 13px muted text, link).
-  Overview shows it while there are no subscriptions ("Skip to dashboard" is remembered).
+  Overview shows it while there are no projects ("Skip to dashboard" is remembered).
   "Finish setting up" (admin only) is a `DashboardTile` after the key figures: progress text in
   the head, a ghost `xs` "Hide" (stored per user and set of undone steps), a thin progress bar,
   then one row per step (`flex items-center gap-3`, 8px apart): 24px marker (check when done,
   muted `CircleHelp` when unknown), title and a one-line muted hint, and an outline `sm` button
   on the right of an undone step; a done step is a single struck-through line. `DashboardTile` also takes `label`/`hint`; `TileToggle` is the "Linear | Log"
-  switch. Pass a grid as `DashboardBackdrop` `className` to lay tiles out (subscription Monitoring).
+  switch. Pass a grid as `DashboardBackdrop` `className` to lay tiles out (project Monitoring).
 
 ### Empty state (`empty-state.tsx`)
 
@@ -557,7 +557,7 @@ when `fullscreenAside` is set, a docked 400px panel on the right. The viewport f
 and when its bounds change, keeps zoom and centre when the pane resizes, and survives data
 refreshes. Nothing else animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
 control cluster bottom-left. No library attribution or links on the canvas
-(`proOptions.hideAttribution`). Used by the subscription Overview (Site map) and the stack peek.
+(`proOptions.hideAttribution`). Used by the project Overview (Site map) and the stack peek.
 
 ### Checkbox option (`checkbox-option.tsx`)
 
@@ -580,16 +580,16 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 
 | Pattern | Shows | Used by |
 |---|---|---|
-| List page | Page header, underlined tabs, info Callout, DataView with Switch + `…` menu, footnote | API tokens; every list page (Subscriptions, Customers, Plans, Firewall rules, Active bans, Backup destinations, DNS providers, Notification channels, Services) |
-| Settings rows | `SettingsRows`: title + value + one action per row; destructive row at the end | Tools & Settings › General, Outgoing email, Mail server, Security check; customer and subscription Overview facts |
-| Tabbed detail page | Page with underlined tabs, each tab its own route | Subscription detail, Customer detail |
-| Dashboard tiles | KPI tiles + charts | Overview, subscription Monitoring |
-| Health strip + attention list | Summary strip of status, certificate, backup, uptime, disk, PHP; "Needs attention" rows | Subscription Overview; the list also on the dashboard |
+| List page | Page header, underlined tabs, info Callout, DataView with Switch + `…` menu, footnote | API tokens; every list page (Projects, Customers, Plans, Firewall rules, Active bans, Backup destinations, DNS providers, Notification channels, Services) |
+| Settings rows | `SettingsRows`: title + value + one action per row; destructive row at the end | Tools & Settings › General, Outgoing email, Mail server, Security check; customer and project Overview facts |
+| Tabbed detail page | Page with underlined tabs, each tab its own route | Project detail, Customer detail |
+| Dashboard tiles | KPI tiles + charts | Overview, project Monitoring |
+| Health strip + attention list | Summary strip of status, certificate, backup, uptime, disk, PHP; "Needs attention" rows | Project Overview; the list also on the dashboard |
 | Filterable log | DataView with filters | Action log, customer Activity |
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |
 | Tool panes | Two-pane tool with a result pane | Terminal, File manager, Logs (result list left, selected line right) |
-| Flow map | Read-only wiring diagram of cards and lines | Subscription Overview › Site map, stack peek |
+| Flow map | Read-only wiring diagram of cards and lines | Project Overview › Site map, stack peek |
 | Get started | Greeting + cards of next steps | Overview on a fresh server |
 
 Rules for pages:
@@ -616,17 +616,17 @@ Rules for pages:
 
 ## Information architecture
 
-Everything about one site lives on its subscription; server-wide things live
+Everything about one site lives on its project; server-wide things live
 in Tools & Settings; the sidebar holds only the few places an admin goes every day.
 
-- **Sidebar (admin):** Overview · Hosting: Subscriptions, Customers, Plans · Server: Tools & Settings.
-  Customers keep their own short sidebar (their subscriptions).
-- **Subscription page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
+- **Sidebar (admin):** Overview · Hosting: Projects, Customers, Plans · Server: Tools & Settings.
+  Customers keep their own short sidebar (their projects).
+- **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,
   Monitoring. Files open the file manager page.
 - **No global duplicates of per-site tools:** there is no top-level SSL certificates, Backups,
   Databases or Mail page. What an admin needs across all sites (certificates expiring or failing to
-  renew, failed backups, suspended subscriptions) shows up in Overview → Needs attention.
+  renew, failed backups, suspended projects) shows up in Overview → Needs attention.
 - **Tools & Settings** (`/settings`): one hub page of grouped links (icon, title, one-line
   description), no forms on the hub. Each link opens one focused page:
 

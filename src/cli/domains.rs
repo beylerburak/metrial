@@ -11,7 +11,7 @@ use crate::core::{
     domains::{
         self, DomainUpdate, DomainView, NewDomain, RemoveDomain, SslOptions, UploadCertificate,
     },
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -92,9 +92,9 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Option<Result<DomainOp, St
 fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
     {
         Ok(match (noun, verb) {
-            ("domain", "list") => DomainOp::List(a.required("subscription")?),
+            ("domain", "list") => DomainOp::List(a.required("project")?),
             ("domain", "add") => {
-                let sub = a.required("subscription")?;
+                let sub = a.required("project")?;
                 let name = a.required("name")?;
                 DomainOp::Add(
                     sub,
@@ -207,7 +207,7 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
     let actor = &Actor::Cli;
     match op {
         DomainOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             // The human table shows each domain's runtime too (as the web UI's Domains tab).
             let runtimes: HashMap<i64, String> = apps::list(core, id)
                 .await?
@@ -219,7 +219,7 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             });
         }
         DomainOp::Add(key, mut input) => {
-            input.subscription_id = subscriptions::resolve(core, &key).await?;
+            input.subscription_id = projects::resolve(core, &key).await?;
             show(
                 as_json,
                 &domains::add(core, actor, input).await?,
@@ -306,13 +306,13 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             let confirm = domains::get(core, id).await?.domain.name;
             let d = domains::remove(core, actor, RemoveDomain { id, confirm }).await?;
             show(as_json, &d, |d| {
-                format!("removed {} (files stay in the subscription home)\n", d.name)
+                format!("removed {} (files stay in the project home)\n", d.name)
             });
         }
         DomainOp::SslList => show(as_json, &domains::list_certificates(core).await?, |l| {
             let mut t = Table::new(&[
                 "DOMAIN",
-                "SUBSCRIPTION",
+                "PROJECT",
                 "SOURCE",
                 "ISSUER",
                 "EXPIRES",

@@ -1,4 +1,4 @@
-//! Compose stacks of a subscription (`/subscriptions/{id}/stacks`, `/stacks/{id}`).
+//! Compose stacks of a subscription (`/projects/{id}/stacks`, `/stacks/{id}`).
 
 use axum::{
     Extension, Json,

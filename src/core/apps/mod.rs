@@ -794,7 +794,7 @@ pub(crate) async fn sync(
     }
     if !containers.is_empty() && !container::available() {
         eprintln!(
-            "subscription {subscription_id}: containers are not enabled; container apps stay as they are"
+            "project {subscription_id}: containers are not enabled; container apps stay as they are"
         );
         return Ok(());
     }

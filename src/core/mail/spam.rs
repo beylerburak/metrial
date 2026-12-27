@@ -85,7 +85,7 @@ pub struct MailboxSpam {
 
 /// The spam part of a subscription's Mail tab.
 #[derive(Debug, Serialize)]
-pub struct SubscriptionSpam {
+pub struct ProjectSpam {
     pub subscription_id: i64,
     /// rspamd runs on this server (`METRIAL_SPAM=1`).
     pub installed: bool,
@@ -570,7 +570,7 @@ pub async fn set_mailbox(
 }
 
 /// The spam settings of a subscription's mail domains and mailboxes, with the domains' counters.
-pub async fn subscription(core: &Core, subscription_id: i64) -> CoreResult<SubscriptionSpam> {
+pub async fn subscription(core: &Core, subscription_id: i64) -> CoreResult<ProjectSpam> {
     let mut conn = core.db.acquire().await?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM subscriptions WHERE id = $1)")
@@ -605,7 +605,7 @@ pub async fn subscription(core: &Core, subscription_id: i64) -> CoreResult<Subsc
         None
     };
     let empty = SpamOverride::default();
-    Ok(SubscriptionSpam {
+    Ok(ProjectSpam {
         subscription_id,
         installed: core.mail.spam,
         domains: domains

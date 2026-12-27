@@ -46,8 +46,8 @@ pub fn all() -> Vec<Tool> {
             .optional("reject", boolean("Reject spam at SMTP from reject_score."))
             .optional("reject_score", number("Score from which spam is rejected (default 15)."))
             .optional("greylist", boolean("Greylisting (needs a local Redis).")),
-        Tool::new("mail_spam_list", Read, "Spam settings of a subscription's mail domains and mailboxes (own and effective) with each domain's counters.")
-            .param("subscription", super::subscription()),
+        Tool::new("mail_spam_list", Read, "Spam settings of a project's mail domains and mailboxes (own and effective) with each domain's counters.")
+            .param("project", super::project()),
         Tool::new("mail_spam_domain_show", Read, "A mail domain's spam settings (own and effective) and counters.")
             .param("domain", key("Domain id or name.")),
         override_params(
@@ -70,7 +70,7 @@ struct NoArgs {}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 /// Splits the target key (`domain`/`mailbox`) from the change fields.
@@ -98,7 +98,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "mail_spam_list" => {
             let a: SubOnly = parse(args)?;
-            out(spam::subscription(core, sub(core, &a.subscription).await?).await?)
+            out(spam::subscription(core, sub(core, &a.project).await?).await?)
         }
         "mail_spam_domain_show" | "mail_spam_domain_set" => {
             let (k, rest) = take(args, "domain")?;

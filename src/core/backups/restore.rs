@@ -179,11 +179,11 @@ pub(super) async fn panel(
 ) -> CoreResult<()> {
     let m = &b.manifest;
     let source = &m["subscription"];
-    subscriptions::update(
+    projects::update(
         core,
         actor,
         site.id,
-        subscriptions::SubscriptionChanges {
+        projects::ProjectChanges {
             plan_id: Some(decode(source["plan_id"].clone())?),
             customer_id: Some(decode(source["customer_id"].clone())?),
             starts_at: Some(decode(source["starts_at"].clone())?),
@@ -193,8 +193,8 @@ pub(super) async fn panel(
     .await?;
     // Own limits (absent in backups made before migration 0062).
     if source["own_limits"].is_object() {
-        let own: subscriptions::limits::OwnLimits = decode(source["own_limits"].clone())?;
-        subscriptions::limits::set_limits(core, actor, site.id, own.into()).await?;
+        let own: projects::limits::OwnLimits = decode(source["own_limits"].clone())?;
+        projects::limits::set_limits(core, actor, site.id, own.into()).await?;
     }
     let p = array(m, "php")?.first();
     php::update(
@@ -448,13 +448,13 @@ pub(super) async fn panel(
         && !tags.is_empty()
     {
         let tags: Vec<String> = decode(Value::Array(tags.clone()))?;
-        subscriptions::set_tags(core, actor, site.id, tags).await?;
+        projects::set_tags(core, actor, site.id, tags).await?;
     }
     if source["status"] == "active" {
-        subscriptions::resume(core, actor, site.id).await?;
+        projects::resume(core, actor, site.id).await?;
     }
     if source["status"] == "suspended" {
-        subscriptions::suspend(core, actor, site.id).await?;
+        projects::suspend(core, actor, site.id).await?;
     }
     Ok(())
 }

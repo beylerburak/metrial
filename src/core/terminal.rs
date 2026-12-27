@@ -83,7 +83,7 @@ pub async fn open(core: &Core, actor: &Actor, id: i64) -> CoreResult<Terminal> {
 }
 async fn spawn(core: &Core, id: i64) -> CoreResult<Terminal> {
     allowed(core, id).await?;
-    let s = super::subscriptions::find(core, id).await?;
+    let s = super::projects::find(core, id).await?;
     if core.hosting.system {
         let mut tx = core.db.begin().await?;
         let owner = super::slice::lock(&mut tx, id).await?;

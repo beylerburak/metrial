@@ -11,7 +11,7 @@ use crate::core::{
         self, AppView, ContainerChange, EnvTarget, EnvValue, EnvVar, ProcessChange, Route,
         RuntimeChange, VolumeInput,
     },
-    domains, subscriptions,
+    domains, projects,
 };
 use crate::hosting::domains::options::Header;
 
@@ -248,7 +248,7 @@ fn container_change(a: &mut Args) -> Result<Option<ContainerChange>, String> {
 
 pub fn parse(verb: &str, a: &mut Args) -> Result<AppOp, String> {
     Ok(match verb {
-        "list" => AppOp::List(a.required("subscription")?),
+        "list" => AppOp::List(a.required("project")?),
         "show" => AppOp::Show(a.required("domain")?),
         "set" => {
             let domain = a.required("domain")?;
@@ -384,7 +384,7 @@ pub async fn run(core: &Core, op: AppOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
         AppOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &apps::list(core, id).await?, |l| table(l));
         }
         AppOp::Show(key) => {
@@ -597,7 +597,7 @@ fn view(v: &AppView) -> String {
         }
         rows.push((
             "tier",
-            format!("{} (subscription: {})", c.tier, v.container_tier),
+            format!("{} (project: {})", c.tier, v.container_tier),
         ));
     }
     if app {
@@ -633,7 +633,7 @@ fn view(v: &AppView) -> String {
         rows.push(("asset cache", v.asset_cache.clone()));
     }
     if v.runtime == "php" && !v.php_available {
-        rows.push(("note", "PHP is off for this subscription".into()));
+        rows.push(("note", "PHP is off for this project".into()));
     }
     let mut out = fields(&rows);
     if !v.headers.is_empty() {

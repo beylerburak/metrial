@@ -1,8 +1,10 @@
 # MCP server
 
-metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror the CLI: `subscription_suspend`, `git_deploy`, `action_list`, and so on. Each area of the [CLI reference](cli.md) lists its MCP tools and the action-log names they write.
+metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror the CLI: `project_suspend`, `git_deploy`, `action_list`, and so on. Each area of the [CLI reference](cli.md) lists its MCP tools and the action-log names they write.
 
-- Destructive tools (`subscription_remove`, `git_disconnect`, `files_rm`, ...) require `"confirm": true`.
+- Projects were called subscriptions: the old tool names (`subscription_show`) and arguments
+  (`subscription`, `subscription_id`) still work. Answers keep `subscription_id`.
+- Destructive tools (`project_remove`, `git_disconnect`, `files_rm`, ...) require `"confirm": true`.
 - Creating users and API tokens, and enabling, disabling or revoking tokens, is CLI/web-only.
 - Secrets (database server passwords, DNS provider tokens) are set on the CLI or in the UI, never through MCP.
 - Tool errors carry the same stable error code as the HTTP API and `--json` CLI output (`structuredContent`); see [Errors](cli.md#errors).
@@ -14,7 +16,7 @@ metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror t
 
 ## Tokens
 
-HTTP access uses API tokens. A token created with `--customer` reaches only that customer's subscriptions, and `tools/list` shows such a token only the tools it may call. A token created with `--user` (or by the login itself under `/api/account/tokens`) acts with that login's role: an admin login's token is an admin token, a staff login's token reaches every subscription with the customer tools plus a short allowlist (customers, plan list, subscription create/update/suspend/resume/tag/container tier, mail off, SSL renew, build queue, PHP versions, server overview and status, `logs_search`); `tools/list` shows it only those. A token of a disabled or deleted login is rejected. See [Logins, roles and access](cli.md#logins-roles-and-access).
+HTTP access uses API tokens. A token created with `--customer` reaches only that customer's projects, and `tools/list` shows such a token only the tools it may call. A token created with `--user` (or by the login itself under `/api/account/tokens`) acts with that login's role: an admin login's token is an admin token, a staff login's token reaches every project with the customer tools plus a short allowlist (customers, plan list, project create/update/suspend/resume/tag/container tier, mail off, SSL renew, build queue, PHP versions, server overview and status, `logs_search`); `tools/list` shows it only those. A token of a disabled or deleted login is rejected. See [Logins, roles and access](cli.md#logins-roles-and-access).
 
 ```sh
 metrial token create mcp-agent          # prints the token once; only its SHA-256 and its last 4 characters (shown as ••••••abcd) are stored
@@ -28,27 +30,27 @@ metrial token revoke mcp-agent --yes
 
 ## Health and attention
 
-`subscription_health` (`subscription`; customer tokens on their own subscriptions) returns the
-subscription's status, main-domain certificate state, last backup, 7-day uptime, disk use, PHP
+`project_health` (`project`; customer tokens on their own projects) returns the
+project's status, main-domain certificate state, last backup, 7-day uptime, disk use, PHP
 version and attention items. `attention_list` (admin and staff tokens) returns what needs looking
 at across the server: `{items, counts}`, each item with `kind`, `severity` (`critical|warning`),
-`label`, `subscription_id`, `subscription_domain`, `domain` and `tab`. `subscription_list`
+`label`, `subscription_id`, `subscription_domain`, `domain` and `tab`. `project_list`
 rows carry `attention: {critical, warning}` and take `attention: true` to keep only those with
 items. All read-only.
 
 ## Restore tests
 
-`backup_drill` (`subscription_id`; admin and staff) starts a restore test of the subscription's
+`backup_drill` (`project_id`; admin and staff) starts a restore test of the project's
 latest backup and returns the `running` record at once; the test restores the backup's databases
-into throwaway databases and runs in the background. Poll `backup_drill_list` (`subscription_id`,
-`limit`; customer tokens on their own subscriptions) for the result: `status` (`running`, `ok`,
+into throwaway databases and runs in the background. Poll `backup_drill_list` (`project_id`,
+`limit`; customer tokens on their own projects) for the result: `status` (`running`, `ok`,
 `failed`), the backup tested, what was checked (`chunks`, `files`, `mail_messages`, `databases`
 with `tables` and `rows`) and the `error` of a failed one. A failed test also shows up in
 `attention_list` as `backup.drill_failed`, and backups no test passed for 14 days as
 `backup.untested`.
 
 `backup_drill_overview` (no arguments; admin and staff, read only) lists the restore test state of
-every active subscription that has a finished backup, worst first: `state` (`failed`, `untested`,
+every active project that has a finished backup, worst first: `state` (`failed`, `untested`,
 `ok`), `last_status`, `last_finished_at`, `checked`, `error`, `running`, `plans` (the enabled
 backup plans, `id` and `name`, that cover it) and `own_schedule`. See
 [backups](backups.md#restore-tests).
@@ -57,13 +59,13 @@ backup plans, `id` and `name`, that cover it) and `own_schedule`. See
 
 ```sh
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
-METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls subscription=acme.test path=/
+METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls project=acme.test path=/
 ```
 
 ## Site map
 
-`subscription_map` (read-only, `subscription` = id or domain; customer tokens can use it on their own
-subscriptions) returns the graph of how a subscription is wired: `nodes` (domains, redirects, apps,
+`project_map` (read-only, `project` = id or domain; customer tokens can use it on their own
+projects) returns the graph of how a project is wired: `nodes` (domains, redirects, apps,
 processes, compose services, databases, mail, cron) and `edges` (`route` with its path, `uses`,
 `depends`, `alias`, `redirect`, `mail`). A `uses` edge between a part of the site and a database
 (or a stack service) is detected from `wp-config.php`, `.env` and the variables of the app or
@@ -191,8 +193,8 @@ for the safety basics of a running server (`offsite_backup`, `backup_plan`,
 
 ## Threshold alerts
 
-Admin and staff tokens (never customer tokens): `monitor_list` (a subscription's alerts with state,
-last value and `firing_since`), `monitor_create` (`subscription`, `metric`, `threshold`,
+Admin and staff tokens (never customer tokens): `monitor_list` (a project's alerts with state,
+last value and `firing_since`), `monitor_create` (`project`, `metric`, `threshold`,
 `duration_minutes`, optional `enabled`), `monitor_update` (`id`, any of `threshold`,
 `duration_minutes`, `enabled`) and `monitor_remove` (`id`, `confirm: true`). Alerts notify the
 notification channels; see [observability.md](observability.md#alerts) for the metrics and rules.

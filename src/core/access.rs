@@ -26,7 +26,7 @@ use super::{Actor, Core, CoreError, CoreResult};
 /// A record a request addresses, by id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    Subscription(i64),
+    Project(i64),
     Domain(i64),
     CronJob(i64),
     Database(i64),
@@ -42,7 +42,7 @@ pub enum Target {
 
 /// The refusal staff get on a trusted subscription.
 pub const TRUSTED_ADMIN_ONLY: &str =
-    "only an admin can do this on a trusted subscription: its containers may run as root";
+    "only an admin can do this on a trusted project: its containers may run as root";
 
 /// Whether subscription `<sql>` is trusted, as a query with the record's id as `$1`.
 macro_rules! trusted_sql {
@@ -59,7 +59,7 @@ macro_rules! trusted_sql {
 impl Target {
     fn what(self) -> &'static str {
         match self {
-            Target::Subscription(_) => "subscription",
+            Target::Project(_) => "subscription",
             Target::Domain(_) => "domain",
             Target::CronJob(_) => "cron job",
             Target::Database(_) => "database",
@@ -78,7 +78,7 @@ impl Target {
     /// subscription was trusted when it was made (it may be gone, its secrets are not).
     fn trusted_sql(self) -> Option<&'static str> {
         Some(match self {
-            Target::Subscription(_) => trusted_sql!("$1"),
+            Target::Project(_) => trusted_sql!("$1"),
             Target::Domain(_) => {
                 trusted_sql!("(SELECT subscription_id FROM domains WHERE id = $1)")
             }
@@ -118,7 +118,7 @@ impl Target {
     /// The customer owning the record's subscription.
     fn owner_sql(self) -> &'static str {
         match self {
-            Target::Subscription(_) => "SELECT customer_id FROM subscriptions WHERE id = $1",
+            Target::Project(_) => "SELECT customer_id FROM subscriptions WHERE id = $1",
             Target::Domain(_) => {
                 "SELECT s.customer_id FROM domains t JOIN subscriptions s ON s.id = t.subscription_id WHERE t.id = $1"
             }
@@ -158,7 +158,7 @@ impl Target {
 
     fn id(self) -> i64 {
         match self {
-            Target::Subscription(id)
+            Target::Project(id)
             | Target::Domain(id)
             | Target::CronJob(id)
             | Target::Database(id)
@@ -288,7 +288,7 @@ fn owns(owner: Option<i64>, customer_id: i64) -> bool {
 }
 
 pub async fn subscription(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
-    check(core, actor, Target::Subscription(id)).await
+    check(core, actor, Target::Project(id)).await
 }
 
 pub async fn domain(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
@@ -321,7 +321,7 @@ pub async fn ssh_key(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
 
 /// A status read of one subscription (see [`view`]).
 pub async fn view_subscription(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> {
-    view(core, actor, Target::Subscription(id)).await
+    view(core, actor, Target::Project(id)).await
 }
 
 /// A status read of one domain (see [`view`]).

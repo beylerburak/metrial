@@ -156,7 +156,7 @@ mod tests {
         let (s, b) = body(CoreError::not_found("subscription").into()).await;
         assert_eq!(s, StatusCode::NOT_FOUND);
         assert_eq!(b["code"], "subscription_not_found");
-        assert_eq!(b["error"], "subscription not found");
+        assert_eq!(b["error"], "project not found");
         let (s, b) = body(CoreError::Internal("secret detail".into()).into()).await;
         assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(

@@ -92,7 +92,7 @@ const IGNORED_SERVICE_KEYS: [(&str, &str); 7] = [
         "pull_policy",
         "images are pulled when missing (stack pull refreshes them)",
     ),
-    ("memswap_limit", "swap follows the subscription's limits"),
+    ("memswap_limit", "swap follows the project's limits"),
 ];
 
 pub fn translate(input: &Input) -> R<Translated> {
@@ -372,7 +372,7 @@ fn host_path(input: &Input, raw: &str, what: &str) -> R<PathBuf> {
     let home = input.home.to_string_lossy();
     let outside = || {
         format!(
-            "{what} {raw}: only folders inside the subscription home ({home}) can be used; write it relative to the compose file (./data)"
+            "{what} {raw}: only folders inside the project home ({home}) can be used; write it relative to the compose file (./data)"
         )
     };
     if raw.starts_with('~') {
@@ -558,7 +558,7 @@ impl Translator<'_> {
         wire.tier = wire.required_tier();
         if wire.tier > self.input.ceiling {
             return Err(format!(
-                "the stack needs the {} container tier (this subscription: {})",
+                "the stack needs the {} container tier (this project: {})",
                 wire.tier, self.input.ceiling
             ));
         }
@@ -594,7 +594,7 @@ impl Translator<'_> {
     fn need(&self, tier: Tier, what: &str) -> R<()> {
         if tier > self.input.ceiling {
             return Err(format!(
-                "{what} needs the {tier} container tier (this subscription: {})",
+                "{what} needs the {tier} container tier (this project: {})",
                 self.input.ceiling
             ));
         }
@@ -904,7 +904,7 @@ impl Translator<'_> {
                                 .copied()
                                 .collect();
                             return Err(format!(
-                                "service {name}: cap_add {c} is not allowed: it needs the {t} container tier (this subscription: {}; allowed: {})",
+                                "service {name}: cap_add {c} is not allowed: it needs the {t} container tier (this project: {}; allowed: {})",
                                 self.input.ceiling,
                                 allowed.join(", ")
                             ));
@@ -995,7 +995,7 @@ impl Translator<'_> {
                 "privileged" => {
                     if self.input.ceiling < Tier::Trusted {
                         return Err(format!(
-                            "service {name}: privileged is not supported (containers run as the subscription's user; it needs the trusted container tier, this subscription: {})",
+                            "service {name}: privileged is not supported (containers run as the project's user; it needs the trusted container tier, this project: {})",
                             self.input.ceiling
                         ));
                     }

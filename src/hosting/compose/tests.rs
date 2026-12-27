@@ -222,7 +222,7 @@ fn tailscale_sidecar_runs_with_kernel_tun_in_extended() {
     // standard: the device is refused, naming the tier.
     let e = run(SIDECAR, &vars).unwrap_err();
     assert!(
-        e.contains("service ts: devices /dev/net/tun:/dev/net/tun needs the extended container tier (this subscription: standard)"),
+        e.contains("service ts: devices /dev/net/tun:/dev/net/tun needs the extended container tier (this project: standard)"),
         "{e}"
     );
     // extended: unchanged file, kernel TUN, still rootless and confined.
@@ -336,7 +336,7 @@ fn runner_stack_shows_what_to_change() {
     let no_seccomp = RUNNER.replace("      - seccomp=./runner-seccomp.json\n", "");
     let e = run_in(&no_seccomp, "httpdocs/deploy", &[]).unwrap_err();
     assert!(e.contains("env_file /opt/app/cloud.env"), "{e}");
-    assert!(e.contains("subscription home"), "{e}");
+    assert!(e.contains("project home"), "{e}");
     let ok = no_seccomp
         .replace("/opt/app/cloud.env", "./cloud.env")
         .replace("/opt/app/data:/data", "../../data:/data");

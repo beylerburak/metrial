@@ -1,4 +1,4 @@
-//! Human output of `metrial subscription map`: one block per domain, its routes and the
+//! Human output of `metrial project map`: one block per domain, its routes and the
 //! databases and services behind them indented below.
 
 use std::collections::{HashMap, HashSet};
@@ -45,7 +45,7 @@ pub fn text(map: &SiteMap) -> String {
         }
     }
     if r.out.is_empty() {
-        "nothing to show: the subscription has no domains\n".into()
+        "nothing to show: the project has no domains\n".into()
     } else {
         r.out
     }

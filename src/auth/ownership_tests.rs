@@ -161,7 +161,7 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         json!({ "id": id, "subscription_id": subscription, "safety_snapshot": false,
                 "confirm": format!("b{tag}.matrix.test"), "passwords": {} })
     };
-    let subscription = |name: &str| format!("/api/subscriptions/{sub}{name}");
+    let subscription = |name: &str| format!("/api/projects/{sub}{name}");
     let get = |route, uri| case(M::GET, route, uri, json!({}), Nothing);
     vec![
         // Writes whose record is only in the body.
@@ -226,14 +226,14 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         ),
         case(
             M::POST,
-            "/subscriptions/{id}/backup-prune",
+            "/projects/{id}/backup-prune",
             subscription("/backup-prune"),
             json!({ "destination_id": a.destination }),
             Refused,
         ),
         case(
             M::POST,
-            "/subscriptions/{id}/access",
+            "/projects/{id}/access",
             subscription("/access"),
             json!({ "operation": "remove_key", "key_id": a_key }),
             Refused,
@@ -242,14 +242,14 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         // on, core takes a domain of the stack's own subscription only (`stacks::manage`).
         case(
             M::POST,
-            "/subscriptions/{id}/stacks",
+            "/projects/{id}/stacks",
             subscription("/stacks"),
             json!({ "subscription_id": a.subscription, "name": "n", "domain_id": a.domain }),
             Says(StatusCode::CONFLICT, "containers are not enabled"),
         ),
         case(
             M::POST,
-            "/subscriptions/{id}/stacks/check",
+            "/projects/{id}/stacks/check",
             subscription("/stacks/check"),
             json!({ "domain_id": a.domain }),
             Refused,
@@ -287,7 +287,7 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         // Another customer's name is not an id, but it is their record.
         case(
             M::POST,
-            "/subscriptions/{id}/domains",
+            "/projects/{id}/domains",
             subscription("/domains"),
             json!({ "subscription_id": a.subscription, "name": a_domain }),
             Says(StatusCode::CONFLICT, "already"),
@@ -302,7 +302,7 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         // The id of the path replaces the one in the body.
         case(
             M::POST,
-            "/subscriptions/{id}/cron",
+            "/projects/{id}/cron",
             subscription("/cron"),
             json!({ "subscription_id": a.subscription, "schedule": "@daily", "command": "true" }),
             PathWins,
@@ -382,7 +382,7 @@ fn cases(a: &Ids, a_customer: i64, a_key: i64, b: &Ids, tag: &str) -> Vec<Case> 
         ),
         case(
             M::GET,
-            "/subscriptions/{id}/stats",
+            "/projects/{id}/stats",
             subscription(&format!("/stats?domain={}", a.domain)),
             json!({}),
             Refused,

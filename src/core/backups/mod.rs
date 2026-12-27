@@ -1,4 +1,4 @@
-//! Subscription archives. Files are read/restored through the capability file engine.
+//! Project archives. Files are read/restored through the capability file engine.
 mod archive;
 pub mod destinations;
 mod drill;
@@ -16,7 +16,7 @@ mod panel_access_tests;
 pub mod plans;
 mod quota;
 mod schedule;
-use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, files, subscriptions};
+use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, files, projects};
 use crate::hosting::files::Limits;
 use crate::privsep::ops::files::FilesOp;
 use chrono::{DateTime, Utc};
@@ -155,12 +155,12 @@ fn internal(e: impl std::fmt::Display) -> CoreError {
 async fn lock(core: &Core, id: i64) -> CoreResult<sqlx::Transaction<'static, sqlx::Postgres>> {
     let mut tx = core.db.begin().await?;
     let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(1313,$1::integer)")
-        .bind(i32::try_from(id).map_err(|_| CoreError::invalid("subscription id out of range"))?)
+        .bind(i32::try_from(id).map_err(|_| CoreError::invalid("project id out of range"))?)
         .fetch_one(&mut *tx)
         .await?;
     if !acquired {
         return Err(CoreError::conflict(
-            "a backup operation is active for this subscription",
+            "a backup operation is active for this project",
         ));
     }
     Ok(tx)
@@ -587,10 +587,10 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 return Err(CoreError::invalid("confirmation must match clone domain"));
             }
             let source = &b.manifest["subscription"];
-            subscriptions::create_for_recovery(
+            projects::create_for_recovery(
                 core,
                 actor,
-                subscriptions::NewSubscription {
+                projects::NewProject {
                     customer_id: restore::decode(source["customer_id"].clone())?,
                     plan_id: restore::decode(source["plan_id"].clone())?,
                     domain: domain.clone(),
@@ -629,7 +629,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 let m = input.mailbox.clone().unwrap_or_default();
                 if !existing.contains(&m) {
                     return Err(CoreError::invalid(
-                        "the mailbox must exist in the destination subscription",
+                        "the mailbox must exist in the destination project",
                     ));
                 }
                 vec![m]

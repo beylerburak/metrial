@@ -36,11 +36,11 @@ pub fn all() -> Vec<Tool> {
         .optional("limit", integer("1-1000, default 200"))
         .optional("before", string("next_before of the previous result: older lines")),
         Tool::new("stats_show", Kind::Read, "Hourly traffic.")
-            .param("subscription", subscription())
+            .param("project", project())
             .optional("domain", domain())
             .optional("days", integer("1, 7, 30")),
         Tool::new("stats_resources", Kind::Read, "CPU and RAM samples.")
-            .param("subscription", subscription()),
+            .param("project", project()),
         Tool::new("uptime_show", Kind::Read, "Uptime settings and results.")
             .param("domain", domain()),
         Tool::new("uptime_set", Kind::Write, "Configure uptime checks.")
@@ -72,14 +72,14 @@ struct Search {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stats {
-    subscription: Key,
+    project: Key,
     domain: Option<Key>,
     days: Option<i32>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sub {
-    subscription: Key,
+    project: Key,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,7 +149,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "stats_show" => {
             let a: Stats = parse(args)?;
-            let id = sub(core, &a.subscription).await?;
+            let id = sub(core, &a.project).await?;
             let domain = match a.domain {
                 Some(d) => Some(domains::resolve(core, &d.text()).await?),
                 None => None,
@@ -158,7 +158,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "stats_resources" => {
             let a: Sub = parse(args)?;
-            out(obs::resources(core, actor, sub(core, &a.subscription).await?).await?)
+            out(obs::resources(core, actor, sub(core, &a.project).await?).await?)
         }
         "uptime_show" => {
             let a: Domain = parse(args)?;

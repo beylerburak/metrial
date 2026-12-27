@@ -7,7 +7,7 @@ use super::run::show;
 use crate::core::{
     Actor, Core, CoreResult,
     monitors::{self, Firing, Monitor, MonitorChanges, NewMonitor, Summary},
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -37,9 +37,9 @@ fn id(a: &mut Args) -> Result<i64, String> {
 
 pub fn parse(verb: &str, a: &mut Args) -> Result<MonitorOp, String> {
     Ok(match verb {
-        "list" => MonitorOp::List(a.required("subscription")?),
+        "list" => MonitorOp::List(a.required("project")?),
         "add" => {
-            let sub = a.required("subscription")?;
+            let sub = a.required("project")?;
             MonitorOp::Add(
                 sub,
                 NewMonitor {
@@ -86,13 +86,13 @@ pub async fn run(core: &Core, op: MonitorOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
         MonitorOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &monitors::list(core, actor, id).await?, |l| {
                 table(l)
             });
         }
         MonitorOp::Add(key, mut input) => {
-            input.subscription_id = subscriptions::resolve(core, &key).await?;
+            input.subscription_id = projects::resolve(core, &key).await?;
             show(
                 as_json,
                 &monitors::create(core, actor, input).await?,
@@ -177,7 +177,7 @@ fn table(monitors: &[Monitor]) -> String {
 fn monitor_fields(m: &Monitor) -> String {
     fields(&[
         ("id", m.id.to_string()),
-        ("subscription", m.subscription_id.to_string()),
+        ("project", m.subscription_id.to_string()),
         ("metric", m.metric.clone()),
         ("above", threshold(m)),
         ("for", format!("{} min", m.duration_minutes)),

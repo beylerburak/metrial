@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{Key, Kind, Tool, boolean, confirm, key, out, parse, string, sub, subscription};
+use super::{Key, Kind, Tool, boolean, confirm, key, out, parse, project, string, sub};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
     databases::{self, Engine, ImportDatabase, NewDatabase, RemoveDatabase, UpdateDatabase},
@@ -31,10 +31,10 @@ pub(super) fn tools() -> Vec<Tool> {
             .param("engine", json!({ "type": "string", "enum": ["mysql", "postgres"], "description": "Database engine." }))
             .param("host", string("Host of the target server."))
             .optional("port", json!({ "type": "integer", "minimum": 1, "maximum": 65535, "description": "Port (default 3306 for mysql, 5432 for postgres)." })),
-        Tool::new("database_list", Read, "List customer databases (engine, name, user, size), of one subscription or all.")
-            .optional("subscription", subscription()),
+        Tool::new("database_list", Read, "List customer databases (engine, name, user, size), of one project or all.")
+            .optional("project", project()),
         Tool::new("database_create", Write, "Create a database and a same-named user (<system user>_<name>) within the plan's database limit. Returns the password once.")
-            .param("subscription", subscription())
+            .param("project", project())
             .param("engine", json!({ "type": "string", "enum": ["mysql", "postgres"], "description": "Database engine." }))
             .param("name", string("Name after the prefix: a-z, 0-9, _ (e.g. shop).")),
         Tool::new("database_password", Write, "Set a new generated password for the database user and return it once. Apps using the old one stop connecting.")
@@ -60,13 +60,13 @@ pub(super) fn tools() -> Vec<Tool> {
             .param("database", database())
             .param("name", string("Extension name, e.g. vector.")),
         Tool::new("php_versions", Read, "PHP-FPM versions installed on the server (newest first) and the default for a new plan (the newest). Empty when none could be detected."),
-        Tool::new("php_show", Read, "Show a subscription's PHP: on/off, version, installed versions, settings, additional directives and mail_sender (the envelope sender PHP mail() uses now).")
-            .param("subscription", subscription()),
-        Tool::new("php_set", Write, "Change a subscription's PHP: on/off, version (one of the installed ones), settings and allowlisted additional directives. Omitted fields stay.")
-            .param("subscription", subscription())
+        Tool::new("php_show", Read, "Show a project's PHP: on/off, version, installed versions, settings, additional directives and mail_sender (the envelope sender PHP mail() uses now).")
+            .param("project", project()),
+        Tool::new("php_set", Write, "Change a project's PHP: on/off, version (one of the installed ones), settings and allowlisted additional directives. Omitted fields stay.")
+            .param("project", project())
             .optional("enabled", boolean("PHP on or off."))
             .optional("version", string("PHP version, e.g. 8.3."))
-            .optional("settings", json!({ "type": "object", "description": "Any of memory_limit (\"256M\"), upload_max_filesize, post_max_size, max_execution_time (s), max_input_vars, display_errors, opcache, timezone, mail_from (envelope sender of PHP mail(): an address at one of the subscription's domains, null = automatic: noreply@<domain> while the domain's mail is here, else <user>@<mail host name>)." }))
+            .optional("settings", json!({ "type": "object", "description": "Any of memory_limit (\"256M\"), upload_max_filesize, post_max_size, max_execution_time (s), max_input_vars, display_errors, opcache, timezone, mail_from (envelope sender of PHP mail(): an address at one of the project's domains, null = automatic: noreply@<domain> while the domain's mail is here, else <user>@<mail host name>)." }))
             .optional("directives", string("Additional directives, one `key = value` per line; replaces the current ones.")),
     ]
 }
@@ -88,13 +88,13 @@ struct CheckArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListArgs {
-    subscription: Option<Key>,
+    project: Option<Key>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateArgs {
-    subscription: Key,
+    project: Key,
     engine: Engine,
     name: String,
 }
@@ -140,13 +140,13 @@ struct ExtensionArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PhpArgs {
-    subscription: Key,
+    project: Key,
     enabled: Option<bool>,
     version: Option<String>,
     settings: Option<Map<String, Value>>,
@@ -206,7 +206,7 @@ pub(super) async fn dispatch(
         "database_list" => {
             async {
                 let a: ListArgs = parse(args)?;
-                match &a.subscription {
+                match &a.project {
                     Some(k) => out(databases::list(core, Some(sub(core, k).await?)).await?),
                     None => out(crate::core::scoped::databases(core, actor).await?),
                 }
@@ -217,7 +217,7 @@ pub(super) async fn dispatch(
             async {
                 let a: CreateArgs = parse(args)?;
                 let input = NewDatabase {
-                    subscription_id: sub(core, &a.subscription).await?,
+                    subscription_id: sub(core, &a.project).await?,
                     engine: a.engine,
                     name: a.name,
                 };
@@ -313,14 +313,14 @@ pub(super) async fn dispatch(
         "php_show" => {
             async {
                 let a: SubOnly = parse(args)?;
-                out(php::show(core, sub(core, &a.subscription).await?).await?)
+                out(php::show(core, sub(core, &a.project).await?).await?)
             }
             .await
         }
         "php_set" => {
             async {
                 let a: PhpArgs = parse(args)?;
-                let id = sub(core, &a.subscription).await?;
+                let id = sub(core, &a.project).await?;
                 let settings = match a.settings {
                     Some(given) => Some(merge(&php::show(core, id).await?.settings, given)?),
                     None => None,

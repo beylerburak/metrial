@@ -172,7 +172,7 @@ async fn start(
     log.label(&site.name);
     log.set_subscription(site.subscription_id);
     if site.status != "active" {
-        return Err(CoreError::conflict("the subscription is suspended"));
+        return Err(CoreError::conflict("the project is suspended"));
     }
     let docroot = site.docroot()?;
     let g = git_row(&mut *tx, domain_id)
@@ -307,7 +307,7 @@ async fn execute(core: Core, run: Run) {
     if job.is_some()
         && let Err(e) = ensure_slice(&core, subscription_id).await
     {
-        eprintln!("deployment {id}: cannot write the subscription's slice: {e}");
+        eprintln!("deployment {id}: cannot write the project's slice: {e}");
     }
     let mut earlier = String::new();
     let mut attempt = 1;
@@ -343,7 +343,7 @@ async fn execute(core: Core, run: Run) {
                     if parallel {
                         "other builds ran"
                     } else {
-                        "the subscription or the server ran short"
+                        "the project or the server ran short"
                     }
                 ))
             }

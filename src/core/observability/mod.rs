@@ -1,4 +1,4 @@
-//! Subscription observability: the adapters share these scoped operations.
+//! Project observability: the adapters share these scoped operations.
 mod search;
 mod traffic;
 mod uptime;

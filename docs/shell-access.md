@@ -1,7 +1,7 @@
 # SFTP, SSH and terminal
 
 Plans have `shell_access: none | sftp | ssh` (default `sftp`). A plan change applies to
-existing subscriptions; suspension disables authentication and kills user processes. Resume
+existing projects; suspension disables authentication and kills user processes. Resume
 restores the plan policy. No credentials are enabled by default: add a public key or set a
 password. Passwords go only to `chpasswd` stdin, never PostgreSQL or the action log. Disabling
 a password sets an unusable hash (`*`) without locking key authentication.
@@ -12,9 +12,9 @@ The existing `<vhosts>/<domain>` remains `m<ID>:www-data 0750`, with `httpdocs` 
 `2750`. Git and file-manager paths do not change. OpenSSH requires **every chroot ancestor**
 to be root-owned and not writable by the customer, so the jail is instead
 `/var/lib/metrial/sftp/m<ID>` (`root:www-data 0755`). Its `/home` is a bind mount of the
-subscription home, backed by an enabled systemd `.mount` unit so it survives reboot.
+project home, backed by an enabled systemd `.mount` unit so it survives reboot.
 `internal-sftp -d /home` starts there. `/..` stays inside the jail, containing no sibling
-subscriptions or host binaries. nginx and PHP continue using the original path.
+projects or host binaries. nginx and PHP continue using the original path.
 
 Public login keys are panel-owned `/etc/metrial/ssh/keys/m<ID>` (0644; sshd reads them as
 the login user); these are public material, not private keys. The directory is root-owned.
@@ -25,8 +25,8 @@ They are separate from `.ssh/id_ed25519` used for outgoing git deploy. Options s
 `metrial-ssh` and `metrial-disabled`. Forwarding is disabled for all three. Disabled accounts
 have nologin and both password and public-key authentication disabled (including SSH -N).
 Configuration is checked with `sshd -t` before reload; an invalid file is restored. The file
-is shared infrastructure and stays after the last subscription; per-user keys, bind mounts,
-mount units and Linux account are removed with the subscription.
+is shared infrastructure and stays after the last project; per-user keys, bind mounts,
+mount units and Linux account are removed with the project.
 
 ## Server prerequisites
 
@@ -40,34 +40,34 @@ ceiling; these are separate cgroups, not one aggregate limit across both trees.
 
 Configure `/proc` with `hidepid=2` (for example `proc /proc proc defaults,hidepid=2 0 0` in
 fstab after checking monitoring requirements). SSH is an ordinary unprivileged shell, not
-a container: it can read world-readable host files. Never add subscription users to sudo,
+a container: it can read world-readable host files. Never add project users to sudo,
 docker or privileged groups. PasswordAuthentication is enabled only in the managed groups.
 Set `METRIAL_SSH_HOST` and `METRIAL_SSH_PORT` for the connection card (defaults localhost,22).
 The ed25519 host-key fingerprint is read from the host; dev mode reports unavailable.
 
 ## Surfaces
 
-- `GET /api/subscriptions/:id/access`: host, port, user, fingerprint, policy, public keys and
+- `GET /api/projects/:id/access`: host, port, user, fingerprint, policy, public keys and
   terminal transport limits.
-- `POST /api/subscriptions/:id/access`: tagged JSON `operation`: `add_key` + `public_key`,
+- `POST /api/projects/:id/access`: tagged JSON `operation`: `add_key` + `public_key`,
   `remove_key` + `key_id`, or `password` + `password` (null disables).
-- `metrial access info|keys <subscription>`; `key-add <subscription> <public-key-file>`;
-  `key-remove <subscription> <key-id> --yes`; `password <subscription> --password-stdin`;
-  `password-disable <subscription>`.
+- `metrial access info|keys <project>`; `key-add <project> <public-key-file>`;
+  `key-remove <project> <key-id> --yes`; `password <project> --password-stdin`;
+  `password-disable <project>`.
 - `metrial plan create|update ... --shell-access none|sftp|ssh`.
-- `metrial terminal open <subscription>`: interactive local CLI PTY.
+- `metrial terminal open <project>`: interactive local CLI PTY.
 - MCP `access_info`, `access_change` (same tagged change), `terminal_info`. MCP advertises
   connection metadata; interactive bytes use the authenticated WebSocket transport, never
   JSON-RPC tool output.
-- Subscription **Terminal** tab: connection card, keys, optional password and lazy xterm.js,
+- Project **Terminal** tab: connection card, keys, optional password and lazy xterm.js,
   English/Turkish and both themes.
 
-`GET /api/subscriptions/:id/terminal` requires the panel session and an exact Origin match
+`GET /api/projects/:id/terminal` requires the panel session and an exact Origin match
 (the request Host, so the panel's aliases work, or `METRIAL_PUBLIC_URL`). Missing/cross-site Origin is rejected,
 including CSRF upgrades. Only active `ssh` plans may connect. Binary frames are terminal
-input/output; JSON text `{cols,rows}` resizes the PTY. Maximum two PTYs per subscription across
+input/output; JSON text `{cols,rows}` resizes the PTY. Maximum two PTYs per project across
 panel and CLI processes, 16 KiB incoming frames, 15 minutes idle without input. Suspension/policy, the
-session (not ended or expired, its login enabled, same role) and the access to the subscription are
+session (not ended or expired, its login enabled, same role) and the access to the project are
 rechecked every two seconds, and the terminal closes when one no longer holds. Each session logs `terminal.start` and `terminal.end`, never
 keystrokes or output. Disconnect kills the process group and reaps the shell. In dev mode
 it runs as the current user under the guarded `var/vhosts/<domain>` home; no system changes.

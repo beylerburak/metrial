@@ -318,7 +318,7 @@ pub(super) fn home_of(ctx: &Ctx, main: &str, user: &str) -> Result<PathBuf, Faul
     account::site_user(&ctx.hosting, main, user)?;
     match guard::site_dir(&ctx.hosting.vhosts_root, main) {
         Ok(Some(home)) => Ok(home),
-        Ok(None) => Err(Fault::new(Kind::NotFound, "subscription home not found")),
+        Ok(None) => Err(Fault::new(Kind::NotFound, "project home not found")),
         Err(e) => Err(Fault::refused("home", &e.to_string())),
     }
 }

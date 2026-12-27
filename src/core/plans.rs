@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{Actor, Core, CoreError, CoreResult, actions::Entry, as_id, blocking};
-use crate::core::{php::stored_settings, subscriptions::switch_php};
+use crate::core::{php::stored_settings, projects::switch_php};
 use crate::{
     hosting::{container::tier::Tier, php::installed_versions, valid_php_version},
     privsep::Host,
@@ -333,7 +333,7 @@ async fn change(core: &Core, id: i64, p: NewPlan) -> CoreResult<Plan> {
     .await?
     .ok_or_else(|| CoreError::not_found("plan"))?;
     if p.container_tier != old_tier {
-        // Subscriptions without their own tier follow the plan: none may lose what it runs.
+        // Projects without their own tier follow the plan: none may lose what it runs.
         let subs: Vec<i64> = sqlx::query_scalar(
             "SELECT id FROM subscriptions WHERE plan_id = $1 AND container_tier IS NULL ORDER BY id",
         )
@@ -374,7 +374,7 @@ async fn change(core: &Core, id: i64, p: NewPlan) -> CoreResult<Plan> {
     .await?;
     if old_version != plan.php_version {
         // Lock the affected rows so no suspend/resume interleaves with the switch.
-        // Subscriptions with their own PHP version keep it.
+        // Projects with their own PHP version keep it.
         let mut sites = sqlx::query_as::<_, LiveSite>(
             "SELECT s.id, s.domain, s.sys_user, sp.settings FROM subscriptions s
              LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
@@ -480,13 +480,9 @@ async fn delete(core: &Core, id: i64) -> CoreResult<Plan> {
     Ok(plan)
 }
 
-/// "the plan is used by 2 subscriptions; move or delete them first"
+/// "the plan is used by 2 projects; move or delete them first"
 pub(crate) fn in_use(what: &str, count: i64) -> String {
-    let noun = if count == 1 {
-        "subscription"
-    } else {
-        "subscriptions"
-    };
+    let noun = if count == 1 { "project" } else { "projects" };
     format!("the {what} is used by {count} {noun}; move or delete them first")
 }
 
@@ -502,7 +498,7 @@ fn validate(mut p: NewPlan) -> CoreResult<NewPlan> {
         "standard" | "extended" => {}
         "trusted" => {
             return Err(CoreError::invalid(
-                "a plan cannot be trusted: trusted is set per platform-owned subscription by an admin",
+                "a plan cannot be trusted: trusted is set per platform-owned project by an admin",
             ));
         }
         _ => {
@@ -606,8 +602,8 @@ mod tests {
         // Count limits (domains incl. the main one, databases, mailboxes).
         for what in [
             "domain(s) including the main domain",
-            "database(s) for this subscription",
-            "mailbox(es) for this subscription",
+            "database(s) for this project",
+            "mailbox(es) for this project",
         ] {
             for used in [0, 1, 50, 100_000] {
                 assert!(check_room(0, used, what).is_ok(), "{what}: 0 at {used}");
@@ -707,8 +703,8 @@ mod tests {
     fn in_use_message() {
         assert_eq!(
             in_use("plan", 1),
-            "the plan is used by 1 subscription; move or delete them first"
+            "the plan is used by 1 project; move or delete them first"
         );
-        assert!(in_use("customer", 3).contains("3 subscriptions"));
+        assert!(in_use("customer", 3).contains("3 projects"));
     }
 }

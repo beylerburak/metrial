@@ -1,4 +1,4 @@
-//! Subscription login credentials and access policy, shared by every adapter.
+//! Project login credentials and access policy, shared by every adapter.
 use super::{Actor, Core, CoreError, CoreResult, access, actions::Entry, blocking, slice};
 use crate::hosting::access as host;
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,7 @@ pub enum Change {
 }
 
 pub async fn info(core: &Core, id: i64) -> CoreResult<Info> {
-    let s = super::subscriptions::find(core, id).await?;
+    let s = super::projects::find(core, id).await?;
     let access: String =
         sqlx::query_scalar("SELECT shell_access FROM effective_limits WHERE subscription_id = $1")
             .bind(id)
@@ -58,7 +58,7 @@ pub async fn info(core: &Core, id: i64) -> CoreResult<Info> {
     })
     .await?;
     Ok(Info {
-        terminal_url: format!("/api/subscriptions/{id}/terminal"),
+        terminal_url: format!("/api/projects/{id}/terminal"),
         max_sessions: 2,
         idle_timeout_seconds: 900,
         host: std::env::var("METRIAL_SSH_HOST").unwrap_or_else(|_| "localhost".into()),

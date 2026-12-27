@@ -7,7 +7,7 @@ use crate::core::{
         Content,
         plans::{self, PlanInput, PlanSubscription},
     },
-    subscriptions,
+    projects,
 };
 
 /// Settings given on the command line, applied over `--settings` JSON or the current plan.
@@ -98,7 +98,7 @@ fn flags(a: &mut Args) -> Result<PlanFlags, String> {
         keep_weekly: a.number("keep-weekly")?,
         keep_monthly: a.number("keep-monthly")?,
         panel: on_off(a, "panel")?,
-        subscriptions: a.value("subscriptions")?,
+        subscriptions: a.value("projects")?,
         list: list(a.value("list")?),
         content: a.value("content")?.map(|c| content(&c)).transpose()?,
         no_files: list(a.value("without-files")?),
@@ -256,7 +256,7 @@ async fn build(core: &Core, mut base: PlanInput, f: &PlanFlags) -> CoreResult<Pl
             s.listed = false;
         }
         for key in l {
-            let id = subscriptions::resolve(core, key).await?;
+            let id = projects::resolve(core, key).await?;
             let i = entry(&mut base, id);
             base.selected[i].listed = true;
         }
@@ -272,7 +272,7 @@ async fn build(core: &Core, mut base: PlanInput, f: &PlanFlags) -> CoreResult<Pl
             }
         }
         for key in keys {
-            let id = subscriptions::resolve(core, key).await?;
+            let id = projects::resolve(core, key).await?;
             let i = entry(&mut base, id);
             let c = &mut base.selected[i].content;
             match which {
@@ -311,13 +311,13 @@ fn plan_table(rows: &[plans::Plan]) -> String {
             "{}{}",
             if p.include_panel { "panel + " } else { "" },
             match p.subscriptions.as_str() {
-                "all" => "all subscriptions".to_string(),
+                "all" => "all projects".to_string(),
                 "except" => format!("all but {}", p.selected.iter().filter(|s| s.listed).count()),
                 "only" => format!(
-                    "{} subscriptions",
+                    "{} projects",
                     p.selected.iter().filter(|s| s.listed).count()
                 ),
-                _ => "no subscriptions".to_string(),
+                _ => "no projects".to_string(),
             }
         );
         t.row(vec![
@@ -483,7 +483,7 @@ pub async fn run(core: &Core, op: PlanOp, as_json: bool) -> CoreResult<bool> {
             let r = plans::recover(core, actor, id, run).await?;
             let ok = r.items.iter().all(|i| i.ok);
             show(as_json, &r, |r| {
-                let mut t = super::output::Table::new(&["SUBSCRIPTION", "BACKUP", "RESULT"]);
+                let mut t = super::output::Table::new(&["PROJECT", "BACKUP", "RESULT"]);
                 for i in &r.items {
                     t.row(vec![
                         i.domain.clone(),
@@ -539,7 +539,7 @@ pub async fn restore_panel(raw: &[String]) -> Result<bool, String> {
         return Ok(ok);
     }
     println!(
-        "Restored the panel of {} (snapshot {}, metrial {}): {} subscriptions rebuilt{}.",
+        "Restored the panel of {} (snapshot {}, metrial {}): {} projects rebuilt{}.",
         r.server,
         r.snapshot_time.as_deref().unwrap_or("?"),
         r.version,
@@ -614,7 +614,7 @@ mod tests {
             "4".into(),
             "--without-mail".into(),
             "a.test,b.test".into(),
-            "--subscriptions".into(),
+            "--projects".into(),
             "except".into(),
             "--list".into(),
             "c.test".into(),

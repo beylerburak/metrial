@@ -1,6 +1,6 @@
 //! What an import may not do to the panel. Needs a throwaway database
 //! (`METRIAL_TEST_DATABASE_URL`).
-use crate::core::{Actor, Core, CoreError, domains, plans, subscriptions};
+use crate::core::{Actor, Core, CoreError, domains, plans, projects};
 use std::sync::Arc;
 
 pub(crate) async fn core() -> Option<Core> {
@@ -29,7 +29,7 @@ fn refused<T>(result: Result<T, CoreError>) {
 #[tokio::test]
 async fn imports_and_restores_cannot_take_the_servers_names() {
     let Some(core) = core().await else { return };
-    let subscription = subscriptions::NewSubscription {
+    let subscription = projects::NewProject {
         customer_id: None,
         plan_id: Some(1),
         domain: "MX.guard-test.example.".into(),
@@ -37,7 +37,7 @@ async fn imports_and_restores_cannot_take_the_servers_names() {
         starts_at: None,
         ends_at: None,
     };
-    refused(subscriptions::create_for_recovery(&core, &Actor::Cli, subscription).await);
+    refused(projects::create_for_recovery(&core, &Actor::Cli, subscription).await);
     let domain = domains::NewDomain {
         subscription_id: 1,
         name: "mx.guard-test.example".into(),

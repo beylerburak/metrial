@@ -7,7 +7,7 @@ use super::run::show;
 use crate::core::{
     Actor, Core, CoreResult,
     cron::{self, CronChanges, CronJobView, CronRun, NewCronJob},
-    subscriptions,
+    projects,
 };
 
 #[derive(Debug, PartialEq)]
@@ -41,10 +41,10 @@ fn id(a: &mut Args) -> Result<i64, String> {
 
 pub fn parse(verb: &str, a: &mut Args) -> Result<CronOp, String> {
     Ok(match verb {
-        "list" => CronOp::List(a.required("subscription")?),
+        "list" => CronOp::List(a.required("project")?),
         "show" => CronOp::Show(id(a)?),
         "add" => {
-            let sub = a.required("subscription")?;
+            let sub = a.required("project")?;
             CronOp::Add(
                 sub,
                 NewCronJob {
@@ -92,12 +92,12 @@ pub async fn run(core: &Core, op: CronOp, as_json: bool) -> CoreResult<()> {
     let actor = &Actor::Cli;
     match op {
         CronOp::List(key) => {
-            let id = subscriptions::resolve(core, &key).await?;
+            let id = projects::resolve(core, &key).await?;
             show(as_json, &cron::list(core, id).await?, |l| table(l));
         }
         CronOp::Show(id) => show(as_json, &cron::get(core, id).await?, job_fields),
         CronOp::Add(key, mut input) => {
-            input.subscription_id = subscriptions::resolve(core, &key).await?;
+            input.subscription_id = projects::resolve(core, &key).await?;
             show(
                 as_json,
                 &cron::create(core, actor, input).await?,

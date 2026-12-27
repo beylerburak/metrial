@@ -361,7 +361,7 @@ async fn start(core: &Core, log: &mut Entry, actor: &Actor, id: i64) -> CoreResu
     }
     if r.mailboxes == 0 {
         return Err(CoreError::conflict(
-            "the domain has no mailboxes here yet: create them (or import the subscription) first",
+            "the domain has no mailboxes here yet: create them (or import the project) first",
         ));
     }
     if !core.mail.enabled {

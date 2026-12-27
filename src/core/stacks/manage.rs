@@ -432,7 +432,7 @@ pub(crate) async fn control(core: &Core, log: &mut Entry, id: i64, v: Verb) -> C
     let owner = slice::lock(&mut tx, r.subscription_id).await?;
     log.label(&r.name);
     if v != Verb::Down && !owner.active() {
-        return Err(CoreError::conflict("the subscription is suspended"));
+        return Err(CoreError::conflict("the project is suspended"));
     }
     sqlx::query("UPDATE compose_stacks SET running = $2 WHERE id = $1")
         .bind(id)
@@ -501,7 +501,7 @@ async fn expose_in(core: &Core, log: &mut Entry, input: StackExpose) -> CoreResu
     log.detail("domain", &domain);
     if sub != owner.id {
         return Err(CoreError::invalid(format!(
-            "{domain} belongs to another subscription"
+            "{domain} belongs to another project"
         )));
     }
     if kind == "redirect" {

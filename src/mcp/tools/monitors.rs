@@ -27,10 +27,10 @@ fn duration() -> Value {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("monitor_list", Read, "List the threshold alerts of a subscription: condition, state (ok, firing, no_data), the last value and when it started firing.")
-            .param("subscription", super::subscription()),
+        Tool::new("monitor_list", Read, "List the threshold alerts of a project: condition, state (ok, firing, no_data), the last value and when it started firing.")
+            .param("project", super::project()),
         Tool::new("monitor_create", Write, "Add a threshold alert: a notification (to the notification channels) when the metric stays above the threshold for the duration, another when it is back. Percent-of-plan metrics need a plan limit that is not unlimited.")
-            .param("subscription", super::subscription())
+            .param("project", super::project())
             .param("metric", string("cpu_percent (mean CPU as % of the plan's CPU), memory_percent (mean memory as % of the plan), disk_percent (disk use as % of the plan, measured every ~15 minutes), http_5xx_percent (5xx share of all requests, needs 20 requests in the window) or uptime_down_minutes (the main domain's consecutive down time, needs uptime checks)."))
             .param("threshold", threshold())
             .param("duration_minutes", duration())
@@ -48,13 +48,13 @@ pub fn all() -> Vec<Tool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateArgs {
-    subscription: Key,
+    project: Key,
     metric: String,
     threshold: f64,
     duration_minutes: i32,
@@ -82,12 +82,12 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "monitor_list" => {
             let a: SubOnly = parse(args)?;
-            out(monitors::list(core, actor, sub(core, &a.subscription).await?).await?)
+            out(monitors::list(core, actor, sub(core, &a.project).await?).await?)
         }
         "monitor_create" => {
             let a: CreateArgs = parse(args)?;
             let input = NewMonitor {
-                subscription_id: sub(core, &a.subscription).await?,
+                subscription_id: sub(core, &a.project).await?,
                 metric: a.metric,
                 threshold: a.threshold,
                 duration_minutes: a.duration_minutes,

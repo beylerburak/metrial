@@ -170,7 +170,7 @@ pub async fn create(core: &Core, actor: &Actor, input: NewMonitor) -> CoreResult
                 .await?;
         if count >= MAX_PER_SUBSCRIPTION {
             return Err(CoreError::conflict(format!(
-                "a subscription can have at most {MAX_PER_SUBSCRIPTION} monitors"
+                "a project can have at most {MAX_PER_SUBSCRIPTION} monitors"
             )));
         }
         let monitor = sqlx::query_as::<_, Monitor>(concat!(

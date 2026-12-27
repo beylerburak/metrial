@@ -26,10 +26,10 @@ change is recorded in an action log.
 
 - **Git deploy** — per site or monorepo subdirectory, build commands, atomic releases, rollback,
   webhooks and a build queue.
-- **Hosting model** — plans, customers and subscriptions with limits (disk, traffic, domains,
+- **Hosting model** — projects, customers and plans with limits (disk, traffic, domains,
   databases, mailboxes, CPU, memory, tasks), start and end dates, automatic expiry and
-  notifications. Each subscription runs as its own Linux user in its own systemd slice.
-- **Sites** — nginx with HTTP/2 and HTTP/3, per-subscription PHP-FPM pools and PHP settings,
+  notifications. Each project runs as its own Linux user in its own systemd slice.
+- **Sites** — nginx with HTTP/2 and HTTP/3, per-project PHP-FPM pools and PHP settings,
   static sites, Node apps, rootless Podman containers and compose stacks, cron jobs, custom
   headers, redirects and `.htaccess` rewrite import.
 - **Domains and TLS** — domains, subdomains, aliases and redirects; Let's Encrypt over HTTP-01
@@ -40,7 +40,7 @@ change is recorded in an action log.
   auto-replies, catch-all, spam filtering, DNS record checks and Roundcube webmail with single
   sign-on.
 - **Files and access** — file manager, SFTP, SSH and a web terminal, all confined to the
-  subscription's home.
+  project's home.
 - **Backups** — encrypted snapshots to local disk, S3-compatible storage or Google Drive,
   schedules, restore, restore tests, server-wide backup plans and panel disaster recovery.
 - **Accounts and security** — admin, staff and customer logins with 2FA, API tokens,
@@ -123,9 +123,9 @@ installer created and follow the first-run setup. The same tasks from the shell:
 metrial doctor                                    # production readiness checks
 metrial plan create basic --disk-mb 2048 --databases 2 --mailboxes 5
 metrial customer create "Jane Doe" --email jane@example.com
-metrial subscription create example.com --plan basic --customer jane@example.com
+metrial project create example.com --plan basic --customer jane@example.com
 metrial database create example.com shop --engine mysql
-metrial subscription list --json
+metrial project list --json
 ```
 
 Run `metrial help` for the full command list, or see [docs/cli.md](docs/cli.md).
@@ -175,7 +175,7 @@ MCP ────┘                     │                               Postfi
 - `src/privsep/` — a root helper with a typed RPC, so the web process runs unprivileged.
 - `web/` — React, Vite and shadcn/ui, embedded into the binary at build time.
 
-Customer-side operations run as the subscription's Linux user, never as root. Read
+Customer-side operations run as the project's Linux user, never as root. Read
 [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md) for
 details.
 

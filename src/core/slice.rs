@@ -67,7 +67,7 @@ macro_rules! owners {
 
 /// Loads the subscription and locks its row for the rest of the transaction.
 pub(crate) async fn lock(conn: &mut PgConnection, subscription_id: i64) -> CoreResult<Owner> {
-    super::subscriptions::lock_row(conn, subscription_id).await?;
+    super::projects::lock_row(conn, subscription_id).await?;
     sqlx::query_as::<_, Owner>(concat!(owners!(), " WHERE s.id = $1 FOR UPDATE OF s"))
         .bind(subscription_id)
         .fetch_optional(conn)

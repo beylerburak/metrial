@@ -74,6 +74,7 @@ impl Args {
                     (name.to_string(), Some(value.clone()))
                 }
             };
+            let name = crate::names::flag(&name).to_string();
             if name != "shared" && args.flags.iter().any(|(n, _)| *n == name) {
                 return Err(format!("--{name} given twice"));
             }

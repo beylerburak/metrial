@@ -34,10 +34,10 @@ fn addresses(description: &str) -> Value {
 pub fn all() -> Vec<Tool> {
     use Kind::*;
     vec![
-        Tool::new("mail_list", Read, "List mailboxes (address, quota, bytes used, auto-reply), of all subscriptions or one.")
-            .optional("subscription", super::subscription()),
-        Tool::new("mail_show", Read, "The mail of a subscription: its domains with mail status, client settings (IMAP/POP3/SMTP host and ports), webmail address, mailboxes, aliases and plan limits.")
-            .param("subscription", super::subscription()),
+        Tool::new("mail_list", Read, "List mailboxes (address, quota, bytes used, auto-reply), of all projects or one.")
+            .optional("project", super::project()),
+        Tool::new("mail_show", Read, "The mail of a project: its domains with mail status, client settings (IMAP/POP3/SMTP host and ports), webmail address, mailboxes, aliases and plan limits.")
+            .param("project", super::project()),
         Tool::new("mail_enable", Write, "Switch mail on for a domain (creates its DKIM key the first time). Then publish the DNS records from mail_dns.")
             .param("domain", domain()),
         Tool::new("mail_disable", Write, "Stop accepting mail for a domain; mailboxes, aliases and stored mail stay.")
@@ -61,17 +61,17 @@ pub fn all() -> Vec<Tool> {
             .param("mailbox", address()),
         Tool::new("mailbox_webmail", Write, "A single-use link (valid 60 seconds) that opens Roundcube webmail already logged in as this mailbox, without its password. Give it to the person who will open it; it works once.")
             .param("mailbox", address()),
-        Tool::new("mailbox_create", Write, "Create a mailbox within the plan's mailbox limit. Quotas are not summed: 0 = unlimited within the subscription's disk (shared pool). Without a password one is generated and returned once.")
+        Tool::new("mailbox_create", Write, "Create a mailbox within the plan's mailbox limit. Quotas are not summed: 0 = unlimited within the project's disk (shared pool). Without a password one is generated and returned once.")
             .param("address", string("New address, e.g. info@example.com (a-z, 0-9, dot, - and _ before the @)."))
             .optional("password", string("8-128 characters; omit to generate one."))
-            .optional("quota_mb", integer("Quota in MB (default 1024, at most the plan's disk; 0 = unlimited: no own limit, shares the subscription's disk)."))
+            .optional("quota_mb", integer("Quota in MB (default 1024, at most the plan's disk; 0 = unlimited: no own limit, shares the project's disk)."))
             .optional("client_layout", string("Admins: metrial (default) or plesk (folders under INBOX., Spam, Plesk POP3 ids: what clients moved from Plesk know).")),
         Tool::new("mailbox_password", Write, "Set a mailbox password; without one a new password is generated and returned once.")
             .param("mailbox", address())
             .optional("password", string("8-128 characters; omit to generate one.")),
         Tool::new("mailbox_update", Write, "Change a mailbox's quota, auto-reply (sent at most once a day per sender) and/or forwarding (copies of incoming mail to other addresses, local or external). Only given fields change.")
             .param("mailbox", address())
-            .optional("quota_mb", integer("Quota in MB, at most the plan's disk; 0 = unlimited within the subscription's disk."))
+            .optional("quota_mb", integer("Quota in MB, at most the plan's disk; 0 = unlimited within the project's disk."))
             .optional("autoreply_enabled", boolean("Send the auto-reply."))
             .optional("autoreply_subject", string("Subject of the auto-reply (one line)."))
             .optional("autoreply_body", string("Text of the auto-reply."))
@@ -95,7 +95,7 @@ pub fn all() -> Vec<Tool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListArgs {
-    subscription: Option<Key>,
+    project: Option<Key>,
 }
 
 #[derive(Deserialize)]
@@ -105,7 +105,7 @@ struct NoArgs {}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SubOnly {
-    subscription: Key,
+    project: Key,
 }
 
 #[derive(Deserialize)]
@@ -195,7 +195,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
     match name {
         "mail_list" => {
             let a: ListArgs = parse(args)?;
-            let id = match a.subscription {
+            let id = match a.project {
                 Some(k) => Some(sub(core, &k).await?),
                 None => None,
             };
@@ -203,7 +203,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         }
         "mail_show" => {
             let a: SubOnly = parse(args)?;
-            out(mail::overview(core, sub(core, &a.subscription).await?).await?)
+            out(mail::overview(core, sub(core, &a.project).await?).await?)
         }
         "mail_webmail" => {
             let _: NoArgs = parse(args)?;
