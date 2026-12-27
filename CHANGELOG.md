@@ -10,6 +10,8 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Security
 
 Update soon, above all when people you do not fully trust can run code on your server.
