@@ -8,14 +8,14 @@ export const cronQueryKey = (subscriptionId: number) =>
 export const cronRunsQueryKey = (jobId: number) => ["cron-runs", jobId] as const
 
 export function fetchCronJobs(subscriptionId: number): Promise<CronJob[]> {
-  return apiRequest<CronJob[]>(`/subscriptions/${subscriptionId}/cron`)
+  return apiRequest<CronJob[]>(`/projects/${subscriptionId}/cron`)
 }
 
 export function createCronJob(
   subscriptionId: number,
   job: NewCronJob
 ): Promise<CronJob> {
-  return apiRequest<CronJob>(`/subscriptions/${subscriptionId}/cron`, {
+  return apiRequest<CronJob>(`/projects/${subscriptionId}/cron`, {
     method: "POST",
     body: job,
   })

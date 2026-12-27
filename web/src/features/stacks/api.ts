@@ -21,14 +21,14 @@ export const stackLogsQueryKey = (
 ) => ["stack-logs", stackId, service, lines] as const
 
 export function fetchStacks(subscriptionId: number): Promise<Stack[]> {
-  return apiRequest<Stack[]>(`/subscriptions/${subscriptionId}/stacks`)
+  return apiRequest<Stack[]>(`/projects/${subscriptionId}/stacks`)
 }
 
 export function createStack(
   subscriptionId: number,
   stack: NewStack
 ): Promise<Stack> {
-  return apiRequest<Stack>(`/subscriptions/${subscriptionId}/stacks`, {
+  return apiRequest<Stack>(`/projects/${subscriptionId}/stacks`, {
     method: "POST",
     body: stack,
   })
@@ -38,13 +38,10 @@ export function checkStack(
   subscriptionId: number,
   request: StackCheckRequest
 ): Promise<StackCheck> {
-  return apiRequest<StackCheck>(
-    `/subscriptions/${subscriptionId}/stacks/check`,
-    {
-      method: "POST",
-      body: request,
-    }
-  )
+  return apiRequest<StackCheck>(`/projects/${subscriptionId}/stacks/check`, {
+    method: "POST",
+    body: request,
+  })
 }
 
 export function updateStack(id: number, change: StackChange): Promise<Stack> {

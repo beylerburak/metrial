@@ -119,7 +119,7 @@ export const cronMessages = defineMessages({
     tab: "Cron",
     title: "Scheduled commands",
     description:
-      "Run as the subscription's user in its home directory, on server time.",
+      "Run as the project's user in its home directory, on server time.",
     add: "Add cron job",
     empty: {
       title: "No cron jobs yet",
@@ -184,7 +184,7 @@ export const cronMessages = defineMessages({
       commandSection: {
         title: "Command",
         description:
-          "Runs with /bin/sh in the subscription home, inside the plan's limits.",
+          "Runs with /bin/sh in the project home, inside the plan's limits.",
       },
       command: "Command",
       commandPlaceholder: "php artisan schedule:run",
@@ -198,8 +198,7 @@ export const cronMessages = defineMessages({
     started: "Cron job started",
     enabledToast: "Cron job enabled",
     disabledToast: "Cron job disabled",
-    suspended:
-      "The subscription is suspended: jobs don't run until it is resumed.",
+    suspended: "The project is suspended: jobs don't run until it is resumed.",
     runsPeek: {
       title: "Run history",
       refresh: "Refresh",
@@ -222,7 +221,7 @@ export const cronMessages = defineMessages({
     tab: "Cron",
     title: "Zamanlanmış komutlar",
     description:
-      "Abonelik kullanıcısıyla kendi dizininde, sunucu saatine göre çalışır.",
+      "Proje kullanıcısıyla kendi dizininde, sunucu saatine göre çalışır.",
     add: "Cron görevi ekle",
     empty: {
       title: "Henüz cron görevi yok",
@@ -287,7 +286,7 @@ export const cronMessages = defineMessages({
       commandSection: {
         title: "Komut",
         description:
-          "Abonelik dizininde /bin/sh ile, paketin sınırları içinde çalışır.",
+          "Proje dizininde /bin/sh ile, paketin sınırları içinde çalışır.",
       },
       command: "Komut",
       commandPlaceholder: "php artisan schedule:run",
@@ -301,7 +300,7 @@ export const cronMessages = defineMessages({
     started: "Cron görevi başlatıldı",
     enabledToast: "Cron görevi etkinleştirildi",
     disabledToast: "Cron görevi devre dışı bırakıldı",
-    suspended: "Abonelik askıda: devam ettirilene kadar görevler çalışmaz.",
+    suspended: "Proje askıda: devam ettirilene kadar görevler çalışmaz.",
     runsPeek: {
       title: "Çalışma geçmişi",
       refresh: "Yenile",

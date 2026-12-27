@@ -12,13 +12,22 @@ who run a server.
 
 ### Added
 
-- Your own sites no longer need a plan: leave `--plan` out of `metrial project create`. They
-  start without limits.
+- **My projects** and **Customers** views, switched at the top left of the sidebar. My projects
+  shows only your own sites, without customers and plans. Customers shows every project as before.
+  A panel with customers opens in Customers, one without opens in My projects, and your choice is
+  remembered. Nothing on the server changes when you switch, and customers' logins look the same.
+- My projects lists each site's repository and branch, its last deployment and its limits. A new
+  project there takes only a domain and, if you like, a Git repository.
+- Your own sites no longer need a plan: choose "No plan" in the panel or leave `--plan` out of
+  `metrial project create`. They start without limits.
+- Resource limits on a project's Overview: memory, CPU and disk next to what it uses now.
 - Disk, CPU, memory and process limits can be set for a single project, over its plan
   (`metrial project limits`, the API and MCP). Existing sites keep their limits.
 
 ### Changed
 
+- Subscriptions are called projects in the panel too, and "Platform" as an owner reads "No
+  customer". Old links and bookmarks (`/subscriptions/...`) lead to the new pages.
 - Subscriptions are called projects in the command line, the API and MCP (`metrial project list`,
   `/api/projects`, `project_show`). The old names keep working, so scripts and connected tools need
   no change. Field names in answers, error codes and action names stay as they were.

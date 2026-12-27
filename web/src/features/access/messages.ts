@@ -20,7 +20,7 @@ export const accessMessages = defineMessages({
     shells: { none: "None", sftp: "SFTP only", ssh: "SFTP and SSH" },
     fingerprint: "Host key",
     keys: "SSH keys",
-    keysHint: "Public keys allowed to log in as this subscription's user.",
+    keysHint: "Public keys allowed to log in as this project's user.",
     passwordTitle: "Password login",
     webTerminal: "Web terminal",
     connectionPane: "Connection",
@@ -37,7 +37,7 @@ export const accessMessages = defineMessages({
     passwordHint: "Lets the user log in with a password as well as keys.",
     passwordDialog: "Set login password",
     passwordDialogDescription: "At least 12 characters. Keys keep working.",
-    terminalEmpty: "Connect to open a shell as this subscription's user.",
+    terminalEmpty: "Connect to open a shell as this project's user.",
     terminalUnavailable: "The web terminal needs SSH access on the plan.",
   },
   tr: {
@@ -60,7 +60,7 @@ export const accessMessages = defineMessages({
     shells: { none: "Yok", sftp: "Yalnızca SFTP", ssh: "SFTP ve SSH" },
     fingerprint: "Sunucu anahtarı",
     keys: "SSH anahtarları",
-    keysHint: "Bu aboneliğin kullanıcısı olarak girebilen açık anahtarlar.",
+    keysHint: "Bu projenin kullanıcısı olarak girebilen açık anahtarlar.",
     passwordTitle: "Parola ile giriş",
     webTerminal: "Web terminali",
     connectionPane: "Bağlantı",
@@ -79,8 +79,7 @@ export const accessMessages = defineMessages({
     passwordDialog: "Giriş parolası belirle",
     passwordDialogDescription:
       "En az 12 karakter. Anahtarlar çalışmaya devam eder.",
-    terminalEmpty:
-      "Bu aboneliğin kullanıcısıyla bir kabuk açmak için bağlanın.",
+    terminalEmpty: "Bu projenin kullanıcısıyla bir kabuk açmak için bağlanın.",
     terminalUnavailable: "Web terminali için planda SSH erişimi gerekir.",
   },
 })

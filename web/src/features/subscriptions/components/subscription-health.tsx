@@ -51,7 +51,7 @@ function Value({
   )
 }
 
-/** Disk use as a tone: amber from 90% of the plan limit, red at the limit. */
+/** Disk use as a tone: amber from 90% of the limit, red at the limit. */
 function diskTone(percent: number | null): Tone {
   if (percent === null) return "ok"
   if (percent >= 100) return "critical"
@@ -157,8 +157,11 @@ function useHealthItems(
       </Value>
     )
 
+  // An own project without an end has no term to speak of.
+  const hasTerm = subscription.customer_id !== null || endsAt !== null
+
   return [
-    { label: summary.term, value: term },
+    ...(hasTerm ? [{ label: summary.term, value: term }] : []),
     { label: t.certificate, value: certificate },
     { label: t.backup, value: lastBackup },
     { label: t.uptime, value: uptimeValue },

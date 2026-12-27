@@ -8,7 +8,7 @@ export const dashboardMessages = defineMessages({
     title: "Overview",
     pageDescription:
       "Server status, what needs attention and the latest actions.",
-    newSubscription: "New subscription",
+    newSubscription: "New project",
     checklist: {
       title: "Finish setting up",
       progress: (done: number, total: number) => `${done} of ${total} done`,
@@ -75,26 +75,37 @@ export const dashboardMessages = defineMessages({
     },
     home: {
       title: "Get started with Metrial",
-      lead: "Your server is ready. Create a plan, add a customer, then open the first subscription: its site, mail and databases are set up in one step.",
+      lead: "Your server is ready. Create a plan, add a customer, then create the first project: its site, mail and databases are set up in one step.",
+      own: {
+        lead: "Your server is ready. Create your first project: its site, mail and databases are set up in one step.",
+        description:
+          "A domain and, if you like, a Git repository: Metrial deploys every push.",
+        customers: {
+          title: "Hosting for customers?",
+          description:
+            "Switch to the Customers view for customers and plans. You can change it any time at the top left.",
+          action: "Switch to Customers",
+        },
+      },
       skip: "Skip to dashboard",
       backToStart: "Get started",
       plan: {
-        title: "Create a hosting plan",
+        title: "Create a plan",
         description:
-          "Limits and features a subscription gets: disk, domains, databases, mailboxes, PHP.",
+          "Limits and features a project gets: disk, domains, databases, mailboxes, PHP.",
         action: "New plan",
       },
       customer: {
         title: "Add a customer",
         description:
-          "The person or company a subscription belongs to. They can get their own login.",
+          "The person or company a project belongs to. They can get their own login.",
         action: "New customer",
       },
       subscription: {
-        title: "Open the first subscription",
+        title: "Create the first project",
         description:
-          "A domain on a plan: Metrial creates its Linux user, web server config and site folder.",
-        action: "New subscription",
+          "A domain for a customer, on a plan: Metrial creates its Linux user, web server config and site folder.",
+        action: "New project",
       },
       done: "Done",
       search: "Search everything",
@@ -105,14 +116,14 @@ export const dashboardMessages = defineMessages({
     },
     tiles: {
       health: "Server health",
-      subscriptions: "Subscriptions",
+      subscriptions: "Projects",
       customers: "Customers",
       domains: "Domains",
       databases: "Databases",
       certificates: "Certificates",
       certificatesFailing: (n: number) => `${n} failing`,
       certificatesExpiring: (n: number) => `${n} expiring within 14 days`,
-      noSubscriptions: "No subscriptions yet",
+      noSubscriptions: "No projects yet",
       servicesTitle: "Services",
       servicesDescription:
         "Web server, PHP, databases, mail and the panel itself",
@@ -128,7 +139,7 @@ export const dashboardMessages = defineMessages({
     activity: { title: "Recent activity", viewAll: "View all" },
     quick: {
       title: "Quick actions",
-      newSubscription: "New subscription",
+      newSubscription: "New project",
       newCustomer: "New customer",
       newPlan: "New plan",
       search: "Search everything",
@@ -137,7 +148,7 @@ export const dashboardMessages = defineMessages({
   tr: {
     title: "Genel bakış",
     pageDescription: "Sunucunun durumu, dikkat gerektirenler ve son işlemler.",
-    newSubscription: "Yeni abonelik",
+    newSubscription: "Yeni proje",
     checklist: {
       title: "Kurulumu tamamla",
       // Accusative suffix by the number's last vowel (bir'i, iki'si, üç'ü, ...); at most 7 steps.
@@ -205,26 +216,37 @@ export const dashboardMessages = defineMessages({
     },
     home: {
       title: "Metrial ile başla",
-      lead: "Sunucun hazır. Bir paket oluştur, bir müşteri ekle, sonra ilk aboneliği aç: sitesi, postası ve veritabanları tek adımda kurulur.",
+      lead: "Sunucun hazır. Bir paket oluştur, bir müşteri ekle, sonra ilk projeyi oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
+      own: {
+        lead: "Sunucun hazır. İlk projeni oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
+        description:
+          "Bir alan adı ve istersen bir Git deposu: Metrial her gönderdiğini yayına alır.",
+        customers: {
+          title: "Müşterilere de hizmet verecek misin?",
+          description:
+            "Müşteriler ve paketler için Müşteriler görünümüne geç. İstediğin zaman sol üstten değiştirebilirsin.",
+          action: "Müşteriler'e geç",
+        },
+      },
       skip: "Panoya geç",
       backToStart: "Başlangıç",
       plan: {
-        title: "Bir barındırma paketi oluştur",
+        title: "Bir paket oluştur",
         description:
-          "Aboneliğin alacağı sınırlar ve özellikler: disk, alan adı, veritabanı, posta kutusu, PHP.",
+          "Projenin alacağı sınırlar ve özellikler: disk, alan adı, veritabanı, posta kutusu, PHP.",
         action: "Yeni paket",
       },
       customer: {
         title: "Bir müşteri ekle",
         description:
-          "Aboneliğin sahibi olan kişi ya da şirket. Kendi girişi de olabilir.",
+          "Projenin sahibi olan kişi ya da şirket. Kendi girişi de olabilir.",
         action: "Yeni müşteri",
       },
       subscription: {
-        title: "İlk aboneliği aç",
+        title: "İlk projeyi oluştur",
         description:
           "Bir pakete bağlı alan adı: Metrial Linux kullanıcısını, web sunucusu ayarını ve site klasörünü oluşturur.",
-        action: "Yeni abonelik",
+        action: "Yeni proje",
       },
       done: "Tamam",
       search: "Her şeyi ara",
@@ -235,14 +257,14 @@ export const dashboardMessages = defineMessages({
     },
     tiles: {
       health: "Sunucu durumu",
-      subscriptions: "Abonelikler",
+      subscriptions: "Projeler",
       customers: "Müşteriler",
       domains: "Alan adları",
       databases: "Veritabanları",
       certificates: "Sertifikalar",
       certificatesFailing: (n: number) => `${n} hatalı`,
       certificatesExpiring: (n: number) => `${n} tanesi 14 gün içinde bitiyor`,
-      noSubscriptions: "Henüz abonelik yok",
+      noSubscriptions: "Henüz proje yok",
       servicesTitle: "Servisler",
       servicesDescription:
         "Web sunucusu, PHP, veritabanları, posta ve panelin kendisi",
@@ -258,7 +280,7 @@ export const dashboardMessages = defineMessages({
     activity: { title: "Son etkinlikler", viewAll: "Tümünü gör" },
     quick: {
       title: "Hızlı işlemler",
-      newSubscription: "Yeni abonelik",
+      newSubscription: "Yeni proje",
       newCustomer: "Yeni müşteri",
       newPlan: "Yeni paket",
       search: "Her şeyi ara",

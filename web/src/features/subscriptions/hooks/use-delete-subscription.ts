@@ -29,7 +29,7 @@ export function useDeleteSubscription(id: number, domain: string) {
       })
       void queryClient.invalidateQueries({ queryKey: actionsQueryKey })
       toast.success(detail.deleted(domain))
-      void navigate(localize("/subscriptions"))
+      void navigate(localize("/projects"))
     },
   })
 }

@@ -4,7 +4,8 @@ import {
   SidebarFooter,
   SidebarHeader,
 } from "@/components/ui/sidebar"
-import { useIsAdmin, useRole } from "@/features/auth"
+import { useIsAdmin, useIsOperator, useRole } from "@/features/auth"
+import { usePanelView } from "@/features/panel-view"
 import { useMessages } from "@/i18n"
 
 import { navigationFor } from "../config/navigation"
@@ -12,16 +13,19 @@ import { workspaceMessages } from "../messages"
 import { NavMain } from "./nav-main"
 import { StarRow } from "./star-row"
 import { UserMenu } from "./user-menu"
+import { ViewSwitcher } from "./view-switcher"
 import { WorkspaceBrand } from "./workspace-brand"
 
 /**
- * App sidebar: logo row, grouped nav, account row at the bottom (the platform
+ * App sidebar: logo row, view switcher (admins and staff), grouped nav, account row at the bottom (the platform
  * switcher slot).
  */
 export function AppSidebar() {
   const { sidebar } = useMessages(workspaceMessages)
   const role = useRole()
   const isAdmin = useIsAdmin()
+  const isOperator = useIsOperator()
+  const { view } = usePanelView()
 
   return (
     <Sidebar
@@ -32,8 +36,13 @@ export function AppSidebar() {
       <SidebarHeader>
         <WorkspaceBrand />
       </SidebarHeader>
+      {isOperator ? (
+        <div className="relative z-20 px-3 pt-1.5 pb-2.5">
+          <ViewSwitcher />
+        </div>
+      ) : null}
       <SidebarContent>
-        <NavMain sections={navigationFor(role)} />
+        <NavMain sections={navigationFor(role, view)} />
       </SidebarContent>
       <SidebarFooter>
         <div className="relative z-20 w-full">

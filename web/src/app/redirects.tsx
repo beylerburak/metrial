@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from "react-router"
+import { Navigate, useLocation, useParams } from "react-router"
 
 import { ActivityPage } from "@/features/activity"
 import { useIsAdmin } from "@/features/auth"
@@ -9,6 +9,12 @@ export function Redirect({ to }: { to: string }) {
   const localize = useLocalizedPath()
   const { search, hash } = useLocation()
   return <Navigate to={`${localize(to)}${search}${hash}`} replace />
+}
+
+/** Projects were called subscriptions: bookmarks and links in old e-mails keep working. */
+export function OldProjectRoute() {
+  const rest = useParams()["*"]
+  return <Redirect to={rest ? `/projects/${rest}` : "/projects"} />
 }
 
 /**

@@ -5,7 +5,7 @@ export const domainsMessages = defineMessages({
     tabs: { overview: "Overview", domains: "Domains" },
     title: "Domains",
     description:
-      "Every domain gets its own web server config and runtime, and shares this subscription's PHP and system user.",
+      "Every domain gets its own web server config and runtime, and shares this project's PHP and system user.",
     add: "Add domain",
     usage: (used: number, max: number) =>
       max > 0
@@ -24,8 +24,7 @@ export const domainsMessages = defineMessages({
     list: {
       search: "Search domains",
       empty: "No domains yet",
-      emptyHint:
-        "Add a domain, subdomain, alias or redirect to this subscription.",
+      emptyHint: "Add a domain, subdomain, alias or redirect to this project.",
       noRuntime: "—",
       sslFilter: {
         none: "No SSL",
@@ -219,7 +218,7 @@ export const domainsMessages = defineMessages({
     removeDialog: {
       title: "Remove domain",
       description:
-        "The domain stops being served. Its files stay in the subscription home.",
+        "The domain stops being served. Its files stay in the project home.",
       consequences: ["Web server config of the domain", "Its certificates"],
       confirm: (name: string) => `Type ${name} to confirm`,
       submit: "Remove domain",
@@ -233,7 +232,7 @@ export const domainsMessages = defineMessages({
       invalid: "Check the domain name, document root or redirect URL.",
       nameSection: {
         title: "Domain",
-        description: "Unique across all subscriptions.",
+        description: "Unique across all projects.",
       },
       name: "Domain name",
       namePlaceholder: "shop.example.com",
@@ -273,11 +272,11 @@ export const domainsMessages = defineMessages({
       empty: {
         title: "No certificates yet",
         description:
-          "Issue a Let's Encrypt certificate from a subscription's Domains tab.",
+          "Issue a Let's Encrypt certificate from a project's Domains tab.",
       },
       columns: {
         domain: "Domain",
-        subscription: "Subscription",
+        subscription: "Project",
         issuer: "Issuer",
         expires: "Expires",
         autoRenew: "Auto-renew",
@@ -295,7 +294,7 @@ export const domainsMessages = defineMessages({
     tabs: { overview: "Genel bakış", domains: "Alan adları" },
     title: "Alan adları",
     description:
-      "Her alan adının kendi web sunucusu ayarı ve çalışma ortamı var; PHP ve sistem kullanıcısını bu abonelikle paylaşır.",
+      "Her alan adının kendi web sunucusu ayarı ve çalışma ortamı var; PHP ve sistem kullanıcısını bu projeyle paylaşır.",
     add: "Alan adı ekle",
     usage: (used: number, max: number) =>
       max > 0
@@ -315,7 +314,7 @@ export const domainsMessages = defineMessages({
       search: "Alan adı ara",
       empty: "Henüz alan adı yok",
       emptyHint:
-        "Bu aboneliğe alan adı, alt alan adı, takma ad ya da yönlendirme ekle.",
+        "Bu projeye alan adı, alt alan adı, takma ad ya da yönlendirme ekle.",
       noRuntime: "—",
       sslFilter: {
         none: "SSL yok",
@@ -510,8 +509,7 @@ export const domainsMessages = defineMessages({
     },
     removeDialog: {
       title: "Alan adını kaldır",
-      description:
-        "Alan adı artık sunulmaz. Dosyaları abonelik klasöründe kalır.",
+      description: "Alan adı artık sunulmaz. Dosyaları proje klasöründe kalır.",
       consequences: ["Alan adının web sunucusu ayarı", "Sertifikaları"],
       confirm: (name: string) => `Onaylamak için ${name} yaz`,
       submit: "Alan adını kaldır",
@@ -526,7 +524,7 @@ export const domainsMessages = defineMessages({
         "Alan adını, belge kökünü ya da yönlendirme adresini kontrol et.",
       nameSection: {
         title: "Alan adı",
-        description: "Tüm aboneliklerde benzersiz olmalı.",
+        description: "Tüm projelerde benzersiz olmalı.",
       },
       name: "Alan adı",
       namePlaceholder: "magaza.ornek.com",
@@ -566,11 +564,11 @@ export const domainsMessages = defineMessages({
       empty: {
         title: "Henüz sertifika yok",
         description:
-          "Bir aboneliğin Alan adları sekmesinden Let's Encrypt sertifikası al.",
+          "Bir projenin Alan adları sekmesinden Let's Encrypt sertifikası al.",
       },
       columns: {
         domain: "Alan adı",
-        subscription: "Abonelik",
+        subscription: "Proje",
         issuer: "Sağlayıcı",
         expires: "Bitiş",
         autoRenew: "Otomatik yenileme",

@@ -78,7 +78,7 @@ export function DashboardPage() {
             </Button>
           ) : null}
           <Button asChild>
-            <Link to={localize("/subscriptions?new=1")}>
+            <Link to={localize("/projects?new=1")}>
               <PlusIcon aria-hidden />
               {t.newSubscription}
             </Link>

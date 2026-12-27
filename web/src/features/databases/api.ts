@@ -34,7 +34,7 @@ export function fetchAllDatabases(): Promise<Database[]> {
 }
 
 export function fetchDatabases(subscriptionId: number): Promise<Database[]> {
-  return apiRequest<Database[]>(`/subscriptions/${subscriptionId}/databases`)
+  return apiRequest<Database[]>(`/projects/${subscriptionId}/databases`)
 }
 
 export function createDatabase(
@@ -42,7 +42,7 @@ export function createDatabase(
   database: NewDatabase
 ): Promise<DatabaseCredentials> {
   return apiRequest<DatabaseCredentials>(
-    `/subscriptions/${subscriptionId}/databases`,
+    `/projects/${subscriptionId}/databases`,
     { method: "POST", body: database }
   )
 }

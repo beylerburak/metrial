@@ -12,7 +12,7 @@ export const phpMessages = defineMessages({
     offNote:
       "PHP is off: .php files are refused. Settings below are kept for when it is turned on.",
     suspendedNote:
-      "The subscription is suspended; changes take effect when it is resumed.",
+      "The project is suspended; changes take effect when it is resumed.",
     version: "PHP version",
     versionHint: (plan: string) => `Plan default: ${plan}`,
     memoryLimit: "Memory limit",
@@ -54,7 +54,7 @@ export const phpMessages = defineMessages({
     offNote:
       "PHP kapalı: .php dosyaları reddedilir. Aşağıdaki ayarlar açıldığında kullanılmak üzere saklanır.",
     suspendedNote:
-      "Abonelik askıda; değişiklikler yeniden etkinleştirildiğinde uygulanır.",
+      "Proje askıda; değişiklikler yeniden etkinleştirildiğinde uygulanır.",
     version: "PHP sürümü",
     versionHint: (plan: string) => `Paket varsayılanı: ${plan}`,
     memoryLimit: "Bellek sınırı",

@@ -6,6 +6,7 @@ mod expiry;
 pub mod health;
 mod lifecycle;
 pub mod limits;
+mod summary;
 mod tags;
 pub mod term;
 mod update;
@@ -13,6 +14,7 @@ mod update;
 pub use expiry::{check_expiry, spawn_expiry_ticker};
 pub use lifecycle::{RemoveProject, remove, resume, suspend};
 pub(crate) use lifecycle::{rehydrate, switch_php};
+pub use summary::{Summary, summaries};
 pub use tags::set_tags;
 pub use update::{ProjectChanges, update};
 
@@ -62,6 +64,8 @@ pub struct Project {
 pub struct ProjectRow {
     #[serde(flatten)]
     pub subscription: Project,
+    #[serde(flatten)]
+    pub summary: Summary,
     pub attention: crate::core::server::attention::Counts,
 }
 

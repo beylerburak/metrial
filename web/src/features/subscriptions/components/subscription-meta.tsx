@@ -3,6 +3,7 @@ import { Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
 import { useIsOperator } from "@/features/auth"
+import { usePanelView } from "@/features/panel-view"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { subscriptionsMessages } from "../messages"
@@ -10,8 +11,8 @@ import { SubscriptionTags } from "./subscription-tags"
 import type { Subscription } from "../types"
 
 /**
- * Line under the subscription title: customer link (a "Platform" chip when the platform owns
- * it), plan chip, system user (muted, small).
+ * Line under the project title: customer link (a "No customer" chip among customers' projects,
+ * nothing in the own view), plan chip, system user (muted, small).
  */
 export function SubscriptionMeta({
   subscription: s,
@@ -21,6 +22,7 @@ export function SubscriptionMeta({
   const messages = useMessages(subscriptionsMessages)
   const t = messages.detail.summary
   const isOperator = useIsOperator()
+  const { view } = usePanelView()
   const localize = useLocalizedPath()
   const customer = (
     <>
@@ -32,9 +34,11 @@ export function SubscriptionMeta({
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 align-middle">
       {s.customer_id === null ? (
-        <Badge variant="outline" size="sm" title={messages.platformHint}>
-          {messages.platform}
-        </Badge>
+        view === "own" ? null : (
+          <Badge variant="outline" size="sm" title={messages.noCustomerHint}>
+            {messages.noCustomer}
+          </Badge>
+        )
       ) : isOperator ? (
         <Link
           to={localize(`/customers/${s.customer_id}`)}
@@ -47,9 +51,11 @@ export function SubscriptionMeta({
           {customer}
         </span>
       )}
-      <Badge variant="outline" size="sm" title={t.plan}>
-        {s.plan_name}
-      </Badge>
+      {s.plan_name ? (
+        <Badge variant="outline" size="sm" title={t.plan}>
+          {s.plan_name}
+        </Badge>
+      ) : null}
       <span className="text-[13px] text-subtle tabular-nums" title={t.sysUser}>
         {s.sys_user}
       </span>

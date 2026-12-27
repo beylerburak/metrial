@@ -5,8 +5,8 @@ export const databasesMessages = defineMessages({
     tab: "Databases",
     title: "Databases",
     pageDescription:
-      "MariaDB/MySQL and PostgreSQL databases across all subscriptions.",
-    description: "MariaDB/MySQL and PostgreSQL databases of this subscription.",
+      "MariaDB/MySQL and PostgreSQL databases across all projects.",
+    description: "MariaDB/MySQL and PostgreSQL databases of this project.",
     usage: (used: number, max: number) =>
       max > 0
         ? `${used} of ${max} ${max === 1 ? "database" : "databases"}`
@@ -25,15 +25,14 @@ export const databasesMessages = defineMessages({
       engine: "Engine",
       user: "User",
       size: "Size",
-      subscription: "Subscription",
+      subscription: "Project",
       createdAt: "Created",
     },
     sizeUnknown: "Unknown",
     empty: "No databases yet.",
     emptyPage: {
       title: "No databases yet",
-      description:
-        "Databases are created on a subscription's page and listed here.",
+      description: "Databases are created on a project's page and listed here.",
     },
     notConfigured: {
       lead: "No database server is set up.",
@@ -254,8 +253,8 @@ export const databasesMessages = defineMessages({
     tab: "Veritabanları",
     title: "Veritabanları",
     pageDescription:
-      "Tüm aboneliklerdeki MariaDB/MySQL ve PostgreSQL veritabanları.",
-    description: "Bu aboneliğin MariaDB/MySQL ve PostgreSQL veritabanları.",
+      "Tüm projelerdeki MariaDB/MySQL ve PostgreSQL veritabanları.",
+    description: "Bu projenin MariaDB/MySQL ve PostgreSQL veritabanları.",
     usage: (used: number, max: number) =>
       max > 0
         ? `${max} veritabanından ${used} kullanılıyor`
@@ -274,7 +273,7 @@ export const databasesMessages = defineMessages({
       engine: "Motor",
       user: "Kullanıcı",
       size: "Boyut",
-      subscription: "Abonelik",
+      subscription: "Proje",
       createdAt: "Oluşturulma",
     },
     sizeUnknown: "Bilinmiyor",
@@ -282,7 +281,7 @@ export const databasesMessages = defineMessages({
     emptyPage: {
       title: "Henüz veritabanı yok",
       description:
-        "Veritabanları abonelik sayfasında oluşturulur ve burada listelenir.",
+        "Veritabanları proje sayfasında oluşturulur ve burada listelenir.",
     },
     notConfigured: {
       lead: "Veritabanı sunucusu kurulu değil.",

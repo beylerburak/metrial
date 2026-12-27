@@ -195,7 +195,7 @@ export function ActivityTable({
       getRowId={(e) => e.id}
       rowHref={(e) =>
         e.subscription_id !== null && e.action !== "subscription.remove"
-          ? localize(`/subscriptions/${e.subscription_id}`)
+          ? localize(`/projects/${e.subscription_id}`)
           : undefined
       }
       rowLabel={(e) => labels.action(e.action)}

@@ -7,7 +7,7 @@ export const notificationsMessages = defineMessages({
     markAllRead: "Mark all read",
     empty: "You're all caught up",
     emptyHint:
-      "Expiring subscriptions, failed deployments and provisioning errors show up here.",
+      "Expiring projects, failed deployments and provisioning errors show up here.",
     kinds: {
       uptimeDown: (label: string) => `${label} is down`,
       uptimeRecovered: (label: string) => `${label} recovered`,
@@ -30,7 +30,7 @@ export const notificationsMessages = defineMessages({
     hints: {
       expiring: "Extend the end date to keep the site online.",
       expired: "Extend the end date to serve it again.",
-      deploymentFailed: "Open the subscription to read the deployment log.",
+      deploymentFailed: "Open the project to read the deployment log.",
       provisionFailed: "The server change failed; nothing was saved.",
       renewFailed:
         "Check that the domain still points to this server, then renew it from its SSL panel.",
@@ -43,7 +43,7 @@ export const notificationsMessages = defineMessages({
     markAllRead: "Tümünü okundu say",
     empty: "Her şey yolunda",
     emptyHint:
-      "Süresi dolmak üzere olan abonelikler, başarısız dağıtımlar ve kurulum hataları burada görünür.",
+      "Süresi dolmak üzere olan projeler, başarısız dağıtımlar ve kurulum hataları burada görünür.",
     kinds: {
       uptimeDown: (label: string) => `${label} erişilemiyor`,
       uptimeRecovered: (label: string) => `${label} yeniden erişilebilir`,
@@ -67,7 +67,7 @@ export const notificationsMessages = defineMessages({
     hints: {
       expiring: "Siteyi açık tutmak için bitiş tarihini uzat.",
       expired: "Yeniden yayına almak için bitiş tarihini uzat.",
-      deploymentFailed: "Dağıtım günlüğünü görmek için aboneliği aç.",
+      deploymentFailed: "Dağıtım günlüğünü görmek için projeyi aç.",
       provisionFailed:
         "Sunucu değişikliği başarısız oldu, hiçbir şey kaydedilmedi.",
       renewFailed:

@@ -17,7 +17,7 @@ import { cleanPath } from "../lib/paths"
 import { filesMessages } from "../messages"
 
 /**
- * `/subscriptions/:id/files?path=httpdocs&edit=httpdocs/index.html`
+ * `/projects/:id/files?path=httpdocs&edit=httpdocs/index.html`
  *
  * Two-pane tool layout: one full-height frame under the header. The file list fills
  * it; opening a text file splits it and shows the editor in a result pane on the right (the
@@ -93,7 +93,7 @@ export function SubscriptionFilesPage() {
                 guarded(() =>
                   navigate(
                     localize(
-                      `/subscriptions/${subscriptionId}/files/edit?path=${encodeURIComponent(editing)}`
+                      `/projects/${subscriptionId}/files/edit?path=${encodeURIComponent(editing)}`
                     )
                   )
                 )
@@ -127,7 +127,7 @@ export function SubscriptionFilesPage() {
           {t.title}
         </h1>
         <Link
-          to={localize(`/subscriptions/${subscriptionId}`)}
+          to={localize(`/projects/${subscriptionId}`)}
           className={`text-sm ${inlineLinkClass}`}
         >
           {header.data?.domain ?? "…"}

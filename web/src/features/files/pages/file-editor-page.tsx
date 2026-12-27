@@ -14,7 +14,7 @@ import { FileEditor } from "../components/file-editor"
 import { baseName, cleanPath, parentPath } from "../lib/paths"
 import { filesMessages } from "../messages"
 
-/** `/subscriptions/:id/files/edit?path=httpdocs/index.html`: the editor on a full page. */
+/** `/projects/:id/files/edit?path=httpdocs/index.html`: the editor on a full page. */
 export function FileEditorPage() {
   const { id } = useParams<{ id: string }>()
   const subscriptionId = Number(id) || 0
@@ -40,7 +40,7 @@ export function FileEditorPage() {
 
   const folder = parentPath(path)
   const back = localize(
-    `/subscriptions/${subscriptionId}/files${folder ? `?path=${encodeURIComponent(folder)}` : ""}`
+    `/projects/${subscriptionId}/files${folder ? `?path=${encodeURIComponent(folder)}` : ""}`
   )
 
   return (

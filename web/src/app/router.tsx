@@ -45,7 +45,7 @@ import { TokensPage } from "@/features/tokens"
 import { UpdatesPage } from "@/features/updates"
 import { DesignSystemPage } from "@/features/design-system"
 import { WorkspaceLayout, type PageHandle } from "@/features/workspace"
-import { ActivityRoute, Redirect } from "./redirects"
+import { ActivityRoute, OldProjectRoute, Redirect } from "./redirects"
 import {
   LOCALES,
   LocaleProvider,
@@ -220,7 +220,7 @@ function appRoutes(locale: Locale): RouteObject[] {
                   element: <DatabaseServersPage />,
                   handle: page("settings"),
                 },
-                // Old top-level URLs (customers land on their subscriptions instead).
+                // Old top-level URLs (customers land on their projects instead).
                 { path: "certificates", element: <Redirect to="/" /> },
                 {
                   path: "databases",
@@ -255,25 +255,26 @@ function appRoutes(locale: Locale): RouteObject[] {
               ],
             },
             {
-              path: "subscriptions",
+              path: "projects",
               element: <SubscriptionsPage />,
               handle: page("subscriptions"),
             },
             {
-              path: "subscriptions/:id",
+              path: "projects/:id",
               element: <SubscriptionDetailPage />,
               handle: page("subscriptions"),
             },
             {
-              path: "subscriptions/:id/files",
+              path: "projects/:id/files",
               element: <SubscriptionFilesPage />,
               handle: page("subscriptions"),
             },
             {
-              path: "subscriptions/:id/files/edit",
+              path: "projects/:id/files/edit",
               element: <FileEditorPage />,
               handle: page("subscriptions"),
             },
+            { path: "subscriptions/*", element: <OldProjectRoute /> },
             {
               path: "activity",
               element: <ActivityRoute />,

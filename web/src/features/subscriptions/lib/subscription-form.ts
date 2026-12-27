@@ -1,23 +1,28 @@
 import { readInt, readString } from "@/lib/form-data"
 
-import type { NewSubscription, SubscriptionChanges } from "../types"
+import type {
+  NewSubscription,
+  OwnProjectInput,
+  SubscriptionChanges,
+} from "../types"
 
 /** Form value of a picker's "none" option (Radix items can't have an empty value). */
 export const NONE_VALUE = "none"
 
+function readEntity(form: FormData, name: string): number | null {
+  return readString(form, name) === NONE_VALUE ? null : readInt(form, name)
+}
+
 /**
- * Owner, plan and term from the shared form fields. The "no customer" option means a
- * platform-owned subscription (`customer_id: null`); an empty end date means no end.
+ * Owner, plan and term from the shared form fields. "No customer" and "no plan" are null; an
+ * empty end date means no end.
  */
 export function toSubscriptionChanges(
   form: FormData
 ): Required<SubscriptionChanges> {
   return {
-    customer_id:
-      readString(form, "customer_id") === NONE_VALUE
-        ? null
-        : readInt(form, "customer_id"),
-    plan_id: readInt(form, "plan_id"),
+    customer_id: readEntity(form, "customer_id"),
+    plan_id: readEntity(form, "plan_id"),
     starts_at: readString(form, "starts_at"),
     ends_at: readString(form, "ends_at") || null,
   }
@@ -29,5 +34,16 @@ export function toNewSubscription(form: FormData): NewSubscription {
     domain: readString(form, "domain"),
     // An unchecked switch is absent from FormData.
     php_enabled: form.has("php_enabled"),
+  }
+}
+
+export function toOwnProject(form: FormData): OwnProjectInput {
+  const url = readString(form, "git_url")
+  return {
+    domain: readString(form, "domain"),
+    php_enabled: form.has("php_enabled"),
+    git: url
+      ? { url, branch: readString(form, "git_branch") || undefined }
+      : null,
   }
 }

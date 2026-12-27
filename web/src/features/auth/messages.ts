@@ -3,10 +3,11 @@ import { defineMessages } from "@/i18n"
 export const authMessages = defineMessages({
   en: {
     title: "Welcome back",
-    trustedReadOnly: "Only admins can change a trusted subscription.",
+    trustedReadOnly: "Only admins can change a trusted project.",
     showPassword: "Show password",
     hidePassword: "Hide password",
-    forgot: "Forgot your password? Ask your hosting provider for a reset link.",
+    forgot:
+      "Forgot your password? Ask your server administrator for a reset link.",
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
@@ -38,7 +39,7 @@ export const authMessages = defineMessages({
       submit: "Save password",
       invalidTitle: "This link is not valid",
       invalidDescription:
-        "The link has expired or was already used. Ask your hosting provider for a new one.",
+        "The link has expired or was already used. Ask your server administrator for a new one.",
       toLogin: "Go to sign in",
       done: "Password saved. You can sign in now.",
     },
@@ -98,10 +99,10 @@ export const authMessages = defineMessages({
     },
   },
   tr: {
-    trustedReadOnly: "Güvenilir aboneliği yalnız yöneticiler değiştirebilir.",
+    trustedReadOnly: "Güvenilir projeyi yalnız yöneticiler değiştirebilir.",
     title: "Tekrar hoş geldin",
     forgot:
-      "Şifreni mi unuttun? Hosting sağlayıcından sıfırlama bağlantısı iste.",
+      "Şifreni mi unuttun? Sunucu yöneticinden sıfırlama bağlantısı iste.",
     email: "E-posta",
     emailPlaceholder: "ad@ornek.com",
     password: "Şifre",
@@ -133,7 +134,7 @@ export const authMessages = defineMessages({
       submit: "Şifreyi kaydet",
       invalidTitle: "Bu bağlantı geçerli değil",
       invalidDescription:
-        "Bağlantının süresi dolmuş ya da daha önce kullanılmış. Hosting sağlayıcından yeni bir bağlantı iste.",
+        "Bağlantının süresi dolmuş ya da daha önce kullanılmış. Sunucu yöneticinden yeni bir bağlantı iste.",
       toLogin: "Girişe git",
       done: "Şifre kaydedildi. Şimdi giriş yapabilirsin.",
     },

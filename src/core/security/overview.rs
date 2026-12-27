@@ -51,7 +51,7 @@ pub async fn overview(core: &Core, actor: &Actor) -> CoreResult<Overview> {
             key: "php",
             passed: php == 0,
             count: php,
-            fix: "/subscriptions",
+            fix: "/projects",
         },
         Check {
             key: "https",

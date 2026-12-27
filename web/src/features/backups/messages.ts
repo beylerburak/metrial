@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n"
 export const backupsMessages = defineMessages({
   en: {
     title: "Backups",
-    description: "Backups of your subscriptions' files, databases and mail.",
+    description: "Backups of your projects' files, databases and mail.",
     restorePoints: "Restore points",
     create: "Create backup",
     createdToast: "Backup started",
@@ -11,10 +11,10 @@ export const backupsMessages = defineMessages({
     scheduleSavedToast: "Schedule saved",
     createPeek: {
       title: "Create backup",
-      description: "Back up a subscription now.",
+      description: "Back up a project now.",
       submit: "Create backup",
-      subscription: "Subscription",
-      subscriptionPlaceholder: "Select a subscription",
+      subscription: "Project",
+      subscriptionPlaceholder: "Select a project",
       destination: "Destination",
       mode: "Type",
       content: "Contents",
@@ -50,8 +50,7 @@ export const backupsMessages = defineMessages({
     removePlanLocked: "Delete (server backup plan)",
     empty: {
       title: "No backups yet",
-      description:
-        "Back up a subscription now, or let the schedule below do it.",
+      description: "Back up a project now, or let the schedule below do it.",
     },
     search: "Search by domain or destination",
     filter: { created: "Created" },
@@ -74,7 +73,7 @@ export const backupsMessages = defineMessages({
       action: "Recovery key",
       confirmTitle: "Show the recovery key?",
       confirmDescription:
-        "The key decrypts every incremental backup of this subscription on this destination. Anyone with the key and a copy of the repository can read the data. This access is logged.",
+        "The key decrypts every incremental backup of this project on this destination. Anyone with the key and a copy of the repository can read the data. This access is logged.",
       confirmSubmit: "Show key",
       title: "Recovery key",
       destination: "Destination",
@@ -90,7 +89,7 @@ export const backupsMessages = defineMessages({
       panelConfirmDescription:
         "The key decrypts every snapshot of the panel itself on this destination: its database, settings, keys and certificates. Anyone with the key and a copy of the repository can read them. This access is logged.",
       panelExplanation:
-        "To rebuild this server after a disaster: install metrial on a fresh server with the same options, download the repository folder above, then restore the panel and the subscriptions (docs/backup-plans.md):",
+        "To rebuild this server after a disaster: install metrial on a fresh server with the same options, download the repository folder above, then restore the panel and the projects (docs/backup-plans.md):",
       panelCommands:
         "metrial restore-panel <repo dir> --password-file key.txt --yes\nmetrial backup-plan recover <plan> --yes",
       close: "Close",
@@ -117,8 +116,8 @@ export const backupsMessages = defineMessages({
       path: "Single path (optional)",
       pathHint: "Leave empty to restore the whole home.",
       passwords: "Existing database passwords (JSON by source name)",
-      subscription: "Destination subscription",
-      subscriptionPlaceholder: "Select a subscription",
+      subscription: "Destination project",
+      subscriptionPlaceholder: "Select a project",
       confirmDomain: "Type the destination domain to confirm",
       clone: "New domain for a clone (optional)",
       safety: "Back up the destination first",
@@ -126,7 +125,7 @@ export const backupsMessages = defineMessages({
     },
     restoreDone: {
       lead: "Restore completed.",
-      body: (id: number) => `Subscription #${id} now has the backed-up data.`,
+      body: (id: number) => `Project #${id} now has the backed-up data.`,
       credentials:
         "New database credentials. Save them and update your app configuration.",
       dismiss: "Dismiss",
@@ -178,7 +177,7 @@ export const backupsMessages = defineMessages({
       reset: "Reset",
       defaultTitle: "Default schedule",
       defaultDescription:
-        "Applies to every subscription without a schedule of its own. Times are UTC.",
+        "Applies to every project without a schedule of its own. Times are UTC.",
     },
     storagePage: {
       title: "Backup storage",
@@ -246,7 +245,7 @@ export const backupsMessages = defineMessages({
         folderHint: "Created in your Google Drive. Default: metrial-backups.",
         customerAccess: "Customers may use this destination",
         customerAccessHint:
-          "Customers can pick it for their own subscriptions. It stays read-only for them.",
+          "Customers can pick it for their own projects. It stays read-only for them.",
         endpoint: "Endpoint",
         endpointPlaceholder: "https://s3.example.com",
         bucket: "Bucket",
@@ -302,7 +301,7 @@ export const backupsMessages = defineMessages({
   },
   tr: {
     title: "Yedekler",
-    description: "Aboneliklerin dosya, veritabanı ve posta yedekleri.",
+    description: "Projelerin dosya, veritabanı ve posta yedekleri.",
     restorePoints: "Geri yükleme noktaları",
     create: "Yedek oluştur",
     createdToast: "Yedekleme başladı",
@@ -310,10 +309,10 @@ export const backupsMessages = defineMessages({
     scheduleSavedToast: "Zamanlama kaydedildi",
     createPeek: {
       title: "Yedek oluştur",
-      description: "Bir aboneliği şimdi yedekle.",
+      description: "Bir projeyi şimdi yedekle.",
       submit: "Yedek oluştur",
-      subscription: "Abonelik",
-      subscriptionPlaceholder: "Abonelik seç",
+      subscription: "Proje",
+      subscriptionPlaceholder: "Proje seç",
       destination: "Hedef",
       mode: "Tür",
       content: "İçerik",
@@ -355,7 +354,7 @@ export const backupsMessages = defineMessages({
     empty: {
       title: "Henüz yedek yok",
       description:
-        "Bir aboneliği şimdi yedekle ya da aşağıdaki zamanlamaya bırak.",
+        "Bir projeyi şimdi yedekle ya da aşağıdaki zamanlamaya bırak.",
     },
     search: "Alan adına veya hedefe göre ara",
     filter: { created: "Oluşturulma" },
@@ -377,7 +376,7 @@ export const backupsMessages = defineMessages({
       action: "Kurtarma anahtarı",
       confirmTitle: "Kurtarma anahtarı gösterilsin mi?",
       confirmDescription:
-        "Anahtar, bu aboneliğin bu hedefteki tüm artımlı yedeklerinin şifresini çözer. Anahtara ve depo kopyasına sahip olan veriyi okuyabilir. Bu erişim kaydedilir.",
+        "Anahtar, bu projenin bu hedefteki tüm artımlı yedeklerinin şifresini çözer. Anahtara ve depo kopyasına sahip olan veriyi okuyabilir. Bu erişim kaydedilir.",
       confirmSubmit: "Anahtarı göster",
       title: "Kurtarma anahtarı",
       destination: "Hedef",
@@ -393,7 +392,7 @@ export const backupsMessages = defineMessages({
       panelConfirmDescription:
         "Anahtar, panelin bu hedefteki tüm anlık görüntülerinin şifresini çözer: veritabanı, ayarlar, anahtarlar ve sertifikalar. Anahtara ve depo kopyasına sahip olan bunları okuyabilir. Bu erişim kaydedilir.",
       panelExplanation:
-        "Bir felaketten sonra bu sunucuyu yeniden kurmak için: metrial'ı aynı seçeneklerle yeni bir sunucuya kur, yukarıdaki depo klasörünü indir, sonra paneli ve abonelikleri geri yükle (docs/backup-plans.md):",
+        "Bir felaketten sonra bu sunucuyu yeniden kurmak için: metrial'ı aynı seçeneklerle yeni bir sunucuya kur, yukarıdaki depo klasörünü indir, sonra paneli ve projeleri geri yükle (docs/backup-plans.md):",
       panelCommands:
         "metrial restore-panel <depo klasörü> --password-file key.txt --yes\nmetrial backup-plan recover <plan> --yes",
       close: "Kapat",
@@ -421,8 +420,8 @@ export const backupsMessages = defineMessages({
       path: "Tek yol (isteğe bağlı)",
       pathHint: "Tüm ev klasörünü geri yüklemek için boş bırak.",
       passwords: "Mevcut veritabanı parolaları (kaynak adına göre JSON)",
-      subscription: "Hedef abonelik",
-      subscriptionPlaceholder: "Abonelik seç",
+      subscription: "Hedef proje",
+      subscriptionPlaceholder: "Proje seç",
       confirmDomain: "Onaylamak için hedef alan adını yaz",
       clone: "Klon için yeni alan adı (isteğe bağlı)",
       safety: "Önce hedefin yedeğini al",
@@ -432,7 +431,7 @@ export const backupsMessages = defineMessages({
     restoreDone: {
       lead: "Geri yükleme tamamlandı.",
       body: (id: number) =>
-        `#${id} numaralı abonelik artık yedekteki verilere sahip.`,
+        `#${id} numaralı proje artık yedekteki verilere sahip.`,
       credentials:
         "Yeni veritabanı bilgileri. Kaydet ve uygulama ayarlarını güncelle.",
       dismiss: "Kapat",
@@ -485,7 +484,7 @@ export const backupsMessages = defineMessages({
       reset: "Sıfırla",
       defaultTitle: "Varsayılan zamanlama",
       defaultDescription:
-        "Kendi zamanlaması olmayan her abonelik için geçerli. Saatler UTC.",
+        "Kendi zamanlaması olmayan her proje için geçerli. Saatler UTC.",
     },
     storagePage: {
       title: "Yedek depolama",
@@ -559,7 +558,7 @@ export const backupsMessages = defineMessages({
           "Google Drive'ında oluşturulur. Varsayılan: metrial-backups.",
         customerAccess: "Müşteriler bu hedefi kullanabilir",
         customerAccessHint:
-          "Müşteriler kendi abonelikleri için seçebilir. Onlar için salt okunur kalır.",
+          "Müşteriler kendi projeleri için seçebilir. Onlar için salt okunur kalır.",
         endpoint: "Uç nokta",
         endpointPlaceholder: "https://s3.example.com",
         bucket: "Kova (bucket)",

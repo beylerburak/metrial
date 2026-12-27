@@ -55,6 +55,8 @@ export function useFormatters() {
         return dates.format(new Date(iso))
       },
       formatMegabytes,
+      /** At most one decimal. */
+      formatNumber: (n: number) => numbers.format(n),
       /** A plan count limit; 0 = "Unlimited". */
       formatLimit: (n: number) =>
         isUnlimited(n) ? unlimited : numbers.format(n),

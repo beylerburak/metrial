@@ -25,7 +25,7 @@ export const mailDnsQueryKey = (domainId: number) =>
 export const webmailStatusQueryKey = [...mailQueryKey, "webmail"] as const
 
 export function fetchMailOverview(subscriptionId: number) {
-  return apiRequest<MailOverview>(`/subscriptions/${subscriptionId}/mail`)
+  return apiRequest<MailOverview>(`/projects/${subscriptionId}/mail`)
 }
 
 export function fetchMailDns(domainId: number) {

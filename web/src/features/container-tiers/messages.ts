@@ -17,9 +17,9 @@ export const containerTiersMessages = defineMessages({
     },
     needs: (tier: string) => `Needs ${tier}`,
     rootful: "Rootful",
-    ofSubscription: (tier: string) => `Subscription tier: ${tier}`,
+    ofSubscription: (tier: string) => `Project tier: ${tier}`,
     exceeds: (need: string, ceiling: string) =>
-      `These settings need the ${need} container tier, but the subscription allows ${ceiling}. Saving will be refused until an admin raises the tier.`,
+      `These settings need the ${need} container tier, but the project allows ${ceiling}. Saving will be refused until an admin raises the tier.`,
   },
   tr: {
     tiers: {
@@ -36,8 +36,8 @@ export const containerTiersMessages = defineMessages({
     },
     needs: (tier: string) => `${tier} gerekir`,
     rootful: "Rootful",
-    ofSubscription: (tier: string) => `Abonelik seviyesi: ${tier}`,
+    ofSubscription: (tier: string) => `Proje seviyesi: ${tier}`,
     exceeds: (need: string, ceiling: string) =>
-      `Bu ayarlar ${need} konteyner seviyesi gerektiriyor, abonelik ise ${ceiling} seviyesine izin veriyor. Bir yönetici seviyeyi yükseltene kadar kayıt reddedilir.`,
+      `Bu ayarlar ${need} konteyner seviyesi gerektiriyor, proje ise ${ceiling} seviyesine izin veriyor. Bir yönetici seviyeyi yükseltene kadar kayıt reddedilir.`,
   },
 })

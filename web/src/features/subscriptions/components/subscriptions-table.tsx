@@ -4,6 +4,7 @@ import {
   CirclePauseIcon,
   CirclePlayIcon,
   CircleAlertIcon,
+  GaugeIcon,
   OctagonAlertIcon,
   PencilIcon,
   ServerIcon,
@@ -35,29 +36,35 @@ import { attentionMessages, useAttention } from "@/features/attention"
 import type { Attention } from "@/features/attention"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { useIsAdmin, useIsOperator } from "@/features/auth"
+import { DeploymentStatusBadge } from "@/features/git-deploy"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
+import { useFormatters } from "@/lib/use-formatters"
 import { useErrorMessage } from "@/lib/use-error-message"
 
 import { useSubscriptionStatus } from "../hooks/use-change-subscription-status"
+import { shortRepository } from "../lib/repository"
 import { displayStatus, expiringInDays } from "../lib/status"
 import { subscriptionsMessages } from "../messages"
-import type { Subscription } from "../types"
+import type { ProjectRow, Subscription } from "../types"
 import { DeleteSubscriptionDialog } from "./delete-subscription-dialog"
 import { EditSubscriptionPeek } from "./edit-subscription-peek"
+import { LimitsDialog } from "./limits-dialog"
 import { SubscriptionStatusBadge } from "./subscription-status-badge"
 
 /**
- * Customer filter values: customer ids, plus a non-numeric sentinel for platform-owned rows so
- * a customer named "Platform" never collides with it.
+ * Customer filter values: customer ids, plus a non-numeric sentinel for rows without a
+ * customer.
  */
-const PLATFORM_FILTER = "platform"
+const NO_CUSTOMER_FILTER = "none"
 
 type SubscriptionsTableProps = {
   /** The list page passes its query (loading and error states); embedded lists pass rows. */
-  query?: UseQueryResult<Subscription[]>
-  subscriptions?: Subscription[]
+  query?: UseQueryResult<ProjectRow[]>
+  subscriptions?: ProjectRow[]
   /** On a customer's page the customer is implied. */
   hideCustomer?: boolean
+  /** The own view: no customer, plan or term; where it deploys from and its limits instead. */
+  own?: boolean
   /** Search, filters and column settings; off for short embedded lists. */
   toolbar?: boolean
   /** Shown when there are no subscriptions at all. */
@@ -72,7 +79,7 @@ function worstSeverity(s: Subscription): "critical" | "warning" | null {
 }
 
 /** The tags in use as filter options. */
-function tagOptions(rows: Subscription[]) {
+function tagOptions(rows: ProjectRow[]) {
   return [...new Set(rows.flatMap((s) => s.tags))]
     .sort((a, b) => a.localeCompare(b))
     .map((tag) => ({ value: tag, label: tag }))
@@ -82,6 +89,7 @@ export function SubscriptionsTable({
   query,
   subscriptions,
   hideCustomer = false,
+  own = false,
   toolbar = true,
   emptyText,
 }: SubscriptionsTableProps) {
@@ -91,9 +99,11 @@ export function SubscriptionsTable({
   const common = useMessages(commonMessages)
   const localize = useLocalizedPath()
   const errorMessage = useErrorMessage()
+  const { formatMegabytes, formatNumber } = useFormatters()
   const status = useSubscriptionStatus()
   const [editing, setEditing] = useState<Subscription | null>(null)
   const [deleting, setDeleting] = useState<Subscription | null>(null)
+  const [limiting, setLimiting] = useState<number | null>(null)
   const { columns: c, filter: f } = t
   const attentionText = useMessages(attentionMessages)
   // Admins and staff get the item labels for the tooltip from the server-wide list (shared with
@@ -127,9 +137,26 @@ export function SubscriptionsTable({
       ...(a && a.warning > 0 ? [t.attentionCell.warning(a.warning)] : []),
     ]
   }
-  const ownerName = (s: Subscription) => s.customer_name ?? t.platform
+  const ownerName = (s: Subscription) => s.customer_name ?? t.noCustomer
 
-  const columns: DataViewColumn<Subscription>[] = [
+  const repository = (s: ProjectRow) =>
+    s.git_url
+      ? [shortRepository(s.git_url), s.git_branch].filter(Boolean).join(" · ")
+      : null
+  const limitsText = (s: ProjectRow) =>
+    [
+      ...(s.memory_mb > 0 ? [formatMegabytes(s.memory_mb)] : []),
+      ...(s.cpu_percent > 0
+        ? [
+            t.limits.cores(
+              formatNumber(s.cpu_percent / 100),
+              s.cpu_percent === 100
+            ),
+          ]
+        : []),
+    ].join(" · ") || t.limits.unlimited
+
+  const columns: DataViewColumn<ProjectRow>[] = [
     {
       id: "domain",
       header: c.domain,
@@ -139,34 +166,68 @@ export function SubscriptionsTable({
         <PrimaryCell
           media={<SiteMark domain={s.domain} dimmed={s.status !== "active"} />}
           title={s.domain}
-          subtitle={hideCustomer ? undefined : ownerName(s)}
+          subtitle={
+            own ? repository(s) : hideCustomer ? undefined : ownerName(s)
+          }
         />
       ),
       sortValue: (s) => s.domain,
     },
-    ...(hideCustomer
+    ...(hideCustomer || own
       ? []
       : [
           {
             id: "customer",
             header: c.customer,
             defaultHidden: true,
-            cell: (s: Subscription) =>
+            cell: (s: ProjectRow) =>
               s.customer_name ?? (
                 <MutedCell>
-                  <span title={t.platformHint}>{t.platform}</span>
+                  <span title={t.noCustomerHint}>{t.noCustomer}</span>
                 </MutedCell>
               ),
-            sortValue: (s: Subscription) => ownerName(s),
+            sortValue: (s: ProjectRow) => ownerName(s),
           },
         ]),
+    ...(own
+      ? []
+      : [
+          {
+            id: "plan",
+            header: c.plan,
+            width: "max-content",
+            hideBelow: "sm",
+            cell: (s) => s.plan_name ?? <MutedCell>—</MutedCell>,
+            sortValue: (s) => s.plan_name,
+          } satisfies DataViewColumn<ProjectRow>,
+        ]),
     {
-      id: "plan",
-      header: c.plan,
+      id: "deployment",
+      header: c.deployment,
       width: "max-content",
       hideBelow: "sm",
-      cell: (s) => s.plan_name,
-      sortValue: (s) => s.plan_name,
+      defaultHidden: !own,
+      cell: (s) =>
+        s.deployment_status ? (
+          <span className="inline-flex items-center gap-2">
+            <DeploymentStatusBadge status={s.deployment_status} />
+            <span className="text-secondary">
+              <DateCell value={s.deployed_at} relative />
+            </span>
+          </span>
+        ) : (
+          <MutedCell>—</MutedCell>
+        ),
+      sortValue: (s) => s.deployed_at,
+    },
+    {
+      id: "limits",
+      header: c.limits,
+      width: "max-content",
+      hideBelow: "md",
+      defaultHidden: !own,
+      cell: (s) => <MutedCell mono>{limitsText(s)}</MutedCell>,
+      sortValue: (s) => s.memory_mb || Number.MAX_SAFE_INTEGER,
     },
     {
       id: "tags",
@@ -199,7 +260,7 @@ export function SubscriptionsTable({
             id: "attention",
             header: c.attention,
             width: "max-content",
-            cell: (s: Subscription) => {
+            cell: (s: ProjectRow) => {
               const worst = worstSeverity(s)
               if (!s.attention || worst === null) return null
               const Icon =
@@ -229,29 +290,35 @@ export function SubscriptionsTable({
                 </Tooltip>
               )
             },
-            sortValue: (s: Subscription) =>
+            sortValue: (s: ProjectRow) =>
               (s.attention?.critical ?? 0) * 1000 + (s.attention?.warning ?? 0),
-          } satisfies DataViewColumn<Subscription>,
+          } satisfies DataViewColumn<ProjectRow>,
         ]
       : []),
-    {
-      id: "ends",
-      header: c.endsAt,
-      width: "max-content",
-      hideBelow: "sm",
-      cell: (s) => {
-        const left = expiringInDays(s)
-        return (
-          <span className="flex flex-col leading-[18px]">
-            <DateCell value={s.ends_at} day empty={t.noEnd} />
-            {left !== null ? (
-              <span className="text-[13px] text-error">{t.endsIn(left)}</span>
-            ) : null}
-          </span>
-        )
-      },
-      sortValue: (s) => s.ends_at,
-    },
+    ...(own
+      ? []
+      : [
+          {
+            id: "ends",
+            header: c.endsAt,
+            width: "max-content",
+            hideBelow: "sm",
+            cell: (s) => {
+              const left = expiringInDays(s)
+              return (
+                <span className="flex flex-col leading-[18px]">
+                  <DateCell value={s.ends_at} day empty={t.noEnd} />
+                  {left !== null ? (
+                    <span className="text-[13px] text-error">
+                      {t.endsIn(left)}
+                    </span>
+                  ) : null}
+                </span>
+              )
+            },
+            sortValue: (s) => s.ends_at,
+          } satisfies DataViewColumn<ProjectRow>,
+        ]),
     {
       id: "sysUser",
       header: c.sysUser,
@@ -271,7 +338,7 @@ export function SubscriptionsTable({
     },
   ]
 
-  const filters: DataViewFilter<Subscription>[] = [
+  const filters: DataViewFilter<ProjectRow>[] = [
     {
       id: "status",
       label: f.label,
@@ -296,28 +363,32 @@ export function SubscriptionsTable({
               { value: "warning", label: f.attentionWarning },
             ],
             // Rows without items match no option; the others match "any" and their worst.
-            value: (s: Subscription) => {
+            value: (s: ProjectRow) => {
               const worst = worstSeverity(s)
               return worst ? ["any", worst] : []
             },
-          } satisfies DataViewFilter<Subscription>,
+          } satisfies DataViewFilter<ProjectRow>,
         ]
       : []),
-    {
-      id: "plan",
-      label: f.plan,
-      pinned: true,
-      options: (rows) => optionsFrom(rows, (s) => s.plan_name),
-      value: (s) => s.plan_name,
-    },
-    ...(hideCustomer
+    ...(own
+      ? []
+      : [
+          {
+            id: "plan",
+            label: f.plan,
+            pinned: true,
+            options: (rows) => optionsFrom(rows, (s) => s.plan_name),
+            value: (s) => s.plan_name,
+          } satisfies DataViewFilter<ProjectRow>,
+        ]),
+    ...(hideCustomer || own
       ? []
       : [
           {
             id: "customer",
             label: f.customer,
             pinned: true,
-            options: (rows: Subscription[]) => {
+            options: (rows: ProjectRow[]) => {
               const names = new Map(
                 rows.map((s) => [String(s.customer_id), s.customer_name])
               )
@@ -327,11 +398,16 @@ export function SubscriptionsTable({
                 (id) => names.get(id) ?? id
               )
               return rows.some((s) => s.customer_id === null)
-                ? [{ value: PLATFORM_FILTER, label: f.platform }, ...customers]
+                ? [
+                    { value: NO_CUSTOMER_FILTER, label: f.noCustomer },
+                    ...customers,
+                  ]
                 : customers
             },
-            value: (s: Subscription) =>
-              s.customer_id === null ? PLATFORM_FILTER : String(s.customer_id),
+            value: (s: ProjectRow) =>
+              s.customer_id === null
+                ? NO_CUSTOMER_FILTER
+                : String(s.customer_id),
           },
         ]),
     {
@@ -352,7 +428,7 @@ export function SubscriptionsTable({
     },
   ]
 
-  const groupings: DataViewGrouping<Subscription>[] = [
+  const groupings: DataViewGrouping<ProjectRow>[] = [
     {
       id: "tag",
       label: t.tags.filter,
@@ -371,7 +447,13 @@ export function SubscriptionsTable({
   return (
     <>
       <DataView
-        id={hideCustomer ? "customer-subscriptions" : "subscriptions"}
+        id={
+          own
+            ? "own-projects"
+            : hideCustomer
+              ? "customer-subscriptions"
+              : "subscriptions"
+        }
         urlPrefix={hideCustomer ? "subs" : undefined}
         query={query}
         rows={subscriptions}
@@ -380,17 +462,26 @@ export function SubscriptionsTable({
         groupings={groupings}
         toolbar={toolbar}
         getRowId={(s) => s.id}
-        rowHref={(s) => localize(`/subscriptions/${s.id}`)}
+        rowHref={(s) => localize(`/projects/${s.id}`)}
         rowLabel={(s) => s.domain}
         search={(s) =>
-          `${s.domain} ${ownerName(s)} ${s.plan_name} ${s.sys_user} ${s.tags.join(" ")}`
+          [
+            s.domain,
+            own ? s.git_url : ownerName(s),
+            own ? null : s.plan_name,
+            s.sys_user,
+            ...s.tags,
+          ]
+            .filter(Boolean)
+            .join(" ")
         }
-        searchPlaceholder={t.search}
+        searchPlaceholder={own ? t.own.search : t.search}
         defaultSort={{ id: "domain", desc: false }}
         empty={{
           icon: <ServerIcon />,
           title: t.empty.title,
-          description: emptyText ?? t.empty.description,
+          description:
+            emptyText ?? (own ? t.own.emptyDescription : t.empty.description),
           action:
             isOperator && !hideCustomer ? (
               <OpenCreateButton label={t.add} />
@@ -401,25 +492,41 @@ export function SubscriptionsTable({
             ? undefined
             : (s) => {
                 const shown = displayStatus(s)
+                // An own project has no owner, plan or term to edit; its limits instead. An
+                // expired one still needs a new end date.
+                const primary =
+                  own && shown !== "expired"
+                    ? {
+                        label: t.limits.title,
+                        icon: GaugeIcon,
+                        open: () => setLimiting(s.id),
+                      }
+                    : {
+                        label:
+                          shown === "expired" ? t.detail.renew : common.edit,
+                        icon: PencilIcon,
+                        open: () => setEditing(s),
+                      }
                 return (
                   <>
                     <RowQuickAction
-                      label={shown === "expired" ? t.detail.renew : common.edit}
-                      icon={PencilIcon}
-                      onClick={() => setEditing(s)}
+                      label={primary.label}
+                      icon={primary.icon}
+                      onClick={primary.open}
                     />
                     <RowActionsMenu
                       label={t.actionsFor(s.domain)}
                       actions={[
                         {
-                          label:
-                            shown === "expired" ? t.detail.renew : common.edit,
-                          icon: PencilIcon,
-                          onSelect: () => setEditing(s),
+                          label: primary.label,
+                          icon: primary.icon,
+                          onSelect: primary.open,
                         },
                         {
-                          // Customer ↔ platform; the edit peek's owner picker.
-                          label: t.detail.changeOwner,
+                          // Customer ↔ no customer; the edit peek's owner picker.
+                          label: own
+                            ? t.detail.giveToCustomer
+                            : t.detail.changeOwner,
                           icon: ArrowLeftRightIcon,
                           onSelect: () => setEditing(s),
                         },
@@ -460,6 +567,13 @@ export function SubscriptionsTable({
             subscription={editing}
             onClose={() => setEditing(null)}
           />
+          {limiting !== null ? (
+            <LimitsDialog
+              key={limiting}
+              projectId={limiting}
+              onClose={() => setLimiting(null)}
+            />
+          ) : null}
           {isAdmin && deleting ? (
             <DeleteSubscriptionDialog
               key={deleting.id}

@@ -30,9 +30,7 @@ export function updateSpamServer(changes: Partial<SpamServerSettings>) {
 }
 
 export function fetchSubscriptionSpam(subscriptionId: number) {
-  return apiRequest<SubscriptionSpam>(
-    `/subscriptions/${subscriptionId}/mail/spam`
-  )
+  return apiRequest<SubscriptionSpam>(`/projects/${subscriptionId}/mail/spam`)
 }
 
 export function updateDomainSpam(

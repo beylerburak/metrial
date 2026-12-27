@@ -9,6 +9,6 @@ export function attentionPath(a: Attention): string {
     return "/activity?action=subscription.create"
   }
   if (a.subscription_id === null) return "/activity"
-  const base = `/subscriptions/${a.subscription_id}`
+  const base = `/projects/${a.subscription_id}`
   return a.tab && a.tab !== "overview" ? `${base}?tab=${a.tab}` : base
 }

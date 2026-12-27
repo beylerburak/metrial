@@ -6,7 +6,7 @@ export const stacksMessages = defineMessages({
   en: {
     title: "Stacks",
     description:
-      "Docker Compose stacks run as rootless Podman pods under the subscription's user. Route a domain to one of their services.",
+      "Docker Compose stacks run as rootless Podman pods under the project's user. Route a domain to one of their services.",
     containersOff:
       "Podman is not enabled on this server, so stacks can't run (run the installer again with --containers).",
     newStack: "New stack",
@@ -121,7 +121,7 @@ export const stacksMessages = defineMessages({
       title: "Routes",
       description: "Domains and path prefixes served by this stack.",
       empty: "No routes",
-      emptyHint: "Expose a service on one of the subscription's domains.",
+      emptyHint: "Expose a service on one of the project's domains.",
       domain: "Domain",
       target: "Service",
       expose: "Expose",
@@ -177,7 +177,7 @@ export const stacksMessages = defineMessages({
   tr: {
     title: "Stack'ler",
     description:
-      "Docker Compose stack'leri, aboneliğin kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.",
+      "Docker Compose stack'leri, projenin kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.",
     containersOff:
       "Bu sunucuda Podman etkin değil, stack'ler çalışamaz (kurulum betiğini --containers ile yeniden çalıştır).",
     newStack: "Yeni stack",
@@ -292,7 +292,7 @@ export const stacksMessages = defineMessages({
       title: "Yönlendirmeler",
       description: "Bu stack'in sunduğu alan adları ve yol önekleri.",
       empty: "Yönlendirme yok",
-      emptyHint: "Aboneliğin alan adlarından birinde bir servisi yayınla.",
+      emptyHint: "Projenin alan adlarından birinde bir servisi yayınla.",
       domain: "Alan adı",
       target: "Servis",
       expose: "Yayınla",

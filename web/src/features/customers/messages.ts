@@ -18,13 +18,13 @@ export const customersMessages = defineMessages({
       company: "Company",
       email: "Email",
       phone: "Phone",
-      subscriptions: "Subscriptions",
+      subscriptions: "Projects",
       createdAt: "Added",
     },
     filters: {
-      hasSubscriptions: "Subscriptions",
-      withSubscriptions: "Has subscriptions",
-      withoutSubscriptions: "No subscriptions",
+      hasSubscriptions: "Projects",
+      withSubscriptions: "Has projects",
+      withoutSubscriptions: "No projects",
       company: "Company",
     },
     search: "Search by name, email, company or phone",
@@ -36,7 +36,7 @@ export const customersMessages = defineMessages({
       },
       title: "Customer",
       summary: {
-        subscriptions: "Subscriptions",
+        subscriptions: "Projects",
         login: "Panel login",
         added: "Added",
         loginStates: {
@@ -143,10 +143,10 @@ export const customersMessages = defineMessages({
     deleteDialog: {
       title: "Delete customer",
       description: (name: string) =>
-        `Delete ${name}? A customer with subscriptions can't be deleted.`,
+        `Delete ${name}? A customer with projects can't be deleted.`,
       submit: "Delete customer",
       inUse:
-        "This customer still has subscriptions. Delete them or move them to another customer first.",
+        "This customer still has projects. Delete them or move them to another customer first.",
     },
     form: {
       title: "New customer",
@@ -187,13 +187,13 @@ export const customersMessages = defineMessages({
       company: "Firma",
       email: "E-posta",
       phone: "Telefon",
-      subscriptions: "Abonelikler",
+      subscriptions: "Projeler",
       createdAt: "Kayıt",
     },
     filters: {
-      hasSubscriptions: "Abonelik",
-      withSubscriptions: "Aboneliği olanlar",
-      withoutSubscriptions: "Aboneliği olmayanlar",
+      hasSubscriptions: "Proje",
+      withSubscriptions: "Projesi olanlar",
+      withoutSubscriptions: "Projesi olmayanlar",
       company: "Şirket",
     },
     search: "Ad, e-posta, şirket ya da telefon ara",
@@ -205,7 +205,7 @@ export const customersMessages = defineMessages({
       },
       title: "Müşteri",
       summary: {
-        subscriptions: "Abonelikler",
+        subscriptions: "Projeler",
         login: "Panel girişi",
         added: "Kayıt",
         loginStates: {
@@ -313,10 +313,10 @@ export const customersMessages = defineMessages({
     deleteDialog: {
       title: "Müşteriyi sil",
       description: (name: string) =>
-        `${name} silinsin mi? Aboneliği olan bir müşteri silinemez.`,
+        `${name} silinsin mi? Projesi olan bir müşteri silinemez.`,
       submit: "Müşteriyi sil",
       inUse:
-        "Bu müşterinin abonelikleri var. Önce onları sil ya da başka bir müşteriye taşı.",
+        "Bu müşterinin projeleri var. Önce onları sil ya da başka bir müşteriye taşı.",
     },
     form: {
       title: "Yeni müşteri",

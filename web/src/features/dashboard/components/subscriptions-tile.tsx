@@ -5,6 +5,7 @@ import { DashboardTile } from "@/components/shared/dashboard-tile"
 import { TickParts } from "@/components/shared/tick-scale"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsAdmin } from "@/features/auth"
+import { usePanelView } from "@/features/panel-view"
 import { INTL_LOCALES, useLocale, useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +33,7 @@ export function SubscriptionsTile({
   const localize = useLocalizedPath()
   const locale = INTL_LOCALES[useLocale()]
   const isAdmin = useIsAdmin()
+  const { view } = usePanelView()
   const s = o?.subscriptions
   const c = o?.certificates
 
@@ -76,7 +78,7 @@ export function SubscriptionsTile({
             {parts.map((p) => (
               <li key={p.key}>
                 <Link
-                  to={localize("/subscriptions")}
+                  to={localize("/projects")}
                   className="flex items-center gap-2 rounded-md text-[13px] focus-ring outline-none hover:text-foreground"
                 >
                   <span
@@ -97,15 +99,18 @@ export function SubscriptionsTile({
       )}
       {o && c ? (
         <dl className="mt-5 flex flex-col divide-y divide-gray-alpha-150 border-t border-gray-alpha-150">
-          <Total
-            label={t.customers}
-            value={o.customers.toLocaleString(locale)}
-            to={localize("/customers")}
-          />
+          {/* The totals are the whole server's; without customers the own view skips the row. */}
+          {view === "customers" || o.customers > 0 ? (
+            <Total
+              label={t.customers}
+              value={o.customers.toLocaleString(locale)}
+              to={localize("/customers")}
+            />
+          ) : null}
           <Total
             label={t.domains}
             value={o.domains.toLocaleString(locale)}
-            to={localize("/subscriptions")}
+            to={localize("/projects")}
           />
           <Total
             label={t.databases}
@@ -125,7 +130,7 @@ export function SubscriptionsTile({
                 t.certificatesExpiring(c.expiring)
               ) : undefined
             }
-            to={localize("/subscriptions")}
+            to={localize("/projects")}
           />
         </dl>
       ) : null}

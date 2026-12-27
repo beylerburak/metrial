@@ -1,4 +1,5 @@
 import type { Attention, AttentionCounts } from "@/features/attention"
+import type { DeploymentStatus } from "@/features/git-deploy"
 
 export type SubscriptionStatus = "active" | "suspended"
 
@@ -9,11 +10,12 @@ export type DisplayStatus = "active" | "suspended" | "expired"
 
 export type Subscription = {
   id: number
-  /** Null = owned by the platform (admin). */
+  /** Null = the operator's own project. */
   customer_id: number | null
   customer_name: string | null
-  plan_id: number
-  plan_name: string
+  /** Null = no plan: the limits are the project's own. */
+  plan_id: number | null
+  plan_name: string | null
   domain: string
   sys_user: string
   php_enabled: boolean
@@ -34,7 +36,35 @@ export type Subscription = {
   attention?: AttentionCounts
 }
 
-/** `PUT /subscriptions/:id/container-tier`; `plan` clears the subscription's own tier. */
+/** A row of `GET /projects`: also where it deploys from, its last deployment and its limits. */
+export type ProjectRow = Subscription & {
+  /** The main site's repository, else the first site's that has one. */
+  git_url: string | null
+  git_branch: string | null
+  deployment_status: DeploymentStatus | null
+  deployed_at: string | null
+  /** The limits that apply; `0` = unlimited. */
+  memory_mb: number
+  cpu_percent: number
+}
+
+/** A project's own limits; null = the plan's, else unlimited; `0` = unlimited. */
+export type OwnLimits = {
+  memory_mb: number | null
+  /** 100 = one core. */
+  cpu_percent: number | null
+  disk_mb: number | null
+  tasks_max: number | null
+}
+
+/** What the own view's create form collects. */
+export type OwnProjectInput = {
+  domain: string
+  php_enabled: boolean
+  git: { url: string; branch?: string } | null
+}
+
+/** `PUT /projects/:id/container-tier`; `plan` clears the subscription's own tier. */
 export type ContainerTierChoice = "plan" | "standard" | "extended" | "trusted"
 
 export type NewSubscription = Pick<
@@ -42,22 +72,26 @@ export type NewSubscription = Pick<
   "customer_id" | "plan_id" | "domain"
 > & { php_enabled?: boolean; starts_at?: string; ends_at?: string | null }
 
-/** `PATCH /subscriptions/:id`; `ends_at: null` removes the end date. */
+/** `PATCH /projects/:id`; `ends_at: null` removes the end date. */
 export type SubscriptionChanges = Partial<
   Pick<Subscription, "customer_id" | "plan_id" | "starts_at" | "ends_at">
 >
 
+/** The limits that apply (own, else the plan's); `0` = unlimited. */
 export type PlanLimits = {
   disk_mb: number
   traffic_mb: number
   max_domains: number
   max_databases: number
   max_mailboxes: number
+  memory_mb: number
+  cpu_percent: number
   php_version: string
 }
 
 export type SubscriptionDetail = Subscription & {
   plan: PlanLimits
+  own_limits: OwnLimits
   php_version: string
   /** Document root as configured on the server. */
   docroot: string
@@ -65,7 +99,7 @@ export type SubscriptionDetail = Subscription & {
 
 export type SubscriptionStatusAction = "suspend" | "resume"
 
-/** `GET /subscriptions/:id/health`: "is it OK?" in one read. */
+/** `GET /projects/:id/health`: "is it OK?" in one read. */
 export type SubscriptionHealth = {
   status: SubscriptionStatus
   suspend_reason: SuspendReason | null

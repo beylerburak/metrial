@@ -7,16 +7,16 @@ import { SidePeekForm } from "@/components/shared/side-peek"
 import { Button } from "@/components/ui/button"
 import { useErrorMessage } from "@/lib/use-error-message"
 
-type CreateMutation<TVariables> = {
+type CreateMutation<TVariables, TData> = {
   isPending: boolean
   isError: boolean
   error: unknown
-  mutateAsync: (variables: TVariables) => Promise<unknown>
+  mutateAsync: (variables: TVariables) => Promise<TData>
   reset: () => void
 }
 
-type CreateSidePeekProps<TVariables> = {
-  mutation: CreateMutation<TVariables>
+type CreateSidePeekProps<TVariables, TData> = {
+  mutation: CreateMutation<TVariables, TData>
   /** Maps the submitted form to the mutation payload. */
   toPayload: (form: FormData) => TVariables
   icon: LucideIcon
@@ -27,6 +27,8 @@ type CreateSidePeekProps<TVariables> = {
   duplicateMessage: string
   /** Replaces the standard "+ Add" trigger button (e.g. an outline "Customize…"). */
   trigger?: ReactNode
+  /** Runs after the panel closed, e.g. to open the new record. */
+  onCreated?: (created: TData) => void
   children: ReactNode
 }
 
@@ -37,7 +39,7 @@ export const CREATE_PARAM = "new"
  * SidePeekForm wired to a create mutation, with the standard "Add" trigger button. Opens by
  * itself when the URL carries `?new=1`; closing removes the parameter again.
  */
-export function CreateSidePeek<TVariables>({
+export function CreateSidePeek<TVariables, TData>({
   mutation,
   toPayload,
   icon,
@@ -46,8 +48,9 @@ export function CreateSidePeek<TVariables>({
   submitLabel,
   duplicateMessage,
   trigger,
+  onCreated,
   children,
-}: CreateSidePeekProps<TVariables>) {
+}: CreateSidePeekProps<TVariables, TData>) {
   const errorMessage = useErrorMessage()
   const [params, setParams] = useSearchParams()
   const requested = params.get(CREATE_PARAM) === "1"
@@ -95,6 +98,7 @@ export function CreateSidePeek<TVariables>({
           : null
       }
       onSubmit={(form) => mutation.mutateAsync(toPayload(form))}
+      onSubmitted={onCreated}
       onClose={mutation.reset}
     >
       {children}

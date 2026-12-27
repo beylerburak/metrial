@@ -4,14 +4,24 @@ export const workspaceMessages = defineMessages({
   en: {
     nav: {
       overview: "Overview",
-      subscriptions: "Subscriptions",
+      subscriptions: "Projects",
       customers: "Customers",
       plans: "Plans",
       settings: "Tools & Settings",
       activity: "Activity",
       logs: "Logs",
     },
-    groups: { hosting: "Hosting", server: "Server" },
+    groups: { server: "Server" },
+    views: {
+      label: "View",
+      names: { own: "My projects", customers: "Customers" },
+      descriptions: {
+        own: "Only your own projects",
+        customers: "All projects, customers and plans",
+      },
+      projects: (n: number) => (n === 1 ? "1 project" : `${n} projects`),
+      customers: (n: number) => (n === 1 ? "1 customer" : `${n} customers`),
+    },
     sidebar: {
       title: "Navigation",
       description: "Pages of the panel",
@@ -46,7 +56,7 @@ export const workspaceMessages = defineMessages({
       title: "Keyboard shortcuts",
       description: "Single keys work when no field or dialog is focused.",
       general: "General",
-      subscription: "Subscription",
+      subscription: "Project",
       search: "Search and commands",
       sidebar: "Toggle sidebar",
       filter: "Filter the list",
@@ -59,17 +69,17 @@ export const workspaceMessages = defineMessages({
       short: "Search",
       title: "Search & create",
       description:
-        "Search subscriptions, customers, domains and plans, open pages and run actions",
+        "Search projects, customers, domains and plans, open pages and run actions",
       placeholder: "Search or jump to...",
       placeholders: {
-        subscriptions: "Search subscriptions...",
+        subscriptions: "Search projects...",
         customers: "Search customers...",
         plans: "Search plans...",
       },
       empty: "No results.",
       searching: "Searching...",
       kinds: {
-        subscription: "Subscriptions",
+        subscription: "Projects",
         customer: "Customers",
         domain: "Domains",
         plan: "Plans",
@@ -109,15 +119,16 @@ export const workspaceMessages = defineMessages({
       },
     },
     quick: {
-      newSubscription: "New subscription",
+      newSubscription: "New project",
       newCustomer: "New customer",
       newPlan: "New plan",
       newToken: "New API token",
     },
     quickHints: {
-      newSubscription: "Create a site for a customer on a plan",
-      newCustomer: "Add a customer who can own subscriptions",
-      newPlan: "Define limits for new subscriptions",
+      newSubscription:
+        "Site, database and mail on a domain, from Git if you like",
+      newCustomer: "Add a customer who can own projects",
+      newPlan: "Define limits for new projects",
       newToken: "Access for scripts, the CLI and AI assistants",
     },
     account: {
@@ -136,14 +147,24 @@ export const workspaceMessages = defineMessages({
   tr: {
     nav: {
       overview: "Genel bakış",
-      subscriptions: "Abonelikler",
+      subscriptions: "Projeler",
       customers: "Müşteriler",
       plans: "Paketler",
       settings: "Araçlar ve ayarlar",
       activity: "Etkinlik",
       logs: "Loglar",
     },
-    groups: { hosting: "Hosting", server: "Sunucu" },
+    groups: { server: "Sunucu" },
+    views: {
+      label: "Görünüm",
+      names: { own: "Projelerim", customers: "Müşteriler" },
+      descriptions: {
+        own: "Yalnız kendi projelerin",
+        customers: "Tüm projeler, müşteriler ve paketler",
+      },
+      projects: (n: number) => `${n} proje`,
+      customers: (n: number) => `${n} müşteri`,
+    },
     sidebar: {
       title: "Gezinme",
       description: "Panelin sayfaları",
@@ -178,7 +199,7 @@ export const workspaceMessages = defineMessages({
       title: "Klavye kısayolları",
       description: "Tek tuşlar, bir alan veya pencere odaktayken çalışmaz.",
       general: "Genel",
-      subscription: "Abonelik",
+      subscription: "Proje",
       search: "Arama ve komutlar",
       sidebar: "Kenar çubuğunu aç/kapat",
       filter: "Listeyi filtrele",
@@ -191,17 +212,17 @@ export const workspaceMessages = defineMessages({
       short: "Ara",
       title: "Ara ve oluştur",
       description:
-        "Abonelik, müşteri, alan adı ve paket ara, sayfaları aç ve işlem başlat",
+        "Proje, müşteri, alan adı ve paket ara, sayfaları aç ve işlem başlat",
       placeholder: "Ara ya da bir sayfaya git...",
       placeholders: {
-        subscriptions: "Aboneliklerde ara...",
+        subscriptions: "Projelerde ara...",
         customers: "Müşterilerde ara...",
         plans: "Paketlerde ara...",
       },
       empty: "Sonuç yok.",
       searching: "Aranıyor...",
       kinds: {
-        subscription: "Abonelikler",
+        subscription: "Projeler",
         customer: "Müşteriler",
         domain: "Alan adları",
         plan: "Paketler",
@@ -241,15 +262,16 @@ export const workspaceMessages = defineMessages({
       },
     },
     quick: {
-      newSubscription: "Yeni abonelik",
+      newSubscription: "Yeni proje",
       newCustomer: "Yeni müşteri",
       newPlan: "Yeni paket",
       newToken: "Yeni API anahtarı",
     },
     quickHints: {
-      newSubscription: "Bir müşteriye pakete bağlı site oluştur",
-      newCustomer: "Abonelik sahibi olabilecek bir müşteri ekle",
-      newPlan: "Yeni abonelikler için limitleri tanımla",
+      newSubscription:
+        "Bir alan adında site, veritabanı ve posta; istersen Git'ten",
+      newCustomer: "Proje sahibi olabilecek bir müşteri ekle",
+      newPlan: "Yeni projeler için limitleri tanımla",
       newToken: "Betikler, CLI ve yapay zekâ asistanları için erişim",
     },
     account: {

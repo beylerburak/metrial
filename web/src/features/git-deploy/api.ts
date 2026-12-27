@@ -103,29 +103,27 @@ export function rollbackDeployment(id: number): Promise<Deployment> {
 export function fetchSubscriptionGit(
   subscriptionId: number
 ): Promise<SiteGit[]> {
-  return apiRequest<SiteGit[]>(`/subscriptions/${subscriptionId}/git`)
+  return apiRequest<SiteGit[]>(`/projects/${subscriptionId}/git`)
 }
 
 export function fetchSubscriptionDeployments(
   subscriptionId: number
 ): Promise<Deployment[]> {
-  return apiRequest<Deployment[]>(
-    `/subscriptions/${subscriptionId}/deployments`
-  )
+  return apiRequest<Deployment[]>(`/projects/${subscriptionId}/deployments`)
 }
 
 export function fetchSubscriptionEnv(
   subscriptionId: number
 ): Promise<SubscriptionEnv> {
-  return apiRequest<SubscriptionEnv>(`/subscriptions/${subscriptionId}/env`)
+  return apiRequest<SubscriptionEnv>(`/projects/${subscriptionId}/env`)
 }
 
 export function saveSubscriptionEnv(
   subscriptionId: number,
   env: EnvInput[]
 ): Promise<SubscriptionEnvResult> {
-  return apiRequest<SubscriptionEnvResult>(
-    `/subscriptions/${subscriptionId}/env`,
-    { method: "PUT", body: { env } }
-  )
+  return apiRequest<SubscriptionEnvResult>(`/projects/${subscriptionId}/env`, {
+    method: "PUT",
+    body: { env },
+  })
 }

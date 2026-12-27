@@ -61,7 +61,7 @@ export function DatabasesTable({
             hideBelow: "md" as const,
             cell: (db: Database) => (
               <Link
-                to={localize(`/subscriptions/${db.subscription_id}`)}
+                to={localize(`/projects/${db.subscription_id}`)}
                 className="rounded-xs outline-none hover:underline kbd:focus-visible:ring-2 kbd:focus-visible:ring-ring/40"
               >
                 {db.domain}

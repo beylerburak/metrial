@@ -24,6 +24,7 @@ import {
 } from "@/i18n"
 
 import { useIsAdmin, useIsOperator, useRole } from "@/features/auth"
+import { usePanelView } from "@/features/panel-view"
 import { usePlans } from "@/features/plans"
 import { mainNavigationFor } from "../config/navigation"
 import { quickActions } from "../config/quick-actions"
@@ -70,15 +71,15 @@ function hitPath(hit: Pick<SearchHit, "kind" | "id" | "subscription_id">) {
     case "customer":
       return `/customers/${hit.id}`
     case "domain":
-      return `/subscriptions/${hit.subscription_id}?tab=domains`
+      return `/projects/${hit.subscription_id}?tab=domains`
     default:
-      return `/subscriptions/${hit.id}`
+      return `/projects/${hit.id}`
   }
 }
 
 /** List pages whose search box placeholder names what they hold. */
 const PLACEHOLDER_PAGES = {
-  "/subscriptions": "subscriptions",
+  "/projects": "subscriptions",
   "/customers": "customers",
   "/plans": "plans",
 } as const
@@ -130,6 +131,7 @@ function CommandMenuBody({
   const role = useRole()
   const isAdmin = useIsAdmin()
   const isOperator = useIsOperator()
+  const { view } = usePanelView()
   const results = useSearch(term)
   const plans = usePlans({ enabled: isOperator })
   const recentItems = useRecentItems()
@@ -154,7 +156,11 @@ function CommandMenuBody({
 
   const actions: Entry[] = role
     ? quickActions
-        .filter((action) => action.roles.includes(role))
+        .filter(
+          (action) =>
+            action.roles.includes(role) &&
+            (!action.view || action.view === view)
+        )
         .map((action) => ({
           value: `action:${action.key}`,
           icon: action.icon,
@@ -214,7 +220,7 @@ function CommandMenuBody({
   }
 
   const pages: Entry[] = [
-    ...mainNavigationFor(role).map((item) => ({
+    ...mainNavigationFor(role, view).map((item) => ({
       value: `page:${item.path}`,
       icon: item.icon,
       title: nav[item.key],

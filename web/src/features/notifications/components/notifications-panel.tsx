@@ -127,7 +127,7 @@ export function NotificationsPanel({ onNavigate }: { onNavigate: () => void }) {
     if (!n.read_at) markRead.mutate(n.id)
     if (n.subscription_id !== null) {
       onNavigate()
-      void navigate(localize(`/subscriptions/${n.subscription_id}`))
+      void navigate(localize(`/projects/${n.subscription_id}`))
     } else if (n.kind === "backup_plan.failed") {
       onNavigate()
       void navigate(localize("/settings/backups"))

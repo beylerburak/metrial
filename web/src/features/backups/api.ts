@@ -22,7 +22,7 @@ import type { Plan, PlanInput, Run, RunDetail } from "./plan-types"
 export const listBackups = (id?: number) =>
   apiRequest<Backup[]>(`/backups${id ? `?subscription_id=${id}` : ""}`)
 export const getQuota = (subscriptionId: number) =>
-  apiRequest<BackupQuota>(`/subscriptions/${subscriptionId}/backup-quota`)
+  apiRequest<BackupQuota>(`/projects/${subscriptionId}/backup-quota`)
 export const createBackup = (body: {
   subscription_id: number
   destination_id?: number
@@ -47,11 +47,11 @@ export const restoreBackup = (body: {
   passwords: Record<string, string>
 }) => apiRequest<Restored>("/backups/restore", { method: "POST", body })
 export const listDrills = (subscriptionId: number) =>
-  apiRequest<Drill[]>(`/subscriptions/${subscriptionId}/backups/drills`)
+  apiRequest<Drill[]>(`/projects/${subscriptionId}/backups/drills`)
 export const listDrillOverview = () =>
   apiRequest<DrillOverview[]>("/backups/drills")
 export const startDrill = (subscriptionId: number) =>
-  apiRequest<Drill>(`/subscriptions/${subscriptionId}/backups/drill`, {
+  apiRequest<Drill>(`/projects/${subscriptionId}/backups/drill`, {
     method: "POST",
   })
 export const getRecoveryKey = (id: number) =>
@@ -130,4 +130,4 @@ export const getPlanRun = (runId: number) =>
 
 /** Just what the pickers need; the full record lives in the subscriptions feature. */
 export const listSubscriptionOptions = () =>
-  apiRequest<SubscriptionOption[]>("/subscriptions")
+  apiRequest<SubscriptionOption[]>("/projects")

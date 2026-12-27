@@ -36,10 +36,10 @@ export const subscriptionHeaderQueryKey = (subscriptionId: number) =>
 export function fetchSubscriptionHeader(
   id: number
 ): Promise<SubscriptionHeader> {
-  return apiRequest<SubscriptionHeader>(`/subscriptions/${id}`)
+  return apiRequest<SubscriptionHeader>(`/projects/${id}`)
 }
 
-const base = (id: number) => `/subscriptions/${id}/files`
+const base = (id: number) => `/projects/${id}/files`
 const q = (path: string) => `?path=${encodeURIComponent(path)}`
 
 export function fetchListing(id: number, path: string): Promise<Listing> {

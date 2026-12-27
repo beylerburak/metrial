@@ -15,16 +15,19 @@ and [architecture.md](architecture.md).
   the plan's `shell_access`.
 - Own limits: `project limits <sub> [--disk] [--cpu] [--memory] [--tasks]`,
   `PUT /api/projects/:id/limits`, MCP `project_limits` (admins and staff) override single
-  limits of the plan; `0` = unlimited, `default`/`null` = the plan's again. A platform-owned
-  project needs no plan at all ([hosting-model.md](hosting-model.md#projects-and-limits)).
+  limits of the plan; `0` = unlimited, `default`/`null` = the plan's again. A project
+  without a customer needs no plan at all ([hosting-model.md](hosting-model.md#projects-and-limits)).
 - Project term (`starts_at`, `ends_at`), renew/extend, change plan and customer; an
   expiry job (startup + every 5 minutes) suspends expired projects.
-- A project's customer is optional: without one it belongs to the platform operator
-  ("Platform", like admin-owned projects in other panels). Customers and customer tokens never
-  see these. Admins move a project between a customer and the platform in both
-  directions (edit peek / "Change owner", `project update --customer none`, MCP
+- A project's customer is optional: without one it is the operator's own ("No
+  customer"). Customers and customer tokens never
+  see these. Admins give a project to a customer and take it back (edit peek / "Change owner", `project update --customer none`, MCP
   `customer: null`); the move is an owner change in the action log. The Plesk importer maps
   admin-owned projects to no customer.
+- Two views in the panel, *My projects* and *Customers*, switched at the top left of the sidebar;
+  they only filter what is shown ([ui.md](ui.md#information-architecture)).
+- Projects list: `GET /api/projects` rows also carry the main site's `git_url` and `git_branch`, its
+  last `deployment_status` and `deployed_at`, and the `memory_mb` and `cpu_percent` that apply.
 - Notifications: expiring (7 days), expired, failed deployment, failed provisioning.
 - **Site map.** A read-only graph of how one project is wired: domains and redirects
   (runtime, PHP version, https), the app, extra processes or compose services each route reaches

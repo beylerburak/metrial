@@ -65,7 +65,13 @@ export function SubscriptionContainerTier({
             <TierBadge tier={effective} />
           </span>
         }
-        description={s.container_tier ? t.own(label) : t.fromPlan(label)}
+        description={
+          s.container_tier
+            ? t.own(label)
+            : s.plan_id === null
+              ? t.byDefault(label)
+              : t.fromPlan(label)
+        }
         action={
           isOperator ? (
             <Button variant="outline" onClick={() => setEditing(true)}>
@@ -102,10 +108,14 @@ function TierForm({
   const [choice, setChoice] = useState<ContainerTierChoice>(
     isTier(s.container_tier) ? s.container_tier : "plan"
   )
-  // Without an own tier the effective one is the plan's; otherwise look the plan up.
-  const planTier = s.container_tier
-    ? plans.data?.find((p) => p.id === s.plan_id)?.container_tier
-    : s.container_tier_effective
+  const hasPlan = s.plan_id !== null
+  // Without an own tier the effective one is the plan's; otherwise look the plan up. Without a
+  // plan the default is `standard`.
+  const planTier = !s.container_tier
+    ? s.container_tier_effective
+    : hasPlan
+      ? plans.data?.find((p) => p.id === s.plan_id)?.container_tier
+      : "standard"
   const hasCustomer = s.customer_id !== null
   // Becoming trusted is confirmed against what stays in place.
   const becomesTrusted =
@@ -128,7 +138,9 @@ function TierForm({
       >
         <DialogHeader>
           <DialogTitle>{t.dialogTitle}</DialogTitle>
-          <DialogDescription>{t.dialogDescription}</DialogDescription>
+          <DialogDescription>
+            {hasPlan ? t.dialogDescription : t.dialogDescriptionNoPlan}
+          </DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="subscription-container-tier">
@@ -147,9 +159,11 @@ function TierForm({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="plan">
-                {isTier(planTier)
-                  ? t.planDefault(tiers.tiers[planTier])
-                  : t.planDefaultUnknown}
+                {!isTier(planTier)
+                  ? t.planDefaultUnknown
+                  : hasPlan
+                    ? t.planDefault(tiers.tiers[planTier])
+                    : t.noPlanDefault(tiers.tiers[planTier])}
               </SelectItem>
               <SelectItem value="standard">{tiers.tiers.standard}</SelectItem>
               <SelectItem value="extended">{tiers.tiers.extended}</SelectItem>

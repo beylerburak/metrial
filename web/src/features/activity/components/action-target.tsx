@@ -18,7 +18,7 @@ export function ActionTarget({ entry }: { entry: ActionEntry }) {
   ) {
     return (
       <Link
-        to={localize(`/subscriptions/${entry.subscription_id}`)}
+        to={localize(`/projects/${entry.subscription_id}`)}
         className="rounded-xs outline-none hover:underline kbd:focus-visible:ring-2 kbd:focus-visible:ring-ring/40"
       >
         {label}

@@ -10,7 +10,7 @@ export const settingsMessages = defineMessages({
       description: "Everything that applies to the whole server.",
       groups: {
         panel: "Panel",
-        hosting: "Hosting",
+        hosting: "Sites and mail",
         migration: "Migration",
         security: "Security",
         system: "System",
@@ -66,7 +66,7 @@ export const settingsMessages = defineMessages({
         },
         importPlesk: {
           title: "Import from Plesk",
-          description: "Move subscriptions from a Plesk server",
+          description: "Move projects from a Plesk server",
         },
         security: {
           title: "Security check",
@@ -141,8 +141,8 @@ export const settingsMessages = defineMessages({
           "Builds that may run at the same time on this server. Empty = automatic.",
       },
       build_concurrency_subscription: {
-        label: "Builds at once per subscription",
-        description: "Builds one subscription may run at the same time.",
+        label: "Builds at once per project",
+        description: "Builds one project may run at the same time.",
       },
       build_memory_reserve_mb: {
         label: "Memory kept free (MB)",
@@ -290,7 +290,7 @@ export const settingsMessages = defineMessages({
       description: "Sunucunun tamamını ilgilendiren her şey.",
       groups: {
         panel: "Panel",
-        hosting: "Hosting",
+        hosting: "Siteler ve posta",
         migration: "Taşıma",
         security: "Güvenlik",
         system: "Sistem",
@@ -347,7 +347,7 @@ export const settingsMessages = defineMessages({
         },
         importPlesk: {
           title: "Plesk'ten içe aktar",
-          description: "Bir Plesk sunucusundaki abonelikleri taşı",
+          description: "Bir Plesk sunucusundaki projeleri taşı",
         },
         security: {
           title: "Güvenlik denetimi",
@@ -423,9 +423,8 @@ export const settingsMessages = defineMessages({
           "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
       },
       build_concurrency_subscription: {
-        label: "Abonelik başına aynı anda derleme",
-        description:
-          "Bir aboneliğin aynı anda çalıştırabileceği derleme sayısı.",
+        label: "Proje başına aynı anda derleme",
+        description: "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
       },
       build_memory_reserve_mb: {
         label: "Boş tutulan bellek (MB)",

@@ -39,7 +39,7 @@ export function LineDetail({ line }: { line: LogLine }) {
       <PaneBar title={t.detail}>
         <Button variant="outline" size="sm" asChild>
           <Link
-            to={`${localize(`/subscriptions/${line.subscription_id}`)}?tab=observability`}
+            to={`${localize(`/projects/${line.subscription_id}`)}?tab=observability`}
           >
             <ExternalLinkIcon aria-hidden />
             {t.openSite}

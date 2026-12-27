@@ -66,9 +66,7 @@ export function SubscriptionHosting({
           label: files.title,
           value: (
             <Link
-              to={localize(
-                `/subscriptions/${subscription.id}/files?path=httpdocs`
-              )}
+              to={localize(`/projects/${subscription.id}/files?path=httpdocs`)}
               className={`${inlineLinkClass} inline-flex items-center gap-1`}
             >
               <FolderOpenIcon strokeWidth={1.5} className="size-3.5" />
@@ -76,7 +74,15 @@ export function SubscriptionHosting({
             </Link>
           ),
         },
-        { label: summary.started, value: formatDay(subscription.starts_at) },
+        // Own projects without an end run on no term.
+        ...(subscription.customer_id !== null || subscription.ends_at
+          ? [
+              {
+                label: summary.started,
+                value: formatDay(subscription.starts_at),
+              },
+            ]
+          : []),
         { label: summary.opened, value: formatDate(subscription.created_at) },
       ]}
     />

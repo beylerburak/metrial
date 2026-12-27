@@ -15,7 +15,7 @@ import { securityMessages } from "../messages"
 /** The server returns its own fix links; two of them moved with this layout. */
 const FIX_PATHS: Record<string, string> = {
   firewall: "/settings/firewall",
-  https: "/subscriptions",
+  https: "/projects",
 }
 
 /** Security check: the score, what to fix and the admin's two-factor sign-in. */

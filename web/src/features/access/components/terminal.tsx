@@ -26,7 +26,7 @@ export default function Terminal({ id }: { id: number }) {
     term.loadAddon(fit)
     term.open(el)
     const ws = new WebSocket(
-      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/subscriptions/${id}/terminal`
+      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/projects/${id}/terminal`
     )
     ws.binaryType = "arraybuffer"
     const resize = () => {

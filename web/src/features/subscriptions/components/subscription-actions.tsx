@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsAdmin } from "@/features/auth"
+import { usePanelView } from "@/features/panel-view"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -32,7 +33,8 @@ import { DeleteSubscriptionDialog } from "./delete-subscription-dialog"
 /**
  * Detail page header: edit, suspend/resume (an expired subscription offers "Extend term"
  * instead, which opens the edit peek) and the "more" menu (change owner, which also opens the
- * edit peek, and delete).
+ * edit peek, and delete). In the own view a project has no owner, plan or term to edit; the menu
+ * can still give it to a customer.
  */
 export function SubscriptionActions({
   subscription,
@@ -45,6 +47,8 @@ export function SubscriptionActions({
   const { detail } = useMessages(subscriptionsMessages)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const isAdmin = useIsAdmin()
+  const { view } = usePanelView()
+  const plain = view === "own" && subscription.customer_id === null
   const status = useSubscriptionStatus()
   const errorMessage = useErrorMessage()
 
@@ -54,10 +58,12 @@ export function SubscriptionActions({
 
   return (
     <>
-      <Button variant="outline" onClick={() => onEdit()}>
-        <PencilIcon />
-        {detail.edit}
-      </Button>
+      {plain ? null : (
+        <Button variant="outline" onClick={() => onEdit()}>
+          <PencilIcon />
+          {detail.edit}
+        </Button>
+      )}
       {shown === "expired" ? (
         <Button onClick={() => onEdit()}>
           <CalendarPlusIcon />
@@ -66,7 +72,6 @@ export function SubscriptionActions({
       ) : (
         <Button
           variant="outline"
-
           disabled={status.isPending}
           onClick={() =>
             status.mutate(
@@ -92,7 +97,7 @@ export function SubscriptionActions({
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => onEdit()}>
             <ArrowLeftRightIcon />
-            {detail.changeOwner}
+            {plain ? detail.giveToCustomer : detail.changeOwner}
           </DropdownMenuItem>
           {/* Deleting is for full admins only. */}
           {isAdmin ? (

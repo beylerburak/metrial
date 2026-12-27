@@ -3,6 +3,16 @@ import type { SetupStatus, StepKey } from "../types"
 /** A step of the wizard, or the closing summary. */
 export type WizardKey = StepKey | "summary"
 
+/** Steps that are about customers: the own view leaves them out. */
+const CUSTOMER_STEPS: readonly StepKey[] = ["defaults", "customer"]
+
+export function forOwnView(status: SetupStatus): SetupStatus {
+  return {
+    ...status,
+    steps: status.steps.filter((s) => !CUSTOMER_STEPS.includes(s.key)),
+  }
+}
+
 /** URL search parameter holding the open step (resumable, linkable). */
 export const STEP_PARAM = "step"
 

@@ -134,7 +134,7 @@ export type DeploymentDetail = Deployment & { log: string }
 
 export type EnvVariable = BuildVariable
 
-/** `PUT /subscriptions/:id/env`; a variable without `value` keeps its stored secret. */
+/** `PUT /projects/:id/env`; a variable without `value` keeps its stored secret. */
 export type EnvInput = { key: string; value?: string; secret: boolean }
 
 export type SubscriptionEnv = { env: EnvVariable[] }

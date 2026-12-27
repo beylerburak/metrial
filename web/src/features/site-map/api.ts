@@ -6,5 +6,5 @@ export const siteMapQueryKey = (subscriptionId: number) =>
   ["site-map", subscriptionId] as const
 
 export function fetchSiteMap(subscriptionId: number): Promise<SiteMap> {
-  return apiRequest<SiteMap>(`/subscriptions/${subscriptionId}/map`)
+  return apiRequest<SiteMap>(`/projects/${subscriptionId}/map`)
 }

@@ -212,7 +212,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "network.loopback_isolation.ok": {
       message: (p) =>
-        `${p.ports} app port(s) on loopback reachable only by their subscription, nginx and the panel`,
+        `${p.ports} app port(s) on loopback reachable only by their project, nginx and the panel`,
     },
     "network.service_ports.ok": {
       message: () =>
@@ -442,7 +442,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     "backups.skipped_paths.some": {
       message: (p) => `last backup run skipped unreadable paths: ${p.plans}`,
       hint: () =>
-        "see the paths in metrial backup-plan run-show <run>; give the subscription user access to them (or exclude them) so they are backed up",
+        "see the paths in metrial backup-plan run-show <run>; give the project user access to them (or exclude them) so they are backed up",
     },
     "panel.db_ui_dns.ok": { message: (p) => `${p.host} points at this server` },
     "panel.db_ui_dns.missing": {
@@ -839,7 +839,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
     },
     "network.loopback_isolation.ok": {
       message: (p) =>
-        `loopback'teki ${p.ports} uygulama portuna yalnızca kendi aboneliği, nginx ve panel erişebilir`,
+        `loopback'teki ${p.ports} uygulama portuna yalnızca kendi projesi, nginx ve panel erişebilir`,
     },
     "network.service_ports.ok": {
       message: () =>
@@ -1073,7 +1073,7 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       message: (p) =>
         `son yedek çalıştırması okunamayan yolları atladı: ${p.plans}`,
       hint: () =>
-        "yolları metrial backup-plan run-show <run> ile gör; abonelik kullanıcısına erişim ver (veya hariç tut) ki yedeklensin",
+        "yolları metrial backup-plan run-show <run> ile gör; proje kullanıcısına erişim ver (veya hariç tut) ki yedeklensin",
     },
     "panel.db_ui_dns.ok": {
       message: (p) => `${p.host} bu sunucuya yönleniyor`,

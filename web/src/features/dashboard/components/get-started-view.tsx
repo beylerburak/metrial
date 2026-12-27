@@ -1,4 +1,9 @@
-import { LayoutGridIcon, PackageIcon, UserRoundIcon } from "lucide-react"
+import {
+  LayoutGridIcon,
+  PackageIcon,
+  UserRoundIcon,
+  UsersRoundIcon,
+} from "lucide-react"
 import { Link } from "react-router"
 
 import {
@@ -8,6 +13,7 @@ import {
   StatusBar,
 } from "@/components/shared/get-started"
 import { Button } from "@/components/ui/button"
+import { usePanelView } from "@/features/panel-view"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { useServerStatus } from "../hooks/use-dashboard"
@@ -15,8 +21,9 @@ import { dashboardMessages } from "../messages"
 import type { Overview } from "../types"
 
 /**
- * Overview of a fresh server (no subscriptions yet), a greeting, the three
- * next steps (plan → customer → subscription, ticked when done) and a live server status line.
+ * Overview of a fresh server (no projects yet): a greeting, the next steps and a live server status
+ * line. The own view needs one step, the first project, and names the way to host customers; the
+ * customers view has three (plan → customer → project, ticked when done).
  */
 export function GetStartedView({
   overview,
@@ -28,6 +35,8 @@ export function GetStartedView({
   const t = useMessages(dashboardMessages)
   const h = t.home
   const localize = useLocalizedPath()
+  const { view, setView } = usePanelView()
+  const own = view === "own"
   const status = useServerStatus().data
   const services = status?.services ?? []
   const known = services.some((s) => s.state !== "unknown")
@@ -40,7 +49,7 @@ export function GetStartedView({
     <GetStarted
       crumb={t.title}
       title={h.title}
-      lead={h.lead}
+      lead={own ? h.own.lead : h.lead}
       action={
         <Button variant="outline" onClick={onSkip}>
           {h.skip}
@@ -48,51 +57,67 @@ export function GetStartedView({
       }
     >
       <Steps>
-        <Step
-          done={hasPlan}
-          title={h.plan.title}
-          description={h.plan.description}
-          action={
-            hasPlan ? undefined : (
-              <Button asChild>
-                <Link to={localize("/plans?new=1")}>
-                  <PackageIcon strokeWidth={1.5} />
-                  {h.plan.action}
-                </Link>
-              </Button>
-            )
-          }
-        />
-        <Step
-          done={hasCustomer}
-          title={h.customer.title}
-          description={h.customer.description}
-          action={
-            hasCustomer ? undefined : (
-              <Button variant={hasPlan ? "default" : "outline"} asChild>
-                <Link to={localize("/customers?new=1")}>
-                  <UserRoundIcon strokeWidth={1.5} />
-                  {h.customer.action}
-                </Link>
-              </Button>
-            )
-          }
-        />
+        {own ? null : (
+          <>
+            <Step
+              done={hasPlan}
+              title={h.plan.title}
+              description={h.plan.description}
+              action={
+                hasPlan ? undefined : (
+                  <Button asChild>
+                    <Link to={localize("/plans?new=1")}>
+                      <PackageIcon strokeWidth={1.5} />
+                      {h.plan.action}
+                    </Link>
+                  </Button>
+                )
+              }
+            />
+            <Step
+              done={hasCustomer}
+              title={h.customer.title}
+              description={h.customer.description}
+              action={
+                hasCustomer ? undefined : (
+                  <Button variant={hasPlan ? "default" : "outline"} asChild>
+                    <Link to={localize("/customers?new=1")}>
+                      <UserRoundIcon strokeWidth={1.5} />
+                      {h.customer.action}
+                    </Link>
+                  </Button>
+                )
+              }
+            />
+          </>
+        )}
         <Step
           title={h.subscription.title}
-          description={h.subscription.description}
+          description={own ? h.own.description : h.subscription.description}
           action={
             <Button
-              variant={hasPlan && hasCustomer ? "default" : "outline"}
+              variant={own || (hasPlan && hasCustomer) ? "default" : "outline"}
               asChild
             >
-              <Link to={localize("/subscriptions?new=1")}>
+              <Link to={localize("/projects?new=1")}>
                 <LayoutGridIcon strokeWidth={1.5} />
                 {h.subscription.action}
               </Link>
             </Button>
           }
         />
+        {own ? (
+          <Step
+            title={h.own.customers.title}
+            description={h.own.customers.description}
+            action={
+              <Button variant="outline" onClick={() => setView("customers")}>
+                <UsersRoundIcon strokeWidth={1.5} />
+                {h.own.customers.action}
+              </Button>
+            }
+          />
+        ) : null}
       </Steps>
       <StatusBar
         className="mt-8"

@@ -21,14 +21,14 @@ export const dnsQueryKey = (domainId: number) =>
 export const certificatesQueryKey = ["certificates"] as const
 
 export function fetchDomains(subscriptionId: number): Promise<Domain[]> {
-  return apiRequest<Domain[]>(`/subscriptions/${subscriptionId}/domains`)
+  return apiRequest<Domain[]>(`/projects/${subscriptionId}/domains`)
 }
 
 export function addDomain(
   subscriptionId: number,
   domain: NewDomain
 ): Promise<Domain> {
-  return apiRequest<Domain>(`/subscriptions/${subscriptionId}/domains`, {
+  return apiRequest<Domain>(`/projects/${subscriptionId}/domains`, {
     method: "POST",
     body: domain,
   })

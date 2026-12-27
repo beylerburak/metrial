@@ -16,14 +16,14 @@ export class PhpFieldError extends ApiError {
 }
 
 export function fetchPhp(subscriptionId: number): Promise<PhpView> {
-  return apiRequest<PhpView>(`/subscriptions/${subscriptionId}/php`)
+  return apiRequest<PhpView>(`/projects/${subscriptionId}/php`)
 }
 
 export async function updatePhp(
   subscriptionId: number,
   update: PhpUpdate
 ): Promise<PhpView> {
-  const response = await fetch(`/api/subscriptions/${subscriptionId}/php`, {
+  const response = await fetch(`/api/projects/${subscriptionId}/php`, {
     method: "PUT",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },

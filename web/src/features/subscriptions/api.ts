@@ -3,6 +3,8 @@ import { apiRequest } from "@/lib/api-client"
 import type {
   ContainerTierChoice,
   NewSubscription,
+  OwnLimits,
+  ProjectRow,
   Subscription,
   SubscriptionChanges,
   SubscriptionDetail,
@@ -22,21 +24,21 @@ export const subscriptionHealthQueryKey = (id: number) =>
 export function fetchSubscriptionHealth(
   id: number
 ): Promise<SubscriptionHealth> {
-  return apiRequest<SubscriptionHealth>(`/subscriptions/${id}/health`)
+  return apiRequest<SubscriptionHealth>(`/projects/${id}/health`)
 }
 
-export function fetchSubscriptions(): Promise<Subscription[]> {
-  return apiRequest<Subscription[]>("/subscriptions")
+export function fetchSubscriptions(): Promise<ProjectRow[]> {
+  return apiRequest<ProjectRow[]>("/projects")
 }
 
 export function fetchSubscription(id: number): Promise<SubscriptionDetail> {
-  return apiRequest<SubscriptionDetail>(`/subscriptions/${id}`)
+  return apiRequest<SubscriptionDetail>(`/projects/${id}`)
 }
 
 export function createSubscription(
   subscription: NewSubscription
 ): Promise<Subscription> {
-  return apiRequest<Subscription>("/subscriptions", {
+  return apiRequest<Subscription>("/projects", {
     method: "POST",
     body: subscription,
   })
@@ -46,7 +48,7 @@ export function updateSubscription(
   id: number,
   changes: SubscriptionChanges
 ): Promise<Subscription> {
-  return apiRequest<Subscription>(`/subscriptions/${id}`, {
+  return apiRequest<Subscription>(`/projects/${id}`, {
     method: "PATCH",
     body: changes,
   })
@@ -56,14 +58,14 @@ export function changeSubscriptionStatus(
   id: number,
   action: SubscriptionStatusAction
 ): Promise<Subscription> {
-  return apiRequest<Subscription>(`/subscriptions/${id}/${action}`, {
+  return apiRequest<Subscription>(`/projects/${id}/${action}`, {
     method: "POST",
   })
 }
 
 /** Deletes the subscription; `confirm` must equal its domain. */
 export function deleteSubscription(id: number, confirm: string): Promise<void> {
-  return apiRequest<void>(`/subscriptions/${id}`, {
+  return apiRequest<void>(`/projects/${id}`, {
     method: "DELETE",
     body: { confirm },
   })
@@ -74,9 +76,20 @@ export function updateSubscriptionTags(
   id: number,
   tags: string[]
 ): Promise<Subscription> {
-  return apiRequest<Subscription>(`/subscriptions/${id}/tags`, {
+  return apiRequest<Subscription>(`/projects/${id}/tags`, {
     method: "PUT",
     body: { tags },
+  })
+}
+
+/** Changes the project's own limits; a field that is left out stays. */
+export function updateLimits(
+  id: number,
+  changes: Partial<OwnLimits>
+): Promise<SubscriptionDetail> {
+  return apiRequest<SubscriptionDetail>(`/projects/${id}/limits`, {
+    method: "PUT",
+    body: changes,
   })
 }
 
@@ -86,7 +99,7 @@ export function updateSubscriptionContainerTier(
   tier: ContainerTierChoice,
   confirm: boolean
 ): Promise<Subscription> {
-  return apiRequest<Subscription>(`/subscriptions/${id}/container-tier`, {
+  return apiRequest<Subscription>(`/projects/${id}/container-tier`, {
     method: "PUT",
     body: { tier, confirm },
   })
@@ -96,5 +109,5 @@ export function updateSubscriptionContainerTier(
 export function fetchTrustedLeftovers(
   id: number
 ): Promise<{ remaining: TrustedLeftover[] }> {
-  return apiRequest(`/subscriptions/${id}/container-tier`)
+  return apiRequest(`/projects/${id}/container-tier`)
 }

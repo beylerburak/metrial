@@ -48,7 +48,7 @@ export function RunPage() {
           <>
             {run.subscription_id ? (
               <Button variant="outline" asChild>
-                <Link to={localize(`/subscriptions/${run.subscription_id}`)}>
+                <Link to={localize(`/projects/${run.subscription_id}`)}>
                   <ExternalLinkIcon />
                   {t.run.subscription}
                 </Link>

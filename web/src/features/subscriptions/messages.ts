@@ -2,17 +2,67 @@ import { defineMessages } from "@/i18n"
 
 export const subscriptionsMessages = defineMessages({
   en: {
-    title: "Subscriptions",
-    platform: "Platform",
-    platformHint: "Owned by the platform administrator",
-    pageDescription: "Hosted sites, each with its own plan and system user.",
-    add: "New subscription",
-    empty: {
-      title: "No subscriptions yet",
-      description:
-        "Open the first one by assigning a domain and a plan, for a customer or the platform.",
+    title: "Projects",
+    noCustomer: "No customer",
+    noCustomerHint: "Not tied to a customer",
+    pageDescription:
+      "Every site on this server, each with its own system user and limits.",
+    own: {
+      pageDescription:
+        "Your own sites, each with its own files, databases, mail and limits.",
+      emptyDescription:
+        "Create the first one with a domain. Connect a Git repository and every push goes live.",
+      others: (n: number) =>
+        n === 1
+          ? "1 more project is in the Customers view."
+          : `${n} more projects are in the Customers view.`,
+      showOthers: "Switch to Customers",
+      search: "Search by domain, repository, tag or system user",
+      gitSection: {
+        title: "Git",
+        description:
+          "Optional. Metrial deploys the site from this repository; you can also connect it later.",
+      },
+      gitUrl: "Repository",
+      gitUrlHint:
+        "For a private repository you get a deploy key to add once the project exists.",
+      gitBranch: "Branch",
+      gitFailed: (reason: string) =>
+        `The project was created, but its repository could not be connected: ${reason}`,
+      phpHint: "Runs .php files. Static files are always served.",
+      limits: "Limits",
     },
-    created: (domain: string) => `Subscription for ${domain} opened`,
+    limits: {
+      title: "Resource limits",
+      change: "Change",
+      memory: "Memory",
+      cpu: "CPU",
+      disk: "Disk",
+      cpuUnit: "cores",
+      cores: (n: string, one: boolean) => (one ? `${n} core` : `${n} cores`),
+      usedOf: (used: string, limit: string) => `${used} of ${limit}`,
+      usedUnlimited: (used: string) => `${used}, unlimited`,
+      unlimited: "Unlimited",
+      fromPlan: "From the plan",
+      ownValue: "Set for this project",
+      dialogHint: "An empty field means unlimited.",
+      dialogHintPlan:
+        "An empty field follows the plan. 0 means unlimited for this project.",
+      hints: {
+        memory: "Shared by everything the project runs. 1024 MB = 1 GB.",
+        cpu: "1 = one full core, 0.5 = half a core.",
+        disk: "The files in the project's home folder.",
+      },
+      submit: "Save limits",
+      saved: (domain: string) => `Limits of ${domain} saved`,
+    },
+    add: "New project",
+    empty: {
+      title: "No projects yet",
+      description:
+        "Create the first one with a domain, for a customer or for yourself.",
+    },
+    created: (domain: string) => `${domain} created`,
     updated: (domain: string) => `${domain} saved`,
     actionsFor: (domain: string) => `Actions for ${domain}`,
     status: { active: "Active", suspended: "Suspended", expired: "Expired" },
@@ -25,7 +75,7 @@ export const subscriptionsMessages = defineMessages({
       expired: "Expired",
       plan: "Plan",
       customer: "Customer",
-      platform: "Platform",
+      noCustomer: "No customer",
       php: "PHP",
       phpOn: "PHP on",
       phpOff: "PHP off",
@@ -41,21 +91,25 @@ export const subscriptionsMessages = defineMessages({
     containerTier: {
       section: "Containers",
       sectionDescription:
-        "Ceiling for what the subscription's containers and compose stacks may use.",
+        "Ceiling for what the project's containers and compose stacks may use.",
       title: "Container tier",
       fromPlan: (tier: string) => `${tier}, from the plan`,
-      own: (tier: string) => `${tier}, set for this subscription`,
+      byDefault: (tier: string) => `${tier}, the default`,
+      own: (tier: string) => `${tier}, set for this project`,
       change: "Change",
       dialogTitle: "Container tier",
       dialogDescription:
-        "Override the plan's tier for this subscription only. Lowering it is refused while a stack or container needs more.",
+        "Override the plan's tier for this project only. Lowering it is refused while a stack or container needs more.",
       planDefault: (tier: string) => `Plan default (${tier})`,
+      noPlanDefault: (tier: string) => `Default (${tier})`,
+      dialogDescriptionNoPlan:
+        "Lowering it is refused while a stack or container needs more.",
       planDefaultUnknown: "Plan default",
       trustedNeedsPlatform:
-        "Trusted is only for subscriptions the platform owns (no customer): a customer's containers stay rootless and confined.",
+        "Trusted is only for projects without a customer: a customer's containers stay rootless and confined.",
       trustedWarningLead: "Trusted runs without the sandbox.",
       trustedWarning:
-        "Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for the platform's own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1. After that only admins can change the subscription; staff see its status.",
+        "Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for your own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1. After that only admins can change the project; staff see its status.",
       leftoversTitle: "What stays in place",
       leftoversHint:
         "These keep working and are not removed. Check that you trust them, along with its files and running processes.",
@@ -81,9 +135,9 @@ export const subscriptionsMessages = defineMessages({
       filter: "Tag",
       edit: "Edit tags",
       add: "Add tags",
-      title: "Subscription tags",
+      title: "Project tags",
       description:
-        "Tags group subscriptions in the list. A subscription can have several; it shows in each group.",
+        "Tags group projects in the list. A project can have several; it shows in each group.",
       placeholder: "Type a tag and press Enter",
       hint: "Lowercase letters, digits, - _ and . (1 to 40 characters, at most 20 tags).",
       invalid: (tag: string) =>
@@ -105,6 +159,8 @@ export const subscriptionsMessages = defineMessages({
       domain: "Domain",
       customer: "Customer",
       plan: "Plan",
+      deployment: "Last deployment",
+      limits: "Limits",
       sysUser: "System user",
       tags: "Tags",
       status: "Status",
@@ -113,25 +169,26 @@ export const subscriptionsMessages = defineMessages({
       createdAt: "Opened",
     },
     forCustomer: {
-      title: "Subscriptions",
-      add: "New subscription",
+      title: "Projects",
+      add: "New project",
       ends: (day: string) => `Ends ${day}`,
       noEnd: "No end date",
-      empty: "No subscriptions yet. Open the first one for this customer.",
+      empty: "No projects yet. Create the first one for this customer.",
     },
     detail: {
-      title: "Subscription",
+      title: "Project",
       edit: "Edit",
       changeOwner: "Change owner…",
+      giveToCustomer: "Give to a customer…",
       renew: "Extend term",
       suspend: "Suspend",
       resume: "Resume",
       moreActions: "More actions",
       visitSite: "Visit site",
-      delete: "Delete subscription",
+      delete: "Delete project",
       suspended: (domain: string) => `${domain} suspended`,
       resumed: (domain: string) => `${domain} resumed`,
-      deleted: (domain: string) => `Subscription for ${domain} deleted`,
+      deleted: (domain: string) => `Project for ${domain} deleted`,
       expiredNotice: (day: string) =>
         `The term ended on ${day}, so the site was suspended automatically. Extend the end date to serve it again.`,
       expiringNotice: (day: string) =>
@@ -146,7 +203,7 @@ export const subscriptionsMessages = defineMessages({
         noEndHint: "Runs until someone ends or suspends it",
       },
       hosting: {
-        title: "Hosting",
+        title: "Site",
         webAddress: "Web address",
         docroot: "Document root",
         copy: "Copy path",
@@ -185,7 +242,7 @@ export const subscriptionsMessages = defineMessages({
         phpOff: "Off",
       },
       deleteDialog: {
-        title: "Delete subscription",
+        title: "Delete project",
         description: (domain: string) =>
           `This permanently deletes ${domain}. It can't be undone.`,
         consequences: [
@@ -195,21 +252,21 @@ export const subscriptionsMessages = defineMessages({
           "The web server configuration",
         ],
         confirm: (domain: string) => `Type ${domain} to confirm`,
-        submit: "Delete subscription",
+        submit: "Delete project",
       },
     },
     edit: {
-      title: "Edit subscription",
+      title: "Edit project",
       phpHint: "A live site switches to the new plan's PHP version right away.",
     },
     form: {
-      title: "New subscription",
-      submit: "Open subscription",
-      duplicate: "This domain already belongs to another subscription.",
+      title: "New project",
+      submit: "Create project",
+      duplicate: "This domain already belongs to another project.",
       domainSection: {
         title: "Domain",
         description:
-          "The subscription's primary domain. Sites and email are served from it.",
+          "The project's primary domain. Sites and email are served from it.",
       },
       domain: "Domain",
       domainPlaceholder: "example.com",
@@ -217,17 +274,19 @@ export const subscriptionsMessages = defineMessages({
         "Without www. Uppercase letters and a trailing dot are removed.",
       ownerSection: {
         title: "Owner and plan",
-        description:
-          "Who owns the subscription and which limits it starts with.",
+        description: "Who owns the project and which limits it starts with.",
       },
       customer: "Customer",
       customerPlaceholder: "Select a customer",
-      noCustomer: "No customer (platform)",
+      noCustomer: "No customer",
       customerHint:
-        "Without a customer the subscription is owned by the platform administrator.",
+        "Without a customer it is your own project and shows under My projects.",
       plan: "Plan",
       planPlaceholder: "Select a plan",
       planEmpty: "Create a plan first.",
+      noPlan: "No plan",
+      noPlanHint:
+        "The project follows no plan; set its limits on its own page.",
       termSection: {
         title: "Term",
         description:
@@ -237,27 +296,74 @@ export const subscriptionsMessages = defineMessages({
       endsAt: "Ends (last day)",
       endsHint: "Leave empty for no end.",
       hostingSection: {
-        title: "Hosting",
+        title: "Site",
         description: "How the site is served.",
       },
       php: "PHP",
       phpHint:
-        "Run .php files with the plan's PHP version. Static files are always served.",
+        "Runs .php files with the plan's PHP version. Static files are always served.",
     },
   },
   tr: {
-    title: "Abonelikler",
-    platform: "Platform",
-    platformHint: "Platform yöneticisine ait",
+    title: "Projeler",
+    noCustomer: "Müşterisiz",
+    noCustomerHint: "Bir müşteriye bağlı değil",
     pageDescription:
-      "Her biri kendi paketi ve sistem kullanıcısına sahip barındırılan siteler.",
-    add: "Abonelik aç",
-    empty: {
-      title: "Henüz abonelik yok",
-      description:
-        "Bir müşteri ya da platform için domain ve paket bağlayarak ilk aboneliği aç.",
+      "Bu sunucudaki bütün siteler; her birinin kendi sistem kullanıcısı ve limitleri var.",
+    own: {
+      pageDescription:
+        "Kendi sitelerin; her birinin kendi dosyaları, veritabanları, postası ve limitleri var.",
+      emptyDescription:
+        "İlkini bir alan adıyla oluştur. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
+      others: (n: number) => `${n} proje daha Müşteriler görünümünde.`,
+      showOthers: "Müşteriler'e geç",
+      search: "Alan adı, depo, etiket ya da sistem kullanıcısı ara",
+      gitSection: {
+        title: "Git",
+        description:
+          "İsteğe bağlı. Metrial siteyi bu depodan yayınlar; sonradan da bağlayabilirsin.",
+      },
+      gitUrl: "Depo",
+      gitUrlHint:
+        "Özel depolar için proje oluşunca depoya ekleyeceğin bir dağıtım anahtarı verilir.",
+      gitBranch: "Dal",
+      gitFailed: (reason: string) =>
+        `Proje oluşturuldu ama depo bağlanamadı: ${reason}`,
+      phpHint:
+        ".php dosyalarını çalıştırır. Statik dosyalar her zaman sunulur.",
+      limits: "Limitler",
     },
-    created: (domain: string) => `${domain} aboneliği açıldı`,
+    limits: {
+      title: "Kaynak limitleri",
+      change: "Değiştir",
+      memory: "Bellek",
+      cpu: "İşlemci",
+      disk: "Disk",
+      cpuUnit: "çekirdek",
+      cores: (n: string) => `${n} çekirdek`,
+      usedOf: (used: string, limit: string) => `${used} / ${limit}`,
+      usedUnlimited: (used: string) => `${used}, sınırsız`,
+      unlimited: "Sınırsız",
+      fromPlan: "Paketten",
+      ownValue: "Bu projeye özel",
+      dialogHint: "Boş bırakılan alan sınırsızdır.",
+      dialogHintPlan:
+        "Boş bırakılan alan paketi izler. 0, bu proje için sınırsız demektir.",
+      hints: {
+        memory: "Projenin çalıştırdığı her şeyin toplamı. 1024 MB = 1 GB.",
+        cpu: "1 = tam bir çekirdek, 0.5 = yarım çekirdek.",
+        disk: "Projenin ev klasöründeki dosyalar.",
+      },
+      submit: "Limitleri kaydet",
+      saved: (domain: string) => `${domain} limitleri kaydedildi`,
+    },
+    add: "Yeni proje",
+    empty: {
+      title: "Henüz proje yok",
+      description:
+        "İlkini bir alan adıyla oluştur; bir müşteri için ya da kendin için.",
+    },
+    created: (domain: string) => `${domain} projesi oluşturuldu`,
     updated: (domain: string) => `${domain} kaydedildi`,
     actionsFor: (domain: string) => `${domain} için işlemler`,
     status: { active: "Aktif", suspended: "Askıda", expired: "Süresi doldu" },
@@ -270,7 +376,7 @@ export const subscriptionsMessages = defineMessages({
       expired: "Süresi dolanlar",
       plan: "Paket",
       customer: "Müşteri",
-      platform: "Platform",
+      noCustomer: "Müşterisiz",
       php: "PHP",
       phpOn: "PHP açık",
       phpOff: "PHP kapalı",
@@ -286,21 +392,25 @@ export const subscriptionsMessages = defineMessages({
     containerTier: {
       section: "Konteynerler",
       sectionDescription:
-        "Aboneliğin konteynerlerinin ve compose yığınlarının kullanabileceklerinin üst sınırı.",
+        "Projenin konteynerlerinin ve compose yığınlarının kullanabileceklerinin üst sınırı.",
       title: "Konteyner seviyesi",
       fromPlan: (tier: string) => `${tier}, paketten`,
-      own: (tier: string) => `${tier}, bu aboneliğe özel`,
+      byDefault: (tier: string) => `${tier}, varsayılan`,
+      own: (tier: string) => `${tier}, bu projeye özel`,
       change: "Değiştir",
       dialogTitle: "Konteyner seviyesi",
       dialogDescription:
-        "Paketin seviyesini yalnız bu abonelik için değiştir. Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.",
+        "Paketin seviyesini yalnız bu proje için değiştir. Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.",
       planDefault: (tier: string) => `Paket varsayılanı (${tier})`,
+      noPlanDefault: (tier: string) => `Varsayılan (${tier})`,
+      dialogDescriptionNoPlan:
+        "Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.",
       planDefaultUnknown: "Paket varsayılanı",
       trustedNeedsPlatform:
-        "Güvenilir seviye yalnız platformun kendi aboneliklerinde (müşterisiz) kullanılabilir: müşteri konteynerleri rootless ve kısıtlı kalır.",
+        "Güvenilir seviye yalnız müşterisiz projelerde kullanılabilir: müşteri konteynerleri rootless ve kısıtlı kalır.",
       trustedWarningLead: "Güvenilir seviye sandbox olmadan çalışır.",
       trustedWarning:
-        "Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız platformun kendi iş yükleri için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı. Sonrasında aboneliği yalnız yöneticiler değiştirebilir; ekip durumunu görür.",
+        "Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız kendi iş yüklerin için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı. Sonrasında projeyi yalnız yöneticiler değiştirebilir; ekip durumunu görür.",
       leftoversTitle: "Yerinde kalanlar",
       leftoversHint:
         "Bunlar silinmez, çalışmaya devam eder. Dosyaları ve çalışan süreçleriyle birlikte güvendiğinden emin ol.",
@@ -326,9 +436,9 @@ export const subscriptionsMessages = defineMessages({
       filter: "Etiket",
       edit: "Etiketleri düzenle",
       add: "Etiket ekle",
-      title: "Abonelik etiketleri",
+      title: "Proje etiketleri",
       description:
-        "Etiketler abonelikleri listede gruplar. Bir aboneliğin birkaç etiketi olabilir; her grupta görünür.",
+        "Etiketler projeleri listede gruplar. Bir projenin birkaç etiketi olabilir; her grupta görünür.",
       placeholder: "Bir etiket yaz ve Enter'a bas",
       hint: "Küçük harf, rakam, - _ ve . (1 ile 40 karakter, en fazla 20 etiket).",
       invalid: (tag: string) =>
@@ -346,6 +456,8 @@ export const subscriptionsMessages = defineMessages({
       domain: "Alan adı",
       customer: "Müşteri",
       plan: "Paket",
+      deployment: "Son yayın",
+      limits: "Limitler",
       sysUser: "Sistem kullanıcısı",
       tags: "Etiketler",
       status: "Durum",
@@ -354,29 +466,30 @@ export const subscriptionsMessages = defineMessages({
       createdAt: "Açılış",
     },
     forCustomer: {
-      title: "Abonelikler",
-      add: "Yeni abonelik",
+      title: "Projeler",
+      add: "Yeni proje",
       ends: (day: string) => `Bitiş ${day}`,
       noEnd: "Bitiş tarihi yok",
-      empty: "Henüz abonelik yok. Bu müşteri için ilkini aç.",
+      empty: "Henüz proje yok. Bu müşteri için ilkini oluştur.",
     },
     detail: {
-      title: "Abonelik",
+      title: "Proje",
       edit: "Düzenle",
       changeOwner: "Sahibini değiştir…",
+      giveToCustomer: "Müşteriye ver…",
       renew: "Süreyi uzat",
       suspend: "Askıya al",
       resume: "Devam ettir",
       moreActions: "Diğer işlemler",
       visitSite: "Siteyi aç",
-      delete: "Aboneliği sil",
+      delete: "Projeyi sil",
       suspended: (domain: string) => `${domain} askıya alındı`,
       resumed: (domain: string) => `${domain} yeniden yayında`,
-      deleted: (domain: string) => `${domain} aboneliği silindi`,
+      deleted: (domain: string) => `${domain} projesi silindi`,
       expiredNotice: (day: string) =>
-        `Abonelik süresi ${day} tarihinde bittiği için site otomatik olarak askıya alındı. Yeniden yayına almak için bitiş tarihini uzat.`,
+        `Proje süresi ${day} tarihinde bittiği için site otomatik olarak askıya alındı. Yeniden yayına almak için bitiş tarihini uzat.`,
       expiringNotice: (day: string) =>
-        `Abonelik süresi ${day} tarihinde bitiyor. Sonrasında site otomatik olarak askıya alınır.`,
+        `Proje süresi ${day} tarihinde bitiyor. Sonrasında site otomatik olarak askıya alınır.`,
       summary: {
         plan: "Paket",
         sysUser: "Sistem kullanıcısı",
@@ -387,7 +500,7 @@ export const subscriptionsMessages = defineMessages({
         noEndHint: "Biri bitirene ya da askıya alana kadar sürer",
       },
       hosting: {
-        title: "Hosting",
+        title: "Site",
         webAddress: "Web adresi",
         docroot: "Belge kök dizini",
         copy: "Yolu kopyala",
@@ -420,7 +533,7 @@ export const subscriptionsMessages = defineMessages({
         phpOff: "Kapalı",
       },
       deleteDialog: {
-        title: "Aboneliği sil",
+        title: "Projeyi sil",
         description: (domain: string) =>
           `${domain} kalıcı olarak silinir. Bu işlem geri alınamaz.`,
         consequences: [
@@ -430,38 +543,40 @@ export const subscriptionsMessages = defineMessages({
           "Web sunucusu yapılandırması",
         ],
         confirm: (domain: string) => `Onaylamak için ${domain} yaz`,
-        submit: "Aboneliği sil",
+        submit: "Projeyi sil",
       },
     },
     edit: {
-      title: "Aboneliği düzenle",
+      title: "Projeyi düzenle",
       phpHint: "Yayındaki site hemen yeni paketin PHP sürümüne geçer.",
     },
     form: {
-      title: "Yeni abonelik",
-      submit: "Aboneliği aç",
-      duplicate: "Bu domain başka bir abonelikte kayıtlı.",
+      title: "Yeni proje",
+      submit: "Projeyi oluştur",
+      duplicate: "Bu domain başka bir projede kayıtlı.",
       domainSection: {
         title: "Alan adı",
         description:
-          "Aboneliğin ana domaini. Site ve e-posta bu domain üzerinden açılır.",
+          "Projenin ana domaini. Site ve e-posta bu domain üzerinden açılır.",
       },
       domain: "Alan adı",
       domainPlaceholder: "ornek.com",
       domainHint: "www olmadan yaz. Büyük harf ve sondaki nokta temizlenir.",
       ownerSection: {
         title: "Sahip ve paket",
-        description:
-          "Aboneliğin kime ait olduğu ve hangi limitlerle açılacağı.",
+        description: "Projenin kime ait olduğu ve hangi limitlerle açılacağı.",
       },
       customer: "Müşteri",
       customerPlaceholder: "Müşteri seç",
-      noCustomer: "Müşteri yok (platform)",
+      noCustomer: "Müşterisiz",
       customerHint:
-        "Müşteri seçilmezse abonelik platform yöneticisine ait olur.",
+        "Müşterisiz proje senin kendi projendir, Projelerim'de görünür.",
       plan: "Paket",
       planPlaceholder: "Paket seç",
       planEmpty: "Önce bir paket oluşturmalısın.",
+      noPlan: "Paketsiz",
+      noPlanHint:
+        "Proje bir paketi izlemez; limitlerini kendi sayfasından ayarla.",
       termSection: {
         title: "Süre",
         description:
@@ -471,7 +586,7 @@ export const subscriptionsMessages = defineMessages({
       endsAt: "Bitiş (son gün)",
       endsHint: "Süresiz için boş bırak.",
       hostingSection: {
-        title: "Hosting",
+        title: "Site",
         description: "Sitenin nasıl sunulacağı.",
       },
       php: "PHP",

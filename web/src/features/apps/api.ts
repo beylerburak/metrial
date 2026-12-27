@@ -10,7 +10,7 @@ export const appLogsQueryKey = (domainId: number) =>
   ["app-logs", domainId] as const
 
 export function fetchApps(subscriptionId: number): Promise<App[]> {
-  return apiRequest<App[]>(`/subscriptions/${subscriptionId}/apps`)
+  return apiRequest<App[]>(`/projects/${subscriptionId}/apps`)
 }
 
 export function setRuntime(

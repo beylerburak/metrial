@@ -120,9 +120,7 @@ export function DrillOverviewSection() {
         pageSize={0}
         getRowId={(r) => r.subscription_id}
         rowLabel={(r) => r.domain}
-        rowHref={(r) =>
-          localize(`/subscriptions/${r.subscription_id}?tab=backups`)
-        }
+        rowHref={(r) => localize(`/projects/${r.subscription_id}?tab=backups`)}
         search={(r) => r.domain}
         searchPlaceholder={o.search}
         empty={{
@@ -147,7 +145,7 @@ export function DrillOverviewSection() {
                 icon: ArchiveIcon,
                 onSelect: () =>
                   void navigate(
-                    localize(`/subscriptions/${r.subscription_id}?tab=backups`)
+                    localize(`/projects/${r.subscription_id}?tab=backups`)
                   ),
               },
             ]}

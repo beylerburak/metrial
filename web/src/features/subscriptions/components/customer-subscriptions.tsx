@@ -72,7 +72,7 @@ function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
 
   return (
     <Link
-      to={localize(`/subscriptions/${s.id}`)}
+      to={localize(`/projects/${s.id}`)}
       className="group flex h-full flex-col gap-3 rounded-xl border border-gray-alpha-150 p-4 focus-ring transition-colors hover:border-gray-alpha-200 hover:bg-gray-alpha-50"
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -90,7 +90,7 @@ function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <SubscriptionStatusBadge subscription={s} />
-        <Badge variant="outline">{s.plan_name}</Badge>
+        {s.plan_name ? <Badge variant="outline">{s.plan_name}</Badge> : null}
       </div>
       <div className="mt-auto flex flex-col gap-1.5 text-[13px] leading-[18px] text-secondary">
         <span className="tabular-nums">

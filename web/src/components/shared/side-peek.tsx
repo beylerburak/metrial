@@ -16,7 +16,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { commonMessages, useMessages } from "@/i18n"
 
-type SidePeekFormProps = {
+type SidePeekFormProps<TResult> = {
   /** Opens the panel; omit when `open` is controlled by the caller. */
   trigger?: ReactNode
   open?: boolean
@@ -27,7 +27,9 @@ type SidePeekFormProps = {
   submitLabel: string
   isPending: boolean
   error?: string | null
-  onSubmit: (form: FormData) => Promise<unknown>
+  onSubmit: (form: FormData) => Promise<TResult>
+  /** Runs after a successful submit closed the panel. */
+  onSubmitted?: (result: TResult) => void
   onClose?: () => void
   /** Panel width: `default` 600px, `sm` 512px (create panel). */
   width?: "default" | "sm"
@@ -41,7 +43,7 @@ type SidePeekFormProps = {
  * tile + `text-lg font-medium` title, a scrollable body, and a footer on a top border with
  * Cancel (outline md) and the primary action (lg).
  */
-export function SidePeekForm({
+export function SidePeekForm<TResult>({
   trigger,
   icon: Icon,
   title,
@@ -50,13 +52,14 @@ export function SidePeekForm({
   isPending,
   error,
   onSubmit,
+  onSubmitted,
   onClose,
   children,
   width = "default",
   submitDisabled,
   open: controlledOpen,
   onOpenChange,
-}: SidePeekFormProps) {
+}: SidePeekFormProps<TResult>) {
   const [uncontrolledOpen, setOpen] = useState(false)
   const open = controlledOpen ?? uncontrolledOpen
   const common = useMessages(commonMessages)
@@ -71,12 +74,15 @@ export function SidePeekForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    let result: TResult
     try {
-      await onSubmit(new FormData(event.currentTarget))
-      handleOpenChange(false)
+      result = await onSubmit(new FormData(event.currentTarget))
     } catch {
       // The error is surfaced through the `error` prop.
+      return
     }
+    handleOpenChange(false)
+    onSubmitted?.(result)
   }
 
   return (

@@ -50,6 +50,7 @@ import { useMessages } from "@/i18n"
 
 import { SubscriptionContainerTier } from "../components/subscription-container-tier"
 import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
+import { ProjectLimits } from "../components/project-limits"
 import { SubscriptionActions } from "../components/subscription-actions"
 import { SubscriptionHealthSection } from "../components/subscription-health"
 import { SubscriptionHosting } from "../components/subscription-hosting"
@@ -211,6 +212,10 @@ export function SubscriptionDetailPage() {
                       subscriptionId={subscription.id}
                       home={home}
                       suspended={suspended}
+                    />
+                    <ProjectLimits
+                      subscription={subscription}
+                      readOnly={readOnly}
                     />
                     <SubscriptionHosting subscription={subscription} />
                     <SubscriptionContainerTier subscription={subscription} />

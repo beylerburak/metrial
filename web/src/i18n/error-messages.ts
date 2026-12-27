@@ -66,8 +66,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_redirect_code: "The redirect code must be 301, 302, 307 or 308.",
     invalid_docroot:
       "Use a relative folder like site/public for the document root.",
-    subdomain_outside:
-      "A subdomain must be under a domain of this subscription.",
+    subdomain_outside: "A subdomain must be under a domain of this project.",
     invalid_database_name:
       "Use a-z, 0-9 and _ for the database name (at most 32 characters with the prefix).",
     password_required: "Enter the database password.",
@@ -111,19 +110,18 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     already_exists: "This already exists.",
     domain_in_use: "This domain is already in use.",
     domain_of_other_subscription:
-      "This name is under a domain of another subscription.",
+      "This name is under a domain of another project.",
     domain_limit: (n) =>
       `The plan allows ${n} domain(s) including the main domain.`,
-    database_limit: (n) =>
-      `The plan allows ${n} database(s) for this subscription.`,
-    subscription_suspended: "The subscription is suspended.",
+    database_limit: (n) => `The plan allows ${n} database(s) for this project.`,
+    subscription_suspended: "The project is suspended.",
     deployment_running: "A deployment is running; wait for it to finish.",
     term_ended: "The term has ended; extend the end date first.",
     term_not_ended: "The term has not ended yet.",
     plan_in_use: (n) =>
-      `The plan is used by ${n} subscription(s); move or delete them first.`,
+      `The plan is used by ${n} project(s); move or delete them first.`,
     customer_in_use: (n) =>
-      `The customer has ${n} subscription(s); move or delete them first.`,
+      `The customer has ${n} project(s); move or delete them first.`,
     disk_full: "Not enough disk space left in the plan.",
     invalid_mail_address:
       "Use a-z, 0-9, dot, - and _ before the @ (no dot at the start or end).",
@@ -139,20 +137,19 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     autoreply_incomplete: "An auto-reply needs a subject and a text.",
     mail_kind_unsupported:
       "Mail works on main domains, additional domains and subdomains.",
-    mailbox_limit: (n) =>
-      `The plan allows ${n} mailbox(es) for this subscription.`,
+    mailbox_limit: (n) => `The plan allows ${n} mailbox(es) for this project.`,
     mail_disk_full: (n) => `The plan's disk allows ${n} MB more for mailboxes.`,
     quota_over_plan_disk: (n) =>
       `The quota cannot exceed the plan's disk (${n} MB). Use 0 for unlimited.`,
     subscription_disk_full:
-      "The subscription's disk is full, so no new mailbox can be added.",
+      "The project's disk is full, so no new mailbox can be added.",
     mail_address_taken: "A mailbox or alias with this address exists.",
     mail_not_enabled: "Mail is not enabled for this domain.",
     permission_denied: "Permission denied.",
     upload_offset_mismatch: "The upload got out of step; try again.",
     engine_disabled: "This database engine is not configured on this server.",
     directory_not_empty: "The folder is not empty.",
-    subscription_not_found: "This subscription no longer exists.",
+    subscription_not_found: "This project no longer exists.",
     customer_not_found: "This customer no longer exists.",
     plan_not_found: "This plan no longer exists.",
     domain_not_found: "This domain no longer exists.",
@@ -177,18 +174,18 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_cpu_limit: "CPU must be 0 (unlimited) to 6400 %.",
     invalid_memory_limit: "Memory must be 0 (unlimited) or 16 to 1048576 MB.",
     invalid_tasks_limit: "Processes must be 0 (unlimited) to 1000000.",
-    cron_limit: (n) => `A subscription can have at most ${n} cron jobs.`,
+    cron_limit: (n) => `A project can have at most ${n} cron jobs.`,
     not_an_app: "This domain does not run a Node.js app.",
     no_free_port: "No free app port is left on this server.",
     unauthorized: "Your session has expired. Sign in again.",
     invalid_credentials: "Wrong email or password.",
     forbidden: "You don't have access to this.",
     trusted_admin_only:
-      "Only an admin can do this on a trusted subscription: its containers may run as root.",
+      "Only an admin can do this on a trusted project: its containers may run as root.",
     plan_backup_operator_only:
       "This backup was made by a server backup plan. Only the server operator can delete it.",
     trusted_confirm_required:
-      "Confirm what stays in place before making the subscription trusted.",
+      "Confirm what stays in place before making the project trusted.",
     // Setup wizard and panel settings.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],
@@ -240,12 +237,11 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_shell_access: "Choose none, SFTP or SSH.",
     invalid_container_tier: "Choose standard or extended containers.",
     plan_trusted_tier:
-      "A plan cannot be trusted: an admin sets that per platform-owned subscription.",
+      "A plan cannot be trusted: an admin sets that per project without a customer.",
     alias_docroot: "An alias always serves the main domain's document root.",
     redirect_docroot: "A redirect has no document root.",
     redirect_url_not_allowed: "Only redirects take a redirect URL.",
-    main_domain_remove:
-      "The main domain is removed together with its subscription.",
+    main_domain_remove: "The main domain is removed together with its project.",
     www_too_long: "The www name would be too long.",
     invalid_ssh_key: "This is not a valid SSH public key.",
     invalid_build_command:
@@ -268,7 +264,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     mail_host_alias:
       "This name is a mail host alias (Tools & Settings › Mail); remove the alias first.",
     backup_busy:
-      "A backup or restore is running for this subscription; wait for it to finish.",
+      "A backup or restore is running for this project; wait for it to finish.",
     app_stopped: "The site's app is stopped; start it first.",
     processes_need_node: "Processes need the Node.js runtime on this domain.",
     monitor_metric: "Choose what to watch.",
@@ -335,7 +331,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_docroot:
       "Belge kökü için site/public gibi göreli bir klasör kullan.",
     subdomain_outside:
-      "Alt alan adı bu aboneliğin bir alan adının altında olmalı.",
+      "Alt alan adı bu projenin bir alan adının altında olmalı.",
     invalid_database_name:
       "Veritabanı adında a-z, 0-9 ve _ kullan (önekle birlikte en fazla 32 karakter).",
     password_required: "Veritabanı parolasını gir.",
@@ -380,19 +376,19 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     already_exists: "Bu zaten var.",
     domain_in_use: "Bu alan adı zaten kullanılıyor.",
     domain_of_other_subscription:
-      "Bu ad başka bir aboneliğin alan adının altında.",
+      "Bu ad başka bir projenin alan adının altında.",
     domain_limit: (n) =>
       `Paket ana alan adı dahil ${n} alan adına izin veriyor.`,
     database_limit: (n) =>
-      `Paket bu abonelik için ${n} veritabanına izin veriyor.`,
-    subscription_suspended: "Abonelik askıya alınmış.",
+      `Paket bu proje için ${n} veritabanına izin veriyor.`,
+    subscription_suspended: "Proje askıya alınmış.",
     deployment_running: "Bir dağıtım sürüyor; bitmesini bekle.",
     term_ended: "Süre doldu; önce bitiş tarihini uzat.",
     term_not_ended: "Süre henüz dolmadı.",
     plan_in_use: (n) =>
-      `Paketi ${n} abonelik kullanıyor; önce onları taşı ya da sil.`,
+      `Paketi ${n} proje kullanıyor; önce onları taşı ya da sil.`,
     customer_in_use: (n) =>
-      `Müşterinin ${n} aboneliği var; önce onları taşı ya da sil.`,
+      `Müşterinin ${n} projesi var; önce onları taşı ya da sil.`,
     disk_full: "Pakette yeterli disk alanı kalmadı.",
     invalid_mail_address:
       "@ işaretinden önce a-z, 0-9, nokta, - ve _ kullan (başta ve sonda nokta olmasın).",
@@ -408,20 +404,19 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     mail_kind_unsupported:
       "E-posta ana alan adında, ek alan adlarında ve alt alan adlarında çalışır.",
     mailbox_limit: (n) =>
-      `Paket bu abonelik için ${n} posta kutusuna izin veriyor.`,
+      `Paket bu proje için ${n} posta kutusuna izin veriyor.`,
     mail_disk_full: (n) =>
       `Paketin diskinde posta kutuları için ${n} MB daha yer var.`,
     quota_over_plan_disk: (n) =>
       `Kota paketin diskini (${n} MB) aşamaz. Sınırsız için 0 gir.`,
-    subscription_disk_full:
-      "Aboneliğin diski dolu, yeni posta kutusu eklenemez.",
+    subscription_disk_full: "Projenin diski dolu, yeni posta kutusu eklenemez.",
     mail_address_taken: "Bu adreste bir posta kutusu veya takma ad var.",
     mail_not_enabled: "Bu alan adında e-posta açık değil.",
     permission_denied: "İzin yok.",
     upload_offset_mismatch: "Yükleme senkronunu kaybetti; tekrar dene.",
     engine_disabled: "Bu veritabanı motoru bu sunucuda yapılandırılmamış.",
     directory_not_empty: "Klasör boş değil.",
-    subscription_not_found: "Bu abonelik artık yok.",
+    subscription_not_found: "Bu proje artık yok.",
     customer_not_found: "Bu müşteri artık yok.",
     plan_not_found: "Bu paket artık yok.",
     domain_not_found: "Bu alan adı artık yok.",
@@ -448,18 +443,18 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "Bellek 0 (sınırsız) ya da 16 ile 1048576 MB arasında olmalı.",
     invalid_tasks_limit:
       "İşlem sayısı 0 (sınırsız) ile 1000000 arasında olmalı.",
-    cron_limit: (n) => `Bir abonelikte en fazla ${n} cron görevi olabilir.`,
+    cron_limit: (n) => `Bir projede en fazla ${n} cron görevi olabilir.`,
     not_an_app: "Bu domain bir Node.js uygulaması çalıştırmıyor.",
     no_free_port: "Bu sunucuda boş uygulama portu kalmadı.",
     unauthorized: "Oturumun sona erdi, tekrar giriş yap.",
     invalid_credentials: "E-posta ya da parola yanlış.",
     forbidden: "Buna erişimin yok.",
     trusted_admin_only:
-      "Güvenilir abonelikte bunu yalnız yönetici yapabilir: konteynerleri root olarak çalışabilir.",
+      "Güvenilir projede bunu yalnız yönetici yapabilir: konteynerleri root olarak çalışabilir.",
     plan_backup_operator_only:
       "Bu yedeği sunucunun yedekleme planı aldı. Yalnız sunucu işletmecisi silebilir.",
     trusted_confirm_required:
-      "Aboneliği güvenilir yapmadan önce yerinde kalanları onayla.",
+      "Projeyi güvenilir yapmadan önce yerinde kalanları onayla.",
     // Kurulum sihirbazı ve panel ayarları.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],
@@ -509,12 +504,12 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     invalid_shell_access: "Yok, SFTP ya da SSH seç.",
     invalid_container_tier: "Standart ya da genişletilmiş konteyner seç.",
     plan_trusted_tier:
-      "Paket güvenilir (trusted) olamaz: bunu yönetici platforma ait aboneliklerde tek tek ayarlar.",
+      "Paket güvenilir (trusted) olamaz: bunu yönetici müşterisiz projelerde tek tek ayarlar.",
     alias_docroot: "Takma ad her zaman ana alan adının belge kökünü sunar.",
     redirect_docroot: "Yönlendirmenin belge kökü olmaz.",
     redirect_url_not_allowed:
       "Yönlendirme adresini yalnız yönlendirmeler alır.",
-    main_domain_remove: "Ana alan adı aboneliğiyle birlikte silinir.",
+    main_domain_remove: "Ana alan adı projesiyle birlikte silinir.",
     www_too_long: "www adı çok uzun olur.",
     invalid_ssh_key: "Bu geçerli bir SSH açık anahtarı değil.",
     invalid_build_command:
@@ -537,7 +532,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
     mail_host_alias:
       "Bu ad bir posta sunucusu takma adı (Araçlar ve ayarlar › Posta); önce takma adı kaldır.",
     backup_busy:
-      "Bu abonelik için bir yedekleme ya da geri yükleme sürüyor; bitmesini bekle.",
+      "Bu proje için bir yedekleme ya da geri yükleme sürüyor; bitmesini bekle.",
     app_stopped: "Sitenin uygulaması durmuş; önce başlat.",
     processes_need_node:
       "Süreçler bu alan adında Node.js çalışma ortamı ister.",

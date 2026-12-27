@@ -72,7 +72,7 @@ export function CustomerDetailPage() {
               disabled={impersonate.isPending}
               onClick={() =>
                 impersonate.mutate(customer.id, {
-                  onSuccess: () => void navigate(localize("/subscriptions")),
+                  onSuccess: () => void navigate(localize("/projects")),
                   onError: (error) =>
                     toast.error(
                       errorMessage(error, { 400: t.impersonate.failed })

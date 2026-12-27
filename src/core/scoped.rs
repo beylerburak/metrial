@@ -30,9 +30,12 @@ pub async fn subscriptions(
         .map(|_| rows.iter().map(|s| s.id).collect());
     let scope = attention::Scope::for_visible(visible, None);
     let mut counts = attention::counts_by_subscription(core, &scope).await?;
+    let ids: Vec<i64> = rows.iter().map(|s| s.id).collect();
+    let mut summaries = projects::summaries(core, &ids).await?;
     Ok(rows
         .into_iter()
         .map(|s| ProjectRow {
+            summary: summaries.remove(&s.id).unwrap_or_default(),
             attention: counts.remove(&s.id).unwrap_or_default(),
             subscription: s,
         })

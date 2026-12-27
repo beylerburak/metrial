@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 
 import type { Role } from "@/features/auth"
+import type { PanelView } from "@/features/panel-view"
 
 import type { QuickActionKey } from "./quick-actions"
 
@@ -22,7 +23,7 @@ export type NavKey =
   | "logs"
   | "activity"
 
-export type NavGroupKey = "hosting" | "server"
+export type NavGroupKey = "server"
 
 export type NavItem = {
   key: NavKey
@@ -38,9 +39,11 @@ export type NavItem = {
   external?: boolean
   /**
    * Roles that see the item; everyone when omitted. Foreign routes redirect (customers to the
-   * subscriptions list, staff to the overview).
+   * projects list, staff to the overview).
    */
   roles?: Role[]
+  /** The view that has the item; both when omitted. */
+  view?: PanelView
 }
 
 /** A run of nav items; with a `group` it gets a small title above it. */
@@ -53,7 +56,7 @@ const OPERATORS: Role[] = ["admin", "staff"]
 
 /**
  * The sidebar holds only the few places an admin goes every day (docs/ui.md, "Information
- * architecture"): everything about one site lives on its subscription, everything server-wide
+ * architecture"): everything about one site lives on its project, everything server-wide
  * behind Tools & Settings.
  */
 export const navigation: NavSection[] = [
@@ -61,11 +64,10 @@ export const navigation: NavSection[] = [
     items: [{ key: "overview", path: "/", icon: HouseIcon, roles: OPERATORS }],
   },
   {
-    group: "hosting",
     items: [
       {
         key: "subscriptions",
-        path: "/subscriptions",
+        path: "/projects",
         icon: LayoutGridIcon,
         create: "newSubscription",
       },
@@ -74,6 +76,7 @@ export const navigation: NavSection[] = [
         path: "/customers",
         icon: UserRoundIcon,
         create: "newCustomer",
+        view: "customers",
         roles: OPERATORS,
       },
       {
@@ -81,6 +84,7 @@ export const navigation: NavSection[] = [
         path: "/plans",
         icon: BookOpenIcon,
         create: "newPlan",
+        view: "customers",
         roles: OPERATORS,
       },
     ],
@@ -115,22 +119,29 @@ export const navigation: NavSection[] = [
 ]
 
 /**
- * The navigation a role gets: no foreign pages and no empty groups. An admin's action log lives
+ * The navigation a role gets in a view: no foreign pages and no empty groups. An admin's action log lives
  * under Tools & Settings; staff, who have no settings, and customers get it as a page of its own.
  * Staff get the log search the same way (an admin finds it under Tools & Settings).
  */
-export function navigationFor(role: Role | undefined): NavSection[] {
+export function navigationFor(
+  role: Role | undefined,
+  view: PanelView
+): NavSection[] {
   return navigation
     .map((section) => ({
       ...section,
       items: section.items.filter(
         (item) =>
-          !item.roles || (role !== undefined && item.roles.includes(role))
+          (!item.roles || (role !== undefined && item.roles.includes(role))) &&
+          (!item.view || item.view === view)
       ),
     }))
     .filter((section) => section.items.length > 0)
 }
 
-export function mainNavigationFor(role: Role | undefined): NavItem[] {
-  return navigationFor(role).flatMap((section) => section.items)
+export function mainNavigationFor(
+  role: Role | undefined,
+  view: PanelView
+): NavItem[] {
+  return navigationFor(role, view).flatMap((section) => section.items)
 }

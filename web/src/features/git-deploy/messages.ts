@@ -14,7 +14,7 @@ export const gitDeployMessages = defineMessages({
     deploySucceeded: "Deployment succeeded",
     deployFailed: "Deployment failed",
     deployConflict:
-      "A deployment is already running, or the subscription is suspended.",
+      "A deployment is already running, or the project is suspended.",
     repository: "Repository",
     branch: "Branch",
     subdir: "Subdirectory",
@@ -25,8 +25,7 @@ export const gitDeployMessages = defineMessages({
     watchPaths: "Also watch",
     workspaceDeps: "Workspace dependencies",
     workspaceDepsNone: "None",
-    workspaceDepsNotPackage:
-      "Not a workspace package: watch paths decide",
+    workspaceDepsNotPackage: "Not a workspace package: watch paths decide",
     lastPush: "Last push",
     pushDeployed: "Deployed",
     pushSkipped: "Skipped",
@@ -40,7 +39,7 @@ export const gitDeployMessages = defineMessages({
     deployKeyMissing: "The key is not available yet.",
     webhook: "Webhook URL",
     webhookHint:
-      "Send push events here to deploy automatically. One webhook serves every site of the subscription that uses this repository.",
+      "Send push events here to deploy automatically. One webhook serves every site of the project that uses this repository.",
     copy: "Copy",
     copied: "Copied",
     deploy: "Deploy now",
@@ -80,7 +79,7 @@ export const gitDeployMessages = defineMessages({
       connectSubmit: "Connect",
       editSubmit: "Save",
       footnote:
-        "Connecting creates a deploy key and a webhook URL (shared by the sites of this subscription that use the same repository). Add them to your Git host to deploy on every push; nothing is published until a deployment runs.",
+        "Connecting creates a deploy key and a webhook URL (shared by the sites of this project that use the same repository). Add them to your Git host to deploy on every push; nothing is published until a deployment runs.",
     },
     disconnectDialog: {
       title: "Disconnect repository",
@@ -140,7 +139,7 @@ export const gitDeployMessages = defineMessages({
     overview: {
       sites: "Sites",
       sitesDescription:
-        "Sites of this subscription that deploy from a Git repository. Connect one from a domain's menu.",
+        "Sites of this project that deploy from a Git repository. Connect one from a domain's menu.",
       columns: {
         site: "Site",
         repository: "Repository",
@@ -160,7 +159,7 @@ export const gitDeployMessages = defineMessages({
     sharedEnv: {
       title: "Shared environment",
       description:
-        "Variables every site of this subscription gets, in the build and in node apps. A variable a site sets itself wins.",
+        "Variables every site of this project gets, in the build and in node apps. A variable a site sets itself wins.",
       saved: "Shared variables saved",
       savedRestarted: (apps: string[]) =>
         `Shared variables saved. Restarted: ${apps.join(", ")}.`,
@@ -208,7 +207,7 @@ export const gitDeployMessages = defineMessages({
       staticFiles: "Static files",
       variablesTitle: "Build variables",
       variablesHint:
-        "Given to the build command, on top of the shared environment of the subscription; a variable here wins. Secret values are never shown again and are masked in deployment logs.",
+        "Given to the build command, on top of the shared environment of the project; a variable here wins. Secret values are never shown again and are masked in deployment logs.",
       addVariable: "Add variable",
       key: "Name",
       value: "Value",
@@ -247,7 +246,7 @@ export const gitDeployMessages = defineMessages({
     deployStarted: "Dağıtım başlatıldı",
     deploySucceeded: "Dağıtım tamamlandı",
     deployFailed: "Dağıtım başarısız oldu",
-    deployConflict: "Bir dağıtım zaten çalışıyor ya da abonelik askıda.",
+    deployConflict: "Bir dağıtım zaten çalışıyor ya da proje askıda.",
     repository: "Depo",
     branch: "Dal",
     subdir: "Alt klasör",
@@ -273,7 +272,7 @@ export const gitDeployMessages = defineMessages({
     deployKeyMissing: "Anahtar henüz hazır değil.",
     webhook: "Webhook adresi",
     webhookHint:
-      "Otomatik dağıtım için push olaylarını buraya gönder. Aboneliğin bu depoyu kullanan tüm siteleri tek webhook'u paylaşır.",
+      "Otomatik dağıtım için push olaylarını buraya gönder. Projenin bu depoyu kullanan tüm siteleri tek webhook'u paylaşır.",
     copy: "Kopyala",
     copied: "Kopyalandı",
     deploy: "Şimdi dağıt",
@@ -312,7 +311,7 @@ export const gitDeployMessages = defineMessages({
       connectSubmit: "Bağla",
       editSubmit: "Kaydet",
       footnote:
-        "Bağlayınca bir dağıtım anahtarı ve webhook adresi oluşur (aynı depoyu kullanan abonelik siteleri paylaşır). Git sağlayıcına ekleyerek her push'ta dağıtım yapabilirsin; bir dağıtım çalışana kadar hiçbir şey yayınlanmaz.",
+        "Bağlayınca bir dağıtım anahtarı ve webhook adresi oluşur (aynı depoyu kullanan proje siteleri paylaşır). Git sağlayıcına ekleyerek her push'ta dağıtım yapabilirsin; bir dağıtım çalışana kadar hiçbir şey yayınlanmaz.",
     },
     disconnectDialog: {
       title: "Depo bağlantısını kaldır",
@@ -372,7 +371,7 @@ export const gitDeployMessages = defineMessages({
     overview: {
       sites: "Siteler",
       sitesDescription:
-        "Bu aboneliğin Git deposundan dağıtılan siteleri. Bir alan adının menüsünden depo bağla.",
+        "Bu projenin Git deposundan dağıtılan siteleri. Bir alan adının menüsünden depo bağla.",
       columns: {
         site: "Site",
         repository: "Depo",
@@ -392,7 +391,7 @@ export const gitDeployMessages = defineMessages({
     sharedEnv: {
       title: "Ortak ortam",
       description:
-        "Bu aboneliğin tüm sitelerinin derlemede ve node uygulamalarında aldığı değişkenler. Sitenin kendi tanımladığı değişken önceliklidir.",
+        "Bu projenin tüm sitelerinin derlemede ve node uygulamalarında aldığı değişkenler. Sitenin kendi tanımladığı değişken önceliklidir.",
       saved: "Ortak değişkenler kaydedildi",
       savedRestarted: (apps: string[]) =>
         `Ortak değişkenler kaydedildi. Yeniden başlatıldı: ${apps.join(", ")}.`,
@@ -440,7 +439,7 @@ export const gitDeployMessages = defineMessages({
       staticFiles: "Statik dosyalar",
       variablesTitle: "Derleme değişkenleri",
       variablesHint:
-        "Derleme komutuna verilir; aboneliğin ortak ortamının üstüne biner, buradaki değişken önceliklidir. Gizli değerler bir daha gösterilmez ve dağıtım günlüklerinde maskelenir.",
+        "Derleme komutuna verilir; projenin ortak ortamının üstüne biner, buradaki değişken önceliklidir. Gizli değerler bir daha gösterilmez ve dağıtım günlüklerinde maskelenir.",
       addVariable: "Değişken ekle",
       key: "Ad",
       value: "Değer",

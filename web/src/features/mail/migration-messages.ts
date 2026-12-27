@@ -195,7 +195,7 @@ export const migrationMessages = defineMessages({
       empty: {
         title: "No remote domains",
         description:
-          "Add a domain that still has its mail on an old server. Import its subscription first, then move it here.",
+          "Add a domain that still has its mail on an old server. Import its project first, then move it here.",
         needSource: "Add a source mail server first.",
       },
       columns: {
@@ -211,7 +211,7 @@ export const migrationMessages = defineMessages({
       cutover: "Move here",
       rollback: "Send back",
       remove: "Remove",
-      needsSubscription: "Import the subscription first.",
+      needsSubscription: "Import the project first.",
       needsMailboxes: "Turn on mail and create mailboxes first.",
       create: {
         title: "Add remote domain",
@@ -475,7 +475,7 @@ export const migrationMessages = defineMessages({
       empty: {
         title: "Uzaktaki alan adı yok",
         description:
-          "Postası hâlâ eski sunucuda olan bir alan adı ekleyin. Önce aboneliğini içe aktarın, sonra buraya taşıyın.",
+          "Postası hâlâ eski sunucuda olan bir alan adı ekleyin. Önce projesini içe aktarın, sonra buraya taşıyın.",
         needSource: "Önce bir kaynak posta sunucusu ekleyin.",
       },
       columns: {
@@ -491,7 +491,7 @@ export const migrationMessages = defineMessages({
       cutover: "Buraya taşı",
       rollback: "Geri gönder",
       remove: "Kaldır",
-      needsSubscription: "Önce aboneliği içe aktarın.",
+      needsSubscription: "Önce projeyi içe aktarın.",
       needsMailboxes: "Önce e-postayı açın ve posta kutuları oluşturun.",
       create: {
         title: "Uzaktaki alan adı ekle",

@@ -30,7 +30,7 @@ export const buildsMessages = defineMessages({
         "The build ran out of memory. Raise the build memory of this site and deploy again.",
       reason: {
         slots: "All build slots are busy",
-        subscription: "The subscription's build limit is reached",
+        subscription: "The project's build limit is reached",
         group: "Another site of the repository warms the cache first",
         memory: "Waiting for memory",
         queue: "Behind a build that is waiting for memory",
@@ -54,9 +54,8 @@ export const buildsMessages = defineMessages({
             "Builds that may run at the same time on this server. Empty = automatic.",
         },
         build_concurrency_subscription: {
-          label: "Builds at once per subscription",
-          description:
-            "Builds one subscription may run at the same time.",
+          label: "Builds at once per project",
+          description: "Builds one project may run at the same time.",
         },
         build_memory_reserve_mb: {
           label: "Memory kept free (MB)",
@@ -118,7 +117,7 @@ export const buildsMessages = defineMessages({
         "Derleme belleği aştı. Bu sitenin derleme belleğini artırıp yeniden dağıt.",
       reason: {
         slots: "Tüm derleme yuvaları dolu",
-        subscription: "Aboneliğin derleme sınırına ulaşıldı",
+        subscription: "Projenin derleme sınırına ulaşıldı",
         group: "Deponun başka bir sitesi önce önbelleği ısıtıyor",
         memory: "Bellek bekleniyor",
         queue: "Bellek bekleyen bir derlemenin arkasında",
@@ -142,9 +141,9 @@ export const buildsMessages = defineMessages({
             "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
         },
         build_concurrency_subscription: {
-          label: "Abonelik başına aynı anda derleme",
+          label: "Proje başına aynı anda derleme",
           description:
-            "Bir aboneliğin aynı anda çalıştırabileceği derleme sayısı.",
+            "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
         },
         build_memory_reserve_mb: {
           label: "Boş tutulan bellek (MB)",

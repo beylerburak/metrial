@@ -18,6 +18,9 @@ type EntitySelectProps = {
   hint?: string
   /** Label of a first "none" option submitted as `NONE_VALUE`; keeps an empty list usable. */
   noneOption?: string
+  /** Controlled value (`""` = nothing picked), with `onValueChange`; else `defaultValue` applies. */
+  value?: string
+  onValueChange?: (value: string) => void
 }
 
 export function EntitySelect({
@@ -29,6 +32,8 @@ export function EntitySelect({
   defaultValue,
   hint,
   noneOption,
+  value,
+  onValueChange,
 }: EntitySelectProps) {
   const isEmpty = options !== undefined && options.length === 0
   const blocked = isEmpty && !noneOption
@@ -53,6 +58,8 @@ export function EntitySelect({
         required
         disabled={!options || blocked}
         defaultValue={initial}
+        value={value}
+        onValueChange={onValueChange}
         placeholder={placeholder}
         pinned={
           noneOption ? { value: NONE_VALUE, label: noneOption } : undefined

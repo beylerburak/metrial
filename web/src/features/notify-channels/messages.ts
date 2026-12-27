@@ -80,7 +80,7 @@ export const channelsMessages = defineMessages({
     empty: {
       title: "Henüz kanal yok",
       description:
-        "Süresi dolan abonelikleri, başarısız dağıtım, sertifika yenileme ve yedekleri panel dışında almak için bir e-posta adresi, webhook ya da Telegram sohbeti ekle.",
+        "Süresi dolan projeleri, başarısız dağıtım, sertifika yenileme ve yedekleri panel dışında almak için bir e-posta adresi, webhook ya da Telegram sohbeti ekle.",
     },
     search: "Ada, türe veya hedefe göre ara",
     filter: { enabled: "Etkin", disabled: "Devre dışı", failing: "Hatalı" },

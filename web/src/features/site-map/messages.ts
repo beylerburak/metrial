@@ -3,8 +3,7 @@ import { defineMessages } from "@/i18n"
 export const siteMapMessages = defineMessages({
   en: {
     title: "Site map",
-    description:
-      "How requests reach this subscription and what each part uses.",
+    description: "How requests reach this project and what each part uses.",
     stackTitle: "Map",
     expand: "Full screen",
     ariaLabel: (name: string) => `Site map of ${name}`,
@@ -75,7 +74,7 @@ export const siteMapMessages = defineMessages({
   tr: {
     title: "Site haritası",
     description:
-      "İsteklerin bu aboneliğe nasıl ulaştığı ve her parçanın neyi kullandığı.",
+      "İsteklerin bu projeye nasıl ulaştığı ve her parçanın neyi kullandığı.",
     stackTitle: "Harita",
     expand: "Tam ekran",
     ariaLabel: (name: string) => `${name} site haritası`,

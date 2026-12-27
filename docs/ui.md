@@ -287,6 +287,9 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   hover). It goes away for good, per browser, once opened or closed; the Help menu and Updates keep
   the link. No star count: the panel never contacts GitHub for it.
 - No record counts next to items.
+- **View switcher** (`view-switcher.tsx`, admins and staff): a nav row with a hairline ring under the
+  logo, `ChevronsUpDown` on its right; only its icon on the rail. The menu names each view, says in
+  one line what it shows and counts it. See Information architecture.
 - Customers get their own short list (Projects, Activity); see Information architecture.
 
 ### Header
@@ -309,7 +312,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   + "N issues" (warnings only), `text-error` when any item is critical: the icon carries the
   state, never a dot. Click opens a solid `bg-popover` popover (`w-96`, no blur) listing up to 8
   items (severity icon, kind text, muted domain; two-line rule) that link to
-  `/subscriptions/<id>?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
+  `/projects/<id>?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
   (`useAttention`).
 
 ### Keyboard shortcuts
@@ -619,7 +622,17 @@ Rules for pages:
 Everything about one site lives on its project; server-wide things live
 in Tools & Settings; the sidebar holds only the few places an admin goes every day.
 
-- **Sidebar (admin):** Overview · Hosting: Projects, Customers, Plans · Server: Tools & Settings.
+- **Two views** (`features/panel-view`), switched like a workspace at the top left. *My projects*:
+  only projects without a customer, and no customers, plans or terms anywhere. *Customers*: every
+  project (own ones too), customers and plans. A view only filters what is shown: it is kept per
+  user in the browser, never sent to the server, and both are always reachable. Whatever a view
+  leaves out is named with a way to it ("2 more projects are in the Customers view"), so nothing
+  looks lost. Without a choice the panel opens in Customers when there are customers, else in My
+  projects. `/customers` and `/plans` always show the Customers view. A project's own page depends
+  on the project, not on the view.
+- **One word:** the unit is a "project" everywhere ("proje" in Turkish). "Subscription" stays only
+  in the import, where it is the source panel's word, and in API field names.
+- **Sidebar (admin):** Overview · Projects (Customers view: also Customers, Plans) · Server: Tools & Settings.
   Customers keep their own short sidebar (their projects).
 - **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,
@@ -636,10 +649,10 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
 | Panel | Outgoing email (SMTP, test email) | `/settings/email` |
 | Panel | Notifications (channels) | `/settings/notifications` |
 | Panel | API tokens | `/settings/tokens` |
-| Hosting | Database servers (MariaDB, PostgreSQL) | `/settings/database-servers` |
-| Hosting | Mail server | `/settings/mail` |
-| Hosting | DNS providers (wildcard certificates) | `/settings/dns-providers` |
-| Hosting | Backups (destinations, plans) | `/settings/backups` |
+| Sites and mail | Database servers (MariaDB, PostgreSQL) | `/settings/database-servers` |
+| Sites and mail | Mail server | `/settings/mail` |
+| Sites and mail | DNS providers (wildcard certificates) | `/settings/dns-providers` |
+| Sites and mail | Backups (destinations, plans) | `/settings/backups` |
 | Security | Security check (score, fixes, two-factor) | `/settings/security` |
 | Security | Firewall | `/settings/firewall` |
 | Security | Brute-force protection (settings, active bans) | `/settings/ip-bans` |
