@@ -53,7 +53,7 @@ macro_rules! state {
         "SELECT s.domain, s.sys_user, s.status, s.php_enabled,
                 p.php_version AS plan_version, sp.version, sp.settings
          FROM subscriptions s
-         JOIN plans p ON p.id = s.plan_id
+         JOIN effective_limits p ON p.subscription_id = s.id
          LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
          WHERE s.id = $1"
     };
@@ -269,6 +269,7 @@ pub async fn update(core: &Core, actor: &Actor, change: PhpChange) -> CoreResult
 async fn apply(core: &Core, log: &mut Entry, change: PhpChange) -> CoreResult<PhpView> {
     let id = change.subscription_id;
     let mut tx = core.db.begin().await?;
+    super::subscriptions::lock_row(&mut tx, id).await?;
     let state = sqlx::query_as::<_, State>(concat!(state!(), " FOR UPDATE OF s"))
         .bind(id)
         .fetch_optional(&mut *tx)

@@ -33,6 +33,25 @@ Rules that follow from this:
    the customer can read but not change ([observability.md](observability.md#where-the-files-are),
    [privilege-separation.md](privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)).
 
+## Projects and limits
+
+One record (`subscriptions`) is a site space: a Linux user with its home, domains, databases, mail
+and backups. Two things about it are optional:
+
+| | The platform owner's own project | A customer's subscription |
+|---|---|---|
+| Customer | none | required |
+| Plan | optional | required (core and the database refuse it without one) |
+| Limits | its own | the plan's, single ones overridden per subscription |
+
+A limit is resolved in one place, the database view `effective_limits`: the subscription's own value
+(`subscription_limits`), else its plan's, else unlimited (`0`). Code that enforces or shows a limit
+reads that view, never `plans`. Own limits: disk, CPU, memory, tasks. Without a plan SSH is on, the
+container tier is `standard` and the PHP version is fixed when the project is created.
+
+Lock the row first (`subscriptions::lock_row`), then read the view in the next statement: a single
+query that does both would keep the limits from before a change it waited for.
+
 ## Shell access options
 
 | Option | What it gives | Cost |

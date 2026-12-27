@@ -195,6 +195,7 @@ pub fn router() -> Router<AppState> {
         .route("/subscriptions/{id}/suspend", post(subscriptions::suspend))
         .route("/subscriptions/{id}/resume", post(subscriptions::resume))
         .route("/subscriptions/{id}/tags", put(subscriptions::set_tags))
+        .route("/subscriptions/{id}/limits", put(subscriptions::set_limits))
         .route(
             "/subscriptions/{id}/container-tier",
             get(subscriptions::trusted_leftovers).put(subscriptions::set_container_tier),

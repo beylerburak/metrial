@@ -489,7 +489,7 @@ pub(crate) async fn subscription_used_bytes(core: &Core, subscription_id: i64) -
 pub async fn overview(core: &Core, subscription_id: i64) -> CoreResult<MailOverview> {
     let (status, max_mailboxes, disk_mb): (String, i32, i32) = sqlx::query_as(
         "SELECT s.status, p.max_mailboxes, p.disk_mb FROM subscriptions s
-         JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",
+         JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id = $1",
     )
     .bind(subscription_id)
     .fetch_optional(&core.db)
@@ -533,12 +533,20 @@ struct Target {
 }
 
 async fn lock_target(conn: &mut PgConnection, domain_id: i64) -> CoreResult<Target> {
+    // Lock first, read the limits after it (see `subscriptions::lock_row`).
+    sqlx::query(
+        "SELECT s.id FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
+         WHERE d.id = $1 FOR UPDATE OF s",
+    )
+    .bind(domain_id)
+    .execute(&mut *conn)
+    .await?;
     let t = sqlx::query_as::<_, Target>(
         "SELECT d.id AS domain_id, d.name, d.kind, s.id AS subscription_id, p.max_mailboxes,
                 p.disk_mb, EXISTS (SELECT 1 FROM mail_domains md WHERE md.domain_id = d.id)
                 AS has_mail
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
-         JOIN plans p ON p.id = s.plan_id
+         JOIN effective_limits p ON p.subscription_id = s.id
          WHERE d.id = $1 FOR UPDATE OF s",
     )
     .bind(domain_id)
@@ -610,7 +618,7 @@ async fn load_state(core: &Core, conn: &mut PgConnection) -> CoreResult<MailStat
                 m.autoreply_enabled, m.autoreply_subject, m.autoreply_body, m.autoreply_until,
                 m.forward_to, m.forward_keep_copy, m.client_layout, m.legacy_hashes
          FROM mailboxes m JOIN domains d ON d.id = m.domain_id
-         JOIN subscriptions s ON s.id = d.subscription_id JOIN plans p ON p.id = s.plan_id
+         JOIN subscriptions s ON s.id = d.subscription_id JOIN effective_limits p ON p.subscription_id = s.id
          ORDER BY m.local_part",
     )
     .fetch_all(&mut *conn)

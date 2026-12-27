@@ -153,10 +153,11 @@ async fn apply(
     confirm: bool,
 ) -> CoreResult<bool> {
     let mut tx = core.db.begin().await?;
+    subscriptions::lock_row(&mut tx, id).await?;
     let (domain, customer, own, plan): (String, Option<i64>, Option<String>, String) =
         sqlx::query_as(
             "SELECT s.domain, s.customer_id, s.container_tier, p.container_tier
-             FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+             FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
              WHERE s.id = $1 FOR UPDATE OF s",
         )
         .bind(id)

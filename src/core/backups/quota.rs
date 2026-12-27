@@ -48,7 +48,7 @@ impl Quota {
 pub async fn quota(core: &Core, subscription_id: i64) -> CoreResult<Quota> {
     let (max_count, max_mb): (i32, i32) = sqlx::query_as(
         "SELECT p.backup_max_count, p.backup_max_mb FROM subscriptions s
-         JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",
+         JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id = $1",
     )
     .bind(subscription_id)
     .fetch_optional(&core.db)

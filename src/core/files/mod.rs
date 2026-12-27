@@ -76,7 +76,7 @@ impl Site {
 pub(crate) async fn site(core: &Core, id: i64) -> CoreResult<Site> {
     sqlx::query_as::<_, Site>(
         "SELECT s.id, s.domain, s.sys_user, p.disk_mb
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id = $1",
     )
     .bind(id)
     .fetch_optional(&core.db)

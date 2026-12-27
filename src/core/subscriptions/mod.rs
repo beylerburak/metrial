@@ -1,10 +1,11 @@
-//! Subscriptions: a domain on a plan, owned by one Linux user (`m<id>`). A subscription belongs
-//! to a customer, or to nobody: then it is the platform owner's own (like Plesk's admin-owned
-//! subscriptions) and no customer actor ever reaches it.
+//! Subscriptions: a site space owned by one Linux user (`m<id>`). It belongs to a customer (then
+//! it is on a plan), or to nobody: then it is the platform owner's own project, needs no plan,
+//! and no customer actor ever reaches it.
 
 mod expiry;
 pub mod health;
 mod lifecycle;
+pub mod limits;
 mod tags;
 pub mod term;
 mod update;
@@ -17,6 +18,7 @@ pub use update::{SubscriptionChanges, update};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 
 use super::{
     Actor, Core, CoreError, CoreResult,
@@ -33,8 +35,9 @@ pub struct Subscription {
     /// `None`: the platform owner's own subscription.
     pub customer_id: Option<i64>,
     pub customer_name: Option<String>,
-    pub plan_id: i64,
-    pub plan_name: String,
+    /// `None`: a project without a plan (only the platform owner's own).
+    pub plan_id: Option<i64>,
+    pub plan_name: Option<String>,
     pub domain: String,
     pub sys_user: String,
     pub php_enabled: bool,
@@ -67,7 +70,9 @@ pub struct NewSubscription {
     /// `None`: the platform owner's own subscription.
     #[serde(default)]
     pub customer_id: Option<i64>,
-    pub plan_id: i64,
+    /// Needed for a customer's; without it the limits are the subscription's own.
+    #[serde(default)]
+    pub plan_id: Option<i64>,
     pub domain: String,
     /// Default: on.
     pub php_enabled: Option<bool>,
@@ -79,6 +84,7 @@ pub struct NewSubscription {
     pub ends_at: Option<NaiveDate>,
 }
 
+/// The limits that apply: the subscription's own, else the plan's, else unlimited (`0`).
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct PlanLimits {
     pub disk_mb: i32,
@@ -86,6 +92,9 @@ pub struct PlanLimits {
     pub max_domains: i32,
     pub max_databases: i32,
     pub max_mailboxes: i32,
+    pub cpu_percent: i32,
+    pub memory_mb: i32,
+    pub tasks_max: i32,
     pub php_version: String,
 }
 
@@ -95,6 +104,8 @@ pub struct SubscriptionDetail {
     #[serde(flatten)]
     pub subscription: Subscription,
     pub plan: PlanLimits,
+    /// Which of them the subscription sets itself.
+    pub own_limits: limits::OwnLimits,
     /// PHP version the site runs: the subscription's own choice, else the plan's.
     pub php_version: String,
     /// Document root as configured (`<vhosts root>/<domain>/httpdocs`).
@@ -103,13 +114,13 @@ pub struct SubscriptionDetail {
 
 macro_rules! select {
     () => {
-        "SELECT s.id, s.customer_id, c.name AS customer_name, s.plan_id, p.name AS plan_name,
+        "SELECT s.id, s.customer_id, c.name AS customer_name, s.plan_id, p.plan_name,
                 s.domain, s.sys_user, s.php_enabled, s.status, s.created_at,
                 s.starts_at, s.ends_at, s.suspend_reason, s.tags, s.container_tier,
                 COALESCE(s.container_tier, p.container_tier) AS container_tier_effective
          FROM subscriptions s
          LEFT JOIN customers c ON c.id = s.customer_id
-         JOIN plans p ON p.id = s.plan_id"
+         JOIN effective_limits p ON p.subscription_id = s.id"
     };
 }
 
@@ -141,6 +152,17 @@ pub async fn find(core: &Core, id: i64) -> CoreResult<Subscription> {
         .ok_or_else(|| CoreError::not_found("subscription"))
 }
 
+/// Locks the subscription's row for the rest of the transaction and returns its domain. Take the
+/// lock first and read `effective_limits` in a later statement: a query that locks and reads the
+/// view at once would keep limits from before a change it waited for.
+pub(crate) async fn lock_row(conn: &mut PgConnection, id: i64) -> CoreResult<String> {
+    sqlx::query_scalar("SELECT domain FROM subscriptions WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| CoreError::not_found("subscription"))
+}
+
 /// The id of the subscription named by `key`: an id or a domain.
 pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
     if let Some(id) = as_id(key) {
@@ -157,12 +179,14 @@ pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
 pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
     let subscription = find(core, id).await?;
     let plan = sqlx::query_as::<_, PlanLimits>(
-        "SELECT disk_mb, traffic_mb, max_domains, max_databases, max_mailboxes, php_version
-         FROM plans WHERE id = $1",
+        "SELECT disk_mb, traffic_mb, max_domains, max_databases, max_mailboxes,
+                cpu_percent, memory_mb, tasks_max, php_version
+         FROM effective_limits WHERE subscription_id = $1",
     )
-    .bind(subscription.plan_id)
+    .bind(id)
     .fetch_one(&core.db)
     .await?;
+    let own_limits = limits::own(&mut *core.db.acquire().await?, id).await?;
     let own: Option<String> =
         sqlx::query_scalar("SELECT version FROM subscription_php WHERE subscription_id = $1")
             .bind(id)
@@ -180,6 +204,7 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<SubscriptionDetail> {
     Ok(SubscriptionDetail {
         subscription,
         plan,
+        own_limits,
         php_version,
         docroot,
     })
@@ -220,7 +245,9 @@ async fn create_with_reservation(
         Some(c) => log.detail("customer_id", c),
         None => log.detail("owner", "platform"),
     }
-    log.detail("plan_id", input.plan_id);
+    if let Some(plan) = input.plan_id {
+        log.detail("plan_id", plan);
+    }
     log.detail("php_enabled", input.php_enabled.unwrap_or(true));
     if let Some(end) = input.ends_at {
         log.detail("ends_at", end);
@@ -267,6 +294,9 @@ async fn open(
     if term::is_expired(s.ends_at, today()) {
         return Err(CoreError::invalid("the end date is in the past"));
     }
+    if s.customer_id.is_some() && s.plan_id.is_none() {
+        return Err(CoreError::invalid("a customer's subscription needs a plan"));
+    }
     let mut tx = core.db.begin().await?;
     if let Some(c) = s.customer_id {
         super::customers::lock_existing(&mut tx, c).await?;
@@ -286,15 +316,21 @@ async fn open(
     .bind(s.ends_at)
     .fetch_one(&mut *tx)
     .await?;
+    if s.plan_id.is_none() {
+        // Fixed now, so a PHP version installed later does not move the site.
+        let version = super::plans::newest_php(core)?;
+        limits::set_base_php(&mut tx, id, &version).await?;
+    }
     let row = sqlx::query_as::<_, Subscription>(concat!(select!(), " WHERE s.id = $1"))
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
     super::domains::insert_main(&mut tx, id, &domain, www).await?;
-    let php_version: String = sqlx::query_scalar("SELECT php_version FROM plans WHERE id = $1")
-        .bind(s.plan_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let php_version: String =
+        sqlx::query_scalar("SELECT php_version FROM effective_limits WHERE subscription_id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
 
     let site = SiteSpec {
         domain,

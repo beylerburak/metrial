@@ -10,6 +10,18 @@ who run a server.
 
 ## [Unreleased]
 
+### Added
+
+- Your own sites no longer need a plan: leave `--plan` out of `metrial subscription create`. They
+  start without limits.
+- Disk, CPU, memory and process limits can be set for a single subscription, over its plan
+  (`metrial subscription limits`, the API and MCP). Existing subscriptions keep their limits.
+
+### Changed
+
+- `plan_id` and `plan_name` of a subscription are `null` in the API when it has no plan. Sending
+  `"plan_id": null` when updating one takes it off its plan (refused for a customer's).
+
 ## [0.1.2] - 2026-12-27
 
 ### Security

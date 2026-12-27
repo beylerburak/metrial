@@ -13,6 +13,10 @@ and [architecture.md](architecture.md).
   core (`plans::has_room`), shown as "Unlimited"/"Sınırsız" in the UI and `unlimited` in the CLI.
   There is no "none allowed" value: mail stays off unless enabled per domain, shell access is
   the plan's `shell_access`.
+- Own limits: `subscription limits <sub> [--disk] [--cpu] [--memory] [--tasks]`,
+  `PUT /api/subscriptions/:id/limits`, MCP `subscription_limits` (admins and staff) override single
+  limits of the plan; `0` = unlimited, `default`/`null` = the plan's again. A platform-owned
+  subscription needs no plan at all ([hosting-model.md](hosting-model.md#projects-and-limits)).
 - Subscription term (`starts_at`, `ends_at`), renew/extend, change plan and customer; an
   expiry job (startup + every 5 minutes) suspends expired subscriptions.
 - A subscription's customer is optional: without one it belongs to the platform operator

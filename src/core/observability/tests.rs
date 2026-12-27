@@ -67,7 +67,7 @@ async fn real_nginx_incremental_stats_and_scope() {
         &Actor::Cli,
         subscriptions::NewSubscription {
             customer_id: Some(customer.id),
-            plan_id: plan.id,
+            plan_id: Some(plan.id),
             domain: domain.clone(),
             php_enabled: Some(false),
             starts_at: None,

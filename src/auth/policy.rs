@@ -165,6 +165,7 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/subscriptions/{id}/resume", Subscription),
     ("PUT", "/subscriptions/{id}/tags", Subscription),
     ("PUT", "/subscriptions/{id}/container-tier", Subscription),
+    ("PUT", "/subscriptions/{id}/limits", Subscription),
     // Mail on/off per domain. Removing mail and DKIM keys stay admin only.
     ("POST", "/domains/{id}/mail/disable", Domain),
     // Builds of every site and the PHP versions list.
@@ -610,6 +611,7 @@ pub(crate) mod tests {
             (Method::POST, "/subscriptions/{id}/resume"),
             (Method::PUT, "/subscriptions/{id}/tags"),
             (Method::PUT, "/subscriptions/{id}/container-tier"),
+            (Method::PUT, "/subscriptions/{id}/limits"),
             (Method::POST, "/domains/{id}/mail/enable"),
             (Method::POST, "/domains/{id}/mail/disable"),
             (Method::GET, "/server/overview"),
@@ -706,6 +708,7 @@ pub(crate) mod tests {
             "POST /subscriptions",
             "PATCH /subscriptions/{id}",
             "PUT /subscriptions/{id}/container-tier",
+            "PUT /subscriptions/{id}/limits",
             "POST /subscriptions/{id}/resume",
             "POST /subscriptions/{id}/suspend",
             "POST /subscriptions/{id}/backups/drill",

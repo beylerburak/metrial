@@ -248,6 +248,14 @@ fn resolve_php_version(installed: &[String], requested: &str) -> String {
         .unwrap_or_else(|| FALLBACK_PHP.to_string())
 }
 
+/// The PHP version of a project opened without a plan: the newest installed one.
+pub(crate) fn newest_php(core: &Core) -> CoreResult<String> {
+    let version = resolve_php_version(&installed_versions(&core.hosting), "");
+    valid_php_version(&version)
+        .then_some(version)
+        .ok_or_else(|| CoreError::invalid("no usable PHP version on this server"))
+}
+
 /// On a server with known PHP versions, a plan may only use an installed one. Without a list
 /// (development) any valid version is accepted.
 fn check_php_installed(installed: &[String], version: &str) -> CoreResult<()> {

@@ -100,6 +100,19 @@ pub async fn set_tags(
     ))
 }
 
+/// `PUT /subscriptions/:id/limits`: any of `disk_mb`, `cpu_percent`, `memory_mb`, `tasks_max`
+/// (`0` = unlimited, `null` = the plan's).
+pub async fn set_limits(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(changes): Json<subscriptions::limits::LimitChanges>,
+) -> ApiResult<Json<SubscriptionDetail>> {
+    Ok(Json(
+        subscriptions::limits::set_limits(&core, &actor, id, changes).await?,
+    ))
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContainerTier {

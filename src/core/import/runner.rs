@@ -459,10 +459,10 @@ async fn step_customer(ctx: &mut Ctx<'_>) -> StepResult {
 async fn step_plan(ctx: &mut Ctx<'_>) -> StepResult {
     if let Some(s) = ctx.subscription_id {
         let sub = subscriptions::find(ctx.core, s).await?;
-        ctx.plan_id = Some(sub.plan_id);
+        ctx.plan_id = sub.plan_id;
         ctx.log(format!(
             "continuing the earlier import: plan {}",
-            sub.plan_name
+            sub.plan_name.as_deref().unwrap_or("none")
         ))
         .await;
         return Ok(());
@@ -519,7 +519,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
         ctx.actor,
         subscriptions::NewSubscription {
             customer_id,
-            plan_id,
+            plan_id: Some(plan_id),
             domain: ctx.plan.key.clone(),
             php_enabled: Some(ctx.plan.php_version.is_some()),
             starts_at: None,

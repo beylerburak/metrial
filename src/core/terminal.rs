@@ -61,7 +61,7 @@ impl Terminal {
     }
 }
 pub async fn allowed(core: &Core, id: i64) -> CoreResult<()> {
-    let allowed: bool = sqlx::query_scalar("SELECT s.status = 'active' AND p.shell_access = 'ssh' FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.id=$1").bind(id).fetch_optional(&core.db).await?.unwrap_or(false);
+    let allowed: bool = sqlx::query_scalar("SELECT s.status = 'active' AND p.shell_access = 'ssh' FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id=$1").bind(id).fetch_optional(&core.db).await?.unwrap_or(false);
     if !allowed {
         return Err(CoreError::conflict("SSH shell access is disabled"));
     }

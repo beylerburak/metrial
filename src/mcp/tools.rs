@@ -242,13 +242,13 @@ fn core_tools() -> Vec<Tool> {
         Tool::new("subscription_create", Write, "Open a subscription: creates the system user, site folders, nginx vhost and (optionally) PHP-FPM pool.")
             .param("domain", string("Main domain, e.g. example.com."))
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email. Omit (or null) for the platform owner's own subscription." }))
-            .param("plan", key("Plan id or name."))
+            .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (subscription_limits)."))
             .optional("php_enabled", boolean("Enable PHP (default true)."))
             .optional("starts_at", date("First day of the term (default today)."))
             .optional("ends_at", date("Last day of the term (default: no end).")),
         Tool::new("subscription_update", Write, "Change a subscription's plan, owner (a customer, or null for the platform owner) or term (renew/extend). Only given fields change. Extending an expired subscription serves it again; an end date in the past expires it at once.")
             .param("subscription", subscription())
-            .optional("plan", key("Plan id or name."))
+            .optional("plan", json!({ "type": ["integer", "string", "null"], "description": "Plan id or name; null takes it off its plan (only without a customer)." }))
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email to move it to; null moves it to the platform owner (no customer)." }))
             .optional("starts_at", date("First day of the term."))
             .optional("ends_at", json!({ "type": ["string", "null"], "format": "date", "description": "Last day of the term (YYYY-MM-DD); null removes the end." })),
@@ -256,6 +256,12 @@ fn core_tools() -> Vec<Tool> {
             .param("subscription", subscription())
             .param("tier", string("standard, extended, trusted or plan."))
             .optional("confirm", boolean("Needed for trusted: without it the refusal lists what stays in place (keys, jobs, repositories, apps).")),
+        Tool::new("subscription_limits", Write, "Set a subscription's own limits, overriding its plan (without a plan an unset limit is unlimited). Only given fields change; 0 = unlimited, null follows the plan again. The limits that apply are in subscription_show (plan, own_limits).")
+            .param("subscription", subscription())
+            .optional("disk_mb", own_limit("Disk in MB."))
+            .optional("cpu_percent", own_limit("CPU in percent of one core."))
+            .optional("memory_mb", own_limit("Memory in MB."))
+            .optional("tasks_max", own_limit("Most processes and threads.")),
         Tool::new("subscription_check_expiry", Write, "Run the expiry job now (the server also runs it every 5 minutes): suspends active subscriptions whose term ended and notifies about those ending within 7 days."),
         Tool::new("subscription_suspend", Write, "Suspend a subscription: the site answers 503 and PHP stops; files stay. Reversible with subscription_resume.")
             .param("subscription", subscription()),
@@ -310,6 +316,25 @@ impl Key {
 #[serde(deny_unknown_fields)]
 struct SubArgs {
     subscription: Key,
+}
+
+/// An own limit: a number, or `null` for the plan's.
+fn own_limit(description: &str) -> Value {
+    json!({ "type": ["integer", "null"], "minimum": 0, "description": description })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SubLimitsArgs {
+    subscription: Key,
+    #[serde(default, deserialize_with = "some")]
+    disk_mb: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "some")]
+    cpu_percent: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "some")]
+    memory_mb: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "some")]
+    tasks_max: Option<Option<i32>>,
 }
 
 #[derive(Deserialize)]
@@ -421,7 +446,8 @@ struct CreateSubArgs {
     domain: String,
     #[serde(default)]
     customer: Option<Key>,
-    plan: Key,
+    #[serde(default)]
+    plan: Option<Key>,
     php_enabled: Option<bool>,
     starts_at: Option<chrono::NaiveDate>,
     ends_at: Option<chrono::NaiveDate>,
@@ -431,7 +457,9 @@ struct CreateSubArgs {
 #[serde(deny_unknown_fields)]
 struct UpdateSubArgs {
     subscription: Key,
-    plan: Option<Key>,
+    /// `null` takes it off its plan.
+    #[serde(default, deserialize_with = "some")]
+    plan: Option<Option<Key>>,
     /// `null` moves it to the platform owner.
     #[serde(default, deserialize_with = "some")]
     customer: Option<Option<Key>>,
@@ -636,7 +664,10 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                     Some(k) => Some(customers::find(core, &k.text()).await?.id),
                     None => None,
                 },
-                plan_id: plans::find(core, &a.plan.text()).await?.id,
+                plan_id: match &a.plan {
+                    Some(k) => Some(plans::find(core, &k.text()).await?.id),
+                    None => None,
+                },
                 domain: a.domain,
                 php_enabled: a.php_enabled,
                 starts_at: a.starts_at,
@@ -649,7 +680,8 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             let id = sub(core, &a.subscription).await?;
             let changes = SubscriptionChanges {
                 plan_id: match &a.plan {
-                    Some(k) => Some(plans::find(core, &k.text()).await?.id),
+                    Some(Some(k)) => Some(Some(plans::find(core, &k.text()).await?.id)),
+                    Some(None) => Some(None),
                     None => None,
                 },
                 customer_id: match &a.customer {
@@ -661,6 +693,17 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                 ends_at: a.ends_at,
             };
             out(subscriptions::update(core, actor, id, changes).await?)
+        }
+        "subscription_limits" => {
+            let a: SubLimitsArgs = parse(args)?;
+            let id = sub(core, &a.subscription).await?;
+            let changes = subscriptions::limits::LimitChanges {
+                disk_mb: a.disk_mb,
+                cpu_percent: a.cpu_percent,
+                memory_mb: a.memory_mb,
+                tasks_max: a.tasks_max,
+            };
+            out(subscriptions::limits::set_limits(core, actor, id, changes).await?)
         }
         "subscription_check_expiry" => {
             parse::<NoArgs>(args)?;

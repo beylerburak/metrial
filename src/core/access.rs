@@ -48,7 +48,7 @@ pub const TRUSTED_ADMIN_ONLY: &str =
 macro_rules! trusted_sql {
     ($subscription:literal) => {
         concat!(
-            "SELECT EXISTS (SELECT 1 FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+            "SELECT EXISTS (SELECT 1 FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
              WHERE COALESCE(s.container_tier, p.container_tier) = 'trusted' AND s.id = ",
             $subscription,
             ")"
@@ -242,7 +242,7 @@ pub async fn hidden_subscriptions(core: &Core, actor: &Actor) -> CoreResult<Hash
         return Ok(HashSet::new());
     }
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT s.id FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+        "SELECT s.id FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE COALESCE(s.container_tier, p.container_tier) = 'trusted'",
     )
     .fetch_all(&core.db)

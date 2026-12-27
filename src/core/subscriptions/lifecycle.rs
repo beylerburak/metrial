@@ -41,11 +41,12 @@ impl Target {
 
 /// Loads and locks the subscription row for the rest of the transaction.
 async fn lock(tx: &mut Transaction<'_, Postgres>, id: i64) -> CoreResult<Target> {
+    super::lock_row(tx, id).await?;
     sqlx::query_as::<_, Target>(
         "SELECT s.domain, s.sys_user, s.php_enabled, s.status,
                 COALESCE(sp.version, p.php_version) AS php_version, sp.settings AS php_settings,
                 s.ends_at
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )

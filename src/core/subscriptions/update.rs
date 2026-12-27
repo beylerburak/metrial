@@ -15,7 +15,10 @@ use crate::hosting::SiteSpec;
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SubscriptionChanges {
-    pub plan_id: Option<i64>,
+    /// `null` takes it off its plan (only without a customer); its PHP version stays, limits it
+    /// does not set itself become unlimited.
+    #[serde(default, deserialize_with = "some")]
+    pub plan_id: Option<Option<i64>>,
     /// `null` moves the subscription to the platform owner (no customer).
     #[serde(default, deserialize_with = "some")]
     pub customer_id: Option<Option<i64>>,
@@ -38,11 +41,11 @@ struct Current {
     php_enabled: bool,
     status: String,
     suspend_reason: Option<String>,
-    plan_id: i64,
+    plan_id: Option<i64>,
     customer_id: Option<i64>,
     starts_at: NaiveDate,
     ends_at: Option<NaiveDate>,
-    /// The plan's version.
+    /// The plan's version (without a plan: the subscription's base version).
     php_version: String,
     /// A version chosen for this subscription (overrides the plan's).
     php_override: Option<String>,
@@ -85,11 +88,12 @@ async fn apply(
         return Err(CoreError::invalid("nothing to change"));
     }
     let mut tx = core.db.begin().await?;
+    super::lock_row(&mut tx, id).await?;
     let cur = sqlx::query_as::<_, Current>(
         "SELECT s.domain, s.sys_user, s.php_enabled, s.status, s.suspend_reason, s.plan_id,
                 s.customer_id, s.starts_at, s.ends_at, p.php_version,
                 sp.version AS php_override, sp.settings AS php_settings, s.container_tier
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )
@@ -105,14 +109,19 @@ async fn apply(
     let plan_id = c.plan_id.unwrap_or(cur.plan_id);
     let customer_id = c.customer_id.unwrap_or(cur.customer_id);
 
-    let php_version = if plan_id == cur.plan_id {
-        cur.php_version.clone()
-    } else {
-        sqlx::query_scalar::<_, String>("SELECT php_version FROM plans WHERE id = $1")
-            .bind(plan_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| CoreError::not_found("plan"))?
+    if customer_id.is_some() && plan_id.is_none() {
+        return Err(CoreError::invalid("a customer's subscription needs a plan"));
+    }
+    // The new plan's PHP version and container tier; no plan: the version stays, tier standard.
+    let (php_version, plan_tier) = match plan_id {
+        Some(plan) if plan_id != cur.plan_id => sqlx::query_as::<_, (String, String)>(
+            "SELECT php_version, container_tier FROM plans WHERE id = $1",
+        )
+        .bind(plan)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| CoreError::not_found("plan"))?,
+        _ => (cur.php_version.clone(), "standard".to_string()),
     };
     if customer_id != cur.customer_id
         && let Some(c) = customer_id
@@ -126,15 +135,11 @@ async fn apply(
     }
     if plan_id != cur.plan_id && cur.container_tier.is_none() {
         // The new plan's tier becomes the ceiling: nothing running may need more.
-        let tier: String = sqlx::query_scalar("SELECT container_tier FROM plans WHERE id = $1")
-            .bind(plan_id)
-            .fetch_one(&mut *tx)
-            .await?;
         crate::core::tiers::refuse_below(
             core,
             &mut tx,
             id,
-            crate::hosting::container::tier::Tier::parse(&tier).unwrap_or_default(),
+            crate::hosting::container::tier::Tier::parse(&plan_tier).unwrap_or_default(),
         )
         .await?;
     }
@@ -142,8 +147,8 @@ async fn apply(
     for (key, from, to) in [
         (
             "plan_id",
-            Some(cur.plan_id.to_string()),
-            Some(plan_id.to_string()),
+            cur.plan_id.map(|p| p.to_string()),
+            plan_id.map(|p| p.to_string()),
         ),
         (
             "customer_id",
@@ -206,6 +211,9 @@ async fn apply(
         .await?;
     }
 
+    if plan_id.is_none() && cur.plan_id.is_some() {
+        super::limits::set_base_php(&mut tx, id, &cur.php_version).await?;
+    }
     sqlx::query(
         "UPDATE subscriptions
          SET plan_id = $2, customer_id = $3, starts_at = $4, ends_at = $5,
@@ -252,7 +260,9 @@ mod tests {
     #[test]
     fn changes_tell_absent_from_null() {
         let c: SubscriptionChanges = serde_json::from_str(r#"{"plan_id": 2}"#).unwrap();
-        assert_eq!(c.plan_id, Some(2));
+        assert_eq!(c.plan_id, Some(Some(2)));
+        let c: SubscriptionChanges = serde_json::from_str(r#"{"plan_id": null}"#).unwrap();
+        assert_eq!(c.plan_id, Some(None), "null takes it off the plan");
         assert_eq!(c.ends_at, None, "absent keeps the end date");
         let c: SubscriptionChanges = serde_json::from_str(r#"{"ends_at": null}"#).unwrap();
         assert_eq!(c.ends_at, Some(None), "null clears it");

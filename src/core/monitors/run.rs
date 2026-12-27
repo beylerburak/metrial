@@ -100,7 +100,7 @@ pub(super) async fn evaluate_at(core: &Core, now: DateTime<Utc>) -> CoreResult<S
                 p.cpu_percent, p.memory_mb, p.disk_mb, s.disk_used_bytes, s.disk_checked_at
          FROM monitors m
          JOIN subscriptions s ON s.id = m.subscription_id
-         JOIN plans p ON p.id = s.plan_id
+         JOIN effective_limits p ON p.subscription_id = s.id
          WHERE m.enabled AND s.status = 'active' ORDER BY m.id",
     )
     .fetch_all(&mut *tx)

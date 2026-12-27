@@ -1,5 +1,5 @@
-//! The subscription's systemd slice (`metrial-<user>.slice`): the plan's CPU, memory and task
-//! limits for everything the panel runs as the subscription user (cron jobs, app services).
+//! The subscription's systemd slice (`metrial-<user>.slice`): its CPU, memory and task
+//! limits (its own, else its plan's) for everything the panel runs as the subscription user (cron jobs, app services).
 
 use sqlx::PgConnection;
 
@@ -61,12 +61,13 @@ macro_rules! owners {
         "SELECT s.id, s.domain, s.sys_user, s.status, p.cpu_percent, p.memory_mb, p.tasks_max,
                 s.shared_env, s.customer_id,
                 COALESCE(s.container_tier, p.container_tier) AS container_tier
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id"
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id"
     };
 }
 
 /// Loads the subscription and locks its row for the rest of the transaction.
 pub(crate) async fn lock(conn: &mut PgConnection, subscription_id: i64) -> CoreResult<Owner> {
+    super::subscriptions::lock_row(conn, subscription_id).await?;
     sqlx::query_as::<_, Owner>(concat!(owners!(), " WHERE s.id = $1 FOR UPDATE OF s"))
         .bind(subscription_id)
         .fetch_optional(conn)
@@ -90,7 +91,7 @@ pub(crate) async fn refresh_plan_in(
     conn: &mut PgConnection,
     plan_id: i64,
 ) -> CoreResult<()> {
-    let owners = sqlx::query_as::<_, Owner>(concat!(owners!(), " WHERE p.id = $1"))
+    let owners = sqlx::query_as::<_, Owner>(concat!(owners!(), " WHERE p.plan_id = $1"))
         .bind(plan_id)
         .fetch_all(conn)
         .await?;

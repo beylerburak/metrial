@@ -191,6 +191,11 @@ pub(super) async fn panel(
         },
     )
     .await?;
+    // Own limits (absent in backups made before migration 0062).
+    if source["own_limits"].is_object() {
+        let own: subscriptions::limits::OwnLimits = decode(source["own_limits"].clone())?;
+        subscriptions::limits::set_limits(core, actor, site.id, own.into()).await?;
+    }
     let p = array(m, "php")?.first();
     php::update(
         core,

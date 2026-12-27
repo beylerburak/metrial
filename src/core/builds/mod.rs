@@ -94,7 +94,7 @@ async fn site_row(core: &Core, domain_id: i64) -> CoreResult<SiteRow> {
     sqlx::query_as::<_, SiteRow>(
         "SELECT d.name, p.memory_mb AS plan_memory_mb, b.memory_mb, b.peak_mb
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
-         JOIN plans p ON p.id = s.plan_id
+         JOIN effective_limits p ON p.subscription_id = s.id
          LEFT JOIN site_builds b ON b.domain_id = d.id
          WHERE d.id = $1",
     )

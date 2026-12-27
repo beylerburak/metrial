@@ -194,7 +194,7 @@ pub async fn tick(core: &Core, force: bool) -> CoreResult<()> {
          FROM build_jobs j
          LEFT JOIN git_sources s ON j.group_key = 'git:' || s.id
          JOIN subscriptions s2 ON s2.id = j.subscription_id
-         JOIN plans p ON p.id = s2.plan_id
+         JOIN effective_limits p ON p.subscription_id = s2.id
          ORDER BY j.id",
     )
     .fetch_all(&mut *tx)

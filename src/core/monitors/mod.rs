@@ -132,7 +132,7 @@ async fn row(core: &Core, id: i64) -> CoreResult<Monitor> {
 async fn plan_of(core: &Core, subscription_id: i64) -> CoreResult<PlanLimits> {
     let (cpu_percent, memory_mb, disk_mb): (i32, i32, i32) = sqlx::query_as(
         "SELECT p.cpu_percent, p.memory_mb, p.disk_mb
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id = $1",
     )
     .bind(subscription_id)
     .fetch_optional(&core.db)

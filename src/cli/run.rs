@@ -8,7 +8,10 @@ use super::output::{Table, fields, json, opt, opt_time, time};
 use super::parse::Op;
 use crate::core::{
     Actor, Core, CoreError, CoreResult, actions, customers, notifications, plans,
-    subscriptions::{self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges},
+    subscriptions::{
+        self, NewSubscription, RemoveSubscription, Subscription, SubscriptionChanges,
+        SubscriptionDetail,
+    },
 };
 
 /// Prints `value` as JSON or through `human`.
@@ -148,7 +151,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                     ("domain", s.domain.clone()),
                     ("status", s.status.clone()),
                     ("customer", owner(s)),
-                    ("plan", format!("{} (#{})", s.plan_name, s.plan_id)),
+                    ("plan", plan_label(s)),
                     (
                         "container tier",
                         match &s.container_tier {
@@ -185,7 +188,10 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                     Some(key) => Some(customers::find(core, &key).await?.id),
                     None => None,
                 },
-                plan_id: plans::find(core, &plan).await?.id,
+                plan_id: match plan {
+                    Some(key) => Some(plans::find(core, &key).await?.id),
+                    None => None,
+                },
                 domain,
                 php_enabled: Some(php_enabled),
                 starts_at,
@@ -204,7 +210,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             let id = subscriptions::resolve(core, &subscription).await?;
             let changes = SubscriptionChanges {
                 plan_id: match plan {
-                    Some(key) => Some(plans::find(core, &key).await?.id),
+                    Some(key) => Some(plan_or_none(core, &key).await?),
                     None => None,
                 },
                 customer_id: match customer {
@@ -217,6 +223,18 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             };
             let s = subscriptions::update(core, actor, id, changes).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
+        }
+        Op::SubscriptionLimits {
+            subscription,
+            changes,
+        } => {
+            let id = subscriptions::resolve(core, &subscription).await?;
+            let detail = if changes.is_empty() {
+                subscriptions::get(core, id).await?
+            } else {
+                subscriptions::limits::set_limits(core, actor, id, changes).await?
+            };
+            show(as_json, &detail, limits_table);
         }
         Op::SubscriptionCheckExpiry => {
             let report = subscriptions::check_expiry(core, actor).await?;
@@ -493,7 +511,7 @@ fn subscription_rows_table(rows: &[subscriptions::SubscriptionRow]) -> String {
             s.domain.clone(),
             status(s),
             s.customer_name.clone().unwrap_or_else(|| PLATFORM.into()),
-            s.plan_name.clone(),
+            s.plan_name.clone().unwrap_or_else(|| "-".into()),
             s.sys_user.clone(),
             if s.php_enabled { "on" } else { "off" }.into(),
             ends(s),
@@ -580,11 +598,51 @@ fn subscription_table(subs: &[Subscription]) -> String {
             s.domain.clone(),
             status(s),
             s.customer_name.clone().unwrap_or_else(|| PLATFORM.into()),
-            s.plan_name.clone(),
+            s.plan_name.clone().unwrap_or_else(|| "-".into()),
             s.sys_user.clone(),
             if s.php_enabled { "on" } else { "off" }.into(),
             ends(s),
         ]);
+    }
+    t.render()
+}
+
+/// `--plan none`: no plan. A plan that is really called "none" still wins.
+async fn plan_or_none(core: &Core, key: &str) -> CoreResult<Option<i64>> {
+    match plans::find(core, key).await {
+        Err(CoreError::NotFound(_)) if key == "none" => Ok(None),
+        found => Ok(Some(found?.id)),
+    }
+}
+
+fn plan_label(s: &Subscription) -> String {
+    match (&s.plan_name, s.plan_id) {
+        (Some(name), Some(id)) => format!("{name} (#{id})"),
+        _ => "none (own limits)".into(),
+    }
+}
+
+/// The limits that apply and where each comes from.
+fn limits_table(d: &SubscriptionDetail) -> String {
+    let source = |own: Option<i32>| match (own, &d.subscription.plan_name) {
+        (Some(_), _) => "own".to_string(),
+        (None, Some(plan)) => format!("plan {plan}"),
+        (None, None) => "default".to_string(),
+    };
+    let (p, own) = (&d.plan, &d.own_limits);
+    let mut t = Table::new(&["LIMIT", "VALUE", "FROM"]);
+    for (name, value, unit, own) in [
+        ("disk", p.disk_mb, " MB", own.disk_mb),
+        ("cpu", p.cpu_percent, "%", own.cpu_percent),
+        ("memory", p.memory_mb, " MB", own.memory_mb),
+        ("tasks", p.tasks_max, "", own.tasks_max),
+    ] {
+        let shown = if value == 0 {
+            "unlimited".to_string()
+        } else {
+            format!("{value}{unit}")
+        };
+        t.row(vec![name.into(), shown, source(own)]);
     }
     t.render()
 }

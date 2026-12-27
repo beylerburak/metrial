@@ -144,9 +144,10 @@ pub(crate) struct Owner {
 }
 
 pub(crate) async fn lock_owner(conn: &mut PgConnection, id: i64) -> CoreResult<Owner> {
+    super::subscriptions::lock_row(conn, id).await?;
     sqlx::query_as::<_, Owner>(
         "SELECT s.id, s.domain, s.sys_user, s.status, s.php_enabled, p.max_domains
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )
     .bind(id)

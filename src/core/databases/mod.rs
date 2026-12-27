@@ -232,8 +232,9 @@ async fn open(core: &Core, log: &mut Entry, input: NewDatabase) -> CoreResult<Da
     let suffix = input.name.trim().to_lowercase();
     let mut tx = core.db.begin().await?;
     // The row lock serialises creates of one subscription, so the limit cannot be overrun.
+    super::subscriptions::lock_row(&mut tx, input.subscription_id).await?;
     let (sys_user, max): (String, i32) = sqlx::query_as(
-        "SELECT s.sys_user, p.max_databases FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+        "SELECT s.sys_user, p.max_databases FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )
     .bind(input.subscription_id)

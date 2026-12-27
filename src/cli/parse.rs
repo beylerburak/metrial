@@ -10,6 +10,7 @@ use super::mail::{self, MailOp};
 use super::php::{self, PhpOp};
 use super::server::{self, ServerOp};
 use super::site::{self, SiteAction};
+use crate::core::subscriptions::limits::LimitChanges;
 use chrono::NaiveDate;
 
 use crate::core::{
@@ -75,10 +76,12 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial subscription health <id|domain>       status, certificate, backup, uptime, disk, PHP, attention
        metrial subscription show <id|domain>
        metrial subscription map <id|domain>             how the site is wired: domains, apps, databases
-       metrial subscription create <domain> --plan <id|name> [--customer <id|email>] [--no-php]
+       metrial subscription limits <id|domain> [--disk <MB>] [--cpu <percent>] [--memory <MB>]
+                           [--tasks <n>]        own limits; 0 = unlimited, default = the plan's
+       metrial subscription create <domain> [--plan <id|name>] [--customer <id|email>] [--no-php]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
                                    without --customer it is the platform owner's own
-       metrial subscription update <id|domain> [--plan <id|name>] [--customer <id|email|none>]
+       metrial subscription update <id|domain> [--plan <id|name|none>] [--customer <id|email|none>]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]
                                    --customer none moves it to the platform owner
        metrial subscription check-expiry              suspend expired, warn expiring now
@@ -476,7 +479,8 @@ pub enum Op {
         domain: String,
         /// `None`: the platform owner's own.
         customer: Option<String>,
-        plan: String,
+        /// `None`: no plan (only without a customer).
+        plan: Option<String>,
         php_enabled: bool,
         starts_at: Option<NaiveDate>,
         ends_at: Option<NaiveDate>,
@@ -489,6 +493,11 @@ pub enum Op {
         starts_at: Option<NaiveDate>,
         /// `Some(None)` removes the end date.
         ends_at: Option<Option<NaiveDate>>,
+    },
+    /// Without changes: shows the limits.
+    SubscriptionLimits {
+        subscription: String,
+        changes: LimitChanges,
     },
     SubscriptionCheckExpiry,
     SubscriptionSuspend(String),
@@ -708,7 +717,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("subscription", "create") => Op::SubscriptionCreate {
             domain: a.required("domain")?,
             customer: a.value("customer")?,
-            plan: a.required_value("plan")?,
+            plan: a.value("plan")?,
             php_enabled: !a.switch("no-php")?,
             starts_at: date(a, "starts")?,
             ends_at: date(a, "ends")?,
@@ -741,6 +750,15 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             }
             op
         }
+        ("subscription", "limits") => Op::SubscriptionLimits {
+            subscription: a.required("subscription")?,
+            changes: LimitChanges {
+                disk_mb: own_limit(a, "disk")?,
+                cpu_percent: own_limit(a, "cpu")?,
+                memory_mb: own_limit(a, "memory")?,
+                tasks_max: own_limit(a, "tasks")?,
+            },
+        },
         ("subscription", "check-expiry") => Op::SubscriptionCheckExpiry,
         ("subscription", "suspend") => Op::SubscriptionSuspend(a.required("subscription")?),
         ("subscription", "resume") => Op::SubscriptionResume(a.required("subscription")?),
@@ -854,6 +872,20 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
     })
 }
 
+/// `--<name> <number>` sets an own limit, `default` drops it.
+fn own_limit(a: &mut Args, name: &str) -> Result<Option<Option<i32>>, String> {
+    match a.value(name)?.as_deref() {
+        None => Ok(None),
+        Some("default") => Ok(Some(None)),
+        Some(v) => v
+            .parse::<i32>()
+            .ok()
+            .filter(|n| *n >= 0)
+            .map(|n| Some(Some(n)))
+            .ok_or_else(|| format!("--{name}: a number (0 = unlimited) or default")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -960,7 +992,7 @@ mod tests {
             Op::SubscriptionCreate {
                 domain: "a.test".into(),
                 customer: Some("x@y.z".into()),
-                plan: "Basic".into(),
+                plan: Some("Basic".into()),
                 php_enabled: false,
                 starts_at: None,
                 ends_at: None,
@@ -972,7 +1004,23 @@ mod tests {
             panic!()
         };
         assert_eq!(customer, None, "no --customer: the platform owner's own");
-        assert!(parse_line("subscription create a.test --customer 1").is_err());
+        let (Op::SubscriptionCreate { plan, .. }, _) = op("subscription create a.test") else {
+            panic!()
+        };
+        assert_eq!(
+            plan, None,
+            "no --plan: own limits (core refuses it for a customer)"
+        );
+        let (Op::SubscriptionLimits { changes, .. }, _) =
+            op("subscription limits a.test --memory 512 --disk default --cpu 0")
+        else {
+            panic!()
+        };
+        assert_eq!(changes.memory_mb, Some(Some(512)));
+        assert_eq!(changes.disk_mb, Some(None), "default drops the own value");
+        assert_eq!(changes.cpu_percent, Some(Some(0)));
+        assert_eq!(changes.tasks_max, None);
+        assert!(parse_line("subscription limits a.test --memory lots").is_err());
         let (Op::SubscriptionUpdate { customer, .. }, _) =
             op("subscription update a.test --customer none")
         else {

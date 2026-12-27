@@ -32,10 +32,11 @@ pub enum Change {
 
 pub async fn info(core: &Core, id: i64) -> CoreResult<Info> {
     let s = super::subscriptions::find(core, id).await?;
-    let access: String = sqlx::query_scalar("SELECT shell_access FROM plans WHERE id = $1")
-        .bind(s.plan_id)
-        .fetch_one(&core.db)
-        .await?;
+    let access: String =
+        sqlx::query_scalar("SELECT shell_access FROM effective_limits WHERE subscription_id = $1")
+            .bind(id)
+            .fetch_one(&core.db)
+            .await?;
     let keys = sqlx::query_as(
         "SELECT id, public_key FROM subscription_ssh_keys WHERE subscription_id = $1 ORDER BY id",
     )
@@ -100,7 +101,7 @@ pub async fn change(core: &Core, actor: &Actor, id: i64, change: Change) -> Core
         if !actor.is_operator() {
             // Customers manage keys and the password only while their plan allows shell access.
             let plan: Option<String> = sqlx::query_scalar(
-                "SELECT p.shell_access FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = $1",
+                "SELECT p.shell_access FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id WHERE s.id = $1",
             )
             .bind(id)
             .fetch_optional(&core.db)
@@ -148,7 +149,7 @@ async fn apply(core: &Core, id: i64, change: Change) -> CoreResult<Info> {
 pub(crate) async fn sync(core: &Core, conn: &mut PgConnection, id: i64) -> CoreResult<()> {
     let o = slice::lock(conn, id).await?;
     let access: String = sqlx::query_scalar(
-        "SELECT p.shell_access FROM plans p JOIN subscriptions s ON s.plan_id=p.id WHERE s.id=$1",
+        "SELECT p.shell_access FROM effective_limits p WHERE p.subscription_id = $1",
     )
     .bind(id)
     .fetch_one(&mut *conn)

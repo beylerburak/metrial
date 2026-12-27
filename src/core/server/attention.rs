@@ -682,7 +682,7 @@ type StaleRow = (i64, String, DateTime<Utc>, Option<DateTime<Utc>>);
 async fn disk(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<DiskRow> = sqlx::query_as(
         "SELECT s.id, s.domain, s.disk_used_bytes, p.disk_mb, s.disk_checked_at
-         FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.status = 'active' AND p.disk_mb > 0 AND s.disk_used_bytes IS NOT NULL
            AND ($1::bigint[] IS NULL OR s.id = ANY($1))
          ORDER BY s.id",

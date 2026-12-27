@@ -322,7 +322,7 @@ macro_rules! site {
                      THEN 'standard'
                      ELSE COALESCE(s.container_tier, p.container_tier) END AS container_tier
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
-         JOIN plans p ON p.id = s.plan_id"
+         JOIN effective_limits p ON p.subscription_id = s.id"
     };
 }
 
