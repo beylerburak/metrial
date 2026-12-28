@@ -1,6 +1,6 @@
 [package]
 name = "metrial"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Lightweight web hosting control panel: one binary with a web UI, CLI and MCP server"
 license = "AGPL-3.0-only"

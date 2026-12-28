@@ -10,6 +10,19 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+### Changed
+
+- Commands that take a domain also take a project's name, for its main domain: `metrial git connect
+  "Lamp Shop"`, `metrial app set "Lamp Shop"`, and the same in MCP. Only `domain remove` still needs
+  the domain itself.
+
+### Fixed
+
+- The button of a section, like Add Domain, stays at the right of a long description instead of
+  dropping below it. On phones it still goes below.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

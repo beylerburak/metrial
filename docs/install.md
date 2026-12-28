@@ -51,7 +51,7 @@ end-to-end suite runs on x86_64; aarch64 is built but has not been through it.
 To verify and install by hand:
 
 ```sh
-version=0.2.0   # the release you want
+version=0.2.1   # the release you want
 arch=x86_64     # or aarch64
 url=https://github.com/beylerburak/metrial/releases/download/v$version
 curl -fsSLO "$url/metrial-$version-$arch-linux.tar.gz"
@@ -91,9 +91,9 @@ and the secrets and settings in `/etc/metrial/metrial.env` are kept. Repeat `--n
 upgrading, pass the installed version with `--version`:
 
 ```sh
-metrial --version   # the installed version, e.g. 0.2.0
+metrial --version   # the installed version, e.g. 0.2.1
 curl -fsSL https://metrial.dev/install |
-  sudo bash -s -- --version 0.2.0 --hostname panel.example.com --mail
+  sudo bash -s -- --version 0.2.1 --hostname panel.example.com --mail
 ```
 
 With a source checkout or an extracted release archive, run `scripts/install.sh` with the same
