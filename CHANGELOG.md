@@ -12,6 +12,7 @@ who run a server.
 
 ### Added
 
+- See the server’s Tailscale connection, network and addresses in domain access and server settings.
 - Include or exclude a project from server backup plans on its **Backups** tab. Existing backups and content settings stay.
 - Choose **Admin only** when creating a project so it is hidden from staff as soon as it exists.
 

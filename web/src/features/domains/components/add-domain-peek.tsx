@@ -1,3 +1,4 @@
+import { TailscaleStatus } from "./tailscale-status"
 import { GlobeIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { useSearchParams } from "react-router"
@@ -190,6 +191,7 @@ export function AddDomainPeek({
           </div>
           <Switch id="domain-private" name="tailnet_only" />
         </Field>
+        <TailscaleStatus />
       </FormSection>
       {first ? null : (
         <FormSection

@@ -447,6 +447,7 @@ pub fn router() -> Router<AppState> {
             put(tokens::set_enabled_own).delete(tokens::revoke_own),
         )
         .route("/team", get(users::team).post(users::team_create))
+        .route("/server/tailscale", get(server::tailscale))
         .route("/server/status", get(server::status))
         .route("/server/overview", get(server::overview))
         .route("/attention", get(server::attention))

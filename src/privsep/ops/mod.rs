@@ -33,6 +33,7 @@ pub mod meta;
 pub mod panel;
 pub mod site;
 pub mod stacks;
+pub mod tailscale;
 pub mod tls;
 pub mod units;
 pub mod update;

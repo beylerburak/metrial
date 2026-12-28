@@ -14,6 +14,7 @@ use crate::core::{
 #[derive(Debug, PartialEq)]
 pub enum ServerOp {
     Status,
+    Tailscale,
     Overview,
     /// `metrial attention`: what needs looking at across the server.
     Attention,
@@ -22,6 +23,7 @@ pub enum ServerOp {
 
 pub fn parse(verb: &str, _a: &mut Args) -> Result<ServerOp, String> {
     match verb {
+        "tailscale" => Ok(ServerOp::Tailscale),
         "status" => Ok(ServerOp::Status),
         "overview" => Ok(ServerOp::Overview),
         _ => Err(format!("unknown command 'server {verb}'")),
@@ -38,6 +40,26 @@ pub fn parse_search(term: String, a: &mut Args) -> Result<ServerOp, String> {
 
 pub async fn run(core: &Core, op: ServerOp, as_json: bool) -> CoreResult<()> {
     match op {
+        ServerOp::Tailscale => show(
+            as_json,
+            &server::tailscale_status(core, &crate::core::Actor::Cli).await?,
+            |status| {
+                fields(&[
+                    ("Tailscale", status.state.summary().into()),
+                    ("tailnet", status.tailnet.clone().unwrap_or_default()),
+                    ("server", status.server.clone().unwrap_or_default()),
+                    (
+                        "addresses",
+                        status
+                            .addresses
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ),
+                ])
+            },
+        ),
         ServerOp::Status => show(as_json, &server::status(core).await?, status_text),
         ServerOp::Overview => show(
             as_json,

@@ -1,6 +1,7 @@
 import { Page } from "@/components/shared/page"
 import { QueryBoundary } from "@/components/shared/query-boundary"
 import { SettingsRows } from "@/components/shared/settings-rows"
+import { TailscaleStatus } from "@/features/domains"
 import { useMessages } from "@/i18n"
 
 import {
@@ -43,6 +44,7 @@ export function GeneralSettingsPage() {
               })}
             </SettingsRows>
             <PublicAddressRows settings={settings} />
+            <TailscaleStatus />
           </>
         )}
       </QueryBoundary>

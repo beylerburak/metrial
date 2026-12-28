@@ -15,6 +15,17 @@ public again asks for confirmation.
 | MCP | `domain_private` (`confirm: true` to publish), `tailnet_only` in `domain_add` |
 | Action log | `domain.private` |
 
+## Tailscale connection
+
+Administrators can see the connection state, tailnet name, server name and addresses in domain
+**Access**, **Add Domain** and **Settings › General › Network**. Devices allowed to reach the
+server in this network can open private domains. Manage access to the server in Tailscale's
+access controls. If Tailscale is missing or signed out, install it or run `tailscale up` and sign in.
+
+The status is also available as `metrial server tailscale [--json]`, `GET /api/server/tailscale`
+and MCP `server_tailscale`. The root helper reads a bounded `tailscale status --json` result and
+returns only the connection state and this server's identity. Address detection for nginx is independent.
+
 ## Setting one up
 
 1. Install Tailscale on the server (`tailscale up`). Without a Tailscale address a domain cannot be

@@ -1,3 +1,4 @@
+import { TailscaleStatus } from "./tailscale-status"
 import {
   CloudIcon,
   CircleAlertIcon,
@@ -416,6 +417,7 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
             disabled={privacy.isPending}
             onChange={(v) => (v ? privacy.mutate(true) : setPublishOpen(true))}
           />
+          <TailscaleStatus />
         </FormSection>
       )}
 

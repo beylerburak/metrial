@@ -382,6 +382,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial service list                          nginx, php-fpm, databases, mail, ssh
        metrial service start|stop|restart|reload <service>   fixed allowlist; simulated in dev mode
        metrial service test <service>                nginx -t / php-fpm -t
+       metrial server tailscale                      Tailscale connection and server identity
        metrial server status                         host, load, memory, disks, services
        metrial server overview                       counts and what needs attention
        metrial attention                             what needs looking at across the server

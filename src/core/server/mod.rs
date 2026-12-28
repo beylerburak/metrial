@@ -2,6 +2,19 @@
 //! and search across subscriptions, customers and domains. All reads: no actor, no log entry.
 
 pub mod attention;
+
+pub async fn tailscale_status(
+    core: &super::Core,
+    actor: &super::Actor,
+) -> super::CoreResult<crate::privsep::ops::tailscale::Status> {
+    super::access::require_admin(actor)?;
+    let host = core.host();
+    tokio::task::spawn_blocking(move || host.tailscale_status())
+        .await
+        .map_err(|_| super::CoreError::Internal("Tailscale status check failed".into()))?
+        .map_err(|_| super::CoreError::Internal("Tailscale helper unavailable".into()))
+}
+
 mod overview;
 mod search;
 pub mod upgrade;

@@ -15,6 +15,7 @@ pub enum Req {
     /// The server's interface addresses (`getifaddrs` needs netlink, which the web process
     /// does not have).
     Addresses,
+    TailscaleStatus,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,6 +33,7 @@ pub fn handle(_ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             uid: unsafe { libc::geteuid() },
             pid: std::process::id(),
         }),
+        Req::TailscaleStatus => Done::value(&super::tailscale::read()),
         Req::Addresses => Done::value(&crate::hosting::net::interface_addresses()),
     }
 }
@@ -39,6 +41,10 @@ pub fn handle(_ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
 impl Host {
     pub fn ping(&self) -> Result<Pong, Fault> {
         self.call(super::Request::Meta(Req::Ping))
+    }
+
+    pub fn tailscale_status(&self) -> Result<super::tailscale::Status, Fault> {
+        self.call(super::Request::Meta(Req::TailscaleStatus))
     }
 
     pub fn addresses(&self) -> Result<Vec<crate::hosting::net::InterfaceAddress>, Fault> {

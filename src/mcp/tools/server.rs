@@ -12,6 +12,7 @@ use crate::core::{
 pub(super) fn tools() -> Vec<Tool> {
     use Kind::*;
     vec![
+        Tool::new("server_tailscale", Read, "Show the Tailscale connection, network name and this server’s name and addresses (admin only)."),
         Tool::new("server_status", Read, "Server health: hostname, OS, uptime, load, CPUs, memory, disks per mount (percent = df's Use%), state and version of nginx/PHP-FPM/MariaDB/PostgreSQL (unknown outside system mode), panel version and memory."),
         Tool::new("system_version", Read, "Metrial version, build commit and UTC build date."),
         Tool::new("server_overview", Read, "Dashboard overview: project/customer/plan/domain/database/certificate counts and what needs attention (expiring or expired terms, certificates expiring within 14 days or failing renewal, failed deployments, failed provisioning)."),
@@ -38,6 +39,13 @@ pub(super) async fn dispatch(
 ) -> Option<CoreResult<Value>> {
     let result = match name {
         "system_version" => parse::<super::NoArgs>(args).and_then(|_| out(server::version())),
+        "server_tailscale" => {
+            async {
+                parse::<super::NoArgs>(args)?;
+                out(server::tailscale_status(core, actor).await?)
+            }
+            .await
+        }
         "server_status" => {
             async {
                 parse::<super::NoArgs>(args)?;
