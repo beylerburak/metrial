@@ -13,7 +13,7 @@ import {
   StatusBar,
 } from "@/components/shared/get-started"
 import { Button } from "@/components/ui/button"
-import { usePanelView } from "@/features/panel-view"
+import { usePanelView, useRecordListPath } from "@/features/panel-view"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { useServerStatus } from "../hooks/use-dashboard"
@@ -35,6 +35,7 @@ export function GetStartedView({
   const t = useMessages(dashboardMessages)
   const h = t.home
   const localize = useLocalizedPath()
+  const listPath = useRecordListPath()
   const { view, setView } = usePanelView()
   const own = view === "own"
   const status = useServerStatus().data
@@ -99,7 +100,7 @@ export function GetStartedView({
               variant={own || (hasPlan && hasCustomer) ? "default" : "outline"}
               asChild
             >
-              <Link to={localize("/projects?new=1")}>
+              <Link to={localize(`${listPath}?new=1`)}>
                 <LayoutGridIcon strokeWidth={1.5} />
                 {h.subscription.action}
               </Link>

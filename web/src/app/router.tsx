@@ -28,6 +28,7 @@ import { CloudflarePage } from "@/features/cloudflare"
 import { ImportPage, RunPage } from "@/features/import"
 import { NotificationChannelsPage } from "@/features/notify-channels"
 import { MailServerPage } from "@/features/mail"
+import { RECORD_PATHS } from "@/features/panel-view"
 import { PlansPage } from "@/features/plans"
 import { ServicesPage } from "@/features/services"
 import {
@@ -37,6 +38,7 @@ import {
 } from "@/features/settings"
 import {
   SubscriptionDetailPage,
+  ProjectSummaryPage,
   SubscriptionsPage,
 } from "@/features/subscriptions"
 import { SetupPage } from "@/features/setup"
@@ -45,18 +47,19 @@ import { TokensPage } from "@/features/tokens"
 import { UpdatesPage } from "@/features/updates"
 import { DesignSystemPage } from "@/features/design-system"
 import { WorkspaceLayout, type PageHandle } from "@/features/workspace"
-import { ActivityRoute, OldProjectRoute, Redirect } from "./redirects"
+import { ActivityRoute, OwnRoute, RecordRoute, Redirect } from "./redirects"
 import {
   LOCALES,
   LocaleProvider,
   localePrefix,
   localizePath,
   type Locale,
+  type RecordTerm,
 } from "@/i18n"
 
-function appRoutes(locale: Locale): RouteObject[] {
-  const page = (navKey: PageHandle["navKey"]): PageHandle => ({ navKey })
+const page = (navKey: PageHandle["navKey"]): PageHandle => ({ navKey })
 
+function appRoutes(locale: Locale): RouteObject[] {
   return [
     {
       element: <RequireGuest />,
@@ -256,25 +259,20 @@ function appRoutes(locale: Locale): RouteObject[] {
             },
             {
               path: "projects",
+              element: (
+                <OwnRoute>
+                  <ProjectSummaryPage />
+                </OwnRoute>
+              ),
+              handle: page("projects"),
+            },
+            {
+              path: "subscriptions",
               element: <SubscriptionsPage />,
               handle: page("subscriptions"),
             },
-            {
-              path: "projects/:id",
-              element: <SubscriptionDetailPage />,
-              handle: page("subscriptions"),
-            },
-            {
-              path: "projects/:id/files",
-              element: <SubscriptionFilesPage />,
-              handle: page("subscriptions"),
-            },
-            {
-              path: "projects/:id/files/edit",
-              element: <FileEditorPage />,
-              handle: page("subscriptions"),
-            },
-            { path: "subscriptions/*", element: <OldProjectRoute /> },
+            ...recordRoutes("project", "projects"),
+            ...recordRoutes("subscription", "subscriptions"),
             {
               path: "activity",
               element: <ActivityRoute />,
@@ -286,6 +284,22 @@ function appRoutes(locale: Locale): RouteObject[] {
     },
     { path: "*", element: <Navigate to={localizePath("/", locale)} replace /> },
   ]
+}
+
+/** The pages of one record, the same under `/projects` and `/subscriptions`. */
+function recordRoutes(
+  term: RecordTerm,
+  navKey: PageHandle["navKey"]
+): RouteObject[] {
+  return [
+    { path: "", element: <SubscriptionDetailPage /> },
+    { path: "/files", element: <SubscriptionFilesPage /> },
+    { path: "/files/edit", element: <FileEditorPage /> },
+  ].map(({ path, element }) => ({
+    path: `${RECORD_PATHS[term].slice(1)}/:id${path}`,
+    element: <RecordRoute term={term}>{element}</RecordRoute>,
+    handle: page(navKey),
+  }))
 }
 
 /** Default locale at `/`, every other locale under `/<locale>`. */

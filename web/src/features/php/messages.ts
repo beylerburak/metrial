@@ -1,6 +1,6 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const phpMessages = defineMessages({
+export const phpMessages = defineRecordMessages((w) => ({
   en: {
     tab: "PHP",
     title: "PHP Settings",
@@ -11,8 +11,7 @@ export const phpMessages = defineMessages({
     saved: "PHP settings saved",
     offNote:
       "PHP is off: .php files are refused. Settings below are kept for when it is turned on.",
-    suspendedNote:
-      "The project is suspended; changes take effect when it is resumed.",
+    suspendedNote: `The ${w.project} is suspended; changes take effect when it is resumed.`,
     version: "PHP Version",
     versionHint: (plan: string) => `Plan default: ${plan}`,
     memoryLimit: "Memory Limit",
@@ -53,8 +52,7 @@ export const phpMessages = defineMessages({
     saved: "PHP ayarları kaydedildi",
     offNote:
       "PHP kapalı: .php dosyaları reddedilir. Aşağıdaki ayarlar açıldığında kullanılmak üzere saklanır.",
-    suspendedNote:
-      "Proje askıda; değişiklikler yeniden etkinleştirildiğinde uygulanır.",
+    suspendedNote: `${w.Proje} askıda; değişiklikler yeniden etkinleştirildiğinde uygulanır.`,
     version: "PHP Sürümü",
     versionHint: (plan: string) => `Paket varsayılanı: ${plan}`,
     memoryLimit: "Bellek Sınırı",
@@ -85,4 +83,4 @@ export const phpMessages = defineMessages({
     save: "Değişiklikleri Kaydet",
     reset: "Sıfırla",
   },
-})
+}))

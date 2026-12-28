@@ -21,11 +21,13 @@ import {
   useLocale,
   useLocalizedPath,
   useMessages,
+  type RecordTerm,
 } from "@/i18n"
 
 import { useIsAdmin, useIsOperator, useRole } from "@/features/auth"
 import { usePanelView } from "@/features/panel-view"
 import { usePlans } from "@/features/plans"
+import { useRecordPath, useTermOf } from "@/features/subscriptions"
 import { mainNavigationFor } from "../config/navigation"
 import { quickActions } from "../config/quick-actions"
 import { settingsPages } from "../config/settings-pages"
@@ -66,20 +68,26 @@ const KIND_ICONS = {
   domain: GlobeIcon,
 } as const
 
-function hitPath(hit: Pick<SearchHit, "kind" | "id" | "subscription_id">) {
+function hitPath(
+  hit: Pick<SearchHit, "kind" | "id" | "subscription_id">,
+  recordPath: (id: number) => string
+) {
   switch (hit.kind) {
     case "customer":
       return `/customers/${hit.id}`
     case "domain":
-      return `/projects/${hit.subscription_id}?tab=domains`
+      return hit.subscription_id === null
+        ? "/"
+        : `${recordPath(hit.subscription_id)}?tab=domains`
     default:
-      return `/projects/${hit.id}`
+      return recordPath(hit.id)
   }
 }
 
 /** List pages whose search box placeholder names what they hold. */
 const PLACEHOLDER_PAGES = {
-  "/projects": "subscriptions",
+  "/projects": "projects",
+  "/subscriptions": "subscriptions",
   "/customers": "customers",
   "/plans": "plans",
 } as const
@@ -132,6 +140,8 @@ function CommandMenuBody({
   const isAdmin = useIsAdmin()
   const isOperator = useIsOperator()
   const { view } = usePanelView()
+  const recordPath = useRecordPath()
+  const termOf = useTermOf()
   const results = useSearch(term)
   const plans = usePlans({ enabled: isOperator })
   const recentItems = useRecentItems()
@@ -183,16 +193,16 @@ function CommandMenuBody({
         (hit) => (isOperator || hit.kind !== "customer") && !isRecent(hit)
       )
     : []
-  const hitEntries = (kind: SearchHit["kind"]): Entry[] =>
+  const hitEntries = (kind: SearchHit["kind"], term?: RecordTerm): Entry[] =>
     hits
-      .filter((hit) => hit.kind === kind)
+      .filter((hit) => hit.kind === kind && (!term || termOf(hit.id) === term))
       .map((hit) => ({
         value: `${hit.kind}:${hit.id}`,
         icon: KIND_ICONS[kind],
         title: hit.label,
         subtitle: hit.detail,
         hint: search.open,
-        onSelect: () => go(hitPath(hit)),
+        onSelect: () => go(hitPath(hit, recordPath)),
       }))
 
   const planEntries: Entry[] = query
@@ -215,7 +225,8 @@ function CommandMenuBody({
       title: item.label,
       subtitle: item.detail,
       hint: search.open,
-      onSelect: () => go(hitPath({ ...item, subscription_id: null })),
+      onSelect: () =>
+        go(hitPath({ ...item, subscription_id: null }, recordPath)),
     }
   }
 
@@ -273,9 +284,14 @@ function CommandMenuBody({
       entries: recent.map(recentEntry),
     },
     {
+      key: "projects",
+      heading: search.kinds.project,
+      entries: hitEntries("subscription", "project"),
+    },
+    {
       key: "subscriptions",
       heading: search.kinds.subscription,
-      entries: hitEntries("subscription"),
+      entries: hitEntries("subscription", "subscription"),
     },
     {
       key: "customers",

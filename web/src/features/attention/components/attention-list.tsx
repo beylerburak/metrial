@@ -13,6 +13,7 @@ import {
 } from "@/components/shared/data-view"
 import { SectionHeader } from "@/components/shared/section-card"
 import { Badge } from "@/components/ui/badge"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { attentionPath } from "../lib"
@@ -46,6 +47,7 @@ export function AttentionList({
 }: AttentionListProps) {
   const t = useMessages(attentionMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
 
   const columns: DataViewColumn<Attention>[] = [
     {
@@ -121,7 +123,7 @@ export function AttentionList({
         getRowId={(item) =>
           `${item.kind}|${item.label}|${item.domain_id}|${item.deployment_id}|${item.notification_id}`
         }
-        rowHref={(item) => localize(attentionPath(item))}
+        rowHref={(item) => localize(attentionPath(item, recordPath))}
         rowLabel={(item) =>
           `${item.label}: ${t.kinds[item.kind]?.(item) ?? t.other}`
         }

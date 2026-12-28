@@ -14,6 +14,7 @@ import { useNavigate } from "react-router"
 import { IconTile } from "@/components/shared/icon-tile"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { useFormatters } from "@/lib/use-formatters"
@@ -120,6 +121,7 @@ export function NotificationsPanel({ onNavigate }: { onNavigate: () => void }) {
   const { formatRelative } = useFormatters()
   const navigate = useNavigate()
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const items = query.data?.items ?? []
   const unread = query.data?.unread ?? 0
 
@@ -127,7 +129,7 @@ export function NotificationsPanel({ onNavigate }: { onNavigate: () => void }) {
     if (!n.read_at) markRead.mutate(n.id)
     if (n.subscription_id !== null) {
       onNavigate()
-      void navigate(localize(`/projects/${n.subscription_id}`))
+      void navigate(localize(recordPath(n.subscription_id)))
     } else if (n.kind === "backup_plan.failed") {
       onNavigate()
       void navigate(localize("/settings/backups"))

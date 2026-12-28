@@ -76,7 +76,7 @@ export const drillMessages = defineMessages({
     overview: {
       title: "Restore Tests",
       columns: {
-        subscription: "Project",
+        subscription: "Site",
         lastTest: "Last Test",
         tested: "Tested",
         checked: "Checked",
@@ -94,7 +94,7 @@ export const drillMessages = defineMessages({
       never: "Never",
       empty: {
         title: "Nothing to test yet",
-        description: "Projects show up here once they have a finished backup.",
+        description: "Sites show up here once they have a finished backup.",
       },
       openBackups: "Open Backups",
       actionsFor: (domain: string) => `Actions for ${domain}`,
@@ -138,7 +138,7 @@ export const drillMessages = defineMessages({
     overview: {
       title: "Geri Yükleme Testleri",
       columns: {
-        subscription: "Proje",
+        subscription: "Site",
         lastTest: "Son Test",
         tested: "Test Tarihi",
         checked: "Kontrol Edilen",
@@ -156,7 +156,7 @@ export const drillMessages = defineMessages({
       never: "Hiç",
       empty: {
         title: "Henüz test edilecek bir şey yok",
-        description: "Tamamlanmış bir yedeği olan projeler burada görünür.",
+        description: "Tamamlanmış bir yedeği olan siteler burada görünür.",
       },
       openBackups: "Yedekleri Aç",
       actionsFor: (domain: string) => `${domain} işlemleri`,

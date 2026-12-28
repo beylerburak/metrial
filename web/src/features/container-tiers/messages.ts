@@ -1,6 +1,6 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const containerTiersMessages = defineMessages({
+export const containerTiersMessages = defineRecordMessages((w) => ({
   en: {
     tiers: {
       standard: "Standard",
@@ -17,9 +17,9 @@ export const containerTiersMessages = defineMessages({
     },
     needs: (tier: string) => `Needs ${tier}`,
     rootful: "Rootful",
-    ofSubscription: (tier: string) => `Project tier: ${tier}`,
+    ofSubscription: (tier: string) => `${w.Project} tier: ${tier}`,
     exceeds: (need: string, ceiling: string) =>
-      `These settings need the ${need} container tier, but the project allows ${ceiling}. Saving will be refused until an admin raises the tier.`,
+      `These settings need the ${need} container tier, but the ${w.project} allows ${ceiling}. Saving will be refused until an admin raises the tier.`,
   },
   tr: {
     tiers: {
@@ -36,8 +36,8 @@ export const containerTiersMessages = defineMessages({
     },
     needs: (tier: string) => `${tier} gerekir`,
     rootful: "Rootful",
-    ofSubscription: (tier: string) => `Proje seviyesi: ${tier}`,
+    ofSubscription: (tier: string) => `${w.Proje} seviyesi: ${tier}`,
     exceeds: (need: string, ceiling: string) =>
-      `Bu ayarlar ${need} konteyner seviyesi gerektiriyor, proje ise ${ceiling} seviyesine izin veriyor. Bir yönetici seviyeyi yükseltene kadar kayıt reddedilir.`,
+      `Bu ayarlar ${need} konteyner seviyesi gerektiriyor, ${w.proje} ise ${ceiling} seviyesine izin veriyor. Bir yönetici seviyeyi yükseltene kadar kayıt reddedilir.`,
   },
-})
+}))

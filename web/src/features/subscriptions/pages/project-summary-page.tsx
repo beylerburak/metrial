@@ -1,13 +1,13 @@
 import { XIcon } from "lucide-react"
 import { useMemo } from "react"
-import { useSearchParams } from "react-router"
+import { Link, useSearchParams } from "react-router"
 
 import { Page } from "@/components/shared/page"
 import { SectionHeader } from "@/components/shared/section-card"
 import { Button } from "@/components/ui/button"
 import { RecentDeployments } from "@/features/git-deploy"
-import { usePanelView } from "@/features/panel-view"
-import { useMessages } from "@/i18n"
+import { RECORD_PATHS } from "@/features/panel-view"
+import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { CreateOwnProject } from "../components/create-own-project"
 import { countByStatus, ProjectTotals } from "../components/project-totals"
@@ -30,7 +30,7 @@ export function ProjectSummaryPage() {
   const all = useSubscriptions()
   const t = useMessages(subscriptionsMessages)
   const { summary: s } = t
-  const { setView } = usePanelView()
+  const localize = useLocalizedPath()
   const [search, setSearch] = useSearchParams()
 
   const own = useMemo(
@@ -83,12 +83,10 @@ export function ProjectSummaryPage() {
         {others > 0 ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary">
             {t.own.others(others)}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setView("customers")}
-            >
-              {t.own.showOthers}
+            <Button variant="outline" size="sm" asChild>
+              <Link to={localize(RECORD_PATHS.subscription)}>
+                {t.own.showOthers}
+              </Link>
             </Button>
           </p>
         ) : null}

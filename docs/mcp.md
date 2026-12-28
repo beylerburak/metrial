@@ -2,8 +2,8 @@
 
 metrial is an MCP server (protocol `2025-06-18`, tools only). The tools mirror the CLI: `project_suspend`, `git_deploy`, `action_list`, and so on. Each area of the [CLI reference](cli.md) lists its MCP tools and the action-log names they write.
 
-- Projects were called subscriptions: the old tool names (`subscription_show`) and arguments
-  (`subscription`, `subscription_id`) still work. Answers keep `subscription_id`.
+- A customer's project is their subscription: the tool names (`subscription_show`) and arguments
+  (`subscription`, `subscription_id`) work on the same records. Answers say `subscription_id`.
 - Destructive tools (`project_remove`, `git_disconnect`, `files_rm`, ...) require `"confirm": true`.
 - Creating users and API tokens, and enabling, disabling or revoking tokens, is CLI/web-only.
 - Secrets (database server passwords, DNS provider tokens) are set on the CLI or in the UI, never through MCP.

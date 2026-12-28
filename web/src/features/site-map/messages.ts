@@ -1,12 +1,12 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const siteMapMessages = defineMessages({
+export const siteMapMessages = defineRecordMessages((w) => ({
   en: {
-    title: "Project Map",
-    description: "How requests reach this project and what each part uses.",
+    title: `${w.Project} Map`,
+    description: `How requests reach this ${w.project} and what each part uses.`,
     stackTitle: "Map",
     expand: "Full Screen",
-    ariaLabel: (name: string) => `Project map of ${name}`,
+    ariaLabel: (name: string) => `${w.Project} map of ${name}`,
     wordpress: "WordPress",
     php: "PHP",
     staticFiles: "Static Files",
@@ -72,12 +72,11 @@ export const siteMapMessages = defineMessages({
     },
   },
   tr: {
-    title: "Proje Haritası",
-    description:
-      "İsteklerin bu projeye nasıl ulaştığı ve her parçanın neyi kullandığı.",
+    title: `${w.Proje} Haritası`,
+    description: `İsteklerin bu ${w.projeye} nasıl ulaştığı ve her parçanın neyi kullandığı.`,
     stackTitle: "Harita",
     expand: "Tam Ekran",
-    ariaLabel: (name: string) => `${name} proje haritası`,
+    ariaLabel: (name: string) => `${name} ${w.proje} haritası`,
     wordpress: "WordPress",
     php: "PHP",
     staticFiles: "Statik Dosyalar",
@@ -142,4 +141,4 @@ export const siteMapMessages = defineMessages({
       customCertificate: "Özel Sertifika",
     },
   },
-})
+}))

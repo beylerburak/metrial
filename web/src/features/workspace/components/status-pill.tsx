@@ -17,6 +17,7 @@ import {
   attentionPath,
   useAttention,
 } from "@/features/attention"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -36,6 +37,7 @@ export function StatusPill() {
   const t = header.status
   const attention = useMessages(attentionMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const [open, setOpen] = useState(false)
   const query = useAttention()
 
@@ -80,7 +82,7 @@ export function StatusPill() {
                 key={`${item.kind}|${item.label}|${item.domain_id}|${item.deployment_id}|${item.notification_id}`}
               >
                 <Link
-                  to={localize(attentionPath(item))}
+                  to={localize(attentionPath(item, recordPath))}
                   onClick={() => setOpen(false)}
                   className="flex items-start gap-2 rounded-lg px-2.5 py-1.5 focus-ring hover:bg-gray-alpha-100 active:bg-gray-alpha-150"
                 >

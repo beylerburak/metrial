@@ -22,7 +22,7 @@ type OwnerProps = Props & {
   customerId?: number
 }
 
-/** The main domain of a new project. */
+/** The main domain of a new project or subscription. */
 export function DomainField() {
   const f = useMessages(subscriptionsMessages).form
   return (
@@ -57,8 +57,9 @@ export function PhpField({ hint }: { hint: string }) {
 }
 
 /**
- * Customer and plan pickers, shared by the create and edit side peeks. "No plan" is offered only
- * without a customer: a customer's project always needs one.
+ * Customer and plan pickers, shared by the create and edit side peeks. A new
+ * subscription always has a customer; editing can also take it back as an own project or give an
+ * own one away. "No plan" is offered only without a customer.
  */
 export function OwnerFields({ subscription, customerId }: OwnerProps) {
   const customers = useCustomers()
@@ -67,12 +68,8 @@ export function OwnerFields({ subscription, customerId }: OwnerProps) {
   const f = t.form
   const [pickedCustomer, setCustomer] = useState<string>()
   const [pickedPlan, setPlan] = useState<string>()
-  // Edit: the current owner (null = no customer). New: the preselected customer, else none when
-  // there are no customers yet, else nothing (the admin picks).
-  const customerDefault = subscription
-    ? subscription.customer_id
-    : (customerId ??
-      (customers.data && customers.data.length === 0 ? null : undefined))
+  // Edit: the current owner (null = an own project). New: the preselected customer, else nothing.
+  const customerDefault = subscription ? subscription.customer_id : customerId
   const text = (id: number | null | undefined) =>
     id === undefined ? "" : id === null ? NONE_VALUE : String(id)
   const customer = pickedCustomer ?? text(customerDefault)
@@ -89,8 +86,9 @@ export function OwnerFields({ subscription, customerId }: OwnerProps) {
         name="customer_id"
         label={f.customer}
         placeholder={f.customerPlaceholder}
-        noneOption={f.noCustomer}
-        hint={f.customerHint}
+        emptyHint={f.customerEmpty}
+        noneOption={subscription ? f.noCustomer : undefined}
+        hint={subscription ? f.customerHint : undefined}
         value={customer}
         onValueChange={setCustomer}
         options={customers.data?.map((c) => ({

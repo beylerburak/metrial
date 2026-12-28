@@ -1,5 +1,5 @@
-//! The names projects had before they were called projects. A project was a "subscription"; what
-//! people scripted against stays valid. Each way in translates once, before routing and before
+//! The other name of a project. One with a customer is that customer's subscription, and before
+//! there were projects without one everything was called that; what people scripted stays valid. Each way in translates once, before routing and before
 //! any access check, so everything behind it knows one name:
 //!
 //! - HTTP: `/api/subscriptions/...` is `/api/projects/...` ([`rewrite_path`]);
@@ -8,7 +8,7 @@
 //!
 //! Unchanged on purpose: the database (`subscriptions`, `subscription_id`; the previous release
 //! must run on it, see core/schema.rs), JSON fields of answers, action names in the action log and
-//! error codes. "Subscription" stays the word for a project sold to a customer.
+//! error codes. The panel words each record by its owner (docs/ui.md, "Information architecture").
 
 use axum::http::{Request, Uri};
 use serde_json::Value;

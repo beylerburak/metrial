@@ -1,4 +1,4 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
 import type { Description } from "./lib/schedule"
 
@@ -114,12 +114,11 @@ function describeTr(d: Description): string {
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 
-export const cronMessages = defineMessages({
+export const cronMessages = defineRecordMessages((w) => ({
   en: {
     tab: "Cron",
     title: "Scheduled Commands",
-    description:
-      "Run as the project's user in its home directory, on server time.",
+    description: `Run as the ${w.project}'s user in its home directory, on server time.`,
     add: "Add Cron Job",
     empty: {
       title: "No cron jobs yet",
@@ -183,8 +182,7 @@ export const cronMessages = defineMessages({
         "minute hour day-of-month month day-of-week, or @hourly, @daily, @weekly, @monthly.",
       commandSection: {
         title: "Command",
-        description:
-          "Runs with /bin/sh in the project home, inside the plan's limits.",
+        description: `Runs with /bin/sh in the ${w.project} home, inside the plan's limits.`,
       },
       command: "Command",
       commandPlaceholder: "php artisan schedule:run",
@@ -198,7 +196,7 @@ export const cronMessages = defineMessages({
     started: "Cron job started",
     enabledToast: "Cron job enabled",
     disabledToast: "Cron job disabled",
-    suspended: "The project is suspended: jobs don't run until it is resumed.",
+    suspended: `The ${w.project} is suspended: jobs don't run until it is resumed.`,
     runsPeek: {
       title: "Run History",
       refresh: "Refresh",
@@ -220,8 +218,7 @@ export const cronMessages = defineMessages({
   tr: {
     tab: "Cron",
     title: "Zamanlanmış Komutlar",
-    description:
-      "Proje kullanıcısıyla kendi dizininde, sunucu saatine göre çalışır.",
+    description: `${w.Proje} kullanıcısıyla kendi dizininde, sunucu saatine göre çalışır.`,
     add: "Cron Görevi Ekle",
     empty: {
       title: "Henüz cron görevi yok",
@@ -285,8 +282,7 @@ export const cronMessages = defineMessages({
         "dakika saat ay-günü ay hafta-günü ya da @hourly, @daily, @weekly, @monthly.",
       commandSection: {
         title: "Komut",
-        description:
-          "Proje dizininde /bin/sh ile, paketin sınırları içinde çalışır.",
+        description: `${w.Proje} dizininde /bin/sh ile, paketin sınırları içinde çalışır.`,
       },
       command: "Komut",
       commandPlaceholder: "php artisan schedule:run",
@@ -300,7 +296,7 @@ export const cronMessages = defineMessages({
     started: "Cron görevi başlatıldı",
     enabledToast: "Cron görevi etkinleştirildi",
     disabledToast: "Cron görevi devre dışı bırakıldı",
-    suspended: "Proje askıda: devam ettirilene kadar görevler çalışmaz.",
+    suspended: `${w.Proje} askıda: devam ettirilene kadar görevler çalışmaz.`,
     runsPeek: {
       title: "Çalışma Geçmişi",
       refresh: "Yenile",
@@ -319,4 +315,4 @@ export const cronMessages = defineMessages({
       removed: "Cron görevi silindi",
     },
   },
-})
+}))

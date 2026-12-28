@@ -35,9 +35,11 @@ Rules that follow from this:
 
 ## Projects and limits
 
-Code, API, CLI and MCP say **project**; a project given to a customer is their subscription. The
-names from before (`/api/subscriptions`, `metrial subscription`, `--subscription`, `subscription_*`
-tools and arguments) keep working: `src/names.rs` translates them before routing and before any
+One engine, two concepts: a record without a customer is a **project**, one with a customer is that
+customer's **subscription**. The panel keeps them apart (own pages, own words; [ui.md](ui.md#information-architecture)).
+Code, API, CLI and MCP work on the shared record and call it a project; the subscription names
+(`/api/subscriptions`, `metrial subscription`, `--subscription`, `subscription_*` tools and
+arguments) mean the same record: `src/names.rs` translates them before routing and before any
 access check. The tables, JSON fields (`subscription_id`), action names (`subscription.suspend`) and
 error codes keep their names, so the previous release still runs on the database after a rollback.
 

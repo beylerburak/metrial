@@ -8,20 +8,19 @@ import { Page } from "@/components/shared/page"
 import { Callout } from "@/components/shared/callout"
 import { SettingsRow, SettingsRows } from "@/components/shared/settings-rows"
 import { Badge } from "@/components/ui/badge"
+import { useRecordListPath } from "@/features/panel-view"
 import { useMessages, useLocalizedPath } from "@/i18n"
 import { getOverview } from "../api"
 import { securityMessages } from "../messages"
 
-/** The server returns its own fix links; two of them moved with this layout. */
-const FIX_PATHS: Record<string, string> = {
-  firewall: "/settings/firewall",
-  https: "/projects",
-}
+/** The server returns its own fix links; this one moved with this layout. */
+const FIREWALL_PATH = "/settings/firewall"
 
 /** Security check: the score, what to fix and the admin's two-factor sign-in. */
 export function SecurityPage() {
   const t = useMessages(securityMessages),
     path = useLocalizedPath()
+  const listPath = useRecordListPath()
   const [totp, setTotp] = useState(false)
   const overview = useQuery({
     queryKey: ["security", "overview"],
@@ -95,7 +94,17 @@ export function SecurityPage() {
                   </Badge>
                   {!c.passed && (
                     <Button asChild variant="outline">
-                      <Link to={path(FIX_PATHS[c.key] ?? c.fix)}>{t.fix}</Link>
+                      <Link
+                        to={path(
+                          c.key === "firewall"
+                            ? FIREWALL_PATH
+                            : c.key === "https"
+                              ? listPath
+                              : c.fix
+                        )}
+                      >
+                        {t.fix}
+                      </Link>
                     </Button>
                   )}
                 </>

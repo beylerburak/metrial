@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsAdmin } from "@/features/auth"
-import { usePanelView } from "@/features/panel-view"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -47,8 +46,8 @@ export function SubscriptionActions({
   const { detail } = useMessages(subscriptionsMessages)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const isAdmin = useIsAdmin()
-  const { view } = usePanelView()
-  const plain = view === "own" && subscription.customer_id === null
+  // An own project has no owner, plan or term to edit.
+  const plain = subscription.customer_id === null
   const status = useSubscriptionStatus()
   const errorMessage = useErrorMessage()
 

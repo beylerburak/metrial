@@ -10,7 +10,7 @@ export function RequireOperator() {
   const localize = useLocalizedPath()
 
   if (role === "customer") {
-    return <Navigate to={localize("/projects")} replace />
+    return <Navigate to={localize("/subscriptions")} replace />
   }
 
   return <Outlet />

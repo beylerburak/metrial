@@ -1,6 +1,6 @@
 /**
- * The chosen view per user, kept in this browser like the theme. `own`: only the projects without
- * a customer, no customers or plans. `customers`: everything.
+ * The chosen view per user, kept in this browser like the theme. `own`: the projects, which have
+ * no customer. `customers`: customers, their subscriptions and the plans.
  */
 export type PanelView = "own" | "customers"
 

@@ -1,12 +1,11 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
 import type { Stack } from "./types"
 
-export const stacksMessages = defineMessages({
+export const stacksMessages = defineRecordMessages((w) => ({
   en: {
     title: "Stacks",
-    description:
-      "Docker Compose stacks run as rootless Podman pods under the project's user. Route a domain to one of their services.",
+    description: `Docker Compose stacks run as rootless Podman pods under the ${w.project}'s user. Route a domain to one of their services.`,
     containersOff:
       "Podman is not enabled on this server, so stacks can't run (run the installer again with --containers).",
     newStack: "New Stack",
@@ -121,7 +120,7 @@ export const stacksMessages = defineMessages({
       title: "Routes",
       description: "Domains and path prefixes served by this stack.",
       empty: "No routes",
-      emptyHint: "Expose a service on one of the project's domains.",
+      emptyHint: `Expose a service on one of the ${w.project}'s domains.`,
       domain: "Domain",
       target: "Service",
       expose: "Expose",
@@ -176,8 +175,7 @@ export const stacksMessages = defineMessages({
   },
   tr: {
     title: "Stack'ler",
-    description:
-      "Docker Compose stack'leri, projenin kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.",
+    description: `Docker Compose stack'leri, ${w.projenin} kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.`,
     containersOff:
       "Bu sunucuda Podman etkin değil, stack'ler çalışamaz (kurulum betiğini --containers ile yeniden çalıştır).",
     newStack: "Yeni Stack",
@@ -292,7 +290,7 @@ export const stacksMessages = defineMessages({
       title: "Yönlendirmeler",
       description: "Bu stack'in sunduğu alan adları ve yol önekleri.",
       empty: "Yönlendirme yok",
-      emptyHint: "Projenin alan adlarından birinde bir servisi yayınla.",
+      emptyHint: `${w.Projenin} alan adlarından birinde bir servisi yayınla.`,
       domain: "Alan Adı",
       target: "Servis",
       expose: "Yayınla",
@@ -344,4 +342,4 @@ export const stacksMessages = defineMessages({
       },
     },
   },
-})
+}))

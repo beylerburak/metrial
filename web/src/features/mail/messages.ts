@@ -1,10 +1,10 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const mailMessages = defineMessages({
+export const mailMessages = defineRecordMessages((w) => ({
   en: {
     tab: "Mail",
     pageTitle: "Mail",
-    pageDescription: "Mailboxes across all projects.",
+    pageDescription: "Mailboxes across all sites.",
     serverOffTitle: "Mail is not active on this server.",
     serverOff:
       "Set METRIAL_MAIL=1 (see docs/mail.md). Changes are saved and rendered, but no mail is delivered.",
@@ -12,7 +12,7 @@ export const mailMessages = defineMessages({
       "Changes are saved, but no mail is delivered until the mail server is set up.",
     serverOffCustomer: "Mail is not available on this server yet.",
     openMailServer: "Mail Server",
-    suspendedTitle: "This project is suspended.",
+    suspendedTitle: `This ${w.project} is suspended.`,
     suspended:
       "Incoming mail is deferred with a temporary failure and mailbox logins are refused.",
     domains: {
@@ -89,8 +89,7 @@ export const mailMessages = defineMessages({
         `${used} of ${max} mailboxes used`,
       usage: (used: string, disk: string) => `mail uses ${used} of ${disk}`,
       unlimitedDisk: "Unlimited Disk",
-      diskFull:
-        "The project's disk is full: no new mailbox can be added, and unlimited mailboxes cannot store more mail.",
+      diskFull: `The ${w.project}'s disk is full: no new mailbox can be added, and unlimited mailboxes cannot store more mail.`,
       add: "Create Mailbox",
       footnote: (used: number, max: number, usage: string) =>
         max > 0
@@ -119,7 +118,7 @@ export const mailMessages = defineMessages({
       },
       columns: {
         address: "Address",
-        subscription: "Project",
+        subscription: "Site",
         usage: "Usage",
         autoreply: "Auto-Reply",
         created: "Created",
@@ -226,7 +225,7 @@ export const mailMessages = defineMessages({
       address: "Address",
       quota: "Quota (MB)",
       quotaHint: (disk: string) =>
-        `0 = unlimited: no limit of its own, it shares the project's disk (${disk}). A quota can be at most ${disk}.`,
+        `0 = unlimited: no limit of its own, it shares the ${w.project}'s disk (${disk}). A quota can be at most ${disk}.`,
       quotaUnlimited: "0 = unlimited.",
       password: "Password",
       passwordHint: "8 to 128 characters. Empty: generate a password.",
@@ -237,14 +236,13 @@ export const mailMessages = defineMessages({
       description:
         "Turn on mail for a domain to create mailboxes, aliases and forwarders.",
       enable: (name: string) => `Turn on mail for ${name}`,
-      none: "None of this project's domains can have mail.",
+      none: `None of this ${w.project}'s domains can have mail.`,
     },
     editMailbox: {
       title: "Change Quota",
       autoreplyTitle: "Auto-Reply",
       quota: "Quota (MB)",
-      quotaHint:
-        "0 = unlimited: no limit of its own, it shares the project's disk when the plan has a disk limit.",
+      quotaHint: `0 = unlimited: no limit of its own, it shares the ${w.project}'s disk when the plan has a disk limit.`,
       autoreply: "Auto-Reply",
       autoreplyHint: "Answers each sender at most once a day while it is on.",
       subject: "Subject",
@@ -348,7 +346,7 @@ export const mailMessages = defineMessages({
     server: {
       title: "Mail Server",
       description:
-        "Status of the services that deliver mail for every domain. Domains and mailboxes are managed in each project's Mail tab.",
+        "Status of the services that deliver mail for every domain. Domains and mailboxes are managed in each site's Mail tab.",
       services: "Mail Services",
       missingLead: "The mail services are not installed.",
       missing: "Install Postfix and Dovecot to send and receive mail.",
@@ -396,14 +394,14 @@ export const mailMessages = defineMessages({
       empty: {
         title: "No mailboxes yet",
         description:
-          "Mailboxes are created in the Mail tab of a project and listed here.",
+          "Mailboxes are created in the Mail tab of a site and listed here.",
       },
     },
   },
   tr: {
     tab: "E-posta",
     pageTitle: "E-posta",
-    pageDescription: "Tüm projelerdeki e-posta kutuları.",
+    pageDescription: "Tüm sitelerdeki e-posta kutuları.",
     serverOffTitle: "Bu sunucuda e-posta servisi etkin değil.",
     serverOff:
       "METRIAL_MAIL=1 ayarla (bkz. docs/mail.md). Değişiklikler kaydedilir ve yazılır ama posta teslim edilmez.",
@@ -411,7 +409,7 @@ export const mailMessages = defineMessages({
       "Değişiklikler kaydedilir ama posta sunucusu kurulana kadar posta teslim edilmez.",
     serverOffCustomer: "Bu sunucuda e-posta henüz kullanılamıyor.",
     openMailServer: "Posta Sunucusu",
-    suspendedTitle: "Bu proje askıda.",
+    suspendedTitle: `Bu ${w.proje} askıda.`,
     suspended:
       "Gelen posta geçici hatayla ertelenir ve posta kutusu girişleri reddedilir.",
     domains: {
@@ -489,8 +487,7 @@ export const mailMessages = defineMessages({
       usage: (used: string, disk: string) =>
         `posta ${disk} içinde ${used} kullanıyor`,
       unlimitedDisk: "Sınırsız Disk",
-      diskFull:
-        "Projenin diski dolu: yeni posta kutusu eklenemez ve sınırsız posta kutuları daha fazla posta saklayamaz.",
+      diskFull: `${w.Projenin} diski dolu: yeni posta kutusu eklenemez ve sınırsız posta kutuları daha fazla posta saklayamaz.`,
       add: "Posta Kutusu Oluştur",
       footnote: (used: number, max: number, usage: string) =>
         max > 0
@@ -519,7 +516,7 @@ export const mailMessages = defineMessages({
       },
       columns: {
         address: "Adres",
-        subscription: "Proje",
+        subscription: "Site",
         usage: "Kullanım",
         autoreply: "Otomatik Yanıt",
         created: "Oluşturulma",
@@ -626,7 +623,7 @@ export const mailMessages = defineMessages({
       address: "Adres",
       quota: "Kota (MB)",
       quotaHint: (disk: string) =>
-        `0 = sınırsız: kendi sınırı yok, projenin diskini (${disk}) paylaşır. Kota en fazla ${disk} olabilir.`,
+        `0 = sınırsız: kendi sınırı yok, ${w.projenin} diskini (${disk}) paylaşır. Kota en fazla ${disk} olabilir.`,
       quotaUnlimited: "0 = sınırsız.",
       password: "Parola",
       passwordHint: "8 ile 128 karakter. Boş: parola üret.",
@@ -637,14 +634,13 @@ export const mailMessages = defineMessages({
       description:
         "Posta kutusu, takma ad ve yönlendirme oluşturmak için bir alan adında e-postayı aç.",
       enable: (name: string) => `${name} için e-postayı aç`,
-      none: "Bu projenin hiçbir alan adında e-posta kullanılamaz.",
+      none: `Bu ${w.projenin} hiçbir alan adında e-posta kullanılamaz.`,
     },
     editMailbox: {
       title: "Kotayı Değiştir",
       autoreplyTitle: "Otomatik Yanıt",
       quota: "Kota (MB)",
-      quotaHint:
-        "0 = sınırsız: kendi sınırı yok; paketin disk sınırı varsa projenin diskini paylaşır.",
+      quotaHint: `0 = sınırsız: kendi sınırı yok; paketin disk sınırı varsa ${w.projenin} diskini paylaşır.`,
       autoreply: "Otomatik Yanıt",
       autoreplyHint:
         "Açıkken her gönderene günde en fazla bir kez yanıt verir.",
@@ -751,7 +747,7 @@ export const mailMessages = defineMessages({
     server: {
       title: "Mail Sunucusu",
       description:
-        "Her alan adı için posta ileten servislerin durumu. Alan adları ve posta kutuları her projenin E-posta sekmesinde yönetilir.",
+        "Her alan adı için posta ileten servislerin durumu. Alan adları ve posta kutuları her sitenin E-posta sekmesinde yönetilir.",
       services: "Posta Servisleri",
       missingLead: "Posta servisleri kurulu değil.",
       missing: "Posta almak ve göndermek için Postfix ve Dovecot kur.",
@@ -799,8 +795,8 @@ export const mailMessages = defineMessages({
       empty: {
         title: "Henüz posta kutusu yok",
         description:
-          "Posta kutuları projenin E-posta sekmesinde oluşturulur ve burada listelenir.",
+          "Posta kutuları sitenin E-posta sekmesinde oluşturulur ve burada listelenir.",
       },
     },
   },
-})
+}))

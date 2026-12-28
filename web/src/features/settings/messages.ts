@@ -66,7 +66,7 @@ export const settingsMessages = defineMessages({
         },
         importPlesk: {
           title: "Import from Plesk",
-          description: "Move projects from a Plesk server",
+          description: "Move subscriptions from a Plesk server",
         },
         security: {
           title: "Security Check",
@@ -141,8 +141,8 @@ export const settingsMessages = defineMessages({
           "Builds that may run at the same time on this server. Empty = automatic.",
       },
       build_concurrency_subscription: {
-        label: "Builds at Once per Project",
-        description: "Builds one project may run at the same time.",
+        label: "Builds at Once per Site",
+        description: "Builds one site may run at the same time.",
       },
       build_memory_reserve_mb: {
         label: "Memory Kept Free (MB)",
@@ -347,7 +347,7 @@ export const settingsMessages = defineMessages({
         },
         importPlesk: {
           title: "Plesk'ten İçe Aktar",
-          description: "Bir Plesk sunucusundaki projeleri taşı",
+          description: "Bir Plesk sunucusundaki abonelikleri taşı",
         },
         security: {
           title: "Güvenlik Denetimi",
@@ -423,8 +423,8 @@ export const settingsMessages = defineMessages({
           "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
       },
       build_concurrency_subscription: {
-        label: "Proje Başına Aynı Anda Derleme",
-        description: "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
+        label: "Site Başına Aynı Anda Derleme",
+        description: "Bir sitenin aynı anda çalıştırabileceği derleme sayısı.",
       },
       build_memory_reserve_mb: {
         label: "Boş Tutulan Bellek (MB)",

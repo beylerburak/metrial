@@ -1,8 +1,11 @@
+import type { ReactNode } from "react"
 import { Navigate, useLocation, useParams } from "react-router"
 
 import { ActivityPage } from "@/features/activity"
-import { useIsAdmin } from "@/features/auth"
-import { useLocalizedPath } from "@/i18n"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
+import { RECORD_PATHS } from "@/features/panel-view"
+import { termOfRecord, useSubscription } from "@/features/subscriptions"
+import { stripLocale, useLocalizedPath, type RecordTerm } from "@/i18n"
 
 /** Sends an old top-level URL to its new place, keeping the language, query and hash. */
 export function Redirect({ to }: { to: string }) {
@@ -11,10 +14,40 @@ export function Redirect({ to }: { to: string }) {
   return <Navigate to={`${localize(to)}${search}${hash}`} replace />
 }
 
-/** Projects were called subscriptions: bookmarks and links in old e-mails keep working. */
-export function OldProjectRoute() {
-  const rest = useParams()["*"]
-  return <Redirect to={rest ? `/projects/${rest}` : "/projects"} />
+/**
+ * A record's pages under `/projects` or `/subscriptions`. At the other one's address (an old
+ * bookmark, or a project just given to a customer) it moves to its own, keeping the page, the tab
+ * and the hash. An unknown record stays where it is and shows its 404.
+ */
+export function RecordRoute({
+  term,
+  children,
+}: {
+  term: RecordTerm
+  children: ReactNode
+}) {
+  const id = Number(useParams().id) || 0
+  const isOperator = useIsOperator()
+  const record = useSubscription(id).data
+  const { pathname } = useLocation()
+  const actual = !isOperator
+    ? "subscription"
+    : record
+      ? termOfRecord(record)
+      : term
+
+  if (actual === term) return children
+  const rest = stripLocale(pathname).slice(RECORD_PATHS[term].length)
+  return <Redirect to={`${RECORD_PATHS[actual]}${rest}`} />
+}
+
+/** `/projects` is the operators' own; a customer's list is their subscriptions. */
+export function OwnRoute({ children }: { children: ReactNode }) {
+  return useIsOperator() ? (
+    children
+  ) : (
+    <Redirect to={RECORD_PATHS.subscription} />
+  )
 }
 
 /**

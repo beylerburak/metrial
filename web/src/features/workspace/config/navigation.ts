@@ -16,6 +16,7 @@ import type { QuickActionKey } from "./quick-actions"
 
 export type NavKey =
   | "projectSummary"
+  | "projects"
   | "overview"
   | "subscriptions"
   | "customers"
@@ -25,8 +26,8 @@ export type NavKey =
   | "activity"
 
 /**
- * Where a run of items goes: `main` at the top, `projects` is drawn as the projects themselves
- * (`ProjectNav`), `footer` stays at the bottom however long the list of projects gets.
+ * Where a run of items goes: `main` at the top, `projects` is drawn as the records themselves
+ * (`ProjectNav`: own projects, or a customer's subscriptions), `footer` stays at the bottom however long the list of projects gets.
  */
 export type NavPlace = "main" | "projects" | "footer"
 
@@ -45,8 +46,8 @@ export type NavItem = {
   /** The item leaves the app (opens in a new tab); the row shows an arrow on hover. */
   external?: boolean
   /**
-   * Roles that see the item; everyone when omitted. Foreign routes redirect (customers to the
-   * projects list, staff to the overview).
+   * Roles that see the item; everyone when omitted. Foreign routes redirect (customers to their
+   * subscriptions, staff to the overview).
    */
   roles?: Role[]
   /** The view that has the item; both when omitted. */
@@ -62,8 +63,9 @@ const OPERATORS: Role[] = ["admin", "staff"]
 
 /**
  * The sidebar holds the few places an admin goes every day (docs/ui.md, "Information
- * architecture"): everything about one site lives on its project, everything server-wide behind
- * Tools & Settings. The own view and customers have the projects themselves in it; the manage view
+ * architecture"): everything about one site lives on its project or subscription, everything
+ * server-wide behind Tools & Settings. The own view has the projects themselves in it, a customer
+ * their subscriptions; the manage view
  * has a page for each kind of record instead.
  */
 export const navigation: NavSection[] = [
@@ -81,7 +83,7 @@ export const navigation: NavSection[] = [
       { key: "overview", path: "/", icon: HouseIcon, roles: OPERATORS },
       {
         key: "subscriptions",
-        path: "/projects",
+        path: "/subscriptions",
         icon: LayoutGridIcon,
         create: "newSubscription",
         view: "customers",
@@ -109,8 +111,15 @@ export const navigation: NavSection[] = [
     place: "projects",
     items: [
       {
-        key: "subscriptions",
+        key: "projects",
         path: "/projects",
+        icon: LayoutGridIcon,
+        view: "own",
+        roles: OPERATORS,
+      },
+      {
+        key: "subscriptions",
+        path: "/subscriptions",
         icon: LayoutGridIcon,
         roles: ["customer"],
       },
@@ -159,17 +168,17 @@ export function navigationFor(
           (!item.view || item.view === view)
       ),
     }))
-    .filter(
-      (section) =>
-        section.items.length > 0 ||
-        // Drawn from the projects, not from its items.
-        (section.place === "projects" && view === "own")
-    )
+    .filter((section) => section.items.length > 0)
 }
 
 export function mainNavigationFor(
   role: Role | undefined,
   view: PanelView
 ): NavItem[] {
-  return navigationFor(role, view).flatMap((section) => section.items)
+  return (
+    navigationFor(role, view)
+      .flatMap((section) => section.items)
+      // The same page as the project summary.
+      .filter((item) => item.key !== "projects")
+  )
 }

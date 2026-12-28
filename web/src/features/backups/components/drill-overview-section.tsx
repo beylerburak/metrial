@@ -12,6 +12,7 @@ import {
 } from "@/components/shared/data-view"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { SectionCard } from "@/components/shared/section-card"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 
@@ -30,6 +31,7 @@ export function DrillOverviewSection() {
   const errorMessage = useErrorMessage()
   const navigate = useNavigate()
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const query = useDrillOverview()
   const start = useStartDrillOf()
 
@@ -120,7 +122,9 @@ export function DrillOverviewSection() {
         pageSize={0}
         getRowId={(r) => r.subscription_id}
         rowLabel={(r) => r.domain}
-        rowHref={(r) => localize(`/projects/${r.subscription_id}?tab=backups`)}
+        rowHref={(r) =>
+          localize(`${recordPath(r.subscription_id)}?tab=backups`)
+        }
         search={(r) => r.domain}
         searchPlaceholder={o.search}
         empty={{
@@ -145,7 +149,7 @@ export function DrillOverviewSection() {
                 icon: ArchiveIcon,
                 onSelect: () =>
                   void navigate(
-                    localize(`/projects/${r.subscription_id}?tab=backups`)
+                    localize(`${recordPath(r.subscription_id)}?tab=backups`)
                   ),
               },
             ]}

@@ -10,7 +10,7 @@ import type { Role } from "@/features/auth"
 import type { PanelView } from "@/features/panel-view"
 
 export type QuickActionKey =
-  "newSubscription" | "newCustomer" | "newPlan" | "newToken"
+  "newProject" | "newSubscription" | "newCustomer" | "newPlan" | "newToken"
 
 export type QuickAction = {
   /** Roles that may use it (staff cannot create plans or tokens). */
@@ -25,9 +25,17 @@ export type QuickAction = {
 
 export const quickActions: QuickAction[] = [
   {
-    key: "newSubscription",
+    key: "newProject",
     path: "/projects?new=1",
     icon: LayoutGridIcon,
+    view: "own",
+    roles: ["admin", "staff"],
+  },
+  {
+    key: "newSubscription",
+    path: "/subscriptions?new=1",
+    icon: LayoutGridIcon,
+    view: "customers",
     roles: ["admin", "staff"],
   },
   {

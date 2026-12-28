@@ -1,5 +1,5 @@
-import { defineMessages } from "@/i18n"
-export const accessMessages = defineMessages({
+import { defineRecordMessages } from "@/i18n"
+export const accessMessages = defineRecordMessages((w) => ({
   en: {
     tab: "Terminal",
     title: "SFTP / SSH",
@@ -20,7 +20,7 @@ export const accessMessages = defineMessages({
     shells: { none: "None", sftp: "SFTP Only", ssh: "SFTP and SSH" },
     fingerprint: "Host Key",
     keys: "SSH Keys",
-    keysHint: "Public keys allowed to log in as this project's user.",
+    keysHint: `Public keys allowed to log in as this ${w.project}'s user.`,
     passwordTitle: "Password Login",
     webTerminal: "Web Terminal",
     connectionPane: "Connection",
@@ -37,7 +37,7 @@ export const accessMessages = defineMessages({
     passwordHint: "Lets the user log in with a password as well as keys.",
     passwordDialog: "Set Login Password",
     passwordDialogDescription: "At least 12 characters. Keys keep working.",
-    terminalEmpty: "Connect to open a shell as this project's user.",
+    terminalEmpty: `Connect to open a shell as this ${w.project}'s user.`,
     terminalUnavailable: "The web terminal needs SSH access on the plan.",
   },
   tr: {
@@ -60,7 +60,7 @@ export const accessMessages = defineMessages({
     shells: { none: "Yok", sftp: "Yalnızca SFTP", ssh: "SFTP ve SSH" },
     fingerprint: "Sunucu Anahtarı",
     keys: "SSH Anahtarları",
-    keysHint: "Bu projenin kullanıcısı olarak girebilen açık anahtarlar.",
+    keysHint: `Bu ${w.projenin} kullanıcısı olarak girebilen açık anahtarlar.`,
     passwordTitle: "Parola ile Giriş",
     webTerminal: "Web Terminali",
     connectionPane: "Bağlantı",
@@ -79,7 +79,7 @@ export const accessMessages = defineMessages({
     passwordDialog: "Giriş Parolası Belirle",
     passwordDialogDescription:
       "En az 12 karakter. Anahtarlar çalışmaya devam eder.",
-    terminalEmpty: "Bu projenin kullanıcısıyla bir kabuk açmak için bağlanın.",
+    terminalEmpty: `Bu ${w.projenin} kullanıcısıyla bir kabuk açmak için bağlanın.`,
     terminalUnavailable: "Web terminali için planda SSH erişimi gerekir.",
   },
-})
+}))

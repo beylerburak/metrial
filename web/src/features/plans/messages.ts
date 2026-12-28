@@ -3,11 +3,11 @@ import { defineMessages } from "@/i18n"
 export const plansMessages = defineMessages({
   en: {
     title: "Plans",
-    pageDescription: "Resource limits you assign to projects.",
+    pageDescription: "Resource limits you assign to subscriptions.",
     add: "Add Plan",
     empty: {
       title: "No plans yet",
-      description: "Create at least one plan before opening a project.",
+      description: "Create at least one plan before opening a subscription.",
     },
     created: (name: string) => `Plan ${name} created`,
     updated: (name: string) => `Plan ${name} saved`,
@@ -28,15 +28,15 @@ export const plansMessages = defineMessages({
     edit: {
       title: "Edit Plan",
       phpHint:
-        "Live projects on this plan switch to the new version right away.",
+        "Live subscriptions on this plan switch to the new version right away.",
     },
     deleteDialog: {
       title: "Delete Plan",
       description: (name: string) =>
-        `Delete the plan ${name}? A plan that projects still use can't be deleted.`,
+        `Delete the plan ${name}? A plan that subscriptions still use can't be deleted.`,
       submit: "Delete Plan",
       inUse:
-        "This plan is still used by projects. Move them to another plan first.",
+        "This plan is still used by subscriptions. Move them to another plan first.",
     },
     form: {
       title: "New Plan",
@@ -55,14 +55,14 @@ export const plansMessages = defineMessages({
       resources: {
         title: "Resources",
         description:
-          "Disk space and monthly traffic for the project. 0 = unlimited.",
+          "Disk space and monthly traffic for the subscription. 0 = unlimited.",
       },
       disk: "Disk (GB)",
       traffic: "Traffic (GB)",
       limits: {
         title: "Limits",
         description:
-          "Maximum number of items under a project, the main domain included. 0 = unlimited.",
+          "Maximum number of items under a subscription, the main domain included. 0 = unlimited.",
       },
       domains: "Domains",
       databases: "Databases",
@@ -75,7 +75,7 @@ export const plansMessages = defineMessages({
       processes: {
         title: "Cron Jobs and Apps",
         description:
-          "Shared ceiling for everything the panel runs as the project's user. 0 = unlimited.",
+          "Shared ceiling for everything the panel runs as the subscription's user. 0 = unlimited.",
       },
       cpu: "CPU (% of a Core)",
       memory: "Memory (MB)",
@@ -83,15 +83,15 @@ export const plansMessages = defineMessages({
       containers: {
         title: "Containers",
         description:
-          "What the project's containers and compose stacks may use.",
+          "What the subscription's containers and compose stacks may use.",
         tier: "Container Tier",
         lowerHint:
-          "Lowering the tier is refused while a project on this plan runs something that needs more.",
+          "Lowering the tier is refused while a subscription on this plan runs something that needs more.",
       },
       backups: {
         title: "Backups",
         description:
-          "Local backups a project may keep. Creating one beyond the limit fails. 0 = unlimited.",
+          "Local backups a subscription may keep. Creating one beyond the limit fails. 0 = unlimited.",
         count: "Max Backups",
         size: "Max Total Size (MB)",
       },
@@ -99,11 +99,11 @@ export const plansMessages = defineMessages({
   },
   tr: {
     title: "Paketler",
-    pageDescription: "Projelere atadığın kaynak limitleri.",
+    pageDescription: "Aboneliklere atadığın kaynak limitleri.",
     add: "Paket Ekle",
     empty: {
       title: "Henüz paket yok",
-      description: "Proje açmadan önce en az bir paket oluştur.",
+      description: "Abonelik açmadan önce en az bir paket oluştur.",
     },
     created: (name: string) => `${name} paketi oluşturuldu`,
     updated: (name: string) => `${name} paketi kaydedildi`,
@@ -123,15 +123,15 @@ export const plansMessages = defineMessages({
     search: "Paket ara",
     edit: {
       title: "Paketi Düzenle",
-      phpHint: "Bu paketteki aktif projeler hemen yeni sürüme geçer.",
+      phpHint: "Bu paketteki aktif abonelikler hemen yeni sürüme geçer.",
     },
     deleteDialog: {
       title: "Paketi Sil",
       description: (name: string) =>
-        `${name} paketi silinsin mi? Projelerin kullandığı bir paket silinemez.`,
+        `${name} paketi silinsin mi? Aboneliklerin kullandığı bir paket silinemez.`,
       submit: "Paketi Sil",
       inUse:
-        "Bu paketi kullanan projeler var. Önce onları başka bir pakete taşı.",
+        "Bu paketi kullanan abonelikler var. Önce onları başka bir pakete taşı.",
     },
     form: {
       title: "Yeni Paket",
@@ -150,14 +150,14 @@ export const plansMessages = defineMessages({
       resources: {
         title: "Kaynaklar",
         description:
-          "Projenin kullanabileceği disk ve aylık trafik. 0 = sınırsız.",
+          "Aboneliğin kullanabileceği disk ve aylık trafik. 0 = sınırsız.",
       },
       disk: "Disk (GB)",
       traffic: "Trafik (GB)",
       limits: {
         title: "Limitler",
         description:
-          "Proje altında açılabilecek en fazla kayıt sayısı (ana alan adı dahil). 0 = sınırsız.",
+          "Abonelik altında açılabilecek en fazla kayıt sayısı (ana alan adı dahil). 0 = sınırsız.",
       },
       domains: "Alan Adı",
       databases: "Veritabanı",
@@ -170,7 +170,7 @@ export const plansMessages = defineMessages({
       processes: {
         title: "Cron Görevleri ve Uygulamalar",
         description:
-          "Panelin proje kullanıcısıyla çalıştırdığı her şey için ortak üst sınır. 0 = sınırsız.",
+          "Panelin abonelik kullanıcısıyla çalıştırdığı her şey için ortak üst sınır. 0 = sınırsız.",
       },
       cpu: "CPU (Çekirdeğin %'si)",
       memory: "Bellek (MB)",
@@ -178,15 +178,15 @@ export const plansMessages = defineMessages({
       containers: {
         title: "Konteynerler",
         description:
-          "Projenin konteynerlerinin ve compose yığınlarının kullanabilecekleri.",
+          "Aboneliğin konteynerlerinin ve compose yığınlarının kullanabilecekleri.",
         tier: "Konteyner Seviyesi",
         lowerHint:
-          "Bu paketteki bir proje daha fazlasını gerektiren bir şey çalıştırıyorsa seviye düşürülemez.",
+          "Bu paketteki bir abonelik daha fazlasını gerektiren bir şey çalıştırıyorsa seviye düşürülemez.",
       },
       backups: {
         title: "Yedekler",
         description:
-          "Bir projenin tutabileceği yerel yedekler. Limitin ötesinde yedek almak başarısız olur. 0 = sınırsız.",
+          "Bir aboneliğin tutabileceği yerel yedekler. Limitin ötesinde yedek almak başarısız olur. 0 = sınırsız.",
         count: "En Fazla Yedek",
         size: "En Fazla Toplam Boyut (MB)",
       },

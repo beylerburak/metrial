@@ -278,7 +278,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - Hover controls (`SidebarHoverControl`, `data-sidebar-hover-control`): a 22px `+` button
   (`size-5.5 rounded-md`, 14px icon at 50% → 70%, hover `bg-gray-alpha-150`) at the item's right
   edge, shown only while its own row is hovered or has keyboard focus (always on touch). On
-  Projects, Customers and Plans it opens the page's create peek (`<list>?new=1`).
+  Subscriptions, Customers and Plans it opens the page's create peek (`<list>?new=1`).
   `external: true` in `config/navigation.ts` gives an item the passive ↗ arrow instead.
 - Bottom (`px-3 pt-1 pb-3`): the account row (initials in the icon box, name as label,
   `aria-haspopup="menu"`); its menu opens upward (theme, language, password, two-factor, sessions,
@@ -298,11 +298,11 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   `status-warning` for a warning; suspended ones get the dashed mark. Hover swaps the state for a ↗ to
   the site. At most 8 rows, those opened last, always in name order so nothing jumps; "3 more
   projects" leads to the rest. Moving between projects keeps `?tab=`. The list polls every 3 s while something
-  deploys, else every minute. Only in *My Projects* and for customers; the group title leads to all
-  of them. *Manage* has a Projects entry instead.
+  deploys, else every minute. Only in *My Projects*, and for customers, whose group is their
+  subscriptions; the group title leads to all of them. *Manage* has a Subscriptions entry instead.
 - Server settings (staff: logs, activity) sit in the footer above the account row, so the list above
   them can grow.
-- Customers get their own short list (Projects, Activity); see Information architecture.
+- Customers get their own short list (Subscriptions, Activity); see Information architecture.
 
 ### Header
 
@@ -324,7 +324,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   + "N issues" (warnings only), `text-error` when any item is critical: the icon carries the
   state, never a dot. Click opens a solid `bg-popover` popover (`w-96`, no blur) listing up to 8
   items (severity icon, kind text, muted domain; two-line rule) that link to
-  `/projects/<id>?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
+  the record's page with `?tab=<tab>`, "N more" and a footer link "Open Overview". Polled every 60 s
   (`useAttention`).
 
 ### Keyboard shortcuts
@@ -487,9 +487,9 @@ query. Nothing else: the DataView brings the toolbar, loading, error and empty s
 
 ### Side peek and dialogs
 
-- Top-level creates (project, customer, plan) open the right **side peek**
+- Top-level creates (project, subscription, customer, plan) open the right **side peek**
   (`CreateSidePeek`, `?new=1`), edits `EditSidePeek`, read-only details `DetailPeek`; all on
-  `SidePeek` (Sheet). The sidebar `+` on Projects/Customers/Plans opens the same peek.
+  `SidePeek` (Sheet). The sidebar `+` on Projects/Subscriptions/Customers/Plans opens the same peek.
 - Small creates and edits: `FormDialog` (Dialog: `rounded-3xl p-5 gap-5`, title `text-lg
   font-semibold`, footer buttons right-aligned, Cancel outline + primary).
 - Confirmations: `ConfirmDialog`; deleting: `ConfirmDeleteDialog` (destructive button).
@@ -595,7 +595,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 
 | Pattern | Shows | Used by |
 |---|---|---|
-| List page | Page header, underlined tabs, info Callout, DataView with Switch + `…` menu, footnote | API tokens; every list page (Projects, Customers, Plans, Firewall rules, Active bans, Backup destinations, DNS providers, Notification channels, Services) |
+| List page | Page header, underlined tabs, info Callout, DataView with Switch + `…` menu, footnote | API tokens; every list page (Subscriptions, Customers, Plans, Firewall rules, Active bans, Backup destinations, DNS providers, Notification channels, Services) |
 | Settings rows | `SettingsRows`: title + value + one action per row; destructive row at the end | Tools & Settings › General, Outgoing email, Mail server, Security check; customer and project Overview facts |
 | Tabbed detail page | Page with underlined tabs, each tab its own route | Project detail, Customer detail |
 | Dashboard tiles | KPI tiles + charts | Overview, project Monitoring |
@@ -641,27 +641,37 @@ Rules for pages:
 
 ## Information architecture
 
-Everything about one site lives on its project; server-wide things live
+Everything about one site lives on its project or subscription; server-wide things live
 in Tools & Settings; the sidebar holds only the few places an admin goes every day.
 
+- **Two concepts, one engine.** A record without a customer is a **project** (Turkish "proje"): your
+  own, no plan or term needed. A record with a customer is that customer's **subscription**
+  ("abonelik"): on a plan, with a term. Everything they can do (domains, deployments, databases,
+  backups, mail, limits) is the same code on the same record, so giving a project to a customer is
+  a change of owner, not a migration. The two never share a list, a label or an address.
 - **Two views** (`features/panel-view`), switched like a workspace at the top left. *My Projects*:
-  only projects without a customer, and no customers, plans or terms anywhere. *Manage*: customers,
-  plans and every project (own ones too). Switching goes to the view's home (the project summary, the
-  server's Overview), except on a settings page, which belongs to both. A view only filters what is shown: it is kept per
-  user in the browser, never sent to the server, and both are always reachable. Whatever a view
-  leaves out is named with a way to it ("Your customers have 2 more projects"), so nothing
-  looks lost. Without a choice the panel opens in Manage when there are customers, else in My
-  Projects. `/customers` and `/plans` always show Manage. A project's own page depends
-  on the project, not on the view.
-- **One word:** the unit is a "project" everywhere ("proje" in Turkish). "Subscription" stays only
-  in the import, where it is the source panel's word, and in API field names.
+  the projects. *Manage*: customers, their subscriptions and the plans. Switching goes to the
+  view's home (the project summary, the server's Overview), except on a settings page, which belongs
+  to both. A view only decides what is shown: it is kept per user in the browser, never sent to the
+  server, and both are always reachable. Whatever a list leaves out is named with a way to it ("Your
+  customers have 2 subscriptions", "You also have 4 projects of your own"), so nothing looks lost.
+  Without a choice the panel opens in Manage when there are customers, else in My Projects.
+- **The address decides the view.** `/projects` is My Projects; `/subscriptions`, `/customers` and
+  `/plans` are Manage; opening one moves the panel there. The pages of a record are the same under
+  both (`recordRoutes` in `app/router.tsx`); at the wrong one (an old bookmark, a project just
+  given away) `RecordRoute` moves to the right one. Link to a record with `useRecordPath()`, to the
+  list of the open view with `useRecordListPath()`, never with a written-out `/projects/…`.
+- **Wording.** Texts about one record are written once with `defineRecordMessages((w) => …)` and
+  `w.project`, `w.projeyi`…; `useMessages` gives them in the open view's term. Pages that hold both
+  (backup plans, activity, database servers, the Overview's totals) say "site". Texts about
+  customers and plans say "subscription" outright, texts of My Projects "project".
 - **Sidebar (admin):** My Projects: Project Summary · Overview · the projects, listed. Manage: Overview ·
-  Projects · Customers · Plans. At the bottom of both: Tools & Settings.
+  Subscriptions · Customers · Plans. At the bottom of both: Tools & Settings.
 - **Project Summary** (`project-summary-page.tsx`, `/projects` in My Projects): four figures (Live,
   Deploying, Needs Attention, Suspended), each project in exactly one; a figure filters the list
   (`?only=`). Then the projects and the latest deployments across them. The server's Overview is a page of its own, the same in both views.
-  Customers keep their own short sidebar (their projects).
-- **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
+  Customers keep their own short sidebar (their subscriptions).
+- **Project or subscription page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,
   Monitoring. Files open the file manager page.
 - **No global duplicates of per-site tools:** there is no top-level SSL certificates, Backups,

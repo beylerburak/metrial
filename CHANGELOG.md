@@ -13,7 +13,7 @@ who run a server.
 ### Added
 
 - A switch at the top left: **My Projects** shows only your own sites, without customers and plans;
-  **Manage** shows every project, customer and plan as before. A panel with customers opens in
+  **Manage** shows your customers, their subscriptions and the plans. A panel with customers opens in
   Manage, one without opens in My Projects, and your choice is remembered. Nothing on the server changes when you switch, and customers' logins look the same.
 - **Project Summary**, the home of My Projects: how many projects are live, deploying, need attention or are
   suspended (click a number to see which), the list and the latest deployments across them. The
@@ -33,16 +33,22 @@ who run a server.
 
 ### Changed
 
-- The site map of a project is called Project Map.
+- Your own sites are now called **projects** and live at `/projects`; what customers have stays a
+  **subscription** at `/subscriptions`, with only customers' sites in that list. Both can do the same.
+  Giving a project to a customer turns it into a subscription and back, with nothing moved on the
+  server. Old links and bookmarks lead to the right page.
+- The site map is called Project Map or Subscription Map.
 - Names of pages, buttons, columns and fields are written the same way everywhere, in English and
   Turkish: each word starts with a capital.
-- Subscriptions are called projects in the panel too, and "Platform" as an owner reads "No
-  Customer". Old links and bookmarks (`/subscriptions/...`) lead to the new pages.
-- Subscriptions are called projects in the command line, the API and MCP (`metrial project list`,
-  `/api/projects`, `project_show`). The old names keep working, so scripts and connected tools need
-  no change. Field names in answers, error codes and action names stay as they were.
+- The command line, the API and MCP have project names for both (`metrial project list`,
+  `/api/projects`, `project_show`). The subscription names keep working, so scripts and connected
+  tools need no change. Field names in answers, error codes and action names stay as they were.
 - `plan_id` and `plan_name` of a subscription are `null` in the API when it has no plan. Sending
   `"plan_id": null` when updating one takes it off its plan (refused for a customer's).
+
+### Fixed
+
+- The button that shows a typed password has a name in Turkish too.
 
 ## [0.1.2] - 2026-12-27
 

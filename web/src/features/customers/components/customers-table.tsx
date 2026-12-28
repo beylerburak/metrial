@@ -169,7 +169,8 @@ export function CustomersTable({
                   disabled: impersonate.isPending,
                   onSelect: () =>
                     impersonate.mutate(x.id, {
-                      onSuccess: () => void navigate(localize("/projects")),
+                      onSuccess: () =>
+                        void navigate(localize("/subscriptions")),
                       onError: (error) =>
                         toast.error(
                           errorMessage(error, { 400: t.impersonate.failed })

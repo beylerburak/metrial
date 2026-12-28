@@ -11,6 +11,7 @@ import {
   type DataViewColumn,
   type DataViewFilter,
 } from "@/components/shared/data-view"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { useFormatBytes } from "../lib/use-format-bytes"
@@ -37,6 +38,7 @@ export function DatabasesTable({
   const t = useMessages(databasesMessages)
   const formatBytes = useFormatBytes()
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
 
   const columns: DataViewColumn<Database>[] = [
     {
@@ -61,7 +63,7 @@ export function DatabasesTable({
             hideBelow: "md" as const,
             cell: (db: Database) => (
               <Link
-                to={localize(`/projects/${db.subscription_id}`)}
+                to={localize(recordPath(db.subscription_id))}
                 className="rounded-xs outline-none hover:underline kbd:focus-visible:ring-2 kbd:focus-visible:ring-ring/40"
               >
                 {db.domain}

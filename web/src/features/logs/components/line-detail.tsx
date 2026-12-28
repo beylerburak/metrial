@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import { CopyButton } from "@/components/shared/copy-button"
 import { PaneBar, PaneBody, PaneRow } from "@/components/shared/tool-panes"
 import { Button } from "@/components/ui/button"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocale, useLocalizedPath, useMessages } from "@/i18n"
 
 import { logsMessages } from "../messages"
@@ -29,6 +30,7 @@ export function LineDetail({ line }: { line: LogLine }) {
   const f = t.fields
   const locale = useLocale()
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const time = new Date(line.time).toLocaleString(locale, {
     dateStyle: "medium",
     timeStyle: "medium",
@@ -39,7 +41,7 @@ export function LineDetail({ line }: { line: LogLine }) {
       <PaneBar title={t.detail}>
         <Button variant="outline" size="sm" asChild>
           <Link
-            to={`${localize(`/projects/${line.subscription_id}`)}?tab=observability`}
+            to={`${localize(recordPath(line.subscription_id))}?tab=observability`}
           >
             <ExternalLinkIcon aria-hidden />
             {t.openSite}

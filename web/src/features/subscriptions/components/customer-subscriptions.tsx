@@ -72,7 +72,7 @@ function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
 
   return (
     <Link
-      to={localize(`/projects/${s.id}`)}
+      to={localize(`/subscriptions/${s.id}`)}
       className="group flex h-full flex-col gap-3 rounded-xl border border-gray-alpha-150 p-4 focus-ring transition-colors hover:border-gray-alpha-200 hover:bg-gray-alpha-50"
     >
       <div className="flex min-w-0 items-center gap-2">

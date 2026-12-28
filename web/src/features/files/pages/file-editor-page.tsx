@@ -6,6 +6,7 @@ import { Link } from "react-router"
 
 import { ToolPanes } from "@/components/shared/tool-panes"
 import { Button } from "@/components/ui/button"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { usePageCrumb } from "@/lib/page-crumb"
 
@@ -14,7 +15,7 @@ import { FileEditor } from "../components/file-editor"
 import { baseName, cleanPath, parentPath } from "../lib/paths"
 import { filesMessages } from "../messages"
 
-/** `/projects/:id/files/edit?path=httpdocs/index.html`: the editor on a full page. */
+/** `…/:id/files/edit?path=httpdocs/index.html`: the editor on a full page. */
 export function FileEditorPage() {
   const { id } = useParams<{ id: string }>()
   const subscriptionId = Number(id) || 0
@@ -22,6 +23,7 @@ export function FileEditorPage() {
   const path = cleanPath(params.get("path") ?? "")
   const t = useMessages(filesMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const [dirty, setDirty] = useState(false)
   usePageCrumb(baseName(path) || t.title)
   const blocker = useBlocker(
@@ -40,7 +42,7 @@ export function FileEditorPage() {
 
   const folder = parentPath(path)
   const back = localize(
-    `/projects/${subscriptionId}/files${folder ? `?path=${encodeURIComponent(folder)}` : ""}`
+    `${recordPath(subscriptionId)}/files${folder ? `?path=${encodeURIComponent(folder)}` : ""}`
   )
 
   return (

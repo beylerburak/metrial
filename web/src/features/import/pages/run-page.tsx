@@ -9,6 +9,7 @@ import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 import { toast } from "sonner"
@@ -25,6 +26,7 @@ export function RunPage() {
   const runId = Number(id) || 0
   const t = useMessages(importMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const errorMessage = useErrorMessage()
   const query = useRun(runId)
   const cancel = useCancelRun()
@@ -48,7 +50,7 @@ export function RunPage() {
           <>
             {run.subscription_id ? (
               <Button variant="outline" asChild>
-                <Link to={localize(`/projects/${run.subscription_id}`)}>
+                <Link to={localize(recordPath(run.subscription_id))}>
                   <ExternalLinkIcon />
                   {t.run.subscription}
                 </Link>

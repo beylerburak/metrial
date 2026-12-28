@@ -1,14 +1,14 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`
 
-export const dashboardMessages = defineMessages({
+export const dashboardMessages = defineRecordMessages((w) => ({
   en: {
     title: "Overview",
     pageDescription:
       "Server status, what needs attention and the latest actions.",
-    newSubscription: "New Project",
+    newSubscription: `New ${w.Project}`,
     checklist: {
       title: "Finish Setting Up",
       progress: (done: number, total: number) => `${done} of ${total} done`,
@@ -75,7 +75,7 @@ export const dashboardMessages = defineMessages({
     },
     home: {
       title: "Get Started with Metrial",
-      lead: "Your server is ready. Create a plan, add a customer, then create the first project: its site, mail and databases are set up in one step.",
+      lead: "Your server is ready. Create a plan, add a customer, then create the first subscription: its site, mail and databases are set up in one step.",
       own: {
         lead: "Your server is ready. Create your first project: its site, mail and databases are set up in one step.",
         description:
@@ -92,20 +92,20 @@ export const dashboardMessages = defineMessages({
       plan: {
         title: "Create a Plan",
         description:
-          "Limits and features a project gets: disk, domains, databases, mailboxes, PHP.",
+          "Limits and features a subscription gets: disk, domains, databases, mailboxes, PHP.",
         action: "New Plan",
       },
       customer: {
         title: "Add a Customer",
         description:
-          "The person or company a project belongs to. They can get their own login.",
+          "The person or company a subscription belongs to. They can get their own login.",
         action: "New Customer",
       },
       subscription: {
-        title: "Create the First Project",
+        title: `Create the First ${w.Project}`,
         description:
           "A domain for a customer, on a plan: Metrial creates its Linux user, web server config and site folder.",
-        action: "New Project",
+        action: `New ${w.Project}`,
       },
       done: "Done",
       search: "Search everything",
@@ -116,14 +116,14 @@ export const dashboardMessages = defineMessages({
     },
     tiles: {
       health: "Server Health",
-      subscriptions: "Projects",
+      subscriptions: "Sites",
       customers: "Customers",
       domains: "Domains",
       databases: "Databases",
       certificates: "Certificates",
       certificatesFailing: (n: number) => `${n} failing`,
       certificatesExpiring: (n: number) => `${n} expiring within 14 days`,
-      noSubscriptions: "No projects yet",
+      noSubscriptions: "No sites yet",
       servicesTitle: "Services",
       servicesDescription:
         "Web server, PHP, databases, mail and the panel itself",
@@ -139,7 +139,7 @@ export const dashboardMessages = defineMessages({
     activity: { title: "Recent Activity", viewAll: "View All" },
     quick: {
       title: "Quick Actions",
-      newSubscription: "New Project",
+      newSubscription: `New ${w.Project}`,
       newCustomer: "New Customer",
       newPlan: "New Plan",
       search: "Search everything",
@@ -148,7 +148,7 @@ export const dashboardMessages = defineMessages({
   tr: {
     title: "Genel Bakış",
     pageDescription: "Sunucunun durumu, dikkat gerektirenler ve son işlemler.",
-    newSubscription: "Yeni Proje",
+    newSubscription: `Yeni ${w.Proje}`,
     checklist: {
       title: "Kurulumu Tamamla",
       // Accusative suffix by the number's last vowel (bir'i, iki'si, üç'ü, ...); at most 7 steps.
@@ -216,7 +216,7 @@ export const dashboardMessages = defineMessages({
     },
     home: {
       title: "Metrial ile Başla",
-      lead: "Sunucun hazır. Bir paket oluştur, bir müşteri ekle, sonra ilk projeyi oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
+      lead: "Sunucun hazır. Bir paket oluştur, bir müşteri ekle, sonra ilk aboneliği oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
       own: {
         lead: "Sunucun hazır. İlk projeni oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
         description:
@@ -233,20 +233,20 @@ export const dashboardMessages = defineMessages({
       plan: {
         title: "Bir Paket Oluştur",
         description:
-          "Projenin alacağı sınırlar ve özellikler: disk, alan adı, veritabanı, posta kutusu, PHP.",
+          "Aboneliğin alacağı sınırlar ve özellikler: disk, alan adı, veritabanı, posta kutusu, PHP.",
         action: "Yeni Paket",
       },
       customer: {
         title: "Bir Müşteri Ekle",
         description:
-          "Projenin sahibi olan kişi ya da şirket. Kendi girişi de olabilir.",
+          "Aboneliğin sahibi olan kişi ya da şirket. Kendi girişi de olabilir.",
         action: "Yeni Müşteri",
       },
       subscription: {
-        title: "İlk Projeyi Oluştur",
+        title: `İlk ${w.Projeyi} Oluştur`,
         description:
           "Bir pakete bağlı alan adı: Metrial Linux kullanıcısını, web sunucusu ayarını ve site klasörünü oluşturur.",
-        action: "Yeni Proje",
+        action: `Yeni ${w.Proje}`,
       },
       done: "Tamam",
       search: "Her şeyi ara",
@@ -257,14 +257,14 @@ export const dashboardMessages = defineMessages({
     },
     tiles: {
       health: "Sunucu Durumu",
-      subscriptions: "Projeler",
+      subscriptions: "Siteler",
       customers: "Müşteriler",
       domains: "Alan Adları",
       databases: "Veritabanları",
       certificates: "Sertifikalar",
       certificatesFailing: (n: number) => `${n} hatalı`,
       certificatesExpiring: (n: number) => `${n} tanesi 14 gün içinde bitiyor`,
-      noSubscriptions: "Henüz proje yok",
+      noSubscriptions: "Henüz site yok",
       servicesTitle: "Servisler",
       servicesDescription:
         "Web sunucusu, PHP, veritabanları, posta ve panelin kendisi",
@@ -280,10 +280,10 @@ export const dashboardMessages = defineMessages({
     activity: { title: "Son Etkinlikler", viewAll: "Tümünü Gör" },
     quick: {
       title: "Hızlı İşlemler",
-      newSubscription: "Yeni Proje",
+      newSubscription: `Yeni ${w.Proje}`,
       newCustomer: "Yeni Müşteri",
       newPlan: "Yeni Paket",
       search: "Her şeyi ara",
     },
   },
-})
+}))

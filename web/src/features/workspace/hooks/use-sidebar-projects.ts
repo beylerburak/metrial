@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react"
 import { useLocation } from "react-router"
 
 import { useIsOperator } from "@/features/auth"
-import { usePanelView } from "@/features/panel-view"
 import { useSubscriptions } from "@/features/subscriptions"
 import { stripLocale, useLocale } from "@/i18n"
 
@@ -23,21 +22,22 @@ function readOpened(): number[] {
   }
 }
 
-/** The project whose page is open, from the address. */
+/** The project or subscription whose page is open, from the address. */
 export function useOpenProjectId(): number | null {
   const { pathname } = useLocation()
-  const match = /^\/projects\/(\d+)(\/|$)/.exec(stripLocale(pathname))
+  const match = /^\/(?:projects|subscriptions)\/(\d+)(\/|$)/.exec(
+    stripLocale(pathname)
+  )
   return match ? Number(match[1]) : null
 }
 
 /**
- * The projects of the open view for the sidebar. All of them while they fit; otherwise the ones
+ * The own projects (a customer's subscriptions) for the sidebar. All of them while they fit; otherwise the ones
  * opened last, topped up by name. Always in name order, so a row does not jump when it is clicked.
  */
 export function useSidebarProjects() {
   const query = useSubscriptions()
   const isOperator = useIsOperator()
-  const { view } = usePanelView()
   const locale = useLocale()
   const openId = useOpenProjectId()
   const [opened, setOpened] = useState(readOpened)
@@ -56,7 +56,7 @@ export function useSidebarProjects() {
 
   const { projects, hidden } = useMemo(() => {
     const byName = (query.data ?? [])
-      .filter((p) => !isOperator || view !== "own" || p.customer_id === null)
+      .filter((p) => !isOperator || p.customer_id === null)
       .sort((a, b) => a.domain.localeCompare(b.domain, locale))
     if (byName.length <= MAX_ROWS) return { projects: byName, hidden: 0 }
     const rank = new Map(opened.map((id, index) => [id, index]))
@@ -74,7 +74,7 @@ export function useSidebarProjects() {
       projects: byName.filter((p) => shown.has(p.id)),
       hidden: byName.length - MAX_ROWS,
     }
-  }, [query.data, isOperator, view, locale, opened])
+  }, [query.data, isOperator, locale, opened])
 
   return { projects, hidden, openId, isPending: query.isPending }
 }

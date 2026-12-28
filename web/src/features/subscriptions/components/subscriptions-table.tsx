@@ -37,10 +37,12 @@ import type { Attention } from "@/features/attention"
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { DeploymentStatusBadge } from "@/features/git-deploy"
+import { RECORD_PATHS } from "@/features/panel-view"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 import { useErrorMessage } from "@/lib/use-error-message"
 
+import { termOfRecord } from "../hooks/use-record-path"
 import { useSubscriptionStatus } from "../hooks/use-change-subscription-status"
 import { shortRepository } from "../lib/repository"
 import { displayStatus, expiringInDays } from "../lib/status"
@@ -51,19 +53,13 @@ import { EditSubscriptionPeek } from "./edit-subscription-peek"
 import { LimitsDialog } from "./limits-dialog"
 import { SubscriptionStatusBadge } from "./subscription-status-badge"
 
-/**
- * Customer filter values: customer ids, plus a non-numeric sentinel for rows without a
- * customer.
- */
-const NO_CUSTOMER_FILTER = "none"
-
 type SubscriptionsTableProps = {
   /** The list page passes its query (loading and error states); embedded lists pass rows. */
   query?: UseQueryResult<ProjectRow[]>
   subscriptions?: ProjectRow[]
   /** On a customer's page the customer is implied. */
   hideCustomer?: boolean
-  /** The own view: no customer, plan or term; where it deploys from and its limits instead. */
+  /** Own projects: no customer, plan or term; where it deploys from and its limits instead. */
   own?: boolean
   /** Search, filters and column settings; off for short embedded lists. */
   toolbar?: boolean
@@ -137,7 +133,6 @@ export function SubscriptionsTable({
       ...(a && a.warning > 0 ? [t.attentionCell.warning(a.warning)] : []),
     ]
   }
-  const ownerName = (s: Subscription) => s.customer_name ?? t.noCustomer
 
   const repository = (s: ProjectRow) =>
     s.git_url
@@ -169,7 +164,7 @@ export function SubscriptionsTable({
           }
           title={s.domain}
           subtitle={
-            own ? repository(s) : hideCustomer ? undefined : ownerName(s)
+            own ? repository(s) : hideCustomer ? undefined : s.customer_name
           }
         />
       ),
@@ -182,13 +177,8 @@ export function SubscriptionsTable({
             id: "customer",
             header: c.customer,
             defaultHidden: true,
-            cell: (s: ProjectRow) =>
-              s.customer_name ?? (
-                <MutedCell>
-                  <span title={t.noCustomerHint}>{t.noCustomer}</span>
-                </MutedCell>
-              ),
-            sortValue: (s: ProjectRow) => ownerName(s),
+            cell: (s: ProjectRow) => s.customer_name,
+            sortValue: (s: ProjectRow) => s.customer_name,
           },
         ]),
     ...(own
@@ -394,22 +384,13 @@ export function SubscriptionsTable({
               const names = new Map(
                 rows.map((s) => [String(s.customer_id), s.customer_name])
               )
-              const customers = optionsFrom(
+              return optionsFrom(
                 rows,
                 (s) => (s.customer_id === null ? null : String(s.customer_id)),
                 (id) => names.get(id) ?? id
               )
-              return rows.some((s) => s.customer_id === null)
-                ? [
-                    { value: NO_CUSTOMER_FILTER, label: f.noCustomer },
-                    ...customers,
-                  ]
-                : customers
             },
-            value: (s: ProjectRow) =>
-              s.customer_id === null
-                ? NO_CUSTOMER_FILTER
-                : String(s.customer_id),
+            value: (s: ProjectRow) => String(s.customer_id),
           },
         ]),
     {
@@ -464,12 +445,12 @@ export function SubscriptionsTable({
         groupings={groupings}
         toolbar={toolbar}
         getRowId={(s) => s.id}
-        rowHref={(s) => localize(`/projects/${s.id}`)}
+        rowHref={(s) => localize(`${RECORD_PATHS[termOfRecord(s)]}/${s.id}`)}
         rowLabel={(s) => s.domain}
         search={(s) =>
           [
             s.domain,
-            own ? s.git_url : ownerName(s),
+            own ? s.git_url : s.customer_name,
             own ? null : s.plan_name,
             s.sys_user,
             ...s.tags,

@@ -1,6 +1,6 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const appsMessages = defineMessages({
+export const appsMessages = defineRecordMessages((w) => ({
   en: {
     title: "Runtime",
     empty: "No domains yet.",
@@ -21,10 +21,9 @@ export const appsMessages = defineMessages({
     },
     runtimeHints: {
       static: "Files from the document root only; .php is not executed.",
-      php: "Files plus PHP through the project's PHP-FPM pool.",
+      php: `Files plus PHP through the ${w.project}'s PHP-FPM pool.`,
       node: "A long-running app started by the panel; nginx proxies to it (WebSockets included).",
-      container:
-        "A rootless Podman container run as the project's user; nginx proxies to it.",
+      container: `A rootless Podman container run as the ${w.project}'s user; nginx proxies to it.`,
     },
     stackBadge: (name: string) => `Stack ${name}`,
     stackPaths: (n: number) => (n === 1 ? "+1 path" : `+${n} paths`),
@@ -36,7 +35,7 @@ export const appsMessages = defineMessages({
     },
     containersOff:
       "Containers are not installed on this server (run the installer again with --containers).",
-    phpOff: "PHP is off for this project, so files are served as static.",
+    phpOff: `PHP is off for this ${w.project}, so files are served as static.`,
     states: {
       active: "Running",
       activating: "Starting",
@@ -73,26 +72,23 @@ export const appsMessages = defineMessages({
       runtime: "Runtime",
       appSection: {
         title: "App",
-        description:
-          "Runs as the project's user, inside the plan's CPU and memory limits. Listen on $PORT (HOST is 127.0.0.1).",
+        description: `Runs as the ${w.project}'s user, inside the plan's CPU and memory limits. Listen on $PORT (HOST is 127.0.0.1).`,
       },
       command: "Start Command",
       commandHint: "Shell command, e.g. npm start or node server.js.",
       workdir: "Working Directory",
       workdirHint: (home: string) =>
-        `Relative to ${home}. "." is the project home.`,
+        `Relative to ${home}. "." is the ${w.project} home.`,
       port: "Port",
       portAssigned: "Assigned when saved.",
       staticFallback: "Serve Static Files First",
       staticFallbackHint:
         "Existing files in the document root are served by nginx; everything else goes to the app.",
       nodeMemoryLimit: "Memory Limit (MiB)",
-      nodeMemoryLimitHint:
-        "Optional, 16 or more. Applies to the app and to each extra process on top of the project's limit. Empty means only the project's limit applies.",
+      nodeMemoryLimitHint: `Optional, 16 or more. Applies to the app and to each extra process on top of the ${w.project}'s limit. Empty means only the ${w.project}'s limit applies.`,
       nodeMemoryPlaceholder: "No extra limit",
       restartOnDeploy: "Restart After Git Deploy",
-      restartOnDeployHint:
-        "Restarts the app when a deployment of this project succeeds.",
+      restartOnDeployHint: `Restarts the app when a deployment of this ${w.project} succeeds.`,
       envSection: {
         title: "Environment Variables",
         description:
@@ -132,8 +128,7 @@ export const appsMessages = defineMessages({
       containerPortHint:
         "The port the app listens on inside the container; it is passed as $PORT.",
       memoryLimit: "Memory Limit (MiB)",
-      memoryLimitHint:
-        "Optional. Empty means only the project's limit applies.",
+      memoryLimitHint: `Optional. Empty means only the ${w.project}'s limit applies.`,
       memoryPlaceholder: "No extra limit",
       securitySection: {
         title: "Capabilities and Devices",
@@ -141,7 +136,7 @@ export const appsMessages = defineMessages({
           "Extra privileges inside the container. What you add decides the container tier it needs.",
       },
       tierNeeded: "Needed Tier",
-      tierCeiling: "Project Tier",
+      tierCeiling: `${w.Project} Tier`,
       capAdd: "Added Capabilities",
       capAddHint: (standard: string, extended: string) =>
         `Comma-separated. Standard: ${standard}. Extended adds ${extended}. Anything else needs Trusted.`,
@@ -153,8 +148,7 @@ export const appsMessages = defineMessages({
         "For nested Podman and sandboxes that mount a fresh /proc. Needs Extended.",
       volumesSection: {
         title: "Persistent Folders",
-        description:
-          "Folders in the project home mounted into the container, so data survives rebuilds.",
+        description: `Folders in the ${w.project} home mounted into the container, so data survives rebuilds.`,
       },
       volumeName: "Name",
       volumePath: "Folder Under Home",
@@ -162,8 +156,7 @@ export const appsMessages = defineMessages({
       noVolumes: "No persistent folders yet.",
       addVolume: "Add",
       removeVolume: (name: string) => `Remove ${name || "folder"}`,
-      restartOnDeployContainerHint:
-        "Rebuilds and restarts the container after a git deployment of this project succeeds.",
+      restartOnDeployContainerHint: `Rebuilds and restarts the container after a git deployment of this ${w.project} succeeds.`,
       state: "State",
       pid: "PID",
       memory: "Memory",
@@ -232,8 +225,7 @@ export const appsMessages = defineMessages({
       dialog: {
         addTitle: "Add Process",
         editTitle: (name: string) => `Edit process ${name}`,
-        description:
-          "Runs as the project's user with the app's variables, and starts and stops with the app.",
+        description: `Runs as the ${w.project}'s user with the app's variables, and starts and stops with the app.`,
         name: "Name",
         nameHint:
           "Lowercase letters, digits and dashes, starting with a letter. Cannot be changed later.",
@@ -305,10 +297,9 @@ export const appsMessages = defineMessages({
     },
     runtimeHints: {
       static: "Sadece doküman kökündeki dosyalar; .php çalıştırılmaz.",
-      php: "Dosyalar ve projenin PHP-FPM havuzu üzerinden PHP.",
+      php: `Dosyalar ve ${w.projenin} PHP-FPM havuzu üzerinden PHP.`,
       node: "Panelin başlattığı sürekli çalışan bir uygulama; nginx ona yönlendirir (WebSocket dahil).",
-      container:
-        "Proje kullanıcısıyla çalışan rootless bir Podman konteyneri; nginx ona yönlendirir.",
+      container: `${w.Proje} kullanıcısıyla çalışan rootless bir Podman konteyneri; nginx ona yönlendirir.`,
     },
     stackBadge: (name: string) => `Stack ${name}`,
     stackPaths: (n: number) => `+${n} yol`,
@@ -320,7 +311,7 @@ export const appsMessages = defineMessages({
     },
     containersOff:
       "Bu sunucuda konteyner desteği kurulu değil (kurulum betiğini --containers ile yeniden çalıştır).",
-    phpOff: "Bu projede PHP kapalı, bu yüzden dosyalar statik olarak sunulur.",
+    phpOff: `Bu ${w.projede} PHP kapalı, bu yüzden dosyalar statik olarak sunulur.`,
     states: {
       active: "Çalışıyor",
       activating: "Başlıyor",
@@ -357,26 +348,23 @@ export const appsMessages = defineMessages({
       runtime: "Ortam",
       appSection: {
         title: "Uygulama",
-        description:
-          "Proje kullanıcısıyla, paketin CPU ve bellek sınırları içinde çalışır. $PORT üzerinde dinlemeli (HOST 127.0.0.1).",
+        description: `${w.Proje} kullanıcısıyla, paketin CPU ve bellek sınırları içinde çalışır. $PORT üzerinde dinlemeli (HOST 127.0.0.1).`,
       },
       command: "Başlatma Komutu",
       commandHint: "Kabuk komutu, örneğin npm start ya da node server.js.",
       workdir: "Çalışma Dizini",
       workdirHint: (home: string) =>
-        `${home} içinde göreli yol. "." proje dizinidir.`,
+        `${home} içinde göreli yol. "." ${w.proje} dizinidir.`,
       port: "Port",
       portAssigned: "Kaydedince atanır.",
       staticFallback: "Önce Statik Dosyaları Sun",
       staticFallbackHint:
         "Doküman kökündeki mevcut dosyaları nginx sunar; gerisi uygulamaya gider.",
       nodeMemoryLimit: "Bellek Sınırı (MiB)",
-      nodeMemoryLimitHint:
-        "İsteğe bağlı, en az 16. Uygulamaya ve her ek sürece, projenin sınırına ek olarak uygulanır. Boşsa yalnızca projenin sınırı geçerli olur.",
+      nodeMemoryLimitHint: `İsteğe bağlı, en az 16. Uygulamaya ve her ek sürece, ${w.projenin} sınırına ek olarak uygulanır. Boşsa yalnızca ${w.projenin} sınırı geçerli olur.`,
       nodeMemoryPlaceholder: "Ek sınır yok",
       restartOnDeploy: "Git Dağıtımından Sonra Yeniden Başlat",
-      restartOnDeployHint:
-        "Bu projenin bir dağıtımı başarılı olunca uygulamayı yeniden başlatır.",
+      restartOnDeployHint: `Bu ${w.projenin} bir dağıtımı başarılı olunca uygulamayı yeniden başlatır.`,
       envSection: {
         title: "Ortam Değişkenleri",
         description:
@@ -416,8 +404,7 @@ export const appsMessages = defineMessages({
       containerPortHint:
         "Uygulamanın konteyner içinde dinlediği port; $PORT olarak verilir.",
       memoryLimit: "Bellek Sınırı (MiB)",
-      memoryLimitHint:
-        "İsteğe bağlı. Boşsa yalnızca projenin sınırı geçerli olur.",
+      memoryLimitHint: `İsteğe bağlı. Boşsa yalnızca ${w.projenin} sınırı geçerli olur.`,
       memoryPlaceholder: "Ek sınır yok",
       securitySection: {
         title: "Yetkiler ve Cihazlar",
@@ -425,7 +412,7 @@ export const appsMessages = defineMessages({
           "Konteyner içindeki ek ayrıcalıklar. Eklediklerin konteynerin gerektirdiği seviyeyi belirler.",
       },
       tierNeeded: "Gereken Seviye",
-      tierCeiling: "Proje Seviyesi",
+      tierCeiling: `${w.Proje} Seviyesi`,
       capAdd: "Eklenen Yetkiler",
       capAddHint: (standard: string, extended: string) =>
         `Virgülle ayır. Standart: ${standard}. Genişletilmiş şunları ekler: ${extended}. Diğer her şey Güvenilir gerektirir.`,
@@ -437,8 +424,7 @@ export const appsMessages = defineMessages({
         "İç içe Podman ve yeni bir /proc bağlayan sandbox'lar için. Genişletilmiş gerektirir.",
       volumesSection: {
         title: "Kalıcı Klasörler",
-        description:
-          "Proje dizinindeki klasörler konteynere bağlanır; veri yeniden derlemelerde korunur.",
+        description: `${w.Proje} dizinindeki klasörler konteynere bağlanır; veri yeniden derlemelerde korunur.`,
       },
       volumeName: "Ad",
       volumePath: "Dizin Altındaki Klasör",
@@ -446,8 +432,7 @@ export const appsMessages = defineMessages({
       noVolumes: "Henüz kalıcı klasör yok.",
       addVolume: "Ekle",
       removeVolume: (name: string) => `${name || "Klasörü"} kaldır`,
-      restartOnDeployContainerHint:
-        "Bu projenin bir git dağıtımı başarılı olunca konteyneri yeniden derler ve başlatır.",
+      restartOnDeployContainerHint: `Bu ${w.projenin} bir git dağıtımı başarılı olunca konteyneri yeniden derler ve başlatır.`,
       state: "Durum",
       pid: "PID",
       memory: "Bellek",
@@ -515,8 +500,7 @@ export const appsMessages = defineMessages({
       dialog: {
         addTitle: "Süreç Ekle",
         editTitle: (name: string) => `${name} sürecini düzenle`,
-        description:
-          "Proje kullanıcısıyla, uygulamanın değişkenleriyle çalışır; uygulamayla birlikte başlar ve durur.",
+        description: `${w.Proje} kullanıcısıyla, uygulamanın değişkenleriyle çalışır; uygulamayla birlikte başlar ve durur.`,
         name: "Ad",
         nameHint:
           "Küçük harf, rakam ve tire; harfle başlamalı. Sonradan değiştirilemez.",
@@ -568,4 +552,4 @@ export const appsMessages = defineMessages({
         "Günlük sunucudaki systemd günlüğünden okunur (geliştirme modunda boştur).",
     },
   },
-})
+}))

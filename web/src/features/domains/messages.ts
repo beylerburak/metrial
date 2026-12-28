@@ -1,11 +1,10 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const domainsMessages = defineMessages({
+export const domainsMessages = defineRecordMessages((w) => ({
   en: {
     tabs: { overview: "Overview", domains: "Domains" },
     title: "Domains",
-    description:
-      "Every domain gets its own web server config and runtime, and shares this project's PHP and system user.",
+    description: `Every domain gets its own web server config and runtime, and shares this ${w.project}'s PHP and system user.`,
     add: "Add Domain",
     usage: (used: number, max: number) =>
       max > 0
@@ -24,7 +23,7 @@ export const domainsMessages = defineMessages({
     list: {
       search: "Search domains",
       empty: "No domains yet",
-      emptyHint: "Add a domain, subdomain, alias or redirect to this project.",
+      emptyHint: `Add a domain, subdomain, alias or redirect to this ${w.project}.`,
       noRuntime: "—",
       sslFilter: {
         none: "No SSL",
@@ -217,8 +216,7 @@ export const domainsMessages = defineMessages({
     },
     removeDialog: {
       title: "Remove Domain",
-      description:
-        "The domain stops being served. Its files stay in the project home.",
+      description: `The domain stops being served. Its files stay in the ${w.project} home.`,
       consequences: ["Web server config of the domain", "Its certificates"],
       confirm: (name: string) => `Type ${name} to confirm`,
       submit: "Remove Domain",
@@ -232,7 +230,7 @@ export const domainsMessages = defineMessages({
       invalid: "Check the domain name, document root or redirect URL.",
       nameSection: {
         title: "Domain",
-        description: "Unique across all projects.",
+        description: "Unique on this server.",
       },
       name: "Domain Name",
       namePlaceholder: "shop.example.com",
@@ -272,11 +270,11 @@ export const domainsMessages = defineMessages({
       empty: {
         title: "No certificates yet",
         description:
-          "Issue a Let's Encrypt certificate from a project's Domains tab.",
+          "Issue a Let's Encrypt certificate from a site's Domains tab.",
       },
       columns: {
         domain: "Domain",
-        subscription: "Project",
+        subscription: "Site",
         issuer: "Issuer",
         expires: "Expires",
         autoRenew: "Auto-Renew",
@@ -293,8 +291,7 @@ export const domainsMessages = defineMessages({
   tr: {
     tabs: { overview: "Genel Bakış", domains: "Alan Adları" },
     title: "Alan Adları",
-    description:
-      "Her alan adının kendi web sunucusu ayarı ve çalışma ortamı var; PHP ve sistem kullanıcısını bu projeyle paylaşır.",
+    description: `Her alan adının kendi web sunucusu ayarı ve çalışma ortamı var; PHP ve sistem kullanıcısını bu ${w.projeyle} paylaşır.`,
     add: "Alan Adı Ekle",
     usage: (used: number, max: number) =>
       max > 0
@@ -313,8 +310,7 @@ export const domainsMessages = defineMessages({
     list: {
       search: "Alan adı ara",
       empty: "Henüz alan adı yok",
-      emptyHint:
-        "Bu projeye alan adı, alt alan adı, takma ad ya da yönlendirme ekle.",
+      emptyHint: `Bu ${w.projeye} alan adı, alt alan adı, takma ad ya da yönlendirme ekle.`,
       noRuntime: "—",
       sslFilter: {
         none: "SSL Yok",
@@ -509,7 +505,7 @@ export const domainsMessages = defineMessages({
     },
     removeDialog: {
       title: "Alan Adını Kaldır",
-      description: "Alan adı artık sunulmaz. Dosyaları proje klasöründe kalır.",
+      description: `Alan adı artık sunulmaz. Dosyaları ${w.proje} klasöründe kalır.`,
       consequences: ["Alan adının web sunucusu ayarı", "Sertifikaları"],
       confirm: (name: string) => `Onaylamak için ${name} yaz`,
       submit: "Alan Adını Kaldır",
@@ -524,7 +520,7 @@ export const domainsMessages = defineMessages({
         "Alan adını, belge kökünü ya da yönlendirme adresini kontrol et.",
       nameSection: {
         title: "Alan Adı",
-        description: "Tüm projelerde benzersiz olmalı.",
+        description: "Bu sunucuda benzersiz olmalı.",
       },
       name: "Alan Adı",
       namePlaceholder: "magaza.ornek.com",
@@ -564,11 +560,11 @@ export const domainsMessages = defineMessages({
       empty: {
         title: "Henüz sertifika yok",
         description:
-          "Bir projenin Alan adları sekmesinden Let's Encrypt sertifikası al.",
+          "Bir sitenin Alan adları sekmesinden Let's Encrypt sertifikası al.",
       },
       columns: {
         domain: "Alan Adı",
-        subscription: "Proje",
+        subscription: "Site",
         issuer: "Sağlayıcı",
         expires: "Bitiş",
         autoRenew: "Otomatik Yenileme",
@@ -582,4 +578,4 @@ export const domainsMessages = defineMessages({
       expired: "Süresi Doldu",
     },
   },
-})
+}))

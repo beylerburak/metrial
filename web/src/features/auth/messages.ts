@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n"
 export const authMessages = defineMessages({
   en: {
     title: "Welcome Back",
-    trustedReadOnly: "Only admins can change a trusted project.",
+    trustedReadOnly: `Only admins can change a trusted project.`,
     showPassword: "Show Password",
     hidePassword: "Hide Password",
     forgot:
@@ -99,8 +99,10 @@ export const authMessages = defineMessages({
     },
   },
   tr: {
-    trustedReadOnly: "Güvenilir projeyi yalnız yöneticiler değiştirebilir.",
+    trustedReadOnly: `Güvenilir projeyi yalnız yöneticiler değiştirebilir.`,
     title: "Tekrar Hoş Geldin",
+    showPassword: "Şifreyi Göster",
+    hidePassword: "Şifreyi Gizle",
     forgot:
       "Şifreni mi unuttun? Sunucu yöneticinden sıfırlama bağlantısı iste.",
     email: "E-posta",

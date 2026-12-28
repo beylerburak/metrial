@@ -11,5 +11,15 @@ export {
   stripLocale,
   type Locale,
 } from "./locales"
-export { defineMessages, useMessages, type Messages } from "./messages"
+export {
+  defineMessages,
+  defineRecordMessages,
+  useMessages,
+  type Messages,
+} from "./messages"
+export {
+  RecordTermProvider,
+  useRecordTerm,
+  type RecordTerm,
+} from "./record-term"
 export { useLocalizedPath } from "./use-localized-path"

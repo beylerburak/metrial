@@ -26,6 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useIsOperator } from "@/features/auth"
+import { useRecordListPath } from "@/features/panel-view"
 import {
   projectState,
   type ProjectRow,
@@ -53,8 +54,8 @@ const STATE_ICONS: Record<ProjectState, ReactNode> = {
 }
 
 /**
- * The projects of the open view as sidebar rows, each with its live state (deploying, failed,
- * needs attention). Moving between projects keeps the open tab.
+ * The own projects as sidebar rows (for a customer, their subscriptions), each with its live state (deploying, failed,
+ * needs attention). Moving between them keeps the open tab.
  */
 export function ProjectNav() {
   const { nav, quick, projectNav: t } = useMessages(workspaceMessages)
@@ -63,26 +64,28 @@ export function ProjectNav() {
   const localize = useLocalizedPath()
   const { isMobile, setOpenMobile } = useSidebar()
   const close = () => isMobile && setOpenMobile(false)
-  const create = localize("/projects?new=1")
+  const list = localize(useRecordListPath())
+  const create = `${list}?new=1`
+  const title = isOperator ? nav.projects : nav.subscriptions
 
   return (
     <SidebarNavGroup
       title={
         <Link
-          to={localize("/projects")}
+          to={list}
           onClick={close}
           className="rounded-md focus-ring transition-colors hover:text-foreground"
         >
-          {nav.subscriptions}
+          {title}
         </Link>
       }
-      aria-label={nav.subscriptions}
+      aria-label={title}
       action={
         isOperator ? (
           <Link
             to={create}
-            aria-label={quick.newSubscription}
-            title={quick.newSubscription}
+            aria-label={quick.newProject}
+            title={quick.newProject}
             onClick={close}
             className="center size-5.5 rounded-md text-secondary focus-ring transition-colors hover:bg-gray-alpha-150 hover:text-foreground"
           >
@@ -109,13 +112,13 @@ export function ProjectNav() {
         <PlainEntry
           to={create}
           icon={<PlusIcon aria-hidden size={18} strokeWidth={1.5} />}
-          label={quick.newSubscription}
+          label={quick.newProject}
           onNavigate={close}
         />
       ) : null}
       {hidden > 0 ? (
         <PlainEntry
-          to={localize("/projects")}
+          to={list}
           icon={<EllipsisIcon aria-hidden size={18} strokeWidth={1.5} />}
           label={t.more(hidden)}
           onNavigate={close}
@@ -136,18 +139,19 @@ function ProjectEntry({
 }) {
   const { projectNav: t } = useMessages(workspaceMessages)
   const localize = useLocalizedPath()
+  const listPath = useRecordListPath()
   const { state: sidebar, isMobile } = useSidebar()
   const [search] = useSearchParams()
   const { pathname } = useLocation()
   const state = projectState(p)
-  const tab = /^\/projects\/\d+\/?$/.test(stripLocale(pathname))
+  const tab = /^\/(projects|subscriptions)\/\d+\/?$/.test(stripLocale(pathname))
     ? search.get("tab")
     : null
 
   const link = (
     <Link
       to={localize(
-        `/projects/${p.id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`
+        `${listPath}/${p.id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`
       )}
       aria-current={active ? "page" : undefined}
       className={sidebarNavLinkClass}

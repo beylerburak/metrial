@@ -7,7 +7,7 @@ Conventions:
 - Commands are logged in the action log with actor `cli`.
 - Add `--json` to any command for machine-readable output; errors then print `{"error": "...", "code": "..."}` (exit 2 for invalid input, 1 otherwise).
 - Destructive commands need `--yes`.
-- `<project>` (`<sub>`) is an id or a domain. Projects were called subscriptions: `metrial subscription ...`, `--subscription` and `/api/subscriptions` still work, and JSON fields, action names and error codes keep the old word.
+- `<project>` (`<sub>`) is an id or a domain. A customer's project is their subscription: `metrial subscription ...`, `--subscription` and `/api/subscriptions` work on the same records. JSON fields, action names and error codes say `subscription`.
 - `metrial help` prints the full usage.
 - MCP tool details (transports, tokens) are in [mcp.md](mcp.md); building and running metrial locally is in [development.md](development.md).
 

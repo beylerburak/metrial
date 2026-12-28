@@ -1,8 +1,8 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
 import type { QueueReason } from "./types"
 
-export const buildsMessages = defineMessages({
+export const buildsMessages = defineRecordMessages((w) => ({
   en: {
     memory: {
       label: "Build Memory",
@@ -30,7 +30,7 @@ export const buildsMessages = defineMessages({
         "The build ran out of memory. Raise the build memory of this site and deploy again.",
       reason: {
         slots: "All build slots are busy",
-        subscription: "The project's build limit is reached",
+        subscription: `The ${w.project}'s build limit is reached`,
         group: "Another site of the repository warms the cache first",
         memory: "Waiting for memory",
         queue: "Behind a build that is waiting for memory",
@@ -54,8 +54,8 @@ export const buildsMessages = defineMessages({
             "Builds that may run at the same time on this server. Empty = automatic.",
         },
         build_concurrency_subscription: {
-          label: "Builds at Once per Project",
-          description: "Builds one project may run at the same time.",
+          label: "Builds at Once per Site",
+          description: "Builds one site may run at the same time.",
         },
         build_memory_reserve_mb: {
           label: "Memory Kept Free (MB)",
@@ -117,7 +117,7 @@ export const buildsMessages = defineMessages({
         "Derleme belleği aştı. Bu sitenin derleme belleğini artırıp yeniden dağıt.",
       reason: {
         slots: "Tüm derleme yuvaları dolu",
-        subscription: "Projenin derleme sınırına ulaşıldı",
+        subscription: `${w.Projenin} derleme sınırına ulaşıldı`,
         group: "Deponun başka bir sitesi önce önbelleği ısıtıyor",
         memory: "Bellek bekleniyor",
         queue: "Bellek bekleyen bir derlemenin arkasında",
@@ -141,9 +141,9 @@ export const buildsMessages = defineMessages({
             "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
         },
         build_concurrency_subscription: {
-          label: "Proje Başına Aynı Anda Derleme",
+          label: "Site Başına Aynı Anda Derleme",
           description:
-            "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
+            "Bir sitenin aynı anda çalıştırabileceği derleme sayısı.",
         },
         build_memory_reserve_mb: {
           label: "Boş Tutulan Bellek (MB)",
@@ -178,4 +178,4 @@ export const buildsMessages = defineMessages({
       search: "Derleme ara",
     },
   },
-})
+}))

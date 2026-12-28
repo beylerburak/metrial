@@ -12,6 +12,7 @@ import {
   type DataViewFilter,
   type DataViewQuery,
 } from "@/components/shared/data-view"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { fold } from "@/lib/fold"
 
@@ -54,6 +55,7 @@ export function ActivityTable({
   const t = useMessages(activityMessages)
   const labels = useActionLabels()
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const state = useDataViewState({
     prefix: urlPrefix,
     filterIds: filters.map((f) => f.id),
@@ -76,7 +78,7 @@ export function ActivityTable({
   )
   const searchText = (e: ActionEntry) =>
     [
-      labels.action(e.action),
+      labels.action(e),
       e.action,
       labels.target(e) ?? "",
       labels.actor(e),
@@ -132,7 +134,7 @@ export function ActivityTable({
       cell: (e) => (
         <PrimaryCell
           icon={e.result === "error" ? OctagonAlertIcon : CircleCheckIcon}
-          title={labels.action(e.action)}
+          title={labels.action(e)}
           subtitle={
             e.result === "error" && e.error ? (
               <span className="text-error">{e.error}</span>
@@ -195,10 +197,10 @@ export function ActivityTable({
       getRowId={(e) => e.id}
       rowHref={(e) =>
         e.subscription_id !== null && e.action !== "subscription.remove"
-          ? localize(`/projects/${e.subscription_id}`)
+          ? localize(recordPath(e.subscription_id))
           : undefined
       }
-      rowLabel={(e) => labels.action(e.action)}
+      rowLabel={(e) => labels.action(e)}
       search={toolbar ? searchText : undefined}
       searchPlaceholder={t.search}
       pageSize={0}

@@ -1,12 +1,11 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const databasesMessages = defineMessages({
+export const databasesMessages = defineRecordMessages((w) => ({
   en: {
     tab: "Databases",
     title: "Databases",
-    pageDescription:
-      "MariaDB/MySQL and PostgreSQL databases across all projects.",
-    description: "MariaDB/MySQL and PostgreSQL databases of this project.",
+    pageDescription: "MariaDB/MySQL and PostgreSQL databases across all sites.",
+    description: `MariaDB/MySQL and PostgreSQL databases of this ${w.project}.`,
     usage: (used: number, max: number) =>
       max > 0
         ? `${used} of ${max} ${max === 1 ? "database" : "databases"}`
@@ -25,14 +24,14 @@ export const databasesMessages = defineMessages({
       engine: "Engine",
       user: "User",
       size: "Size",
-      subscription: "Project",
+      subscription: "Site",
       createdAt: "Created",
     },
     sizeUnknown: "Unknown",
     empty: "No databases yet.",
     emptyPage: {
       title: "No databases yet",
-      description: "Databases are created on a project's page and listed here.",
+      description: "Databases are created on a site's page and listed here.",
     },
     notConfigured: {
       lead: "No database server is set up.",
@@ -171,7 +170,7 @@ export const databasesMessages = defineMessages({
       disableTitle: (name: string) => `Disable ${name}?`,
       disableDescription: (name: string, db: string) =>
         `${name} is removed from ${db}. This is refused while columns, indexes or functions still use it.`,
-      missingHint: (name: string) =>
+      missingHint: (name: string): string =>
         name === "vector"
           ? "pgvector is not installed on the database server (run the installer again with --with-pgvector)."
           : "Not installed on the database server.",
@@ -253,8 +252,8 @@ export const databasesMessages = defineMessages({
     tab: "Veritabanları",
     title: "Veritabanları",
     pageDescription:
-      "Tüm projelerdeki MariaDB/MySQL ve PostgreSQL veritabanları.",
-    description: "Bu projenin MariaDB/MySQL ve PostgreSQL veritabanları.",
+      "Tüm sitelerdeki MariaDB/MySQL ve PostgreSQL veritabanları.",
+    description: `Bu ${w.projenin} MariaDB/MySQL ve PostgreSQL veritabanları.`,
     usage: (used: number, max: number) =>
       max > 0
         ? `${max} veritabanından ${used} kullanılıyor`
@@ -273,7 +272,7 @@ export const databasesMessages = defineMessages({
       engine: "Motor",
       user: "Kullanıcı",
       size: "Boyut",
-      subscription: "Proje",
+      subscription: "Site",
       createdAt: "Oluşturulma",
     },
     sizeUnknown: "Bilinmiyor",
@@ -281,7 +280,7 @@ export const databasesMessages = defineMessages({
     emptyPage: {
       title: "Henüz veritabanı yok",
       description:
-        "Veritabanları proje sayfasında oluşturulur ve burada listelenir.",
+        "Veritabanları site sayfasında oluşturulur ve burada listelenir.",
     },
     notConfigured: {
       lead: "Veritabanı sunucusu kurulu değil.",
@@ -414,7 +413,7 @@ export const databasesMessages = defineMessages({
       disableTitle: (name: string) => `${name} devre dışı bırakılsın mı?`,
       disableDescription: (name: string, db: string) =>
         `${name}, ${db} veritabanından kaldırılır. Sütunlar, indeksler veya fonksiyonlar hâlâ kullanıyorsa reddedilir.`,
-      missingHint: (name: string) =>
+      missingHint: (name: string): string =>
         name === "vector"
           ? "pgvector veritabanı sunucusunda kurulu değil (kurulum betiğini --with-pgvector ile yeniden çalıştır)."
           : "Veritabanı sunucusunda kurulu değil.",
@@ -490,4 +489,4 @@ export const databasesMessages = defineMessages({
       submit: "Veritabanını Sil",
     },
   },
-})
+}))

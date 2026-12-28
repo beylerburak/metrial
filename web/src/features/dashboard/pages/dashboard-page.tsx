@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { RecentActivity } from "@/features/activity"
 import { AttentionList } from "@/features/attention"
 import { useIsAdmin } from "@/features/auth"
+import { useRecordListPath } from "@/features/panel-view"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { GetStartedView } from "../components/get-started-view"
@@ -35,6 +36,7 @@ function readSkip(): boolean {
 export function DashboardPage() {
   const t = useMessages(dashboardMessages)
   const localize = useLocalizedPath()
+  const listPath = useRecordListPath()
   const overview = useOverview()
   // Setting up a server ("Get started") is for full admins.
   const isAdmin = useIsAdmin()
@@ -78,7 +80,7 @@ export function DashboardPage() {
             </Button>
           ) : null}
           <Button asChild>
-            <Link to={localize("/projects?new=1")}>
+            <Link to={localize(`${listPath}?new=1`)}>
               <PlusIcon aria-hidden />
               {t.newSubscription}
             </Link>

@@ -21,7 +21,7 @@ const VIEWS = [
 
 /**
  * Two segments under the logo with a sliding thumb: the own projects, or the server run
- * for customers (customers, plans, every project). On the rail the same switch stands upright. It only changes what is shown.
+ * for customers (customers, subscriptions, plans). On the rail the same switch stands upright. It only changes what is shown.
  */
 export function ViewSwitcher() {
   const { views: t } = useMessages(workspaceMessages)

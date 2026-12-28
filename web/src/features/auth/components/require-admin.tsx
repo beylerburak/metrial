@@ -13,7 +13,7 @@ export function RequireAdmin() {
   const localize = useLocalizedPath()
 
   if (role === "customer") {
-    return <Navigate to={localize("/projects")} replace />
+    return <Navigate to={localize("/subscriptions")} replace />
   }
   if (role === "staff") {
     return <Navigate to={localize("/")} replace />

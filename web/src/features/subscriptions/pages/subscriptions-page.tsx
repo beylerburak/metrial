@@ -1,34 +1,59 @@
+import { useMemo } from "react"
+import { Link } from "react-router"
+
 import { Page } from "@/components/shared/page"
+import { Button } from "@/components/ui/button"
 import { useIsOperator } from "@/features/auth"
-import { usePanelView } from "@/features/panel-view"
-import { useMessages } from "@/i18n"
+import { RECORD_PATHS } from "@/features/panel-view"
+import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { CreateSubscriptionDialog } from "../components/create-subscription-dialog"
 import { SubscriptionsTable } from "../components/subscriptions-table"
+import { termOfRecord } from "../hooks/use-record-path"
 import { useSubscriptions } from "../hooks/use-subscriptions"
 import { subscriptionsMessages } from "../messages"
-import { ProjectSummaryPage } from "./project-summary-page"
 
-/** `/projects`: the summary of the own projects, or the list of all in the manage view. */
+/**
+ * `/subscriptions`: every customer's subscriptions, or a customer's own. The operators' projects
+ * have a page of their own (`ProjectSummaryPage`).
+ */
 export function SubscriptionsPage() {
   const isOperator = useIsOperator()
-  const { view } = usePanelView()
-
-  if (isOperator && view === "own") return <ProjectSummaryPage />
-  return <AllProjects isOperator={isOperator} />
-}
-
-function AllProjects({ isOperator }: { isOperator: boolean }) {
-  const query = useSubscriptions()
+  const all = useSubscriptions()
   const t = useMessages(subscriptionsMessages)
+  const localize = useLocalizedPath()
+
+  const rows = useMemo(
+    () =>
+      isOperator
+        ? all.data?.filter((s) => termOfRecord(s) === "subscription")
+        : all.data,
+    [all.data, isOperator]
+  )
+  const own = (all.data?.length ?? 0) - (rows?.length ?? 0)
 
   return (
     <Page
       title={t.title}
-      description={t.pageDescription}
+      description={isOperator ? t.pageDescription : t.customerPageDescription}
       actions={isOperator ? <CreateSubscriptionDialog /> : null}
     >
-      <SubscriptionsTable query={query} hideCustomer={!isOperator} />
+      <SubscriptionsTable
+        query={{ ...all, data: rows } as typeof all}
+        hideCustomer={!isOperator}
+        emptyText={isOperator ? undefined : t.empty.forCustomer}
+      />
+      {/* What this list leaves out is always named, so nothing looks lost. */}
+      {own > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary">
+          {t.ownProjects.count(own)}
+          <Button variant="outline" size="sm" asChild>
+            <Link to={localize(RECORD_PATHS.project)}>
+              {t.ownProjects.show}
+            </Link>
+          </Button>
+        </p>
+      ) : null}
     </Page>
   )
 }

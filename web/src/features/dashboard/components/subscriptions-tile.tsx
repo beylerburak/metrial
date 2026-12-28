@@ -5,7 +5,7 @@ import { DashboardTile } from "@/components/shared/dashboard-tile"
 import { TickParts } from "@/components/shared/tick-scale"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsAdmin } from "@/features/auth"
-import { usePanelView } from "@/features/panel-view"
+import { usePanelView, useRecordListPath } from "@/features/panel-view"
 import { INTL_LOCALES, useLocale, useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -31,6 +31,7 @@ export function SubscriptionsTile({
 }) {
   const t = useMessages(dashboardMessages).tiles
   const localize = useLocalizedPath()
+  const listPath = useRecordListPath()
   const locale = INTL_LOCALES[useLocale()]
   const isAdmin = useIsAdmin()
   const { view } = usePanelView()
@@ -78,7 +79,7 @@ export function SubscriptionsTile({
             {parts.map((p) => (
               <li key={p.key}>
                 <Link
-                  to={localize("/projects")}
+                  to={localize(listPath)}
                   className="flex items-center gap-2 rounded-md text-[13px] focus-ring outline-none hover:text-foreground"
                 >
                   <span
@@ -110,7 +111,7 @@ export function SubscriptionsTile({
           <Total
             label={t.domains}
             value={o.domains.toLocaleString(locale)}
-            to={localize("/projects")}
+            to={localize(listPath)}
           />
           <Total
             label={t.databases}
@@ -130,7 +131,7 @@ export function SubscriptionsTile({
                 t.certificatesExpiring(c.expiring)
               ) : undefined
             }
-            to={localize("/projects")}
+            to={localize(listPath)}
           />
         </dl>
       ) : null}

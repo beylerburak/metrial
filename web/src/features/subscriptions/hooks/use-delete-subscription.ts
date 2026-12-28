@@ -3,6 +3,7 @@ import { useNavigate } from "react-router"
 import { toast } from "sonner"
 
 import { actionsQueryKey } from "@/features/activity"
+import { useRecordListPath } from "@/features/panel-view"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import {
@@ -17,6 +18,7 @@ export function useDeleteSubscription(id: number, domain: string) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const localize = useLocalizedPath()
+  const listPath = useRecordListPath()
   const { detail } = useMessages(subscriptionsMessages)
 
   return useMutation({
@@ -29,7 +31,7 @@ export function useDeleteSubscription(id: number, domain: string) {
       })
       void queryClient.invalidateQueries({ queryKey: actionsQueryKey })
       toast.success(detail.deleted(domain))
-      void navigate(localize("/projects"))
+      void navigate(localize(listPath))
     },
   })
 }

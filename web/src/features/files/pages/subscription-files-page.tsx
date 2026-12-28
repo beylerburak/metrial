@@ -6,6 +6,7 @@ import { inlineLinkClass } from "@/components/shared/page"
 import { ToolPanes } from "@/components/shared/tool-panes"
 import { Button } from "@/components/ui/button"
 import { TrustedNotice, useTrustedReadOnly } from "@/features/auth"
+import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { usePageCrumb } from "@/lib/page-crumb"
 
@@ -17,7 +18,7 @@ import { cleanPath } from "../lib/paths"
 import { filesMessages } from "../messages"
 
 /**
- * `/projects/:id/files?path=httpdocs&edit=httpdocs/index.html`
+ * `…/:id/files?path=httpdocs&edit=httpdocs/index.html`
  *
  * Two-pane tool layout: one full-height frame under the header. The file list fills
  * it; opening a text file splits it and shows the editor in a result pane on the right (the
@@ -31,6 +32,7 @@ export function SubscriptionFilesPage() {
   const editing = params.get("edit")
   const t = useMessages(filesMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const navigate = useNavigate()
   const header = useSubscriptionHeader(subscriptionId)
   const readOnly = useTrustedReadOnly(header.data?.container_tier_effective)
@@ -93,7 +95,7 @@ export function SubscriptionFilesPage() {
                 guarded(() =>
                   navigate(
                     localize(
-                      `/projects/${subscriptionId}/files/edit?path=${encodeURIComponent(editing)}`
+                      `${recordPath(subscriptionId)}/files/edit?path=${encodeURIComponent(editing)}`
                     )
                   )
                 )
@@ -127,7 +129,7 @@ export function SubscriptionFilesPage() {
           {t.title}
         </h1>
         <Link
-          to={localize(`/projects/${subscriptionId}`)}
+          to={localize(recordPath(subscriptionId))}
           className={`text-sm ${inlineLinkClass}`}
         >
           {header.data?.domain ?? "…"}

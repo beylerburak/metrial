@@ -1,12 +1,11 @@
-import { defineMessages } from "@/i18n"
+import { defineRecordMessages } from "@/i18n"
 
-export const subscriptionsMessages = defineMessages({
+export const subscriptionsMessages = defineRecordMessages((w) => ({
   en: {
-    title: "Projects",
-    noCustomer: "No Customer",
-    noCustomerHint: "Not tied to a customer",
+    title: w.Projects,
     pageDescription:
-      "Every site on this server, each with its own system user and limits.",
+      "Your customers' sites, each with its own plan, limits and term.",
+    customerPageDescription: "Your sites, each with its own plan and term.",
     summary: {
       title: "Project Summary",
       description: "How your projects are doing and what was deployed last.",
@@ -27,9 +26,9 @@ export const subscriptionsMessages = defineMessages({
         "Create the first one with a domain. Connect a Git repository and every push goes live.",
       others: (n: number) =>
         n === 1
-          ? "Your customers have 1 more project."
-          : `Your customers have ${n} more projects.`,
-      showOthers: "Show All Projects",
+          ? "Your customers have 1 subscription."
+          : `Your customers have ${n} subscriptions.`,
+      showOthers: "Show Subscriptions",
       search: "Search by domain, repository, tag or system user",
       gitSection: {
         title: "Git",
@@ -57,23 +56,36 @@ export const subscriptionsMessages = defineMessages({
       usedUnlimited: (used: string) => `${used}, unlimited`,
       unlimited: "Unlimited",
       fromPlan: "From the Plan",
-      ownValue: "Set for This Project",
+      ownValue: `Set for This ${w.Project}`,
       dialogHint: "An empty field means unlimited.",
-      dialogHintPlan:
-        "An empty field follows the plan. 0 means unlimited for this project.",
+      dialogHintPlan: `An empty field follows the plan. 0 means unlimited for this ${w.project}.`,
       hints: {
-        memory: "Shared by everything the project runs. 1024 MB = 1 GB.",
+        memory: `Shared by everything the ${w.project} runs. 1024 MB = 1 GB.`,
         cpu: "1 = one full core, 0.5 = half a core.",
-        disk: "The files in the project's home folder.",
+        disk: `The files in the ${w.project}'s home folder.`,
       },
       submit: "Save Limits",
       saved: (domain: string) => `Limits of ${domain} saved`,
     },
-    add: "New Project",
+    add: `New ${w.Project}`,
     empty: {
-      title: "No projects yet",
+      title: `No ${w.projects} yet`,
       description:
-        "Create the first one with a domain, for a customer or for yourself.",
+        "Open the first one for a customer, with a domain and a plan.",
+      forCustomer: "They show up here once your provider opens one for you.",
+    },
+    ownProjects: {
+      count: (n: number) =>
+        n === 1
+          ? "You also have 1 project of your own."
+          : `You also have ${n} projects of your own.`,
+      show: "Show My Projects",
+    },
+    moved: {
+      toProject: (domain: string) =>
+        `${domain} is now one of your own projects`,
+      toSubscription: (domain: string, customer: string) =>
+        `${domain} is now a subscription of ${customer}`,
     },
     created: (domain: string) => `${domain} created`,
     updated: (domain: string) => `${domain} saved`,
@@ -88,7 +100,6 @@ export const subscriptionsMessages = defineMessages({
       expired: "Expired",
       plan: "Plan",
       customer: "Customer",
-      noCustomer: "No Customer",
       php: "PHP",
       phpOn: "PHP On",
       phpOff: "PHP Off",
@@ -103,26 +114,22 @@ export const subscriptionsMessages = defineMessages({
     },
     containerTier: {
       section: "Containers",
-      sectionDescription:
-        "Ceiling for what the project's containers and compose stacks may use.",
+      sectionDescription: `Ceiling for what the ${w.project}'s containers and compose stacks may use.`,
       title: "Container Tier",
       fromPlan: (tier: string) => `${tier}, from the plan`,
       byDefault: (tier: string) => `${tier}, the default`,
-      own: (tier: string) => `${tier}, set for this project`,
+      own: (tier: string) => `${tier}, set for this ${w.project}`,
       change: "Change",
       dialogTitle: "Container Tier",
-      dialogDescription:
-        "Override the plan's tier for this project only. Lowering it is refused while a stack or container needs more.",
+      dialogDescription: `Override the plan's tier for this ${w.project} only. Lowering it is refused while a stack or container needs more.`,
       planDefault: (tier: string) => `Plan default (${tier})`,
       noPlanDefault: (tier: string) => `Default (${tier})`,
       dialogDescriptionNoPlan:
         "Lowering it is refused while a stack or container needs more.",
       planDefaultUnknown: "Plan Default",
-      trustedNeedsPlatform:
-        "Trusted is only for projects without a customer: a customer's containers stay rootless and confined.",
+      trustedNeedsPlatform: `Trusted is only for projects without a customer: a customer's containers stay rootless and confined.`,
       trustedWarningLead: "Trusted runs without the sandbox.",
-      trustedWarning:
-        "Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for your own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1. After that only admins can change the project; staff see its status.",
+      trustedWarning: `Rootful Podman, unconfined seccomp and AppArmor, any capability and host devices. Use it only for your own workloads; the server must run with METRIAL_CONTAINERS_TRUSTED=1. After that only admins can change the project; staff see its status.`,
       leftoversTitle: "What Stays in Place",
       leftoversHint:
         "These keep working and are not removed. Check that you trust them, along with its files and running processes.",
@@ -148,9 +155,8 @@ export const subscriptionsMessages = defineMessages({
       filter: "Tag",
       edit: "Edit Tags",
       add: "Add Tags",
-      title: "Project Tags",
-      description:
-        "Tags group projects in the list. A project can have several; it shows in each group.",
+      title: `${w.Project} Tags`,
+      description: `Tags group ${w.projects} in the list. A ${w.project} can have several; it shows in each group.`,
       placeholder: "Type a tag and press Enter",
       hint: "Lowercase letters, digits, - _ and . (1 to 40 characters, at most 20 tags).",
       invalid: (tag: string) =>
@@ -182,14 +188,14 @@ export const subscriptionsMessages = defineMessages({
       createdAt: "Opened",
     },
     forCustomer: {
-      title: "Projects",
-      add: "New Project",
+      title: w.Projects,
+      add: `New ${w.Project}`,
       ends: (day: string) => `Ends ${day}`,
       noEnd: "No End Date",
-      empty: "No projects yet. Create the first one for this customer.",
+      empty: `No ${w.projects} yet. Create the first one for this customer.`,
     },
     detail: {
-      title: "Project",
+      title: w.Project,
       edit: "Edit",
       changeOwner: "Change owner…",
       giveToCustomer: "Give to a customer…",
@@ -198,10 +204,10 @@ export const subscriptionsMessages = defineMessages({
       resume: "Resume",
       moreActions: "More Actions",
       visitSite: "Visit Site",
-      delete: "Delete Project",
+      delete: `Delete ${w.Project}`,
       suspended: (domain: string) => `${domain} suspended`,
       resumed: (domain: string) => `${domain} resumed`,
-      deleted: (domain: string) => `Project for ${domain} deleted`,
+      deleted: (domain: string) => `${w.Project} for ${domain} deleted`,
       expiredNotice: (day: string) =>
         `The term ended on ${day}, so the site was suspended automatically. Extend the end date to serve it again.`,
       expiringNotice: (day: string) =>
@@ -255,7 +261,7 @@ export const subscriptionsMessages = defineMessages({
         phpOff: "Off",
       },
       deleteDialog: {
-        title: "Delete Project",
+        title: `Delete ${w.Project}`,
         description: (domain: string) =>
           `This permanently deletes ${domain}. It can't be undone.`,
         consequences: [
@@ -265,21 +271,20 @@ export const subscriptionsMessages = defineMessages({
           "The web server configuration",
         ],
         confirm: (domain: string) => `Type ${domain} to confirm`,
-        submit: "Delete Project",
+        submit: `Delete ${w.Project}`,
       },
     },
     edit: {
-      title: "Edit Project",
+      title: `Edit ${w.Project}`,
       phpHint: "A live site switches to the new plan's PHP version right away.",
     },
     form: {
-      title: "New Project",
-      submit: "Create Project",
-      duplicate: "This domain already belongs to another project.",
+      title: `New ${w.Project}`,
+      submit: `Create ${w.Project}`,
+      duplicate: `This domain already belongs to another ${w.project}.`,
       domainSection: {
         title: "Domain",
-        description:
-          "The project's primary domain. Sites and email are served from it.",
+        description: `The ${w.project}'s primary domain. Sites and email are served from it.`,
       },
       domain: "Domain",
       domainPlaceholder: "example.com",
@@ -287,10 +292,11 @@ export const subscriptionsMessages = defineMessages({
         "Without www. Uppercase letters and a trailing dot are removed.",
       ownerSection: {
         title: "Owner and Plan",
-        description: "Who owns the project and which limits it starts with.",
+        description: `Who owns the ${w.project} and which limits it starts with.`,
       },
       customer: "Customer",
       customerPlaceholder: "Select a customer",
+      customerEmpty: "Add a customer first.",
       noCustomer: "No Customer",
       customerHint:
         "Without a customer it is your own project and shows under My Projects.",
@@ -298,8 +304,7 @@ export const subscriptionsMessages = defineMessages({
       planPlaceholder: "Select a plan",
       planEmpty: "Create a plan first.",
       noPlan: "No Plan",
-      noPlanHint:
-        "The project follows no plan; set its limits on its own page.",
+      noPlanHint: `The ${w.project} follows no plan; set its limits on its own page.`,
       termSection: {
         title: "Term",
         description:
@@ -318,11 +323,11 @@ export const subscriptionsMessages = defineMessages({
     },
   },
   tr: {
-    title: "Projeler",
-    noCustomer: "Müşterisiz",
-    noCustomerHint: "Bir müşteriye bağlı değil",
+    title: w.Projeler,
     pageDescription:
-      "Bu sunucudaki bütün siteler; her birinin kendi sistem kullanıcısı ve limitleri var.",
+      "Müşterilerinin siteleri; her birinin kendi paketi, limitleri ve süresi var.",
+    customerPageDescription:
+      "Sitelerin; her birinin kendi paketi ve süresi var.",
     summary: {
       title: "Proje Özeti",
       description: "Projelerinin durumu ve son yayınlar.",
@@ -341,8 +346,8 @@ export const subscriptionsMessages = defineMessages({
       emptyTitle: "Henüz proje yok",
       emptyDescription:
         "İlkini bir alan adıyla oluştur. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
-      others: (n: number) => `Müşterilerinin ${n} projesi daha var.`,
-      showOthers: "Tüm Projeleri Göster",
+      others: (n: number) => `Müşterilerinin ${n} aboneliği var.`,
+      showOthers: "Abonelikleri Göster",
       search: "Alan adı, depo, etiket ya da sistem kullanıcısı ara",
       gitSection: {
         title: "Git",
@@ -371,25 +376,33 @@ export const subscriptionsMessages = defineMessages({
       usedUnlimited: (used: string) => `${used}, sınırsız`,
       unlimited: "Sınırsız",
       fromPlan: "Paketten",
-      ownValue: "Bu Projeye Özel",
+      ownValue: `Bu ${w.Projeye} Özel`,
       dialogHint: "Boş bırakılan alan sınırsızdır.",
-      dialogHintPlan:
-        "Boş bırakılan alan paketi izler. 0, bu proje için sınırsız demektir.",
+      dialogHintPlan: `Boş bırakılan alan paketi izler. 0, bu ${w.proje} için sınırsız demektir.`,
       hints: {
-        memory: "Projenin çalıştırdığı her şeyin toplamı. 1024 MB = 1 GB.",
+        memory: `${w.Projenin} çalıştırdığı her şeyin toplamı. 1024 MB = 1 GB.`,
         cpu: "1 = tam bir çekirdek, 0.5 = yarım çekirdek.",
-        disk: "Projenin ev klasöründeki dosyalar.",
+        disk: `${w.Projenin} ev klasöründeki dosyalar.`,
       },
       submit: "Limitleri Kaydet",
       saved: (domain: string) => `${domain} limitleri kaydedildi`,
     },
-    add: "Yeni Proje",
+    add: `Yeni ${w.Proje}`,
     empty: {
-      title: "Henüz proje yok",
-      description:
-        "İlkini bir alan adıyla oluştur; bir müşteri için ya da kendin için.",
+      title: `Henüz ${w.proje} yok`,
+      description: "İlkini bir müşteri için, alan adı ve paketle aç.",
+      forCustomer: "Sağlayıcın senin için bir abonelik açınca burada görünür.",
     },
-    created: (domain: string) => `${domain} projesi oluşturuldu`,
+    ownProjects: {
+      count: (n: number) => `Kendi ${n} projen de var.`,
+      show: "Projelerimi Göster",
+    },
+    moved: {
+      toProject: (domain: string) => `${domain} artık kendi projen`,
+      toSubscription: (domain: string, customer: string) =>
+        `${domain} artık ${customer} müşterisinin aboneliği`,
+    },
+    created: (domain: string) => `${domain} ${w.projesi} oluşturuldu`,
     updated: (domain: string) => `${domain} kaydedildi`,
     actionsFor: (domain: string) => `${domain} için işlemler`,
     status: { active: "Aktif", suspended: "Askıda", expired: "Süresi Doldu" },
@@ -402,7 +415,6 @@ export const subscriptionsMessages = defineMessages({
       expired: "Süresi Dolanlar",
       plan: "Paket",
       customer: "Müşteri",
-      noCustomer: "Müşterisiz",
       php: "PHP",
       phpOn: "PHP Açık",
       phpOff: "PHP Kapalı",
@@ -417,26 +429,22 @@ export const subscriptionsMessages = defineMessages({
     },
     containerTier: {
       section: "Konteynerler",
-      sectionDescription:
-        "Projenin konteynerlerinin ve compose yığınlarının kullanabileceklerinin üst sınırı.",
+      sectionDescription: `${w.Projenin} konteynerlerinin ve compose yığınlarının kullanabileceklerinin üst sınırı.`,
       title: "Konteyner Seviyesi",
       fromPlan: (tier: string) => `${tier}, paketten`,
       byDefault: (tier: string) => `${tier}, varsayılan`,
-      own: (tier: string) => `${tier}, bu projeye özel`,
+      own: (tier: string) => `${tier}, bu ${w.projeye} özel`,
       change: "Değiştir",
       dialogTitle: "Konteyner Seviyesi",
-      dialogDescription:
-        "Paketin seviyesini yalnız bu proje için değiştir. Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.",
+      dialogDescription: `Paketin seviyesini yalnız bu ${w.proje} için değiştir. Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.`,
       planDefault: (tier: string) => `Paket varsayılanı (${tier})`,
       noPlanDefault: (tier: string) => `Varsayılan (${tier})`,
       dialogDescriptionNoPlan:
         "Bir yığın veya konteyner daha fazlasını gerektiriyorsa düşürme reddedilir.",
       planDefaultUnknown: "Paket Varsayılanı",
-      trustedNeedsPlatform:
-        "Güvenilir seviye yalnız müşterisiz projelerde kullanılabilir: müşteri konteynerleri rootless ve kısıtlı kalır.",
+      trustedNeedsPlatform: `Güvenilir seviye yalnız müşterisiz projelerde kullanılabilir: müşteri konteynerleri rootless ve kısıtlı kalır.`,
       trustedWarningLead: "Güvenilir seviye sandbox olmadan çalışır.",
-      trustedWarning:
-        "Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız kendi iş yüklerin için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı. Sonrasında projeyi yalnız yöneticiler değiştirebilir; ekip durumunu görür.",
+      trustedWarning: `Rootful Podman, kısıtsız seccomp ve AppArmor, her yetki ve sunucu cihazları. Yalnız kendi iş yüklerin için kullan; sunucu METRIAL_CONTAINERS_TRUSTED=1 ile çalışmalı. Sonrasında projeyi yalnız yöneticiler değiştirebilir; ekip durumunu görür.`,
       leftoversTitle: "Yerinde Kalanlar",
       leftoversHint:
         "Bunlar silinmez, çalışmaya devam eder. Dosyaları ve çalışan süreçleriyle birlikte güvendiğinden emin ol.",
@@ -462,9 +470,8 @@ export const subscriptionsMessages = defineMessages({
       filter: "Etiket",
       edit: "Etiketleri Düzenle",
       add: "Etiket Ekle",
-      title: "Proje Etiketleri",
-      description:
-        "Etiketler projeleri listede gruplar. Bir projenin birkaç etiketi olabilir; her grupta görünür.",
+      title: `${w.Proje} Etiketleri`,
+      description: `Etiketler ${w.projeleri} listede gruplar. Bir ${w.projenin} birkaç etiketi olabilir; her grupta görünür.`,
       placeholder: "Bir etiket yaz ve Enter'a bas",
       hint: "Küçük harf, rakam, - _ ve . (1 ile 40 karakter, en fazla 20 etiket).",
       invalid: (tag: string) =>
@@ -492,14 +499,14 @@ export const subscriptionsMessages = defineMessages({
       createdAt: "Açılış",
     },
     forCustomer: {
-      title: "Projeler",
-      add: "Yeni Proje",
+      title: w.Projeler,
+      add: `Yeni ${w.Proje}`,
       ends: (day: string) => `Bitiş ${day}`,
       noEnd: "Bitiş Tarihi Yok",
-      empty: "Henüz proje yok. Bu müşteri için ilkini oluştur.",
+      empty: `Henüz ${w.proje} yok. Bu müşteri için ilkini oluştur.`,
     },
     detail: {
-      title: "Proje",
+      title: w.Proje,
       edit: "Düzenle",
       changeOwner: "Sahibini değiştir…",
       giveToCustomer: "Müşteriye ver…",
@@ -508,14 +515,14 @@ export const subscriptionsMessages = defineMessages({
       resume: "Devam Ettir",
       moreActions: "Diğer İşlemler",
       visitSite: "Siteyi Aç",
-      delete: "Projeyi Sil",
+      delete: `${w.Projeyi} Sil`,
       suspended: (domain: string) => `${domain} askıya alındı`,
       resumed: (domain: string) => `${domain} yeniden yayında`,
-      deleted: (domain: string) => `${domain} projesi silindi`,
+      deleted: (domain: string) => `${domain} ${w.projesi} silindi`,
       expiredNotice: (day: string) =>
-        `Proje süresi ${day} tarihinde bittiği için site otomatik olarak askıya alındı. Yeniden yayına almak için bitiş tarihini uzat.`,
+        `${w.Proje} süresi ${day} tarihinde bittiği için site otomatik olarak askıya alındı. Yeniden yayına almak için bitiş tarihini uzat.`,
       expiringNotice: (day: string) =>
-        `Proje süresi ${day} tarihinde bitiyor. Sonrasında site otomatik olarak askıya alınır.`,
+        `${w.Proje} süresi ${day} tarihinde bitiyor. Sonrasında site otomatik olarak askıya alınır.`,
       summary: {
         plan: "Paket",
         sysUser: "Sistem Kullanıcısı",
@@ -559,7 +566,7 @@ export const subscriptionsMessages = defineMessages({
         phpOff: "Kapalı",
       },
       deleteDialog: {
-        title: "Projeyi Sil",
+        title: `${w.Projeyi} Sil`,
         description: (domain: string) =>
           `${domain} kalıcı olarak silinir. Bu işlem geri alınamaz.`,
         consequences: [
@@ -569,40 +576,39 @@ export const subscriptionsMessages = defineMessages({
           "Web sunucusu yapılandırması",
         ],
         confirm: (domain: string) => `Onaylamak için ${domain} yaz`,
-        submit: "Projeyi Sil",
+        submit: `${w.Projeyi} Sil`,
       },
     },
     edit: {
-      title: "Projeyi Düzenle",
+      title: `${w.Projeyi} Düzenle`,
       phpHint: "Yayındaki site hemen yeni paketin PHP sürümüne geçer.",
     },
     form: {
-      title: "Yeni Proje",
-      submit: "Projeyi Oluştur",
-      duplicate: "Bu domain başka bir projede kayıtlı.",
+      title: `Yeni ${w.Proje}`,
+      submit: `${w.Projeyi} Oluştur`,
+      duplicate: `Bu domain başka bir ${w.projede} kayıtlı.`,
       domainSection: {
         title: "Alan Adı",
-        description:
-          "Projenin ana domaini. Site ve e-posta bu domain üzerinden açılır.",
+        description: `${w.Projenin} ana domaini. Site ve e-posta bu domain üzerinden açılır.`,
       },
       domain: "Alan Adı",
       domainPlaceholder: "ornek.com",
       domainHint: "www olmadan yaz. Büyük harf ve sondaki nokta temizlenir.",
       ownerSection: {
         title: "Sahip ve Paket",
-        description: "Projenin kime ait olduğu ve hangi limitlerle açılacağı.",
+        description: `${w.Projenin} kime ait olduğu ve hangi limitlerle açılacağı.`,
       },
       customer: "Müşteri",
       customerPlaceholder: "Müşteri seç",
+      customerEmpty: "Önce bir müşteri eklemelisin.",
       noCustomer: "Müşterisiz",
       customerHint:
-        "Müşterisiz proje senin kendi projendir, Projelerim'de görünür.",
+        "Müşterisi olmayan kayıt senin kendi projendir, Projelerim'de görünür.",
       plan: "Paket",
       planPlaceholder: "Paket seç",
       planEmpty: "Önce bir paket oluşturmalısın.",
       noPlan: "Paketsiz",
-      noPlanHint:
-        "Proje bir paketi izlemez; limitlerini kendi sayfasından ayarla.",
+      noPlanHint: `${w.Proje} bir paketi izlemez; limitlerini kendi sayfasından ayarla.`,
       termSection: {
         title: "Süre",
         description:
@@ -620,4 +626,4 @@ export const subscriptionsMessages = defineMessages({
         ".php dosyalarını paketteki PHP sürümüyle çalıştırır. Statik dosyalar her zaman sunulur.",
     },
   },
-})
+}))

@@ -4,12 +4,12 @@ export const tokensMessages = defineMessages({
   en: {
     title: "API Tokens",
     description:
-      "Tokens let an agent (MCP) or the remote CLI use the panel. A customer token only sees that customer's projects.",
+      "Tokens let an agent (MCP) or the remote CLI use the panel. A customer token only sees that customer's subscriptions.",
     add: "Create Token",
     connection: "Connect an Agent",
     footnote: {
       before:
-        "Admin tokens reach the whole panel; a customer token only sees that customer's projects. Agents connect over MCP, see the ",
+        "Admin tokens reach the whole panel; a customer token only sees that customer's subscriptions. Agents connect over MCP, see the ",
       link: "Connection Details",
       after: ".",
     },
@@ -58,7 +58,7 @@ export const tokensMessages = defineMessages({
       invalidName: "Use 1-40 characters of a-z, 0-9, '.', '_' or '-'.",
       scope: "Scope",
       adminScope: "Admin (Everything)",
-      scopeHint: "Customer tokens reach only their projects.",
+      scopeHint: "Customer tokens reach only their subscriptions.",
       expires: "Expires",
       expiry: {
         never: "Never",
@@ -170,12 +170,12 @@ export const tokensMessages = defineMessages({
   tr: {
     title: "API Anahtarları",
     description:
-      "Anahtarlar bir ajanın (MCP) ya da uzak CLI'ın paneli kullanmasını sağlar. Müşteri anahtarı yalnızca o müşterinin projelerini görür.",
+      "Anahtarlar bir ajanın (MCP) ya da uzak CLI'ın paneli kullanmasını sağlar. Müşteri anahtarı yalnızca o müşterinin aboneliklerini görür.",
     add: "Anahtar Oluştur",
     connection: "Ajan Bağla",
     footnote: {
       before:
-        "Yönetici anahtarları tüm panele erişir; müşteri anahtarı yalnızca o müşterinin projelerini görür. Ajanlar MCP ile bağlanır, ",
+        "Yönetici anahtarları tüm panele erişir; müşteri anahtarı yalnızca o müşterinin aboneliklerini görür. Ajanlar MCP ile bağlanır, ",
       link: "Bağlantı Bilgilerine",
       after: " bak.",
     },
@@ -225,7 +225,7 @@ export const tokensMessages = defineMessages({
       invalidName: "a-z, 0-9, '.', '_' ya da '-' ile 1-40 karakter kullan.",
       scope: "Kapsam",
       adminScope: "Yönetici (Her Şey)",
-      scopeHint: "Müşteri anahtarı yalnızca kendi projelerine erişir.",
+      scopeHint: "Müşteri anahtarı yalnızca kendi aboneliklerine erişir.",
       expires: "Bitiş",
       expiry: {
         never: "Asla",

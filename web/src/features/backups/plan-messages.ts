@@ -9,7 +9,7 @@ export const planMessages = defineMessages({
     section: {
       title: "Backup Plans",
       description:
-        "Back up the panel and many projects on a schedule to one destination. Times are UTC.",
+        "Back up the panel and many sites on a schedule to one destination. Times are UTC.",
       add: "Add Plan",
     },
     columns: {
@@ -24,7 +24,7 @@ export const planMessages = defineMessages({
     empty: {
       title: "No backup plans yet",
       description:
-        "A plan backs up the panel and your projects on a schedule, keeps as many backups as you choose and records every run.",
+        "A plan backs up the panel and your sites on a schedule, keeps as many backups as you choose and records every run.",
     },
     never: "Never",
     actionsFor: (name: string) => `Actions for ${name}`,
@@ -57,9 +57,9 @@ export const planMessages = defineMessages({
     scope: {
       panel: "Panel",
       panelOnly: "Panel Only",
-      all: "All Projects",
+      all: "All Sites",
       except: (n: number) => `All except ${n}`,
-      only: (n: number) => plural(n, "project", "projects"),
+      only: (n: number) => plural(n, "site", "sites"),
       withPanel: (rest: string) =>
         `Panel + ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`,
     },
@@ -117,10 +117,10 @@ export const planMessages = defineMessages({
       notScheduled: "Not scheduled while the plan is disabled.",
       mode: "Type",
       modeHint:
-        "For projects. The panel snapshot is always incremental and encrypted.",
+        "For sites. The panel snapshot is always incremental and encrypted.",
       retention: "Retention",
       retentionHint:
-        "Backups matching any rule are kept, per project. At least one rule above 0.",
+        "Backups matching any rule are kept, per site. At least one rule above 0.",
       keepLast: "Last",
       keepDaily: "Daily",
       keepWeekly: "Weekly",
@@ -128,32 +128,31 @@ export const planMessages = defineMessages({
       includePanel: "Back Up the Panel",
       includePanelHint:
         "The panel itself (database, settings, keys, certificates) — for disaster recovery.",
-      subscriptions: "Projects",
+      subscriptions: "Sites",
       selection: {
         all: "All",
         except: "All Except",
         only: "Only",
         none: "None",
       },
-      exceptHint: "Ticked projects are left out.",
-      onlyHint: "Only ticked projects are backed up.",
+      exceptHint: "Ticked sites are left out.",
+      onlyHint: "Only ticked sites are backed up.",
       noneHint: "Only the panel is backed up.",
-      noneWithoutPanel: "Back up the panel, projects or both.",
+      noneWithoutPanel: "Back up the panel, sites or both.",
       filter: "Filter by Domain",
-      noSubscriptions: "No projects yet.",
+      noSubscriptions: "No sites yet.",
       selectedCount: (n: number) => `${n} selected`,
       content: "Contents",
-      contentHint: "What the plan backs up of each project.",
+      contentHint: "What the plan backs up of each site.",
       exceptions: "Exceptions",
-      exceptionsHint:
-        "Back up less of some projects, e.g. no mail for one site.",
+      exceptionsHint: "Back up less of some sites, e.g. no mail for one site.",
       addException: "Add Exception",
-      exceptionPlaceholder: "Select a project",
+      exceptionPlaceholder: "Select a site",
       removeException: (domain: string) => `Remove the exception for ${domain}`,
       excludes: "Excluded Paths",
       excludesHint: "Comma separated, relative to each home folder.",
       concurrency: "Parallel Backups",
-      concurrencyHint: "Projects backed up at the same time (1 to 4).",
+      concurrencyHint: "Sites backed up at the same time (1 to 4).",
     },
     runs: {
       title: "Run History",
@@ -185,7 +184,7 @@ export const planMessages = defineMessages({
     section: {
       title: "Yedekleme Planları",
       description:
-        "Paneli ve birçok projeyi bir zamanlamayla tek bir hedefe yedekle. Saatler UTC.",
+        "Paneli ve birçok siteyi bir zamanlamayla tek bir hedefe yedekle. Saatler UTC.",
       add: "Plan Ekle",
     },
     columns: {
@@ -200,7 +199,7 @@ export const planMessages = defineMessages({
     empty: {
       title: "Henüz yedekleme planı yok",
       description:
-        "Bir plan, paneli ve projelerini bir zamanlamayla yedekler, seçtiğin kadar yedeği saklar ve her çalışmayı kaydeder.",
+        "Bir plan, paneli ve sitelerini bir zamanlamayla yedekler, seçtiğin kadar yedeği saklar ve her çalışmayı kaydeder.",
     },
     never: "Hiç",
     actionsFor: (name: string) => `${name} için işlemler`,
@@ -234,9 +233,9 @@ export const planMessages = defineMessages({
     scope: {
       panel: "Panel",
       panelOnly: "Yalnızca Panel",
-      all: "Tüm Projeler",
+      all: "Tüm Siteler",
       except: (n: number) => `${n} hariç tümü`,
-      only: (n: number) => `${n} proje`,
+      only: (n: number) => `${n} site`,
       withPanel: (rest: string) =>
         `Panel + ${rest.charAt(0).toLocaleLowerCase("tr")}${rest.slice(1)}`,
     },
@@ -294,10 +293,10 @@ export const planMessages = defineMessages({
         `Sonraki çalışma ${local} (${utc} UTC).`,
       notScheduled: "Plan devre dışıyken zamanlanmaz.",
       mode: "Tür",
-      modeHint: "Projeler için. Panel yedeği her zaman artımlı ve şifrelidir.",
+      modeHint: "Siteler için. Panel yedeği her zaman artımlı ve şifrelidir.",
       retention: "Saklama",
       retentionHint:
-        "Herhangi bir kurala uyan yedekler proje başına saklanır. En az bir kural 0'dan büyük olmalı.",
+        "Herhangi bir kurala uyan yedekler site başına saklanır. En az bir kural 0'dan büyük olmalı.",
       keepLast: "Son",
       keepDaily: "Günlük",
       keepWeekly: "Haftalık",
@@ -305,32 +304,32 @@ export const planMessages = defineMessages({
       includePanel: "Paneli Yedekle",
       includePanelHint:
         "Panelin kendisi (veritabanı, ayarlar, anahtarlar, sertifikalar) — felaket kurtarma için.",
-      subscriptions: "Projeler",
+      subscriptions: "Siteler",
       selection: {
         all: "Tümü",
         except: "Hariç Tutulanlar",
         only: "Yalnızca",
         none: "Hiçbiri",
       },
-      exceptHint: "İşaretlenen projeler yedeklenmez.",
-      onlyHint: "Yalnızca işaretlenen projeler yedeklenir.",
+      exceptHint: "İşaretlenen siteler yedeklenmez.",
+      onlyHint: "Yalnızca işaretlenen siteler yedeklenir.",
       noneHint: "Yalnızca panel yedeklenir.",
-      noneWithoutPanel: "Paneli, projeleri ya da ikisini birden yedekle.",
+      noneWithoutPanel: "Paneli, siteleri ya da ikisini birden yedekle.",
       filter: "Alan Adına Göre Süz",
-      noSubscriptions: "Henüz proje yok.",
+      noSubscriptions: "Henüz site yok.",
       selectedCount: (n: number) => `${n} seçili`,
       content: "İçerik",
-      contentHint: "Planın her projeden neleri yedekleyeceği.",
+      contentHint: "Planın her siteden neleri yedekleyeceği.",
       exceptions: "İstisnalar",
       exceptionsHint:
-        "Bazı projelerin daha azını yedekle, ör. bir sitenin postasını alma.",
+        "Bazı sitelerin daha azını yedekle, ör. bir sitenin postasını alma.",
       addException: "İstisna Ekle",
-      exceptionPlaceholder: "Proje seç",
+      exceptionPlaceholder: "Site seç",
       removeException: (domain: string) => `${domain} istisnasını kaldır`,
       excludes: "Hariç Tutulan Yollar",
       excludesHint: "Virgülle ayır, her ev klasörüne göreli.",
       concurrency: "Paralel Yedekler",
-      concurrencyHint: "Aynı anda yedeklenen proje sayısı (1 ile 4 arası).",
+      concurrencyHint: "Aynı anda yedeklenen site sayısı (1 ile 4 arası).",
     },
     runs: {
       title: "Çalışma Geçmişi",

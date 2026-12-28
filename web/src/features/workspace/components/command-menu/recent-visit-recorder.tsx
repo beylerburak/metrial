@@ -11,7 +11,7 @@ import {
   type RecentItem,
 } from "../../hooks/use-recent-items"
 
-const DETAIL_ROUTE = /^\/(projects|customers)\/(\d+)\/?$/
+const DETAIL_ROUTE = /^\/(projects|subscriptions|customers)\/(\d+)\/?$/
 
 /**
  * Records visits to subscription and customer pages for the palette's "Recent" group. Watches
@@ -23,7 +23,7 @@ export function RecentVisitRecorder() {
   const match = DETAIL_ROUTE.exec(stripLocale(pathname))
   if (!match) return null
   const id = Number(match[2])
-  if (match[1] === "projects") return <SubscriptionVisit id={id} />
+  if (match[1] !== "customers") return <SubscriptionVisit id={id} />
   return isOperator ? <CustomerVisit id={id} /> : null
 }
 

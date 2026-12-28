@@ -5,6 +5,7 @@ import { CopyButton } from "@/components/shared/copy-button"
 import { MetadataSection } from "@/components/shared/metadata-grid"
 import { inlineLinkClass } from "@/components/shared/page"
 import { filesMessages } from "@/features/files"
+import { useRecordPath } from "../hooks/use-record-path"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
 import { useFormatters } from "@/lib/use-formatters"
@@ -23,6 +24,7 @@ export function SubscriptionHosting({
   const { formatDate, formatDay } = useFormatters()
   const files = useMessages(filesMessages)
   const localize = useLocalizedPath()
+  const recordPath = useRecordPath()
   const url = useSiteUrl(subscription.id, subscription.domain)
 
   return (
@@ -66,7 +68,9 @@ export function SubscriptionHosting({
           label: files.title,
           value: (
             <Link
-              to={localize(`/projects/${subscription.id}/files?path=httpdocs`)}
+              to={localize(
+                `${recordPath(subscription.id)}/files?path=httpdocs`
+              )}
               className={`${inlineLinkClass} inline-flex items-center gap-1`}
             >
               <FolderOpenIcon strokeWidth={1.5} className="size-3.5" />

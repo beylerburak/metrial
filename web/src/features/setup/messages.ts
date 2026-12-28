@@ -63,12 +63,12 @@ export const setupMessages = defineMessages({
       defaults: {
         title: "First Plan",
         description:
-          "Customers' projects are on a plan: the limits for disk, traffic, domains, databases and mailboxes.",
+          "Customers' subscriptions are on a plan: the limits for disk, traffic, domains, databases and mailboxes.",
       },
       customer: {
         title: "First Customer",
         description:
-          "Add a customer and their first project now, or later from Customers.",
+          "Add a customer and their first subscription now, or later from Customers.",
       },
     } satisfies Record<StepKey, StepText>,
     summary: {
@@ -263,7 +263,7 @@ export const setupMessages = defineMessages({
       existing: (n: number) =>
         n === 1 ? "1 plan exists." : `${n} plans exist.`,
       openPlans: "Open Plans",
-      none: "No plans yet: projects can't be created without one.",
+      none: "No plans yet: subscriptions can't be created without one.",
       values: "Built-In Defaults",
       name: "Plan Name",
       disk: "Disk",
@@ -280,11 +280,11 @@ export const setupMessages = defineMessages({
     },
     customer: {
       existing: (customers: number, subscriptions: number) =>
-        `${customers} ${customers === 1 ? "customer" : "customers"}, ${subscriptions} ${subscriptions === 1 ? "project" : "projects"}.`,
+        `${customers} ${customers === 1 ? "customer" : "customers"}, ${subscriptions} ${subscriptions === 1 ? "subscription" : "subscriptions"}.`,
       none: "No customers yet.",
       addCustomer: "Add Customer",
-      addSubscription: "Add Project",
-      needPlan: "Create a plan first: a project needs one.",
+      addSubscription: "Add Subscription",
+      needPlan: "Create a plan first: a subscription needs one.",
       openCustomers: "Open Customers",
     },
     hub: "Server Setup",
@@ -347,12 +347,12 @@ export const setupMessages = defineMessages({
       defaults: {
         title: "İlk Paket",
         description:
-          "Müşteri projeleri bir pakete bağlıdır: disk, trafik, alan adı, veritabanı ve posta kutusu sınırları.",
+          "Müşteri abonelikleri bir pakete bağlıdır: disk, trafik, alan adı, veritabanı ve posta kutusu sınırları.",
       },
       customer: {
         title: "İlk Müşteri",
         description:
-          "Bir müşteri ve ilk projesini şimdi ekle ya da daha sonra Müşteriler'den.",
+          "Bir müşteri ve ilk aboneliğini şimdi ekle ya da daha sonra Müşteriler'den.",
       },
     },
     summary: {
@@ -544,7 +544,7 @@ export const setupMessages = defineMessages({
     defaults: {
       existing: (n: number) => `${n} paket var.`,
       openPlans: "Paketleri Aç",
-      none: "Henüz paket yok: paket olmadan proje oluşturulamaz.",
+      none: "Henüz paket yok: paket olmadan abonelik oluşturulamaz.",
       values: "Hazır Varsayılanlar",
       name: "Paket Adı",
       disk: "Disk",
@@ -561,11 +561,11 @@ export const setupMessages = defineMessages({
     },
     customer: {
       existing: (customers: number, subscriptions: number) =>
-        `${customers} müşteri, ${subscriptions} proje.`,
+        `${customers} müşteri, ${subscriptions} abonelik.`,
       none: "Henüz müşteri yok.",
       addCustomer: "Müşteri Ekle",
-      addSubscription: "Proje Ekle",
-      needPlan: "Önce bir paket oluştur: projenin bir pakete ihtiyacı var.",
+      addSubscription: "Abonelik Ekle",
+      needPlan: "Önce bir paket oluştur: aboneliğin bir pakete ihtiyacı var.",
       openCustomers: "Müşterileri Aç",
     },
     hub: "Sunucu Kurulumu",

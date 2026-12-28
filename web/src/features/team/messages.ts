@@ -4,12 +4,12 @@ export const teamMessages = defineMessages({
   en: {
     title: "Team",
     description:
-      "People who manage this panel. Admins can do everything; staff manage customers and their projects, but not the server.",
+      "People who manage this panel. Admins can do everything; staff manage customers and their subscriptions, but not the server.",
     invite: "Invite Member",
     search: "Search team",
     empty: {
       title: "No team members",
-      description: "Invite someone to help manage customers and projects.",
+      description: "Invite someone to help manage customers and subscriptions.",
     },
     columns: {
       member: "Member",
@@ -22,7 +22,7 @@ export const teamMessages = defineMessages({
     roleHints: {
       admin: "Full access: server settings, team, deleting records.",
       staff:
-        "Manages customers and their projects; no server settings or team.",
+        "Manages customers and their subscriptions; no server settings or team.",
     },
     badges: {
       active: "Active",
@@ -66,13 +66,13 @@ export const teamMessages = defineMessages({
   tr: {
     title: "Ekip",
     description:
-      "Bu paneli yöneten kişiler. Yöneticiler her şeyi yapabilir; çalışanlar müşterileri ve projeleri yönetir, sunucuyu yönetemez.",
+      "Bu paneli yöneten kişiler. Yöneticiler her şeyi yapabilir; çalışanlar müşterileri ve abonelikleri yönetir, sunucuyu yönetemez.",
     invite: "Üye Davet Et",
     search: "Ekipte ara",
     empty: {
       title: "Ekip üyesi yok",
       description:
-        "Müşterileri ve projeleri yönetmeye yardım etmesi için birini davet et.",
+        "Müşterileri ve abonelikleri yönetmeye yardım etmesi için birini davet et.",
     },
     columns: {
       member: "Üye",
@@ -84,7 +84,7 @@ export const teamMessages = defineMessages({
     roles: { admin: "Yönetici", staff: "Çalışan" },
     roleHints: {
       admin: "Tam yetki: sunucu ayarları, ekip, kayıt silme.",
-      staff: "Müşterileri ve projeleri yönetir; sunucu ayarı ve ekip yok.",
+      staff: "Müşterileri ve abonelikleri yönetir; sunucu ayarı ve ekip yok.",
     },
     badges: {
       active: "Aktif",
