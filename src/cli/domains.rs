@@ -302,7 +302,7 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             });
         }
         DomainOp::Remove(key) => {
-            let id = domains::resolve(core, &key).await?;
+            let id = domains::resolve_exact(core, &key).await?;
             let confirm = domains::get(core, id).await?.domain.name;
             let d = domains::remove(core, actor, RemoveDomain { id, confirm }).await?;
             show(as_json, &d, |d| {

@@ -81,7 +81,7 @@ export function SectionHeader({
 }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col">
         <Heading className="text-md font-medium text-foreground">
           {title}
         </Heading>
@@ -90,7 +90,7 @@ export function SectionHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
       ) : null}
     </header>
   )

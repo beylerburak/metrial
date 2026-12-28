@@ -343,8 +343,25 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<DomainView> {
     Ok(v)
 }
 
-/// The id of the domain named by `key`: an id or a domain name.
+/// The id of the domain named by `key`: an id, a domain name, or a project's name for its main
+/// domain. A domain of that exact name comes first.
 pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
+    match resolve_exact(core, key).await {
+        Err(CoreError::NotFound(_)) => {}
+        found => return found,
+    }
+    sqlx::query_scalar(
+        "SELECT d.id FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
+         WHERE d.kind = 'main' AND lower(s.name) = lower($1)",
+    )
+    .bind(key.split_whitespace().collect::<Vec<_>>().join(" "))
+    .fetch_optional(&core.db)
+    .await?
+    .ok_or_else(|| CoreError::not_found("domain"))
+}
+
+/// Like `resolve`, without project names: for removing a domain, which has to be spelled out.
+pub async fn resolve_exact(core: &Core, key: &str) -> CoreResult<i64> {
     if let Some(id) = as_id(key) {
         return Ok(id);
     }

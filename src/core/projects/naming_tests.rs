@@ -76,6 +76,12 @@ async fn a_project_without_a_domain_gets_and_loses_one() {
 
     // It is a site like any other: an app runs in it.
     let main = domains::resolve(&core, &key).await.unwrap();
+    // The project's name stands for its main domain, except where a domain is removed.
+    let spaced = format!("  {} ", title.to_uppercase());
+    assert_eq!(domains::resolve(&core, &spaced).await.unwrap(), main);
+    assert!(domains::resolve(&core, "no such project").await.is_err());
+    assert!(domains::resolve_exact(&core, &title).await.is_err());
+    assert_eq!(domains::resolve_exact(&core, &key).await.unwrap(), main);
     let v = domains::get(&core, main).await.unwrap();
     assert!(v.private && v.dns_records.is_empty());
     assert!(domains::self_signed(&core, &actor, main).await.is_err());

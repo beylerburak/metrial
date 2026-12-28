@@ -204,7 +204,7 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         "domain_remove" => {
             let a: ConfirmedDomainArgs = parse(args)?;
             confirm(a.confirm, name)?;
-            let id = dom(core, &a.domain).await?;
+            let id = domains::resolve_exact(core, &a.domain.text()).await?;
             let confirm = domains::get(core, id).await?.domain.name;
             out(domains::remove(core, actor, RemoveDomain { id, confirm }).await?)
         }

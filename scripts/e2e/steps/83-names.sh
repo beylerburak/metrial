@@ -35,9 +35,12 @@ step_names() {
   check "project create --name (no plan, no domain)" m project create --name "$NM_NAME" --no-php
   check "a second one with that name refused" bash -c "! m project create --name 'bungoo test' --no-php"
   check "container runs without a domain" bash -c \
-    "m app set $NM_KEY --runtime container --source image --image nginx:alpine --container-port 80 | grep source \
+    "m app set '$NM_NAME' --runtime container --source image --image nginx:alpine --container-port 80 | grep source \
      && wait_for 60 nm_serves $NM_KEY && echo served"
   check "certificate refused while there is no domain" bash -c "! m ssl issue $NM_KEY 2>&1"
+  check "the project's name works where a domain is asked for" bash -c \
+    "m app show '$NM_NAME' | grep -i container && m git show 'bungoo  TEST' 2>&1 | grep -vq 'domain not found'"
+  check "domain remove needs the domain itself" bash -c "! m domain remove '$NM_NAME' --yes 2>&1"
   check "own memory limit on the project's slice" nm_memory
   wait_for 30 nm_serves "$NM_KEY"
   NM_RUN=$(nm_run)
