@@ -60,6 +60,8 @@ Code, API, CLI and MCP work on the shared record and call it a project; the subs
 arguments) mean the same record: `src/names.rs` translates them before routing and before any
 access check. The tables, JSON fields (`subscription_id`), action names (`subscription.suspend`) and
 error codes keep their names, so the previous release still runs on the database after a rollback.
+A release before this split (0.1.2 and older) does not list projects without a plan; their sites keep
+running, and they are back in the panel with the next upgrade.
 
 One record (`subscriptions`) is a site space: a Linux user with its home, domains, databases, mail
 and backups. Two things about it are optional:

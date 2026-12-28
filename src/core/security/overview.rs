@@ -16,9 +16,14 @@ pub struct Overview {
 pub async fn overview(core: &Core, actor: &Actor) -> CoreResult<Overview> {
     access::require_admin(actor)?;
     let admins:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE role='admin' AND disabled_at IS NULL AND totp_enabled_at IS NULL").fetch_one(&core.db).await?;
-    let http:i64=sqlx::query_scalar("SELECT count(*) FROM domains d LEFT JOIN certificates c ON c.domain_id=d.id WHERE c.domain_id IS NULL OR c.expires_at<=now() OR NOT d.force_https").fetch_one(&core.db).await?;
-    let versions:Vec<String>=sqlx::query_scalar("SELECT COALESCE(sp.version,p.php_version) FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id LEFT JOIN subscription_php sp ON sp.subscription_id=s.id WHERE s.php_enabled").fetch_all(&core.db).await?;
-    let php = versions.iter().filter(|v| outdated_php(v)).count() as i64;
+    let http:i64=sqlx::query_scalar(concat!("SELECT count(*) FROM domains d LEFT JOIN certificates c ON c.domain_id=d.id WHERE (c.domain_id IS NULL OR c.expires_at<=now() OR NOT d.force_https) AND ", crate::is_public_sql!("d.name"))).fetch_one(&core.db).await?;
+    let versions:Vec<(String,bool)>=sqlx::query_as("SELECT COALESCE(sp.version,p.php_version), s.customer_id IS NULL FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id LEFT JOIN subscription_php sp ON sp.subscription_id=s.id WHERE s.php_enabled").fetch_all(&core.db).await?;
+    let outdated: Vec<bool> = versions
+        .iter()
+        .filter(|(v, _)| outdated_php(v))
+        .map(|(_, own)| *own)
+        .collect();
+    let php = outdated.len() as i64;
     let weak:i64=sqlx::query_scalar("SELECT count(*) FROM plans WHERE shell_access='ssh' AND (cpu_percent = 0 OR memory_mb = 0 OR tasks_max = 0)").fetch_one(&core.db).await?;
     let firewall = firewall_show(core, actor).await?;
     let local = crate::bind::from_env().is_ok_and(|a| a.ip().is_loopback());
@@ -51,7 +56,12 @@ pub async fn overview(core: &Core, actor: &Actor) -> CoreResult<Overview> {
             key: "php",
             passed: php == 0,
             count: php,
-            fix: "/projects",
+            // The list that holds them; customers' subscriptions first.
+            fix: if outdated.contains(&false) || outdated.is_empty() {
+                "/subscriptions"
+            } else {
+                "/projects"
+            },
         },
         Check {
             key: "https",

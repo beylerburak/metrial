@@ -207,11 +207,13 @@ type CertRow = (i64, String, bool, Vec<String>, Vec<String>, Option<String>);
 async fn served(db: &PgPool, webmail: bool, host: &Host) -> Result<Vec<Served>, String> {
     let err = |e: sqlx::Error| e.to_string();
     // Every served domain with its certificate's recorded names and chain.
-    let rows: Vec<CertRow> = sqlx::query_as(
+    let rows: Vec<CertRow> = sqlx::query_as(concat!(
         "SELECT d.id, d.name, d.www AND d.redirect_url IS NULL, d.hosts, COALESCE(c.names, '{}'),
-                c.fullchain_path
-         FROM domains d LEFT JOIN certificates c ON c.domain_id = d.id ORDER BY d.name",
-    )
+                    c.fullchain_path
+             FROM domains d LEFT JOIN certificates c ON c.domain_id = d.id WHERE ",
+        crate::is_public_sql!("d.name"),
+        " ORDER BY d.name"
+    ))
     .fetch_all(db)
     .await
     .map_err(err)?;
