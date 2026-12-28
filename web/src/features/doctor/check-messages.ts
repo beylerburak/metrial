@@ -156,6 +156,27 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       hint: () =>
         "restart the panel (systemctl restart metrial), which renders them again, and check its action log for errors",
     },
+    "nginx.private.ok": {
+      message: (p) => `${p.count} private site(s) served over Tailscale only`,
+    },
+    "nginx.private.no_address": {
+      message: (p) =>
+        `private site(s) on a server without a Tailscale address, nothing reaches them: ${p.sites}`,
+      hint: () =>
+        "install and start Tailscale (tailscale up); the panel picks the address up within 5 minutes",
+    },
+    "nginx.private.stale": {
+      message: (p) =>
+        `private site(s) not listening on the current Tailscale address: ${p.sites}`,
+      hint: () =>
+        "the panel rewrites them within 5 minutes: systemctl restart metrial",
+    },
+    "nginx.private.foreign": {
+      message: (p) =>
+        `while a private site exists these server blocks do not answer on the Tailscale address: ${p.files}`,
+      hint: () =>
+        "add a listen line with the Tailscale address to them if they should",
+    },
     "php.fpm.none": {
       message: () => "no PHP-FPM versions found: PHP sites cannot be enabled",
       hint: () =>
@@ -780,6 +801,28 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         `sembolik bağlantı koruması eski olan vhost'lar: ${p.domains}`,
       hint: () =>
         "paneli yeniden başlat (systemctl restart metrial); vhost'lar yeniden oluşturulur, ardından işlem günlüğünde hata olup olmadığına bak",
+    },
+    "nginx.private.ok": {
+      message: (p) =>
+        `${p.count} özel site yalnızca Tailscale üzerinden sunuluyor`,
+    },
+    "nginx.private.no_address": {
+      message: (p) =>
+        `Tailscale adresi olmayan sunucuda özel site var, kimse ulaşamaz: ${p.sites}`,
+      hint: () =>
+        "Tailscale kur ve başlat (tailscale up); panel adresi 5 dakika içinde alır",
+    },
+    "nginx.private.stale": {
+      message: (p) =>
+        `güncel Tailscale adresini dinlemeyen özel siteler: ${p.sites}`,
+      hint: () =>
+        "panel bunları 5 dakika içinde yeniden yazar: systemctl restart metrial",
+    },
+    "nginx.private.foreign": {
+      message: (p) =>
+        `özel site varken bu sunucu blokları Tailscale adresinde yanıt vermez: ${p.files}`,
+      hint: () =>
+        "vermeleri gerekiyorsa Tailscale adresiyle bir listen satırı ekle",
     },
     "php.fpm.none": {
       message: () =>

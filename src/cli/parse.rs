@@ -163,10 +163,13 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial domain list <project>
        metrial domain add <project> <name> [--kind domain|subdomain|alias|redirect]
                           [--docroot <path>] [--www on|off] [--to <url>]
-                          [--code 301|302|307|308] [--keep-path on|off]
+                          [--code 301|302|307|308] [--keep-path on|off] [--private on|off]
                                                      www defaults to on only for example.com,
                                                      example.com.tr (not for app.example.com)
        metrial domain set <domain> --www on|off       also serve www.<domain> (re-renders the vhost)
+       metrial domain private <domain> on|off [--yes]
+                          serve it over Tailscale only; from the internet the server does not
+                          know the name. off publishes it again and needs --yes
        metrial domain hosts <domain> [--add a.test,b.test] [--remove a.test] [--clear]
                           extra host names the vhost answers on too (Host header unchanged
                           for the app); no flags lists them. Order a certificate afterwards:

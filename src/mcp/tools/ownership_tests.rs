@@ -107,6 +107,7 @@ const PLAIN: &[&str] = &[
     "status",
     "strip_prefix",
     "subdir",
+    "tailnet_only",
     "target",
     "targets",
     "timeout_ms",

@@ -1,0 +1,89 @@
+# Private domains
+
+A private domain is served only over the server's private network (Tailscale). From the internet
+the server does not know the name: no content, no redirect and no certificate that names it, the
+same answer as an unknown host. It is meant for admin screens and internal tools.
+
+Who may change it: whoever may change the domain (customers for their own). Making a private domain
+public again asks for confirmation.
+
+| Where | How |
+|---|---|
+| Web | Domains tab, the domain's SSL/TLS panel, **Access**; also a switch in **Add Domain** |
+| CLI | `metrial domain private <domain> on\|off [--yes]`, `metrial domain add ... --private on` |
+| API | `PUT /api/domains/{id}/private` `{"tailnet_only": true}` (`false` needs `"confirm": "<name>"`); `tailnet_only` in `POST /api/projects/{id}/domains` |
+| MCP | `domain_private` (`confirm: true` to publish), `tailnet_only` in `domain_add` |
+| Action log | `domain.private` |
+
+## Setting one up
+
+1. Install Tailscale on the server (`tailscale up`). Without a Tailscale address a domain cannot be
+   made private.
+2. Make the domain private.
+3. Point its DNS at the server's Tailscale address (the panel lists the records; a DNS-only record,
+   not proxied through Cloudflare).
+4. For a publicly trusted certificate use DNS-01 (`metrial ssl issue <domain> --challenge dns-01
+   --provider <name>`, or a wildcard): Let's Encrypt cannot reach the site over HTTP. Such a
+   certificate puts the name into public certificate transparency logs, so the name itself should
+   say nothing. A temporary self-signed certificate works too.
+
+## How nginx does it
+
+nginx chooses among the server blocks of the address a connection arrived on. A private domain's
+blocks `listen` on the Tailscale addresses only, so on every other address the name does not exist:
+the request gets the catch-all page over HTTP and a refused TLS handshake over HTTPS and QUIC,
+whatever its SNI, `Host` or forwarded headers say. No condition has to be right for that.
+
+An address with its own `listen` lines has its own server list, so while a private domain exists
+every other server block metrial manages (sites, the catch-all, the panel) also gets the Tailscale
+`listen` lines, tagged `# metrial:tailnet`; public sites keep working over the tailnet. They go away
+with the last private domain, and the configs are then byte for byte what they were.
+
+nginx never binds a specific address while a wildcard listens on the same port
+(`conf.d/metrial-tailnet.conf` makes sure one does), so it starts and reloads whether or not
+Tailscale is up. If the address changes, the panel rewrites the lines within 5 minutes. The last
+addresses seen are kept in `<nginx-sites>/.metrial-tailnet`.
+
+Private blocks also refuse (`444`) every peer that is not in `100.64.0.0/10` or
+`fd7a:115c:a1e0::/48`, or that is the server itself: code of another project on the server, or a
+neighbour on the local network that routes the Tailscale address to the server. This looks at the
+real TCP peer (`$realip_remote_addr`), never at a header.
+
+Only interfaces named `tailscale*` count. A provider's NAT can give the uplink an address from the
+same `100.64.0.0/10` range.
+
+## What follows the setting
+
+- Every name of the domain: `www.`, extra host names, its HTTP and HTTPS blocks, redirects,
+  suspended and error pages. There is no HTTP/3 on a private domain.
+- Domains serving the same files (aliases, the same or a nested document root) are private or
+  public together.
+- A redirect pointing at a private name becomes private with it, and stays private until published
+  itself; it cannot be published while its target is private.
+- A new domain that serves a private domain's files or redirects to it is private from the start.
+- Refused on a private domain, with a message saying why: mail (`webmail.` and MX names are public),
+  HTTP-01 certificates and the reachability probe, HTTP/3, the uptime check (switched off when the
+  domain turns private). A project without a domain cannot be private.
+- App ports (Node apps, extra processes, stack routes) of private domains are closed to every
+  interface but loopback by nft, even with `loopback_isolation off`: an app may listen on all
+  addresses whatever `HOST` says. Containers publish on `127.0.0.1` and PHP uses a unix socket.
+- Backups carry the setting; a restore never makes a private domain public.
+
+`metrial doctor` (`nginx.private`) fails when a private site exists on a server without a Tailscale
+address, and warns when a vhost listens on an old address or when other nginx files listen on
+port 80 or 443 (their blocks do not answer on the Tailscale address while a private domain exists).
+
+## What it cannot close
+
+- The server's own root, and anything that can make a connection look like it comes from another
+  tailnet peer.
+- Another local user connecting to the Tailscale address is refused at the HTTP level; the TLS
+  handshake before that still shows the certificate, so the name can be learned from the server
+  itself.
+- A customer's own symlinks or code that serves a private site's files from a public domain of the
+  same project: the rules compare document roots, not what programs read.
+- Ports an app opens besides the one the panel assigned.
+- A service of a stack exposed on both a private and a public domain is reachable through the public
+  one.
+- What was public before: certificate transparency logs, old DNS records, browsers' HSTS.
+- Downgrading to a metrial release without private domains renders them public.

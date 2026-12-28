@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 use super::{Key, Kind, NoArgs, Tool, boolean, confirm, integer, key, out, parse, string, sub};
 use crate::core::{
     Actor, Core, CoreError, CoreResult,
-    domains::{self, DomainUpdate, NewDomain, RemoveDomain, SslOptions, UploadCertificate},
+    domains::{
+        self, DomainUpdate, NewDomain, RemoveDomain, SetPrivate, SslOptions, UploadCertificate,
+    },
 };
 
 fn domain() -> Value {
@@ -26,7 +28,12 @@ pub fn all() -> Vec<Tool> {
             .optional("www", boolean("Also serve www.<name> (default: true for a registrable domain like example.com or example.com.tr, false for hosts under one like app.example.com and for subdomains)."))
             .optional("redirect_url", string("Target URL for kind=redirect, http(s)://..."))
             .optional("redirect_code", integer("301 (default), 302, 307 or 308."))
-            .optional("redirect_keep_path", boolean("Append the request path and query to the target (default false).")),
+            .optional("redirect_keep_path", boolean("Append the request path and query to the target (default false)."))
+            .optional("tailnet_only", boolean("Private: serve it over Tailscale only (see domain_private).")),
+        Tool::new("domain_private", Write, "Make a domain private (tailnet_only=true: served only over the server's Tailscale network; from the internet the server does not know the name) or public again (tailnet_only=false, which needs confirm=true). Domains serving the same files, and redirects to the name, change with it. Point the name's DNS at the server's Tailscale address; a Let's Encrypt certificate needs DNS-01 and puts the name into public certificate logs.")
+            .param("domain", domain())
+            .param("tailnet_only", boolean("true: private; false: public."))
+            .optional("confirm", boolean("Required (true) to make it public.")),
         Tool::new("domain_show", Read, "Show one domain with its certificate and the DNS records to set.")
             .param("domain", domain()),
         Tool::new("domain_set", Write, "Change a domain: www=true also serves www.<name> (vhost, DNS records to set, next certificate order), www=false stops; access_log_query sets what the site's access log keeps of the request URI (full = query strings included, strip = path only, off = no access log and no traffic statistics for the site). Give at least one. Re-renders the vhost.")
@@ -109,6 +116,16 @@ struct AddArgs {
     redirect_url: Option<String>,
     redirect_code: Option<i16>,
     redirect_keep_path: Option<bool>,
+    tailnet_only: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrivateArgs {
+    domain: Key,
+    tailnet_only: bool,
+    #[serde(default)]
+    confirm: bool,
 }
 
 #[derive(Deserialize)]
@@ -165,12 +182,32 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 redirect_url: a.redirect_url,
                 redirect_code: a.redirect_code,
                 redirect_keep_path: a.redirect_keep_path,
+                tailnet_only: a.tailnet_only,
             };
             out(domains::add(core, actor, input).await?)
         }
         "domain_show" => {
             let a: DomainArgs = parse(args)?;
             out(domains::get(core, dom(core, &a.domain).await?).await?)
+        }
+        "domain_private" => {
+            let a: PrivateArgs = parse(args)?;
+            let (id, confirm) = if a.tailnet_only {
+                (dom(core, &a.domain).await?, None)
+            } else if a.confirm {
+                let id = domains::resolve_exact(core, &a.domain.text()).await?;
+                (id, Some(domains::get(core, id).await?.domain.name))
+            } else {
+                return Err(CoreError::invalid(
+                    "this publishes the site on the internet; call it again with confirm: true",
+                ));
+            };
+            let input = SetPrivate {
+                id,
+                tailnet_only: a.tailnet_only,
+                confirm,
+            };
+            out(domains::set_private(core, actor, input).await?)
         }
         "domain_set" => {
             let a: DomainSetArgs = parse(args)?;

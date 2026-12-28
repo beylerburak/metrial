@@ -167,6 +167,9 @@ attention items (`src/core/server/attention.rs`).
   more names with the original `Host` header (`metrial domain hosts <domain> [--add] [--remove]
   [--clear]`, `PATCH /api/domains/{id}` `{hosts}`, MCP `domain_hosts`). See the [README](../README.md).
 - DNS: show the records the customer must set (A/AAAA) and check them.
+- Private domains: served over the server's Tailscale network only, unknown from the internet
+  (`metrial domain private <domain> on|off`, MCP `domain_private`). See
+  [private-domains.md](private-domains.md).
 - Blocked paths: per-domain rules that answer 403/404 for an exact path, a
   prefix, or files with an extension below a prefix (PHP in `/wp-content/uploads`), ahead of PHP
   and app routes (`metrial protect block-list|block-add|block-remove`, MCP `protect_block_*`,

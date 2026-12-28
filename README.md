@@ -34,6 +34,7 @@ change is recorded in an action log.
   headers, redirects and `.htaccess` rewrite import.
 - **Domains and TLS** — domains, subdomains, aliases and redirects; Let's Encrypt over HTTP-01
   and DNS-01 (wildcards), uploaded certificates, HSTS, DNS checks and Cloudflare integration.
+  Private domains served over Tailscale only, unknown to the internet.
 - **Databases** — MariaDB/MySQL and PostgreSQL (with allowlisted extensions such as pgvector),
   SQL import/export and one-time sign-in links to phpMyAdmin and pgweb.
 - **Mail** — Postfix, Dovecot, OpenDKIM and rspamd: mailboxes, aliases, forwarders,

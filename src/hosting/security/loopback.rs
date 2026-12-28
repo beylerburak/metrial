@@ -16,13 +16,23 @@
 //! network namespace, and processes inside a container live in their own namespace, which this
 //! table does not see.
 //!
+//! The app ports of private domains (docs/private-domains.md) are also closed to every
+//! interface but loopback: an app may listen on all addresses whatever `HOST` says, and would
+//! then be reachable past nginx. This part stays when the isolation is switched off.
+//!
 //! Only this table is ever replaced (`add table` + `delete table` + the new table in one `nft -f`
 //! transaction, atomic); the firewall's `inet metrial` and every other table stay as they are.
 //! Only the root helper loads it; development renders and loads nothing.
 
 use super::{atomic, invalid, lock, nft};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, ops::RangeInclusive, path::Path, process::Command};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    ops::RangeInclusive,
+    path::Path,
+    process::Command,
+};
 
 /// The nft table this module owns (family `inet`).
 pub const TABLE: &str = "metrial_loopback";
@@ -48,6 +58,9 @@ pub struct PortOwner {
     pub port: u16,
     /// The subscription's Linux user (`m<id>`); the helper resolves the uid itself.
     pub user: String,
+    /// The port serves a private domain: nothing but loopback may reach it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 
 /// The outcome of the last attempt, kept for `doctor`.
@@ -160,6 +173,29 @@ add rule inet {TABLE} output tcp sport @ports meta skuid @customers counter drop
     Ok(out)
 }
 
+/// Refuses new connections to `ports` from anywhere but loopback, answering like a closed port.
+/// Empty without ports, so a server without private domains loads what it always did. Local
+/// connections to the server's own addresses pass through loopback and are judged above.
+pub fn closed_to_network(ports: &BTreeSet<u16>) -> String {
+    if ports.is_empty() {
+        return String::new();
+    }
+    let ports: Vec<String> = ports.iter().map(u16::to_string).collect();
+    let mut out = format!(
+        "add table inet {TABLE}
+add chain inet {TABLE} outside {{ type filter hook input priority 0; policy accept; }}
+"
+    );
+    for chunk in ports.chunks(CHUNK) {
+        out.push_str(&format!(
+            "add rule inet {TABLE} outside iifname != \"lo\" tcp flags & (syn | ack) == syn tcp dport {{ {} }} reject with tcp reset
+",
+            chunk.join(", ")
+        ));
+    }
+    out
+}
+
 /// The `user` of `/etc/nginx/nginx.conf` (its first top-level `user` directive), when it names
 /// a plain account. `scripts/install.sh` sets `www-data`; a host that kept `nginx` still works.
 pub fn nginx_conf_user(conf: &str) -> Option<String> {
@@ -251,6 +287,7 @@ mod tests {
         PortOwner {
             port,
             user: user.into(),
+            private: false,
         }
     }
 
@@ -366,6 +403,23 @@ add element inet metrial_loopback owners { 1001 . 20001, 1002 . 20002 }
         }
         assert_eq!(s.matches("delete").count(), 1);
         assert_eq!(s.matches("flush").count(), 0);
+    }
+
+    #[test]
+    fn private_ports_are_closed_to_the_network() {
+        assert_eq!(closed_to_network(&BTreeSet::new()), "");
+        assert_eq!(
+            closed_to_network(&BTreeSet::from([20001, 20002])),
+            "add table inet metrial_loopback
+add chain inet metrial_loopback outside { type filter hook input priority 0; policy accept; }
+add rule inet metrial_loopback outside iifname != \"lo\" tcp flags & (syn | ack) == syn tcp dport { 20001, 20002 } reject with tcp reset
+"
+        );
+        // An ordinary request carries no new field.
+        assert_eq!(
+            serde_json::to_string(&owner(20001, "m1")).unwrap(),
+            r#"{"port":20001,"user":"m1"}"#
+        );
     }
 
     #[test]

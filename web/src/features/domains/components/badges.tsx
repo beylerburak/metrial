@@ -1,4 +1,4 @@
-import { CloudIcon, LockIcon, LockOpenIcon } from "lucide-react"
+import { CloudIcon, EyeOffIcon, LockIcon, LockOpenIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -37,6 +37,17 @@ export function DomainKindBadge({ kind }: { kind: DomainKind }) {
     <Badge variant={kind === "main" ? "default" : "outline"}>
       {t.kinds[kind]}
     </Badge>
+  )
+}
+
+/** A domain served only over Tailscale. */
+export function PrivateBadge() {
+  const t = useMessages(domainsMessages)
+  return (
+    <ToneBadge tone="neutral">
+      <EyeOffIcon />
+      {t.privacy.badge}
+    </ToneBadge>
   )
 }
 

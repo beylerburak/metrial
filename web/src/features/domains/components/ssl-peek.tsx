@@ -1,6 +1,7 @@
 import {
   CloudIcon,
   CircleAlertIcon,
+  EyeOffIcon,
   FlaskConicalIcon,
   RadarIcon,
   ShieldCheckIcon,
@@ -12,6 +13,7 @@ import { useState, type FormEvent } from "react"
 
 import { CopyButton } from "@/components/shared/copy-button"
 import { ConfirmDeleteDialog } from "@/components/shared/confirm-delete-dialog"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { FormSection } from "@/components/shared/form-section"
 import { InfoRow, InfoSection } from "@/components/shared/info-section"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -34,7 +36,11 @@ import { readString } from "@/lib/form-data"
 import { useFormatters } from "@/lib/use-formatters"
 
 import { useDomainError } from "../hooks/use-domain-error"
-import { useSslMutations, useUpdateDomain } from "../hooks/use-domain-mutations"
+import {
+  useSetPrivate,
+  useSslMutations,
+  useUpdateDomain,
+} from "../hooks/use-domain-mutations"
 import { domainsMessages } from "../messages"
 import type {
   AccessLogQuery,
@@ -59,6 +65,8 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
   const s = t.ssl
   const ssl = useSslMutations(domain)
   const update = useUpdateDomain(domain)
+  const privacy = useSetPrivate(domain)
+  const [publishOpen, setPublishOpen] = useState(false)
   const domainError = useDomainError()
   const { formatDateTime } = useFormatters()
   const [removeOpen, setRemoveOpen] = useState(false)
@@ -90,6 +98,7 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
     ssl.configure,
     ssl.remove,
     update,
+    privacy,
   ]
   const failed = mutations.find((m) => m.isError)
 
@@ -225,6 +234,11 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
       </InfoSection>
 
       <FormSection title={s.letsEncrypt} description={s.letsEncryptHint}>
+        {domain.tailnet_only ? (
+          <Callout icon={EyeOffIcon} lead={t.privacy.certificateLead}>
+            {t.privacy.certificateNote}
+          </Callout>
+        ) : null}
         {isAdmin ? (
           <>
             <Field>
@@ -279,14 +293,16 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
             {ssl.issue.isPending ? <Spinner /> : <ShieldCheckIcon />}
             {cert?.source === "letsencrypt" ? s.reissue : s.issue}
           </Button>
-          <Button
-            variant="outline"
-            disabled={ssl.probe.isPending}
-            onClick={() => ssl.probe.mutate()}
-          >
-            {ssl.probe.isPending ? <Spinner /> : <RadarIcon />}
-            {s.probe}
-          </Button>
+          {domain.tailnet_only ? null : (
+            <Button
+              variant="outline"
+              disabled={ssl.probe.isPending}
+              onClick={() => ssl.probe.mutate()}
+            >
+              {ssl.probe.isPending ? <Spinner /> : <RadarIcon />}
+              {s.probe}
+            </Button>
+          )}
         </div>
         {ssl.probe.data ? <ProbeResultCallout result={ssl.probe.data} /> : null}
       </FormSection>
@@ -387,6 +403,22 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
         ) : null}
       </FormSection>
 
+      {domain.private ? null : (
+        <FormSection
+          title={t.privacy.title}
+          description={t.privacy.description}
+        >
+          <ToggleRow
+            id="domain-tailnet-only"
+            label={t.privacy.toggle}
+            hint={t.privacy.hint}
+            checked={domain.tailnet_only}
+            disabled={privacy.isPending}
+            onChange={(v) => (v ? privacy.mutate(true) : setPublishOpen(true))}
+          />
+        </FormSection>
+      )}
+
       <FormSection
         title={s.hostnames.title}
         description={s.hostnames.description}
@@ -485,8 +517,9 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
         <ToggleRow
           id="ssl-http3"
           label={s.http3}
+          hint={domain.tailnet_only ? t.privacy.noHttp3 : undefined}
           checked={domain.http3}
-          disabled={ssl.configure.isPending}
+          disabled={ssl.configure.isPending || domain.tailnet_only}
           onChange={(v) => toggle({ http3: v })}
         />
         {cert?.source === "letsencrypt" ? (
@@ -538,6 +571,23 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
           </div>
         </FormSection>
       </form>
+
+      <ConfirmDialog
+        open={publishOpen}
+        onOpenChange={(next) => {
+          if (!next) privacy.reset()
+          setPublishOpen(next)
+        }}
+        title={t.privacy.publishTitle}
+        description={t.privacy.publishDescription(domain.name)}
+        submitLabel={t.privacy.publishSubmit}
+        destructive
+        isPending={privacy.isPending}
+        error={privacy.isError ? domainError(privacy.error) : null}
+        onConfirm={() =>
+          privacy.mutate(false, { onSuccess: () => setPublishOpen(false) })
+        }
+      />
 
       <ConfirmDeleteDialog
         open={removeOpen}

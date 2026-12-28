@@ -43,6 +43,8 @@ export type Domain = {
   name: string
   /** The placeholder name of a project without a domain: no address, DNS or certificate. */
   private: boolean
+  /** "Private" in the UI: served only over the server's Tailscale network. */
+  tailnet_only: boolean
   kind: DomainKind
   /** Relative to the subscription home; `null` for redirects. */
   docroot: string | null
@@ -90,6 +92,7 @@ export type NewDomain = {
   redirect_url?: string
   redirect_code?: RedirectCode
   redirect_keep_path?: boolean
+  tailnet_only?: boolean
 }
 
 /** `PATCH /domains/{id}`: changes to an existing domain. */

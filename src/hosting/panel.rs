@@ -23,7 +23,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{HostingConfig, exec, systemd::write_file};
+use super::{HostingConfig, exec, systemd::write_file, tailnet};
 
 /// Most extra names the panel answers on over http.
 pub const MAX_ALIASES: usize = 16;
@@ -42,6 +42,8 @@ pub struct PanelPaths {
     pub challenges: PathBuf,
     pub certbot_live: PathBuf,
     pub tls_dir: PathBuf,
+    /// The site vhosts: a private domain among them adds listen lines to the panel's blocks.
+    pub sites: PathBuf,
     /// Run `nginx -t` and reload after writing.
     pub reload: bool,
 }
@@ -85,6 +87,12 @@ impl PanelPaths {
             challenges: cfg.tls_dir.join("challenges"),
             certbot_live: live.into(),
             tls_dir: cfg.tls_dir.clone(),
+            // The installer runs without metrial.env: the server's folder, not the dev default.
+            sites: if cfg.system && std::env::var_os("METRIAL_NGINX_SITES").is_none() {
+                "/etc/nginx/metrial.d".into()
+            } else {
+                cfg.nginx_sites.clone()
+            },
             reload: cfg.reload_nginx,
         }
     }
@@ -497,16 +505,19 @@ pub fn apply(paths: &PanelPaths, p: &PanelHost) -> io::Result<bool> {
     }
     let old_vhost = fs::read_to_string(&paths.vhost).ok();
     let old_state = fs::read_to_string(&paths.state).ok();
-    let conf = render(p, paths);
+    let conf = tailnet::mirror(&render(p, paths), tailnet::mirroring(&paths.sites)?);
     let changed = write_file(&paths.vhost, &conf, 0o644)?;
     if let Err(e) = write_file(&paths.state, &p.to_text(), 0o644) {
         restore(&paths.vhost, &old_vhost);
         return Err(e);
     }
-    if paths.reload && changed {
+    // The installer rewrites the catch-all before this: its Tailscale listen lines come back.
+    let listeners = tailnet::sync(&paths.sites)?;
+    if paths.reload && (changed || !listeners.is_empty()) {
         let tested =
             exec::run("nginx", &["-t"]).and_then(|_| exec::run("nginx", &["-s", "reload"]));
         if let Err(e) = tested {
+            listeners.restore();
             restore(&paths.vhost, &old_vhost);
             restore(&paths.state, &old_state);
             let _ = exec::run("nginx", &["-s", "reload"]);
@@ -623,6 +634,7 @@ mod tests {
             challenges: root.join("tls/challenges"),
             certbot_live: root.join("live"),
             tls_dir: root.join("tls"),
+            sites: root.join("sites"),
             reload: false,
         }
     }

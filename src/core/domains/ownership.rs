@@ -28,7 +28,24 @@ pub(super) async fn check_certificate(
     if actor.customer_scope().is_none() {
         return Ok(());
     }
-    let (ips, ranges) = tokio::join!(network::ownership_addresses(core), cloudflare::ranges(core));
+    let (mut ips, ranges) =
+        tokio::join!(network::ownership_addresses(core), cloudflare::ranges(core));
+    // A private domain's DNS points at the Tailscale address.
+    let bases: Vec<&str> = names
+        .iter()
+        .map(|n| n.strip_prefix("*.").unwrap_or(n))
+        .collect();
+    let private: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM domains WHERE tailnet_only AND name = ANY($1))",
+    )
+    .bind(&bases)
+    .fetch_one(&core.db)
+    .await?;
+    if private {
+        let a = super::tailnet::addresses(core).await;
+        ips.extend(a.ipv4.map(IpAddr::V4));
+        ips.extend(a.ipv6.map(IpAddr::V6));
+    }
     let matches = futures_util::future::join_all(
         names
             .iter()

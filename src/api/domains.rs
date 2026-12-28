@@ -11,7 +11,7 @@ use crate::core::{
     Actor, Core,
     domains::{
         self, CertificateOverview, DnsCheck, Domain, DomainUpdate, DomainView, NewDomain,
-        ProbeResult, RemoveDomain, SslOptions, UploadCertificate,
+        ProbeResult, RemoveDomain, SetPrivate, SslOptions, UploadCertificate,
     },
 };
 use crate::error::{ApiError, ApiResult};
@@ -46,6 +46,17 @@ pub async fn update(
 ) -> ApiResult<Json<DomainView>> {
     input.id = id;
     Ok(Json(domains::update(&core, &actor, input).await?))
+}
+
+/// `{tailnet_only, confirm}`: `confirm` (the domain's name) makes a private domain public.
+pub async fn set_private(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(mut input): Json<SetPrivate>,
+) -> ApiResult<Json<DomainView>> {
+    input.id = id;
+    Ok(Json(domains::set_private(&core, &actor, input).await?))
 }
 
 #[derive(Deserialize)]

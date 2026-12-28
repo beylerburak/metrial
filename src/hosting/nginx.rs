@@ -556,11 +556,25 @@ pub fn apply(dir: &Path, domain: &str, conf: &str, reload: bool) -> io::Result<b
     fs::create_dir_all(dir)?;
     let path = dir.join(format!("{domain}.conf"));
     let previous = fs::read_to_string(&path).ok();
+    // Provisioning, suspension and PHP changes render without the domain's settings: a private
+    // vhost stays private.
+    let private;
+    let conf = if previous
+        .as_deref()
+        .is_some_and(super::tailnet::is_private_conf)
+    {
+        private = super::tailnet::privatize(conf, super::tailnet::addresses(dir));
+        &private
+    } else {
+        conf
+    };
     let tmp = path.with_extension("conf.tmp");
     fs::write(&tmp, conf)?;
     fs::rename(tmp, &path)?;
+    let listeners = super::tailnet::sync(dir)?;
     if reload {
         if let Err(e) = exec::run("nginx", &["-t"]) {
+            listeners.restore();
             match &previous {
                 Some(old) => {
                     let _ = fs::write(&path, old);
@@ -584,6 +598,7 @@ pub fn remove(dir: &Path, domain: &str, reload: bool) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
+    super::tailnet::sync(dir)?;
     if reload {
         exec::run("nginx", &["-t"])?;
         exec::run("nginx", &["-s", "reload"])?;

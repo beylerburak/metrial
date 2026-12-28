@@ -37,6 +37,7 @@ mod system;
 pub mod systemd;
 #[cfg(test)]
 mod systemd_docker;
+pub mod tailnet;
 pub(crate) mod tarbound;
 mod teardown;
 pub mod tls;

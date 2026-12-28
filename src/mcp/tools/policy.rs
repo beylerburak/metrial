@@ -147,6 +147,7 @@ const CUSTOMER_TOOLS: &[(&str, &[(&str, Arg)])] = &[
     ("domain_show", &[("domain", Domain)]),
     ("domain_dns", &[("domain", Domain)]),
     ("domain_set", &[("domain", Domain)]),
+    ("domain_private", &[("domain", Domain)]),
     ("domain_hosts", &[("domain", Domain)]),
     ("domain_remove", &[("domain", Domain)]),
     ("ssl_list", &[]),

@@ -45,6 +45,20 @@ export function updateDomain(
   })
 }
 
+/** Making a private domain public needs `confirm`: its name. */
+export function setDomainPrivate(
+  domain: Domain,
+  tailnetOnly: boolean
+): Promise<Domain> {
+  return apiRequest<Domain>(`/domains/${domain.id}/private`, {
+    method: "PUT",
+    body: {
+      tailnet_only: tailnetOnly,
+      confirm: tailnetOnly ? undefined : domain.name,
+    },
+  })
+}
+
 export function removeDomain(domain: Domain): Promise<void> {
   return apiRequest<void>(`/domains/${domain.id}`, {
     method: "DELETE",

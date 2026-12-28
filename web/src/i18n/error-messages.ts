@@ -24,6 +24,51 @@ export const errorCodeMessages = defineRecordMessages<
   Record<string, ErrorText>
 >((w) => ({
   en: {
+    private_no_address:
+      "This server has no Tailscale address, so nothing could reach a private domain.",
+    private_would_publish: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} is private, and this domain would publish what it serves.`
+    ),
+    private_shared_files: withParams(
+      ["name"],
+      (p) => `${p.name} serves the same files publicly. Make it private first.`
+    ),
+    private_needs_domain: `A ${w.project} without a domain cannot be private. Add a domain first.`,
+    private_redirect: withParams(
+      ["from", "name"],
+      (p) =>
+        `${p.from} redirects to the private domain ${p.name}; a public redirect would give its name away.`
+    ),
+    private_mail_on: withParams(
+      ["name"],
+      (p) =>
+        `Turn mail off for ${p.name} first: its mail and webmail names are public.`
+    ),
+    private_no_mail: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} is private: mail cannot be on, because its mail and webmail names are public.`
+    ),
+    private_no_probe: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} is private: no request from outside reaches it, so there is nothing to check.`
+    ),
+    private_no_uptime: withParams(
+      ["name"],
+      (p) => `${p.name} is private: the uptime check cannot reach it.`
+    ),
+    private_no_http3: withParams(
+      ["name"],
+      (p) => `${p.name} is private: private domains have no HTTP/3.`
+    ),
+    private_needs_dns01: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} is private: Let's Encrypt cannot reach it over HTTP. Use the DNS-01 challenge with a DNS provider.`
+    ),
     invalid_email: "Enter a valid email address.",
     name_required: "Enter a name.",
     invalid_phone: "Enter a valid phone number.",
@@ -292,6 +337,50 @@ export const errorCodeMessages = defineRecordMessages<
     internal: "Something went wrong on the server.",
   },
   tr: {
+    private_no_address:
+      "Bu sunucunun Tailscale adresi yok, özel bir alan adına kimse ulaşamaz.",
+    private_would_publish: withParams(
+      ["name"],
+      (p) => `${p.name} özel; bu alan adı onun sunduklarını herkese açardı.`
+    ),
+    private_shared_files: withParams(
+      ["name"],
+      (p) => `${p.name} aynı dosyaları herkese açık sunuyor. Önce onu özel yap.`
+    ),
+    private_needs_domain: `Alan adı olmayan bir ${w.project} özel olamaz. Önce bir alan adı ekle.`,
+    private_redirect: withParams(
+      ["from", "name"],
+      (p) =>
+        `${p.from}, özel alan adı ${p.name} adresine yönlendiriyor; herkese açık bir yönlendirme adını ele verir.`
+    ),
+    private_mail_on: withParams(
+      ["name"],
+      (p) =>
+        `Önce ${p.name} için postayı kapat: posta ve webmail adları herkese açıktır.`
+    ),
+    private_no_mail: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} özel: posta ve webmail adları herkese açık olduğundan posta açılamaz.`
+    ),
+    private_no_probe: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} özel: dışarıdan hiçbir istek ona ulaşmaz, denetlenecek bir şey yok.`
+    ),
+    private_no_uptime: withParams(
+      ["name"],
+      (p) => `${p.name} özel: erişilebilirlik kontrolü ona ulaşamaz.`
+    ),
+    private_no_http3: withParams(
+      ["name"],
+      (p) => `${p.name} özel: özel alan adlarında HTTP/3 yoktur.`
+    ),
+    private_needs_dns01: withParams(
+      ["name"],
+      (p) =>
+        `${p.name} özel: Let's Encrypt ona HTTP üzerinden ulaşamaz. Bir DNS sağlayıcısıyla DNS-01 doğrulamasını kullan.`
+    ),
     server_name_reserved: withParams(
       ["name", "reserved"],
       (p) => `${p.name}, bir sunucu hizmetine ayrılmış (${p.reserved}).`

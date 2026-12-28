@@ -7,7 +7,7 @@
 //! log (including `firewall.rollback`, recorded once per generation) and the log parsers.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io,
     os::{
         fd::{BorrowedFd, OwnedFd},
@@ -152,8 +152,11 @@ fn sync_loopback(
     if let Err(e) = sec::ports::load(dir) {
         eprintln!("service ports: {e}");
     }
+    let private: BTreeSet<u16> = ports.iter().filter(|p| p.private).map(|p| p.port).collect();
+    let closed = loopback::closed_to_network(&private);
     if !enabled {
-        loopback::load(dir, true, Ok(loopback::REMOVE.into()), status.clone())?;
+        let script = format!("{}{closed}", loopback::REMOVE);
+        loopback::load(dir, true, Ok(script), status.clone())?;
         return Ok(status);
     }
     let script = (|| -> io::Result<String> {
@@ -173,6 +176,7 @@ fn sync_loopback(
             panel: account::ids(PANEL_USER)?.0,
         };
         loopback::render(&guards, &shared, &sec::ports::customers()?)
+            .map(|script| format!("{script}{closed}"))
     })();
     loopback::load(dir, true, script, status.clone())?;
     Ok(status)
@@ -483,6 +487,7 @@ mod tests {
         PortOwner {
             port,
             user: user.into(),
+            private: false,
         }
     }
 

@@ -446,6 +446,12 @@ pub async fn probe(core: &Core, actor: &Actor, id: i64) -> CoreResult<ProbeResul
         let d = get(core, id).await?.domain;
         log.label(&d.name);
         log.set_subscription(d.subscription_id);
+        if d.tailnet_only {
+            return Err(CoreError::conflict(format!(
+                "{} is private: no request from outside reaches it, so there is nothing to check",
+                d.name
+            )));
+        }
         let r = reachable(core, id).await?;
         log.detail("reachable", r.reachable);
         log.detail("behind_cloudflare", r.behind_cloudflare);

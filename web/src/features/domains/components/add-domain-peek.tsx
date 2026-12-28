@@ -34,6 +34,8 @@ function toNewDomain(form: FormData, kind: Kind, www: boolean): NewDomain {
     kind,
     www,
   }
+  // Left out unless asked: a domain serving a private one's files is private by itself.
+  if (form.has("tailnet_only")) domain.tailnet_only = true
   if (kind === "redirect") {
     domain.redirect_url = readString(form, "redirect_url")
     domain.redirect_code = Number(
@@ -177,6 +179,16 @@ export function AddDomainPeek({
             checked={www}
             onCheckedChange={setWwwChoice}
           />
+        </Field>
+        <Field
+          orientation="horizontal"
+          className="items-center justify-between gap-6"
+        >
+          <div className="flex flex-col gap-1">
+            <FieldLabel htmlFor="domain-private">{t.privacy.toggle}</FieldLabel>
+            <FieldDescription>{t.privacy.hint}</FieldDescription>
+          </div>
+          <Switch id="domain-private" name="tailnet_only" />
         </Field>
       </FormSection>
       {first ? null : (

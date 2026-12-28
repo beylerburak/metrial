@@ -302,6 +302,14 @@ pub fn vhost_stale(cfg: &HostingConfig, main: &str, domain: &str) -> io::Result<
     let expected = domain_dir(cfg, main, domain)?.join("access.log");
     let path = cfg.nginx_sites.join(format!("{domain}.conf"));
     match fs::read_to_string(path) {
+        // A private vhost written while the server had no Tailscale address serves nothing:
+        // render it again once there is one.
+        Ok(conf)
+            if crate::hosting::tailnet::is_private_conf(&conf)
+                && crate::hosting::tailnet::listen_addresses(&conf).is_empty() =>
+        {
+            Ok(!crate::hosting::tailnet::addresses(&cfg.nginx_sites).is_empty())
+        }
         Ok(conf) => Ok(!(conf.contains(&*expected.to_string_lossy())
             || conf.contains(crate::hosting::nginx::ACCESS_LOG_OFF))
             || crate::hosting::nginx::lacks_symlink_protection(&conf, &cfg.webmail_root)),

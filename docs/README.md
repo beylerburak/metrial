@@ -12,6 +12,7 @@
 - [Git deploy](git-deploy.md): builds, releases, monorepos
 - [Container capability tiers](container-tiers.md): containers and compose stacks
 - [Sites behind Cloudflare](cloudflare.md)
+- [Private domains](private-domains.md): served over Tailscale only
 - [Project backups](backups.md), [backup destinations](backup-destinations.md),
   [server backup plans and disaster recovery](backup-plans.md),
   [Google Drive OAuth client](backups-google-drive.md)

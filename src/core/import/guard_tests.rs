@@ -49,6 +49,7 @@ async fn imports_and_restores_cannot_take_the_servers_names() {
         redirect_url: None,
         redirect_code: None,
         redirect_keep_path: None,
+        tailnet_only: None,
     };
     refused(domains::add_existing(&core, &Actor::Cli, domain).await);
 }

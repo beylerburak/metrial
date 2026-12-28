@@ -8,7 +8,7 @@
 //! A failed sync never fails the change that triggered it: the previous table stays in force, the
 //! error is logged and `doctor` shows it (`network.loopback_isolation`).
 
-use std::{collections::BTreeSet, ops::RangeInclusive, sync::OnceLock, time::Duration};
+use std::{collections::BTreeMap, ops::RangeInclusive, sync::OnceLock, time::Duration};
 
 use tokio::sync::Notify;
 
@@ -62,21 +62,22 @@ fn enabled(value: Option<&str>) -> bool {
 
 /// The assigned ports with their owners that the helper accepts (inside the app pool `range`),
 /// and how many were left out because the pool was changed after they were assigned.
-fn owners(rows: Vec<(i32, String)>, range: &RangeInclusive<u16>) -> (Vec<PortOwner>, usize) {
+fn owners(rows: Vec<(i32, String, bool)>, range: &RangeInclusive<u16>) -> (Vec<PortOwner>, usize) {
     let mut skipped = 0;
-    let set: BTreeSet<(u16, String)> = rows
-        .into_iter()
-        .filter_map(|(port, user)| match u16::try_from(port) {
-            Ok(p) if range.contains(&p) => Some((p, user)),
-            _ => {
-                skipped += 1;
-                None
-            }
-        })
-        .collect();
+    let mut set: BTreeMap<(u16, String), bool> = BTreeMap::new();
+    for (port, user, private) in rows {
+        match u16::try_from(port) {
+            Ok(p) if range.contains(&p) => *set.entry((p, user)).or_default() |= private,
+            _ => skipped += 1,
+        }
+    }
     let list = set
         .into_iter()
-        .map(|(port, user)| PortOwner { port, user })
+        .map(|((port, user), private)| PortOwner {
+            port,
+            user,
+            private,
+        })
         .collect();
     (list, skipped)
 }
@@ -88,27 +89,28 @@ async fn sync(core: &Core) -> CoreResult<()> {
             .await
             .as_deref(),
     );
-    let rows: Vec<(i32, String)> = if on {
-        sqlx::query_as(
-            "SELECT r.port, s.sys_user FROM site_runtimes r
-               JOIN domains d ON d.id = r.domain_id
-               JOIN subscriptions s ON s.id = d.subscription_id
-              WHERE r.port IS NOT NULL
-             UNION
-             SELECT p.port, s.sys_user FROM site_processes p
-               JOIN domains d ON d.id = p.domain_id
-               JOIN subscriptions s ON s.id = d.subscription_id
-              WHERE p.port IS NOT NULL
-             UNION
-             SELECT c.port, s.sys_user FROM compose_routes c
-               JOIN compose_stacks k ON k.id = c.stack_id
-               JOIN subscriptions s ON s.id = k.subscription_id",
-        )
-        .fetch_all(&core.db)
-        .await?
-    } else {
-        Vec::new()
-    };
+    let mut rows: Vec<(i32, String, bool)> = sqlx::query_as(
+        "SELECT r.port, s.sys_user, d.tailnet_only FROM site_runtimes r
+           JOIN domains d ON d.id = r.domain_id
+           JOIN subscriptions s ON s.id = d.subscription_id
+          WHERE r.port IS NOT NULL
+         UNION
+         SELECT p.port, s.sys_user, d.tailnet_only FROM site_processes p
+           JOIN domains d ON d.id = p.domain_id
+           JOIN subscriptions s ON s.id = d.subscription_id
+          WHERE p.port IS NOT NULL
+         UNION
+         SELECT c.port, s.sys_user, d.tailnet_only FROM compose_routes c
+           JOIN domains d ON d.id = c.domain_id
+           JOIN compose_stacks k ON k.id = c.stack_id
+           JOIN subscriptions s ON s.id = k.subscription_id",
+    )
+    .fetch_all(&core.db)
+    .await?;
+    // Switched off, only the private ports still need their rules.
+    if !on {
+        rows.retain(|(_, _, private)| *private);
+    }
     let (ports, skipped) = owners(rows, &crate::hosting::runtime::range_from_env());
     if skipped > 0 {
         eprintln!(
@@ -138,11 +140,11 @@ mod tests {
     #[test]
     fn owners_are_deduplicated_and_kept_inside_the_pool() {
         let rows = vec![
-            (20001, "m1".to_string()),
-            (20001, "m1".to_string()),
-            (20002, "m2".to_string()),
-            (8080, "m3".to_string()),
-            (70000, "m3".to_string()),
+            (20001, "m1".to_string(), false),
+            (20001, "m1".to_string(), true),
+            (20002, "m2".to_string(), false),
+            (8080, "m3".to_string(), false),
+            (70000, "m3".to_string(), true),
         ];
         let (list, skipped) = owners(rows, &(20000..=29999));
         assert_eq!(
@@ -150,11 +152,13 @@ mod tests {
             vec![
                 PortOwner {
                     port: 20001,
-                    user: "m1".into()
+                    user: "m1".into(),
+                    private: true
                 },
                 PortOwner {
                     port: 20002,
-                    user: "m2".into()
+                    user: "m2".into(),
+                    private: false
                 },
             ]
         );
