@@ -9,7 +9,7 @@ export const stacksMessages = defineMessages({
       "Docker Compose stacks run as rootless Podman pods under the project's user. Route a domain to one of their services.",
     containersOff:
       "Podman is not enabled on this server, so stacks can't run (run the installer again with --containers).",
-    newStack: "New stack",
+    newStack: "New Stack",
     search: "Search stacks",
     empty: "No stacks yet",
     emptyHint:
@@ -23,7 +23,7 @@ export const stacksMessages = defineMessages({
       tier: "Tier",
     },
     serviceCount: (n: number) => (n === 1 ? "1 service" : `${n} services`),
-    noRoutes: "Not exposed",
+    noRoutes: "Not Exposed",
     desired: { up: "Up", down: "Down" },
     sourceLabel: (stack: Pick<Stack, "source" | "site" | "file">) =>
       stack.source === "git" && stack.site
@@ -36,7 +36,7 @@ export const stacksMessages = defineMessages({
       isDefault ? `restart: ${policy} (default)` : `restart: ${policy}`,
     states: { unknown: "Unknown" },
     warnings: "Warnings",
-    lastError: "Last error",
+    lastError: "Last Error",
     folder: (folder: string) => `Stack folder: ${folder}`,
     tabs: { overview: "Overview", settings: "Settings", logs: "Logs" },
     actions: {
@@ -59,13 +59,13 @@ export const stacksMessages = defineMessages({
       removed: "Stack removed",
     },
     new: {
-      title: "New stack",
+      title: "New Stack",
       description: "Create a Docker Compose stack.",
-      submit: "Create stack",
+      submit: "Create Stack",
     },
     check: {
       button: "Check",
-      title: "Services this file would run",
+      title: "Services This File Would Run",
       description: (n: number) =>
         n === 1
           ? "1 service, nothing started yet."
@@ -77,12 +77,12 @@ export const stacksMessages = defineMessages({
       nameHint:
         "Lowercase letters, digits and dashes. Names the pod and its folder.",
       sourceSection: {
-        title: "Compose file",
+        title: "Compose File",
         description: "Where the stack's compose file comes from.",
       },
       source: "Source",
-      sources: { raw: "Paste compose file", git: "From a site's git release" },
-      yaml: "Compose file (YAML)",
+      sources: { raw: "Paste Compose File", git: "From a Site's Git Release" },
+      yaml: "Compose File (YAML)",
       yamlPlaceholder:
         "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - 8080:80",
       yamlHint:
@@ -90,18 +90,18 @@ export const stacksMessages = defineMessages({
       site: "Site",
       sitePlaceholder: "Choose a domain",
       siteHint: "The file is read from this site's current git release.",
-      file: "File path",
+      file: "File Path",
       fileHint:
         "Relative to the release, e.g. compose.yaml or deploy/compose.yaml.",
       envSection: {
-        title: "Environment variables",
+        title: "Environment Variables",
         description:
           "Passed to the compose file as variables. Secret values are write-only.",
       },
-      redeploy: "Redeploy on deploy",
+      redeploy: "Redeploy on Deploy",
       redeployHint:
         "Rebuild the stack whenever the site deploys a new release.",
-      start: "Start after creating",
+      start: "Start After Creating",
       startHint: "Build and start the stack right away.",
     },
     services: {
@@ -109,9 +109,9 @@ export const stacksMessages = defineMessages({
       description: "Containers of the pod and their state.",
       empty: "No services",
       columns: {
-        service: "Service / image",
+        service: "Service / Image",
         ports: "Ports",
-        dependsOn: "Depends on",
+        dependsOn: "Depends On",
         healthcheck: "Health",
         state: "State",
         memory: "Memory",
@@ -127,26 +127,26 @@ export const stacksMessages = defineMessages({
       expose: "Expose",
       remove: (domain: string) => `Remove route for ${domain}`,
       replacesPath: "Saving replaces the existing route for this path.",
-      exposeTitle: "Expose a service",
+      exposeTitle: "Expose a Service",
       exposeDescription: "Serve a domain from one of the stack's services.",
       exposeSubmit: "Expose",
       domainPlaceholder: "Choose a domain",
       servicePlaceholder: "Choose a service",
       service: "Service",
-      port: "Container port",
+      port: "Container Port",
       portHint: "The port the service listens on inside its container.",
-      replaces: "routed to this stack",
+      replaces: "Routed to This Stack",
       path: "Path",
       pathHint:
         "/ serves the whole domain. A prefix like /api/ goes to this service while / stays on the domain's root route (add that first).",
-      strip: "Strip prefix",
+      strip: "Strip Prefix",
       stripHint: "/api/users reaches the service as /users.",
-      stripBadge: "strip",
+      stripBadge: "Strip",
       pathRoutes: (n: number) => `+${n} ${n === 1 ? "path" : "paths"}`,
     },
     logs: {
       service: "Service",
-      allServices: "All services",
+      allServices: "All Services",
       lines: "Lines",
       linesOption: (n: number) => `${n} lines`,
       refresh: "Refresh",
@@ -154,13 +154,13 @@ export const stacksMessages = defineMessages({
       emptyHint: "The stack has not written anything yet.",
     },
     settings: {
-      redeploy: "Redeploy on deploy",
+      redeploy: "Redeploy on Deploy",
       redeployHint:
         "Rebuild the stack whenever the site deploys a new release.",
       rebuildHint: "Saving rebuilds the running stack.",
-      removeTitle: "Remove stack",
+      removeTitle: "Remove Stack",
       removeHint: "Stops the pod and deletes the stack and its routes.",
-      remove: "Remove stack",
+      remove: "Remove Stack",
       removeDialog: {
         title: "Remove this stack?",
         description: "This can't be undone.",
@@ -170,7 +170,7 @@ export const stacksMessages = defineMessages({
           "Its environment and stack folder are deleted.",
         ],
         confirm: (name: string) => `Type ${name} to confirm`,
-        submit: "Remove stack",
+        submit: "Remove Stack",
       },
     },
   },
@@ -180,7 +180,7 @@ export const stacksMessages = defineMessages({
       "Docker Compose stack'leri, projenin kullanıcısı altında rootless Podman pod'u olarak çalışır. Bir alan adını servislerinden birine yönlendir.",
     containersOff:
       "Bu sunucuda Podman etkin değil, stack'ler çalışamaz (kurulum betiğini --containers ile yeniden çalıştır).",
-    newStack: "Yeni stack",
+    newStack: "Yeni Stack",
     search: "Stack ara",
     empty: "Henüz stack yok",
     emptyHint:
@@ -194,7 +194,7 @@ export const stacksMessages = defineMessages({
       tier: "Seviye",
     },
     serviceCount: (n: number) => `${n} servis`,
-    noRoutes: "Yayında değil",
+    noRoutes: "Yayında Değil",
     desired: { up: "Açık", down: "Kapalı" },
     sourceLabel: (stack: Pick<Stack, "source" | "site" | "file">) =>
       stack.source === "git" && stack.site
@@ -209,7 +209,7 @@ export const stacksMessages = defineMessages({
         : `yeniden başlatma: ${policy}`,
     states: { unknown: "Bilinmiyor" },
     warnings: "Uyarılar",
-    lastError: "Son hata",
+    lastError: "Son Hata",
     folder: (folder: string) => `Stack klasörü: ${folder}`,
     tabs: { overview: "Genel", settings: "Ayarlar", logs: "Loglar" },
     actions: {
@@ -232,13 +232,13 @@ export const stacksMessages = defineMessages({
       removed: "Stack silindi",
     },
     new: {
-      title: "Yeni stack",
+      title: "Yeni Stack",
       description: "Docker Compose stack'i oluştur.",
-      submit: "Stack oluştur",
+      submit: "Stack Oluştur",
     },
     check: {
-      button: "Kontrol et",
-      title: "Bu dosyanın çalıştıracağı servisler",
+      button: "Kontrol Et",
+      title: "Bu Dosyanın Çalıştıracağı Servisler",
       description: (n: number) => `${n} servis, henüz bir şey başlatılmadı.`,
     },
     form: {
@@ -246,15 +246,15 @@ export const stacksMessages = defineMessages({
       namePlaceholder: "shop",
       nameHint: "Küçük harf, rakam ve tire. Pod'a ve klasörüne ad olur.",
       sourceSection: {
-        title: "Compose dosyası",
+        title: "Compose Dosyası",
         description: "Stack'in compose dosyasının nereden geldiği.",
       },
       source: "Kaynak",
       sources: {
-        raw: "Compose dosyası yapıştır",
-        git: "Sitenin git sürümünden",
+        raw: "Compose Dosyası Yapıştır",
+        git: "Sitenin Git Sürümünden",
       },
-      yaml: "Compose dosyası (YAML)",
+      yaml: "Compose Dosyası (YAML)",
       yamlPlaceholder:
         "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - 8080:80",
       yamlHint:
@@ -262,17 +262,17 @@ export const stacksMessages = defineMessages({
       site: "Site",
       sitePlaceholder: "Bir alan adı seç",
       siteHint: "Dosya bu sitenin güncel git sürümünden okunur.",
-      file: "Dosya yolu",
+      file: "Dosya Yolu",
       fileHint:
         "Sürüme göre göreli, örn. compose.yaml veya deploy/compose.yaml.",
       envSection: {
-        title: "Ortam değişkenleri",
+        title: "Ortam Değişkenleri",
         description:
           "Compose dosyasına değişken olarak verilir. Gizli değerler yalnızca yazılabilir.",
       },
-      redeploy: "Deploy'da yeniden dağıt",
+      redeploy: "Deploy'da Yeniden Dağıt",
       redeployHint: "Site yeni bir sürüm yayınladığında stack'i yeniden derle.",
-      start: "Oluşturduktan sonra başlat",
+      start: "Oluşturduktan Sonra Başlat",
       startHint: "Stack'i hemen derle ve başlat.",
     },
     services: {
@@ -280,7 +280,7 @@ export const stacksMessages = defineMessages({
       description: "Pod'un konteynerleri ve durumları.",
       empty: "Servis yok",
       columns: {
-        service: "Servis / imaj",
+        service: "Servis / İmaj",
         ports: "Portlar",
         dependsOn: "Bağımlılık",
         healthcheck: "Sağlık",
@@ -293,31 +293,31 @@ export const stacksMessages = defineMessages({
       description: "Bu stack'in sunduğu alan adları ve yol önekleri.",
       empty: "Yönlendirme yok",
       emptyHint: "Projenin alan adlarından birinde bir servisi yayınla.",
-      domain: "Alan adı",
+      domain: "Alan Adı",
       target: "Servis",
       expose: "Yayınla",
       remove: (domain: string) => `${domain} yönlendirmesini kaldır`,
       replacesPath: "Kaydetmek bu yolun mevcut yönlendirmesini değiştirir.",
-      exposeTitle: "Servis yayınla",
+      exposeTitle: "Servis Yayınla",
       exposeDescription: "Bir alan adını stack'in servislerinden biriyle sun.",
       exposeSubmit: "Yayınla",
       domainPlaceholder: "Bir alan adı seç",
       servicePlaceholder: "Bir servis seç",
       service: "Servis",
-      port: "Konteyner portu",
+      port: "Konteyner Portu",
       portHint: "Servisin konteyner içinde dinlediği port.",
-      replaces: "bu stack'e yönlendirilmiş",
+      replaces: "Bu Stack'e Yönlendirilmiş",
       path: "Yol",
       pathHint:
         "/ tüm alan adını sunar. /api/ gibi bir önek bu servise gider, / alan adının kök yönlendirmesinde kalır (önce onu ekle).",
-      strip: "Öneki kaldır",
+      strip: "Öneki Kaldır",
       stripHint: "/api/users servise /users olarak ulaşır.",
-      stripBadge: "önek yok",
+      stripBadge: "Önek Yok",
       pathRoutes: (n: number) => `+${n} yol`,
     },
     logs: {
       service: "Servis",
-      allServices: "Tüm servisler",
+      allServices: "Tüm Servisler",
       lines: "Satır",
       linesOption: (n: number) => `${n} satır`,
       refresh: "Yenile",
@@ -325,12 +325,12 @@ export const stacksMessages = defineMessages({
       emptyHint: "Stack henüz bir şey yazmadı.",
     },
     settings: {
-      redeploy: "Deploy'da yeniden dağıt",
+      redeploy: "Deploy'da Yeniden Dağıt",
       redeployHint: "Site yeni bir sürüm yayınladığında stack'i yeniden derle.",
       rebuildHint: "Kaydetmek çalışan stack'i yeniden derler.",
-      removeTitle: "Stack'i sil",
+      removeTitle: "Stack'i Sil",
       removeHint: "Pod'u durdurur, stack'i ve yönlendirmelerini siler.",
-      remove: "Stack'i sil",
+      remove: "Stack'i Sil",
       removeDialog: {
         title: "Bu stack silinsin mi?",
         description: "Bu işlem geri alınamaz.",
@@ -340,7 +340,7 @@ export const stacksMessages = defineMessages({
           "Ortam değişkenleri ve stack klasörü silinir.",
         ],
         confirm: (name: string) => `Onaylamak için ${name} yaz`,
-        submit: "Stack'i sil",
+        submit: "Stack'i Sil",
       },
     },
   },

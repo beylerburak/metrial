@@ -435,6 +435,7 @@ async fn customer_session_matrix_against_a_database() {
         "/api/projects",
         "/api/databases",
         "/api/certificates",
+        "/api/deployments",
         "/api/backups",
         "/api/mailboxes",
         "/api/actions",

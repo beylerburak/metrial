@@ -530,7 +530,7 @@ export const errorCodeMessages = defineMessages<Record<string, ErrorText>>({
       "Otomatik yanıt metni en fazla 4000 karakter olmalı.",
     archive_inside_selection: "Arşiv, seçilen öğelerin içinde olamaz.",
     mail_host_alias:
-      "Bu ad bir posta sunucusu takma adı (Araçlar ve ayarlar › Posta); önce takma adı kaldır.",
+      "Bu ad bir posta sunucusu takma adı (Araçlar ve Ayarlar › Posta); önce takma adı kaldır.",
     backup_busy:
       "Bu proje için bir yedekleme ya da geri yükleme sürüyor; bitmesini bekle.",
     app_stopped: "Sitenin uygulaması durmuş; önce başlat.",

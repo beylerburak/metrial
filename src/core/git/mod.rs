@@ -13,6 +13,7 @@ mod webhook;
 
 pub use build::{BuildView, Detection, EnvVarInput, EnvVarView, SetBuild, detect, set_build};
 pub(crate) use build::{build_env, edit_build_env};
+pub(crate) use deployments::list_recent;
 pub use deployments::{
     Deployment, DeploymentDetail, deploy, get_deployment, list_deployments, list_site_deployments,
     recover_interrupted,

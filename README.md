@@ -200,7 +200,7 @@ Brandelo, and backed by [BEYLER LLC](https://beyler.co).
 metrial is licensed under the [GNU Affero General Public License v3.0](LICENSE). Commercial
 licensing is available on request: open an issue on GitHub.
 
-metrial builds on open-source work, credited here rather than in the UI: the site map is drawn
+metrial builds on open-source work, credited here rather than in the UI: the project map is drawn
 with [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT), technology logos come from
 [Devicon](https://devicon.dev) (MIT) and the UI fonts are Inter and Geist Mono
 (OFL). Every dependency and its licence is listed in `Cargo.lock` and `web/package-lock.json`.

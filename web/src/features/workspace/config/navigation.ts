@@ -6,6 +6,7 @@ import {
   LayoutGridIcon,
   ScrollTextIcon,
   SettingsIcon,
+  TrophyIcon,
   UserRoundIcon,
 } from "lucide-react"
 
@@ -15,6 +16,7 @@ import type { PanelView } from "@/features/panel-view"
 import type { QuickActionKey } from "./quick-actions"
 
 export type NavKey =
+  | "scoreboard"
   | "overview"
   | "subscriptions"
   | "customers"
@@ -34,6 +36,8 @@ export type NavItem = {
   /** App path without locale prefix. */
   path: string
   icon: LucideIcon
+  /** Active on its own page only, not on the pages below it. */
+  exact?: boolean
   /**
    * Quick action whose create panel the row's hover `+` opens (the list page opens it for
    * `?new=1`). Only admins and staff see the `+`.
@@ -58,15 +62,32 @@ export type PageHandle = { navKey: NavKey }
 const OPERATORS: Role[] = ["admin", "staff"]
 
 /**
- * The sidebar holds the few places an admin goes every day and the projects themselves
- * (docs/ui.md, "Information architecture"): everything about one site lives on its project,
- * everything server-wide behind Tools & Settings.
+ * The sidebar holds the few places an admin goes every day (docs/ui.md, "Information
+ * architecture"): everything about one site lives on its project, everything server-wide behind
+ * Tools & Settings. The own view and customers have the projects themselves in it; the manage view
+ * has a page for each kind of record instead.
  */
 export const navigation: NavSection[] = [
   {
     place: "main",
     items: [
+      {
+        key: "scoreboard",
+        path: "/projects",
+        icon: TrophyIcon,
+        exact: true,
+        view: "own",
+        roles: OPERATORS,
+      },
       { key: "overview", path: "/", icon: HouseIcon, roles: OPERATORS },
+      {
+        key: "subscriptions",
+        path: "/projects",
+        icon: LayoutGridIcon,
+        create: "newSubscription",
+        view: "customers",
+        roles: OPERATORS,
+      },
       {
         key: "customers",
         path: "/customers",
@@ -87,7 +108,14 @@ export const navigation: NavSection[] = [
   },
   {
     place: "projects",
-    items: [{ key: "subscriptions", path: "/projects", icon: LayoutGridIcon }],
+    items: [
+      {
+        key: "subscriptions",
+        path: "/projects",
+        icon: LayoutGridIcon,
+        roles: ["customer"],
+      },
+    ],
   },
   {
     place: "footer",
@@ -132,7 +160,12 @@ export function navigationFor(
           (!item.view || item.view === view)
       ),
     }))
-    .filter((section) => section.items.length > 0)
+    .filter(
+      (section) =>
+        section.items.length > 0 ||
+        // Drawn from the projects, not from its items.
+        (section.place === "projects" && view === "own")
+    )
 }
 
 export function mainNavigationFor(

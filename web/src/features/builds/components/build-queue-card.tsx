@@ -34,7 +34,9 @@ export function BuildQueueCard() {
         <PrimaryCell
           icon={HammerIcon}
           title={b.domain}
-          subtitle={b.deployment_id !== null ? `#${b.deployment_id}` : undefined}
+          subtitle={
+            b.deployment_id !== null ? `#${b.deployment_id}` : undefined
+          }
         />
       ),
       sortValue: (b) => b.domain,
@@ -67,9 +69,7 @@ export function BuildQueueCard() {
           </span>
           {b.status === "queued" && b.reason ? (
             <span className="text-xm text-secondary">
-              {b.reason === "memory" &&
-              b.need_mb !== null &&
-              b.free_mb !== null
+              {b.reason === "memory" && b.need_mb !== null && b.free_mb !== null
                 ? queue.memoryDetail(
                     formatMegabytes(b.need_mb),
                     formatMegabytes(b.free_mb)

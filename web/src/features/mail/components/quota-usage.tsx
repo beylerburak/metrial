@@ -25,9 +25,7 @@ export function QuotaUsage({ mailbox }: { mailbox: Mailbox }) {
 
   return (
     <div className="flex min-w-32 flex-col gap-1.5">
-      <span className="text-sm text-foreground tabular-nums">
-        {text}
-      </span>
+      <span className="text-sm text-foreground tabular-nums">{text}</span>
       {quota > 0 ? (
         <Progress
           value={percent}

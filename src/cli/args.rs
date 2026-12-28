@@ -40,6 +40,7 @@ const SWITCHES: &[&str] = &[
     "no-db-backup",
     "attention",
     "all",
+    "own",
 ];
 
 #[derive(Debug, Default)]

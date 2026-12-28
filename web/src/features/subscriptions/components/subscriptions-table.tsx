@@ -481,7 +481,7 @@ export function SubscriptionsTable({
         defaultSort={{ id: "domain", desc: false }}
         empty={{
           icon: <ServerIcon />,
-          title: t.empty.title,
+          title: own ? t.own.emptyTitle : t.empty.title,
           description:
             emptyText ?? (own ? t.own.emptyDescription : t.empty.description),
           action:

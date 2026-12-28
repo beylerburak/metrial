@@ -285,7 +285,7 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   sign out).
 - Above it, for admins: the **star card** (`star-row.tsx`, `star-constellation.tsx`): Metrial's M as a
   constellation that misses one star. Under the pointer the last line draws itself and the star
-  lights up; opening GitHub completes it, and back on the tab it says thanks and goes away for good
+  lights up; GitHub's mark sits in the text right before its name; opening GitHub completes it, and back on the tab it says thanks and goes away for good
   (per browser), as it does when closed. A plain star on the rail. The Help menu and Updates keep the
   link. No star count: the panel never contacts GitHub for it.
 - No record counts next to items.
@@ -296,9 +296,10 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
   group title with a `+`. Each row has a tinted `SiteMark` (so the rail stays readable) and at most
   one state icon: spinner while deploying, `error` for a failed deployment or a critical item,
   `status-warning` for a warning; suspended ones get the dashed mark. Hover swaps the state for a ↗ to
-  the site. At most 8 rows, those opened last, always in name order so nothing jumps; "Project list"
-  leads to all. Moving between projects keeps `?tab=`. The list polls every 3 s while something
-  deploys, else every minute.
+  the site. At most 8 rows, those opened last, always in name order so nothing jumps; "3 more
+  projects" leads to the rest. Moving between projects keeps `?tab=`. The list polls every 3 s while something
+  deploys, else every minute. Only in *My Projects* and for customers; the group title leads to all
+  of them. *Manage* has a Projects entry instead.
 - Server settings (staff: logs, activity) sit in the footer above the account row, so the list above
   them can grow.
 - Customers get their own short list (Projects, Activity); see Information architecture.
@@ -571,7 +572,7 @@ when `fullscreenAside` is set, a docked 400px panel on the right. The viewport f
 and when its bounds change, keeps zoom and centre when the pane resizes, and survives data
 refreshes. Nothing else animates. Wheel scrolling scrolls the page (pinch zooms); zoom, fit and full screen sit in one
 control cluster bottom-left. No library attribution or links on the canvas
-(`proOptions.hideAttribution`). Used by the project Overview (Site map) and the stack peek.
+(`proOptions.hideAttribution`). Used by the project Overview (Project Map) and the stack peek.
 
 ### Checkbox option (`checkbox-option.tsx`)
 
@@ -603,7 +604,7 @@ one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; s
 | Channel list | List of targets with a create dialog | Notification channels, Git deploy webhooks |
 | Key/value table | Table with reveal/copy and a create dialog | PHP settings (ini overrides), Cron jobs |
 | Tool panes | Two-pane tool with a result pane | Terminal, File manager, Logs (result list left, selected line right) |
-| Flow map | Read-only wiring diagram of cards and lines | Project Overview › Site map, stack peek |
+| Flow map | Read-only wiring diagram of cards and lines | Project Overview › Project Map, stack peek |
 | Get started | Greeting + cards of next steps | Overview on a fresh server |
 
 Rules for pages:
@@ -628,22 +629,40 @@ Rules for pages:
 - `npm run build` and `npm run lint` must pass; check pages in both themes and watch the browser
   console for errors.
 
+### Wording
+
+- **Title Case for names, in both languages:** pages, sections, tabs, menu items, buttons, column
+  heads, field labels, filters and short states ("Tools & Settings", "Son Yedek"). Small words stay
+  lower: a, an, the, and, or, of, to, in, on, for, by, with, from, at, as; in Turkish ve, ile, ya da,
+  veya, de/da, ki, mi. Turkish casing (i → İ).
+- **Sentences stay sentences:** descriptions, hints, placeholders, empty states, toasts, errors, and
+  questions ("Delete example.com?"). Never use CSS `capitalize`: it changes domain names.
+- Metrial is a community project and may sound like one: the scoreboard borrows from sport. Such a
+  word always has a plain line next to it that says what it means, and stays on headings. States,
+  buttons, errors and anything about losing data are literal.
+
 ## Information architecture
 
 Everything about one site lives on its project; server-wide things live
 in Tools & Settings; the sidebar holds only the few places an admin goes every day.
 
-- **Two views** (`features/panel-view`), switched like a workspace at the top left. *My projects*:
-  only projects without a customer, and no customers, plans or terms anywhere. *Everything*: every
-  project (own ones too), customers and plans. A view only filters what is shown: it is kept per
+- **Two views** (`features/panel-view`), switched like a workspace at the top left. *My Projects*:
+  only projects without a customer, and no customers, plans or terms anywhere. *Manage*: customers,
+  plans and every project (own ones too). Switching goes to the view's home (the scoreboard, the
+  server's Overview), except on a settings page, which belongs to both. A view only filters what is shown: it is kept per
   user in the browser, never sent to the server, and both are always reachable. Whatever a view
   leaves out is named with a way to it ("Your customers have 2 more projects"), so nothing
-  looks lost. Without a choice the panel opens in Everything when there are customers, else in My
-  projects. `/customers` and `/plans` always show Everything. A project's own page depends
+  looks lost. Without a choice the panel opens in Manage when there are customers, else in My
+  Projects. `/customers` and `/plans` always show Manage. A project's own page depends
   on the project, not on the view.
 - **One word:** the unit is a "project" everywhere ("proje" in Turkish). "Subscription" stays only
   in the import, where it is the source panel's word, and in API field names.
-- **Sidebar (admin):** Overview (Everything: also Customers, Plans) · Projects, listed · at the bottom Tools & Settings.
+- **Sidebar (admin):** My Projects: Scoreboard · Overview · the projects, listed. Manage: Overview ·
+  Projects · Customers · Plans. At the bottom of both: Tools & Settings.
+- **Scoreboard** (`scoreboard-page.tsx`, `/projects` in My Projects): four big figures (In Play,
+  Warming Up, Carded, On the Bench), each project in exactly one; a figure filters the list
+  (`?standing=`). Then the Lineup (the project list) and Latest Plays (the last deployments across
+  projects). The server's Overview is a page of its own, the same in both views.
   Customers keep their own short sidebar (their projects).
 - **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,

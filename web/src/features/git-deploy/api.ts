@@ -25,6 +25,9 @@ export const subscriptionGitQueryKey = (subscriptionId: number) =>
 export const subscriptionDeploymentsQueryKey = (subscriptionId: number) =>
   ["subscription-deployments", subscriptionId] as const
 
+export const recentDeploymentsQueryKey = (own: boolean) =>
+  ["recent-deployments", own] as const
+
 export const subscriptionEnvQueryKey = (subscriptionId: number) =>
   ["subscription-env", subscriptionId] as const
 
@@ -36,6 +39,7 @@ export const gitQueryKeys = [
   ["site-deployments"],
   ["subscription-git"],
   ["subscription-deployments"],
+  ["recent-deployments"],
   // The projects list and the sidebar show the last deployment.
   ["subscriptions"],
 ] as const
@@ -112,6 +116,11 @@ export function fetchSubscriptionDeployments(
   subscriptionId: number
 ): Promise<Deployment[]> {
   return apiRequest<Deployment[]>(`/projects/${subscriptionId}/deployments`)
+}
+
+/** The latest across every project the user sees; `own`: only those without a customer. */
+export function fetchRecentDeployments(own: boolean): Promise<Deployment[]> {
+  return apiRequest<Deployment[]>(`/deployments${own ? "?own=1" : ""}`)
 }
 
 export function fetchSubscriptionEnv(

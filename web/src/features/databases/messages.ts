@@ -17,7 +17,7 @@ export const databasesMessages = defineMessages({
       description:
         "Create a MariaDB or PostgreSQL database with its own user and a generated password.",
     },
-    add: "Add database",
+    add: "Add Database",
     limitReached: "The plan's database limit is reached.",
     engines: { mysql: "MariaDB / MySQL", postgres: "PostgreSQL" },
     columns: {
@@ -37,17 +37,17 @@ export const databasesMessages = defineMessages({
     notConfigured: {
       lead: "No database server is set up.",
       description: "Add one to create databases.",
-      action: "Set up database servers",
+      action: "Set Up Database Servers",
       customer: "Databases are not available on this server yet.",
     },
     enginesOff: {
       lead: "Some database servers are not set up.",
       description: (names: string[]) =>
         `${names.join(", ")} databases can't be created yet.`,
-      action: "Set up database servers",
+      action: "Set Up Database Servers",
     },
     servers: {
-      title: "Database servers",
+      title: "Database Servers",
       description:
         "The MariaDB/MySQL and PostgreSQL servers customer databases are created on.",
       empty: {
@@ -64,21 +64,21 @@ export const databasesMessages = defineMessages({
       status: {
         ok: "Connected",
         error: "Error",
-        unconfigured: "Not set up",
+        unconfigured: "Not Set Up",
       },
       databasesCount: (n: number) =>
         n === 1 ? "1 database" : `${n} databases`,
       host: "Host",
       port: "Port",
-      adminUser: "Admin user",
+      adminUser: "Admin User",
       adminUserHint: "An account that can create databases and users.",
       password: "Password",
       passwordSet: "Saved",
       passwordChange: "Change",
       passwordKeep: "Leave empty to keep the saved password.",
-      fromEnvironment: "From the server environment",
+      fromEnvironment: "From the Server Environment",
       saveHint: "The connection is tested before saving.",
-      test: "Test connection",
+      test: "Test Connection",
       configure: "Configure",
       configureTitle: (name: string) => `Configure ${name}`,
       save: "Save",
@@ -90,7 +90,7 @@ export const databasesMessages = defineMessages({
       testFailed: (name: string, message: string | null) =>
         message ? `${name}: ${message}` : `${name} could not connect`,
       removeDialog: {
-        title: (name: string) => `Remove the ${name} server`,
+        title: (name: string) => `Remove the ${name} Server`,
         description:
           "The saved settings are deleted. Databases of this engine stay on the server but can't be managed here until a server is set up again.",
         submit: "Remove",
@@ -108,11 +108,11 @@ export const databasesMessages = defineMessages({
           "Customer databases are on the current server. Reopen the dialog to see them.",
       },
       removeChange: {
-        title: (name: string) => `Remove the ${name} server anyway`,
+        title: (name: string) => `Remove the ${name} Server Anyway`,
         description: (server: string) =>
           `The server environment points at another server. These databases stay on ${server} and the panel will no longer manage them:`,
         confirm: (host: string) => `Type ${host} to confirm`,
-        submit: "Remove anyway",
+        submit: "Remove Anyway",
       },
       leftBehind: {
         toast: (n: number, server: string) =>
@@ -132,14 +132,14 @@ export const databasesMessages = defineMessages({
         phpmyadmin: "phpMyAdmin is not available on this server yet.",
         pgweb: "pgweb is not available on this server yet.",
       },
-      title: "Database web UI",
+      title: "Database Web UI",
       description:
         "phpMyAdmin opens MariaDB databases and pgweb opens PostgreSQL databases. Each session is limited to one database.",
       status: {
         ready: "Ready",
-        notInstalled: "Not installed",
-        notRunning: "Not running",
-        notSetUp: "Not set up",
+        notInstalled: "Not Installed",
+        notRunning: "Not Running",
+        notSetUp: "Not Set Up",
       },
       pgwebNote: "Starts on demand, stops when idle",
       labels: {
@@ -163,7 +163,7 @@ export const databasesMessages = defineMessages({
       description: (name: string) =>
         `PostgreSQL extensions for ${name}. Enabled extensions can be used by the database's own user.`,
       installed: "Enabled",
-      notOnServer: "Not on server",
+      notOnServer: "Not on Server",
       enable: "Enable",
       disable: "Disable",
       enabled: (name: string) => `${name} enabled`,
@@ -196,7 +196,7 @@ export const databasesMessages = defineMessages({
     imported: (name: string) => `SQL file imported into ${name}`,
     passwordChanged: "Password changed",
     createDialog: {
-      title: "Add database",
+      title: "Add Database",
       description:
         "Creates a database and a user with the same name and a generated password.",
       engine: "Engine",
@@ -208,7 +208,7 @@ export const databasesMessages = defineMessages({
       submit: "Create",
     },
     credentials: {
-      title: "Database credentials",
+      title: "Database Credentials",
       description: "Use these details to connect your application.",
       onceLead: "Shown only once.",
       onceBody:
@@ -222,23 +222,23 @@ export const databasesMessages = defineMessages({
       done: "Done",
     },
     passwordDialog: {
-      title: "Change password",
+      title: "Change Password",
       description: (name: string) =>
         `A new password is generated for ${name}. Applications using the old one stop connecting until you update them.`,
-      submit: "Change password",
+      submit: "Change Password",
     },
     importDialog: {
-      title: "Import SQL file",
+      title: "Import SQL File",
       description: (name: string) =>
         `Runs the statements in the file against ${name}, logged in as its own user. Existing tables may be changed.`,
-      file: "SQL file",
-      password: "Database password",
+      file: "SQL File",
+      password: "Database Password",
       passwordHint:
         "The password of the database user. Lost it? Change it first.",
       submit: "Import",
     },
     deleteDialog: {
-      title: "Delete database",
+      title: "Delete Database",
       description: (name: string) =>
         `${name} and its user are dropped from the database server.`,
       consequences: [
@@ -246,7 +246,7 @@ export const databasesMessages = defineMessages({
         "The database user and its access",
       ],
       confirm: (name: string) => `Type ${name} to confirm`,
-      submit: "Delete database",
+      submit: "Delete Database",
     },
   },
   tr: {
@@ -265,7 +265,7 @@ export const databasesMessages = defineMessages({
       description:
         "Kendi kullanıcısı ve otomatik üretilen parolasıyla bir MariaDB ya da PostgreSQL veritabanı oluştur.",
     },
-    add: "Veritabanı ekle",
+    add: "Veritabanı Ekle",
     limitReached: "Paketin veritabanı sınırına ulaşıldı.",
     engines: { mysql: "MariaDB / MySQL", postgres: "PostgreSQL" },
     columns: {
@@ -286,17 +286,17 @@ export const databasesMessages = defineMessages({
     notConfigured: {
       lead: "Veritabanı sunucusu kurulu değil.",
       description: "Veritabanı oluşturmak için bir sunucu ekle.",
-      action: "Veritabanı sunucularını kur",
+      action: "Veritabanı Sunucularını Kur",
       customer: "Veritabanları bu sunucuda henüz kullanılamıyor.",
     },
     enginesOff: {
       lead: "Bazı veritabanı sunucuları kurulu değil.",
       description: (names: string[]) =>
         `${names.join(", ")} veritabanları henüz oluşturulamaz.`,
-      action: "Veritabanı sunucularını kur",
+      action: "Veritabanı Sunucularını Kur",
     },
     servers: {
-      title: "Veritabanı sunucuları",
+      title: "Veritabanı Sunucuları",
       description:
         "Müşteri veritabanlarının oluşturulduğu MariaDB/MySQL ve PostgreSQL sunucuları.",
       empty: {
@@ -313,20 +313,20 @@ export const databasesMessages = defineMessages({
       status: {
         ok: "Bağlı",
         error: "Hata",
-        unconfigured: "Kurulu değil",
+        unconfigured: "Kurulu Değil",
       },
       databasesCount: (n: number) => `${n} veritabanı`,
       host: "Sunucu",
       port: "Port",
-      adminUser: "Yönetici kullanıcı",
+      adminUser: "Yönetici Kullanıcı",
       adminUserHint: "Veritabanı ve kullanıcı oluşturabilen bir hesap.",
       password: "Parola",
       passwordSet: "Kayıtlı",
       passwordChange: "Değiştir",
       passwordKeep: "Kayıtlı parolayı korumak için boş bırak.",
-      fromEnvironment: "Sunucu ortamından",
+      fromEnvironment: "Sunucu Ortamından",
       saveHint: "Kaydetmeden önce bağlantı denenir.",
-      test: "Bağlantıyı dene",
+      test: "Bağlantıyı Dene",
       configure: "Yapılandır",
       configureTitle: (name: string) => `${name} yapılandır`,
       save: "Kaydet",
@@ -338,7 +338,7 @@ export const databasesMessages = defineMessages({
       testFailed: (name: string, message: string | null) =>
         message ? `${name}: ${message}` : `${name} bağlanamadı`,
       removeDialog: {
-        title: (name: string) => `${name} sunucusunu kaldır`,
+        title: (name: string) => `${name} Sunucusunu Kaldır`,
         description:
           "Kayıtlı ayarlar silinir. Bu motorun veritabanları sunucuda kalır ama yeniden bir sunucu kurulana kadar buradan yönetilemez.",
         submit: "Kaldır",
@@ -355,11 +355,11 @@ export const databasesMessages = defineMessages({
           "Mevcut sunucuda müşteri veritabanları var. Görmek için pencereyi yeniden aç.",
       },
       removeChange: {
-        title: (name: string) => `${name} sunucusunu yine de kaldır`,
+        title: (name: string) => `${name} Sunucusunu Yine de Kaldır`,
         description: (server: string) =>
           `Sunucu ortamı başka bir sunucuyu gösteriyor. Bu veritabanları ${server} üzerinde kalır ve panel bunları artık yönetmez:`,
         confirm: (host: string) => `Onaylamak için ${host} yaz`,
-        submit: "Yine de kaldır",
+        submit: "Yine de Kaldır",
       },
       leftBehind: {
         toast: (n: number, server: string) =>
@@ -368,7 +368,7 @@ export const databasesMessages = defineMessages({
       },
     },
     adminer: {
-      open: { phpmyadmin: "phpMyAdmin'de aç", pgweb: "pgweb'de aç" },
+      open: { phpmyadmin: "phpMyAdmin'de Aç", pgweb: "Pgweb'de Aç" },
       opening: {
         phpmyadmin: (name: string) => `${name} phpMyAdmin'de açılıyor…`,
         pgweb: (name: string) => `${name} pgweb'de açılıyor…`,
@@ -377,12 +377,12 @@ export const databasesMessages = defineMessages({
         phpmyadmin: "phpMyAdmin bu sunucuda henüz kullanılamıyor.",
         pgweb: "pgweb bu sunucuda henüz kullanılamıyor.",
       },
-      title: "Veritabanı web arayüzü",
+      title: "Veritabanı Web Arayüzü",
       description:
         "MariaDB veritabanlarını phpMyAdmin, PostgreSQL veritabanlarını pgweb açar. Her oturum tek bir veritabanıyla sınırlıdır.",
       status: {
         ready: "Hazır",
-        notInstalled: "Kurulu değil",
+        notInstalled: "Kurulu Değil",
         notRunning: "Çalışmıyor",
         notSetUp: "Kurulmamış",
       },
@@ -406,9 +406,9 @@ export const databasesMessages = defineMessages({
       description: (name: string) =>
         `${name} için PostgreSQL eklentileri. Etkin eklentileri veritabanının kendi kullanıcısı kullanabilir.`,
       installed: "Etkin",
-      notOnServer: "Sunucuda yok",
+      notOnServer: "Sunucuda Yok",
       enable: "Etkinleştir",
-      disable: "Devre dışı bırak",
+      disable: "Devre Dışı Bırak",
       enabled: (name: string) => `${name} etkinleştirildi`,
       disabled: (name: string) => `${name} devre dışı bırakıldı`,
       disableTitle: (name: string) => `${name} devre dışı bırakılsın mı?`,
@@ -439,7 +439,7 @@ export const databasesMessages = defineMessages({
     imported: (name: string) => `SQL dosyası ${name} içine aktarıldı`,
     passwordChanged: "Parola değiştirildi",
     createDialog: {
-      title: "Veritabanı ekle",
+      title: "Veritabanı Ekle",
       description:
         "Bir veritabanı ve aynı adlı, parolası otomatik üretilen bir kullanıcı oluşturur.",
       engine: "Motor",
@@ -450,7 +450,7 @@ export const databasesMessages = defineMessages({
       submit: "Oluştur",
     },
     credentials: {
-      title: "Veritabanı bilgileri",
+      title: "Veritabanı Bilgileri",
       description: "Uygulamanı bağlamak için bu bilgileri kullan.",
       onceLead: "Yalnızca bir kez gösterilir.",
       onceBody: "Parolayı şimdi kopyala. Saklanmaz ve tekrar gösterilemez.",
@@ -463,23 +463,23 @@ export const databasesMessages = defineMessages({
       done: "Tamam",
     },
     passwordDialog: {
-      title: "Parolayı değiştir",
+      title: "Parolayı Değiştir",
       description: (name: string) =>
         `${name} için yeni bir parola üretilir. Eski parolayı kullanan uygulamalar güncellenene kadar bağlanamaz.`,
-      submit: "Parolayı değiştir",
+      submit: "Parolayı Değiştir",
     },
     importDialog: {
-      title: "SQL dosyası içe aktar",
+      title: "SQL Dosyası İçe Aktar",
       description: (name: string) =>
         `Dosyadaki komutlar ${name} üzerinde, veritabanının kendi kullanıcısıyla çalıştırılır. Mevcut tablolar değişebilir.`,
-      file: "SQL dosyası",
-      password: "Veritabanı parolası",
+      file: "SQL Dosyası",
+      password: "Veritabanı Parolası",
       passwordHint:
         "Veritabanı kullanıcısının parolası. Unuttuysan önce değiştir.",
-      submit: "İçe aktar",
+      submit: "İçe Aktar",
     },
     deleteDialog: {
-      title: "Veritabanını sil",
+      title: "Veritabanını Sil",
       description: (name: string) =>
         `${name} ve kullanıcısı veritabanı sunucusundan kaldırılır.`,
       consequences: [
@@ -487,7 +487,7 @@ export const databasesMessages = defineMessages({
         "Veritabanı kullanıcısı ve erişimi",
       ],
       confirm: (name: string) => `Onaylamak için ${name} yaz`,
-      submit: "Veritabanını sil",
+      submit: "Veritabanını Sil",
     },
   },
 })

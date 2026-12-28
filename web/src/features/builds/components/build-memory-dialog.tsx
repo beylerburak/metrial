@@ -27,7 +27,9 @@ export function BuildMemoryDialog({
   const { memory: t } = useMessages(buildsMessages)
   const errorMessage = useErrorMessage()
   const save = useSaveSiteBuild(build.domain_id)
-  const [value, setValue] = useState(String(build.memory_mb ?? build.effective_mb))
+  const [value, setValue] = useState(
+    String(build.memory_mb ?? build.effective_mb)
+  )
 
   function submit(memoryMb: number | null) {
     save.mutate(memoryMb, {

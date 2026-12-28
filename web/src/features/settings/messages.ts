@@ -10,14 +10,14 @@ export const settingsMessages = defineMessages({
       description: "Everything that applies to the whole server.",
       groups: {
         panel: "Panel",
-        hosting: "Sites and mail",
+        hosting: "Sites and Mail",
         migration: "Migration",
         security: "Security",
         system: "System",
       },
       entries: {
         serverSetup: {
-          title: "Server setup",
+          title: "Server Setup",
           description: "Addresses, certificate, mail name and first plan",
         },
         general: {
@@ -25,7 +25,7 @@ export const settingsMessages = defineMessages({
           description: "Public URL, public IP and Let's Encrypt contact",
         },
         email: {
-          title: "Outgoing email",
+          title: "Outgoing Email",
           description: "SMTP account for invites and notifications",
         },
         notifications: {
@@ -37,19 +37,19 @@ export const settingsMessages = defineMessages({
           description: "Admins and staff who manage this panel",
         },
         tokens: {
-          title: "API tokens",
+          title: "API Tokens",
           description: "Access for scripts, the CLI and AI assistants",
         },
         databaseServers: {
-          title: "Database servers",
+          title: "Database Servers",
           description: "MariaDB and PostgreSQL for customer databases",
         },
         mailServer: {
-          title: "Mail server",
+          title: "Mail Server",
           description: "Mail host name and status of the mail stack",
         },
         dnsProviders: {
-          title: "DNS providers",
+          title: "DNS Providers",
           description: "Accounts for wildcard certificates",
         },
         cloudflare: {
@@ -61,7 +61,7 @@ export const settingsMessages = defineMessages({
           description: "Build concurrency, memory and the live queue",
         },
         backups: {
-          title: "Backup storage",
+          title: "Backup Storage",
           description: "Where backups go and the default schedule",
         },
         importPlesk: {
@@ -69,7 +69,7 @@ export const settingsMessages = defineMessages({
           description: "Move projects from a Plesk server",
         },
         security: {
-          title: "Security check",
+          title: "Security Check",
           description: "Score, fixes and two-factor sign-in",
         },
         firewall: {
@@ -77,7 +77,7 @@ export const settingsMessages = defineMessages({
           description: "Ports and allowed addresses",
         },
         ipBans: {
-          title: "Brute-force protection",
+          title: "Brute-Force Protection",
           description: "Blocking repeated failed sign-ins",
         },
         services: {
@@ -97,7 +97,7 @@ export const settingsMessages = defineMessages({
           description: "Search the web server logs of every site.",
         },
         activity: {
-          title: "Action log",
+          title: "Action Log",
           description: "Everything changed through the panel, CLI and MCP",
         },
       } as Record<string, Entry>,
@@ -107,27 +107,27 @@ export const settingsMessages = defineMessages({
       description: "How the panel is reached and who Let's Encrypt writes to.",
     },
     email: {
-      title: "Outgoing email",
+      title: "Outgoing Email",
       description:
         "The SMTP account the panel uses for invites and notifications.",
     },
     fields: {
       google_client_id: {
-        label: "Google OAuth client ID",
+        label: "Google OAuth Client ID",
         description:
           "Client ID of the Google Cloud project used for Google Drive backups.",
       },
       google_client_secret: {
-        label: "Google OAuth client secret",
+        label: "Google OAuth Client Secret",
         description: "Stored encrypted. Never shown again.",
       },
       google_picker_api_key: {
-        label: "Google Picker API key",
+        label: "Google Picker API Key",
         description:
           "Browser API key of the same Cloud project, restricted to the Picker API and this panel's address.",
       },
       google_app_id: {
-        label: "Google Cloud project number",
+        label: "Google Cloud Project Number",
         description:
           "Digits only (the app ID). Folders picked in the Google Picker are shared with this app.",
       },
@@ -136,26 +136,26 @@ export const settingsMessages = defineMessages({
         description: "Base of invite links, webhook URLs and the MCP endpoint.",
       },
       build_concurrency: {
-        label: "Builds at once",
+        label: "Builds at Once",
         description:
           "Builds that may run at the same time on this server. Empty = automatic.",
       },
       build_concurrency_subscription: {
-        label: "Builds at once per project",
+        label: "Builds at Once per Project",
         description: "Builds one project may run at the same time.",
       },
       build_memory_reserve_mb: {
-        label: "Memory kept free (MB)",
+        label: "Memory Kept Free (MB)",
         description:
           "Memory builds never take, so the server and sites stay responsive. Empty = automatic.",
       },
       build_memory_default_mb: {
-        label: "Default build memory (MB)",
+        label: "Default Build Memory (MB)",
         description:
           "Memory cap of a build when the site has no setting of its own. Empty = automatic.",
       },
       acme_email: {
-        label: "Let's Encrypt contact",
+        label: "Let's Encrypt Contact",
         description:
           "Let's Encrypt warns this address about expiring certificates.",
       },
@@ -170,23 +170,23 @@ export const settingsMessages = defineMessages({
           "AAAA records. Leave empty when the server has no public IPv6.",
       },
       mail_hostname: {
-        label: "Mail host name",
+        label: "Mail Host Name",
         description:
           "A fully qualified name (e.g. mail.example.com) that resolves to this server: MX records and mail clients use it when a domain has no certificate for mail.<domain>.",
       },
       mail_admin_email: {
-        label: "System mail address",
+        label: "System Mail Address",
         description:
           "Where mail for root, postmaster, abuse, ... of the server's host name goes. Empty: the first admin's address.",
       },
       mail_legacy_auth: {
-        label: "CRAM-MD5 and DIGEST-MD5 logins",
+        label: "CRAM-MD5 and DIGEST-MD5 Logins",
         description:
           "For old mail clients set to 'encrypted password'. Only mailboxes whose password was set since this version can use them.",
       },
-      smtp_host: { label: "SMTP host", description: "e.g. smtp.example.com" },
+      smtp_host: { label: "SMTP Host", description: "e.g. smtp.example.com" },
       smtp_port: {
-        label: "SMTP port",
+        label: "SMTP Port",
         description: "587 for STARTTLS, 465 for TLS.",
       },
       smtp_tls: {
@@ -194,15 +194,15 @@ export const settingsMessages = defineMessages({
         description: "None is for local relays only.",
       },
       smtp_user: {
-        label: "SMTP username",
+        label: "SMTP Username",
         description: "Leave empty when the server needs no login.",
       },
       smtp_password: {
-        label: "SMTP password",
+        label: "SMTP Password",
         description: "Stored encrypted. The current one is never shown.",
       },
       smtp_from: {
-        label: "Sender address",
+        label: "Sender Address",
         description: "From address of every email the panel sends.",
       },
     } as Record<string, Field>,
@@ -212,25 +212,25 @@ export const settingsMessages = defineMessages({
       none: "None",
     } as Record<string, string>,
     network: {
-      publicIps: "Public IP addresses",
+      publicIps: "Public IP Addresses",
       publicDescription:
         "DNS records (A/AAAA, SPF) and the import checklist use these. Nothing is probed over the internet: the panel only sees its own interfaces.",
       detected: (iface: string) => `detected on ${iface}`,
-      fromSetting: "set in the panel",
-      fromEnv: "from the server environment",
-      none: "Not known",
-      addresses: "Addresses of this server",
+      fromSetting: "Set in the Panel",
+      fromEnv: "From the Server Environment",
+      none: "Not Known",
+      addresses: "Addresses of This Server",
       scopes: {
-        public: "public",
-        private: "private network",
+        public: "Public",
+        private: "Private Network",
         tailscale: "Tailscale",
-        loopback: "loopback",
-        link_local: "link-local",
+        loopback: "Loopback",
+        link_local: "Link-Local",
       } as Record<string, string>,
       onlyPrivateLead: "Only private addresses are known.",
       onlyPrivate:
         "This server sits behind NAT or has no public address on its interfaces. Set the public IP so DNS suggestions point to the right place.",
-      mailTitle: "Mail host name",
+      mailTitle: "Mail Host Name",
       mailDescription:
         "The server's own mail name: MX target, mail client host and the default mail certificate.",
       mailUnsetLead: "The mail host name is not set.",
@@ -248,21 +248,21 @@ export const settingsMessages = defineMessages({
     },
     fromEnv: "From the server environment. Type to override.",
     rows: {
-      notSet: "Not set",
+      notSet: "Not Set",
       fromEnvValue: (value: string) => `${value} · from the server environment`,
       defaultValue: (value: string) => `${value} · default`,
-      server: "SMTP server",
+      server: "SMTP Server",
       serverValue: (host: string, port: string, tls: string) =>
         `${host}:${port} · ${tls}`,
-      login: "Sign-in",
-      noLogin: "No sign-in",
+      login: "Sign-In",
+      noLogin: "No Sign-In",
       loginValue: (user: string, password: string) =>
         `${user} · password ${password.toLowerCase()}`,
-      test: "Test email",
+      test: "Test Email",
       testText: "Sends a short message with the saved settings.",
     },
     secretSet: "Set",
-    secretNotSet: "Not set",
+    secretNotSet: "Not Set",
     secretRemoving: "Will be removed when you save",
     change: "Change",
     set: "Set",
@@ -276,8 +276,8 @@ export const settingsMessages = defineMessages({
       text: "Set the SMTP host and sender address to send invites and notifications.",
     },
     smtpTest: {
-      button: "Send test email",
-      title: "Send a test email",
+      button: "Send Test Email",
+      title: "Send a Test Email",
       description: "Sends a short message with the saved SMTP settings.",
       to: "Recipient",
       submit: "Send",
@@ -286,18 +286,18 @@ export const settingsMessages = defineMessages({
   },
   tr: {
     hub: {
-      title: "Araçlar ve ayarlar",
+      title: "Araçlar ve Ayarlar",
       description: "Sunucunun tamamını ilgilendiren her şey.",
       groups: {
         panel: "Panel",
-        hosting: "Siteler ve posta",
+        hosting: "Siteler ve Posta",
         migration: "Taşıma",
         security: "Güvenlik",
         system: "Sistem",
       },
       entries: {
         serverSetup: {
-          title: "Sunucu kurulumu",
+          title: "Sunucu Kurulumu",
           description: "Adresler, sertifika, posta adı ve ilk paket",
         },
         general: {
@@ -305,7 +305,7 @@ export const settingsMessages = defineMessages({
           description: "Genel URL, genel IP ve Let's Encrypt iletişim adresi",
         },
         email: {
-          title: "Giden e-posta",
+          title: "Giden E-posta",
           description: "Davet ve bildirimler için SMTP hesabı",
         },
         notifications: {
@@ -317,19 +317,19 @@ export const settingsMessages = defineMessages({
           description: "Bu paneli yöneten yöneticiler ve çalışanlar",
         },
         tokens: {
-          title: "API anahtarları",
+          title: "API Anahtarları",
           description: "Betikler, CLI ve yapay zekâ asistanları için erişim",
         },
         databaseServers: {
-          title: "Veritabanı sunucuları",
+          title: "Veritabanı Sunucuları",
           description: "Müşteri veritabanları için MariaDB ve PostgreSQL",
         },
         mailServer: {
-          title: "Mail sunucusu",
+          title: "Mail Sunucusu",
           description: "Mail sunucu adı ve posta altyapısının durumu",
         },
         dnsProviders: {
-          title: "DNS sağlayıcıları",
+          title: "DNS Sağlayıcıları",
           description: "Joker karakterli sertifikalar için hesaplar",
         },
         cloudflare: {
@@ -342,23 +342,23 @@ export const settingsMessages = defineMessages({
           description: "Derleme eşzamanlılığı, bellek ve canlı kuyruk",
         },
         backups: {
-          title: "Yedek depolama",
+          title: "Yedek Depolama",
           description: "Yedeklerin gittiği yer ve varsayılan zamanlama",
         },
         importPlesk: {
-          title: "Plesk'ten içe aktar",
+          title: "Plesk'ten İçe Aktar",
           description: "Bir Plesk sunucusundaki projeleri taşı",
         },
         security: {
-          title: "Güvenlik denetimi",
+          title: "Güvenlik Denetimi",
           description: "Puan, düzeltmeler ve iki adımlı giriş",
         },
         firewall: {
-          title: "Güvenlik duvarı",
+          title: "Güvenlik Duvarı",
           description: "Portlar ve izin verilen adresler",
         },
         ipBans: {
-          title: "Kaba kuvvet koruması",
+          title: "Kaba Kuvvet Koruması",
           description: "Tekrarlanan başarısız girişleri engelleme",
         },
         services: {
@@ -379,7 +379,7 @@ export const settingsMessages = defineMessages({
           description: "Tüm sitelerin web sunucusu loglarında ara.",
         },
         activity: {
-          title: "İşlem günlüğü",
+          title: "İşlem Günlüğü",
           description: "Panel, CLI ve MCP ile yapılan tüm değişiklikler",
         },
       } as Record<string, Entry>,
@@ -389,26 +389,26 @@ export const settingsMessages = defineMessages({
       description: "Panele nasıl ulaşılır ve Let's Encrypt kime yazar.",
     },
     email: {
-      title: "Giden e-posta",
+      title: "Giden E-posta",
       description: "Panelin davet ve bildirimler için kullandığı SMTP hesabı.",
     },
     fields: {
       google_client_id: {
-        label: "Google OAuth istemci kimliği",
+        label: "Google OAuth İstemci Kimliği",
         description:
           "Google Drive yedekleri için kullanılan Google Cloud projesinin istemci kimliği.",
       },
       google_client_secret: {
-        label: "Google OAuth istemci gizli anahtarı",
+        label: "Google OAuth İstemci Gizli Anahtarı",
         description: "Şifreli saklanır. Bir daha gösterilmez.",
       },
       google_picker_api_key: {
-        label: "Google Picker API anahtarı",
+        label: "Google Picker API Anahtarı",
         description:
           "Aynı Cloud projesinin tarayıcı API anahtarı; Picker API'si ve bu panelin adresiyle sınırlandırılmış olmalı.",
       },
       google_app_id: {
-        label: "Google Cloud proje numarası",
+        label: "Google Cloud Proje Numarası",
         description:
           "Yalnızca rakamlar (uygulama kimliği). Google Picker'da seçilen klasörler bu uygulamayla paylaşılır.",
       },
@@ -418,26 +418,26 @@ export const settingsMessages = defineMessages({
           "Davet bağlantıları, webhook adresleri ve MCP uç noktasının temeli.",
       },
       build_concurrency: {
-        label: "Aynı anda derleme",
+        label: "Aynı Anda Derleme",
         description:
           "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
       },
       build_concurrency_subscription: {
-        label: "Proje başına aynı anda derleme",
+        label: "Proje Başına Aynı Anda Derleme",
         description: "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
       },
       build_memory_reserve_mb: {
-        label: "Boş tutulan bellek (MB)",
+        label: "Boş Tutulan Bellek (MB)",
         description:
           "Sunucu ve siteler yanıt vermeye devam etsin diye derlemelerin dokunmadığı bellek. Boş = otomatik.",
       },
       build_memory_default_mb: {
-        label: "Varsayılan derleme belleği (MB)",
+        label: "Varsayılan Derleme Belleği (MB)",
         description:
           "Sitenin kendi ayarı yoksa bir derlemenin bellek sınırı. Boş = otomatik.",
       },
       acme_email: {
-        label: "Let's Encrypt iletişim adresi",
+        label: "Let's Encrypt İletişim Adresi",
         description:
           "Let's Encrypt süresi dolan sertifikalar için bu adresi uyarır.",
       },
@@ -452,26 +452,26 @@ export const settingsMessages = defineMessages({
           "AAAA kayıtları. Sunucunun genel IPv6 adresi yoksa boş bırak.",
       },
       mail_hostname: {
-        label: "Mail sunucu adı",
+        label: "Mail Sunucu Adı",
         description:
           "Bu sunucuya çözülen tam nitelikli bir ad (ör. mail.example.com): alan adının mail.<alan adı> sertifikası yoksa MX kayıtları ve posta istemcileri bunu kullanır.",
       },
       mail_admin_email: {
-        label: "Sistem postası adresi",
+        label: "Sistem Postası Adresi",
         description:
           "Sunucu adındaki root, postmaster, abuse, ... adreslerine gelen postanın gittiği yer. Boş: ilk yöneticinin adresi.",
       },
       mail_legacy_auth: {
-        label: "CRAM-MD5 ve DIGEST-MD5 girişleri",
+        label: "CRAM-MD5 ve DIGEST-MD5 Girişleri",
         description:
           "'Şifreli parola' ayarlı eski posta istemcileri için. Yalnızca parolası bu sürümden beri belirlenmiş posta kutuları kullanabilir.",
       },
       smtp_host: {
-        label: "SMTP sunucusu",
+        label: "SMTP Sunucusu",
         description: "ör. smtp.example.com",
       },
       smtp_port: {
-        label: "SMTP portu",
+        label: "SMTP Portu",
         description: "STARTTLS için 587, TLS için 465.",
       },
       smtp_tls: {
@@ -479,15 +479,15 @@ export const settingsMessages = defineMessages({
         description: "Yok yalnızca yerel aktarıcılar içindir.",
       },
       smtp_user: {
-        label: "SMTP kullanıcı adı",
+        label: "SMTP Kullanıcı Adı",
         description: "Sunucu giriş istemiyorsa boş bırak.",
       },
       smtp_password: {
-        label: "SMTP şifresi",
+        label: "SMTP Şifresi",
         description: "Şifreli saklanır. Mevcut değer hiç gösterilmez.",
       },
       smtp_from: {
-        label: "Gönderen adresi",
+        label: "Gönderen Adresi",
         description: "Panelin gönderdiği her e-postanın gönderen adresi.",
       },
     } as Record<string, Field>,
@@ -497,25 +497,25 @@ export const settingsMessages = defineMessages({
       none: "Yok",
     } as Record<string, string>,
     network: {
-      publicIps: "Genel IP adresleri",
+      publicIps: "Genel IP Adresleri",
       publicDescription:
         "DNS kayıtları (A/AAAA, SPF) ve içe aktarma kontrol listesi bunları kullanır. İnternete sorgu yapılmaz: panel yalnızca kendi arayüzlerini görür.",
       detected: (iface: string) => `${iface} üzerinde bulundu`,
-      fromSetting: "panelde ayarlandı",
-      fromEnv: "sunucu ortamından",
+      fromSetting: "Panelde Ayarlandı",
+      fromEnv: "Sunucu Ortamından",
       none: "Bilinmiyor",
-      addresses: "Bu sunucunun adresleri",
+      addresses: "Bu Sunucunun Adresleri",
       scopes: {
-        public: "genel",
-        private: "yerel ağ",
+        public: "Genel",
+        private: "Yerel Ağ",
         tailscale: "Tailscale",
-        loopback: "loopback",
-        link_local: "link-local",
+        loopback: "Loopback",
+        link_local: "Link-local",
       } as Record<string, string>,
       onlyPrivateLead: "Yalnızca yerel adresler biliniyor.",
       onlyPrivate:
         "Bu sunucu NAT arkasında ya da arayüzlerinde genel adres yok. DNS önerilerinin doğru yeri göstermesi için genel IP'yi ayarla.",
-      mailTitle: "Mail sunucu adı",
+      mailTitle: "Mail Sunucu Adı",
       mailDescription:
         "Sunucunun kendi posta adı: MX hedefi, posta istemcisi sunucusu ve varsayılan posta sertifikası.",
       mailUnsetLead: "Mail sunucu adı ayarlanmadı.",
@@ -536,18 +536,18 @@ export const settingsMessages = defineMessages({
       notSet: "Ayarlanmadı",
       fromEnvValue: (value: string) => `${value} · sunucu ortamından`,
       defaultValue: (value: string) => `${value} · varsayılan`,
-      server: "SMTP sunucusu",
+      server: "SMTP Sunucusu",
       serverValue: (host: string, port: string, tls: string) =>
         `${host}:${port} · ${tls}`,
-      login: "Oturum açma",
-      noLogin: "Oturum açma yok",
+      login: "Oturum Açma",
+      noLogin: "Oturum Açma Yok",
       loginValue: (user: string, password: string) =>
         `${user} · parola ${password.toLocaleLowerCase("tr")}`,
-      test: "Test e-postası",
+      test: "Test E-postası",
       testText: "Kayıtlı ayarlarla kısa bir mesaj gönderir.",
     },
     secretSet: "Ayarlı",
-    secretNotSet: "Ayarlı değil",
+    secretNotSet: "Ayarlı Değil",
     secretRemoving: "Kaydedince kaldırılacak",
     change: "Değiştir",
     set: "Ayarla",
@@ -561,8 +561,8 @@ export const settingsMessages = defineMessages({
       text: "Davet ve bildirim göndermek için SMTP sunucusunu ve gönderen adresini ayarla.",
     },
     smtpTest: {
-      button: "Test e-postası gönder",
-      title: "Test e-postası gönder",
+      button: "Test E-postası Gönder",
+      title: "Test E-postası Gönder",
       description: "Kayıtlı SMTP ayarlarıyla kısa bir ileti gönderir.",
       to: "Alıcı",
       submit: "Gönder",

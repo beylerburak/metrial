@@ -74,6 +74,7 @@ const PLAIN: &[&str] = &[
     "memory_mb",
     "mode",
     "name",
+    "own",
     "password",
     "passwords",
     "path",

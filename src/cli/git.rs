@@ -44,9 +44,12 @@ pub enum GitOp {
         env_file: Option<String>,
         secret_env_file: Option<String>,
     },
+    /// Without a domain or project: the latest across all projects (`own`: those without a
+    /// customer).
     DeploymentList {
         domain: Option<String>,
         subscription: Option<String>,
+        own: bool,
     },
     DeploymentShow(i64),
 }
@@ -118,14 +121,21 @@ pub fn parse(noun: &str, verb: &str, a: &mut Args) -> Result<GitOp, String> {
         }
         ("deployment", "list") => {
             let subscription = a.value("project")?;
+            let own = a.switch("own")?;
             let domain = if subscription.is_some() {
                 None
             } else {
-                Some(a.required("domain")?)
+                a.next()
             };
+            if own && (subscription.is_some() || domain.is_some()) {
+                return Err(
+                    "--own lists every own project; leave out the domain and --project".into(),
+                );
+            }
             GitOp::DeploymentList {
                 domain,
                 subscription,
+                own,
             }
         }
         ("deployment", "show") => GitOp::DeploymentShow(
@@ -237,6 +247,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
         GitOp::DeploymentList {
             domain,
             subscription,
+            own,
         } => {
             let list = match (domain, subscription) {
                 (_, Some(key)) => {
@@ -247,7 +258,7 @@ pub async fn run(core: &Core, op: GitOp, as_json: bool) -> CoreResult<bool> {
                     let id = domains::resolve(core, &key).await?;
                     git::list_site_deployments(core, id).await?
                 }
-                (None, None) => Vec::new(),
+                (None, None) => crate::core::scoped::deployments(core, actor, own).await?,
             };
             show(as_json, &list, |d| deployment_table(d));
         }
@@ -511,16 +522,28 @@ mod tests {
             parse_words("deployment list --project 3").unwrap(),
             GitOp::DeploymentList {
                 domain: None,
-                subscription: Some("3".into())
+                subscription: Some("3".into()),
+                own: false
             }
         );
         assert_eq!(
             parse_words("deployment list shop.a.test").unwrap(),
             GitOp::DeploymentList {
                 domain: Some("shop.a.test".into()),
-                subscription: None
+                subscription: None,
+                own: false
             }
         );
+        assert_eq!(
+            parse_words("deployment list --own").unwrap(),
+            GitOp::DeploymentList {
+                domain: None,
+                subscription: None,
+                own: true
+            }
+        );
+        assert!(parse_words("deployment list").is_ok());
+        assert!(parse_words("deployment list a.test --own").is_err());
         assert!(parse_words("git env a.test --env-file - --secret-env-file -").is_err());
         assert_eq!(
             parse_words("git env a.test").unwrap(),

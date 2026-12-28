@@ -6,14 +6,14 @@ export const filesMessages = defineMessages({
     home: "Home",
     card: {
       description: "Browse, upload and edit the files of this site.",
-      open: "Open file manager",
+      open: "Open File Manager",
       used: (used: string, quota: string | null) =>
         quota ? `${used} of ${quota} used` : `${used} used`,
     },
     toolbar: {
       upload: "Upload",
-      newFile: "New file",
-      newFolder: "New folder",
+      newFile: "New File",
+      newFolder: "New Folder",
       archive: "Archive",
       extract: "Extract",
       download: "Download",
@@ -21,7 +21,7 @@ export const filesMessages = defineMessages({
       refresh: "Refresh",
       more: "More",
       selected: (n: number) => (n === 1 ? "1 selected" : `${n} selected`),
-      clearSelection: "Clear selection",
+      clearSelection: "Clear Selection",
       items: (n: number) => (n === 1 ? "1 item" : `${n} items`),
     },
     columns: {
@@ -30,10 +30,10 @@ export const filesMessages = defineMessages({
       modified: "Modified",
       permissions: "Permissions",
     },
-    selectAll: "Select all",
+    selectAll: "Select All",
     selectRow: (name: string) => `Select ${name}`,
     rowActions: (name: string) => `Actions for ${name}`,
-    parentFolder: "Parent folder",
+    parentFolder: "Parent Folder",
     empty: {
       title: "This folder is empty",
       description: "Drop files here or use Upload.",
@@ -46,16 +46,16 @@ export const filesMessages = defineMessages({
       move: "Move",
       copy: "Copy",
       chmod: "Permissions",
-      extract: "Extract here",
-      archive: "Add to archive",
+      extract: "Extract Here",
+      archive: "Add to Archive",
       delete: "Delete",
     },
     drop: {
-      title: "Drop to upload",
+      title: "Drop to Upload",
       description: (folder: string) => `Files are uploaded into ${folder}.`,
     },
     usage: {
-      label: "Disk usage",
+      label: "Disk Usage",
       of: (used: string, quota: string) => `${used} of ${quota}`,
       unlimited: (used: string) => `${used} used`,
     },
@@ -66,8 +66,8 @@ export const filesMessages = defineMessages({
       cancelled: "Cancelled",
       waiting: "Waiting",
       retry: "Retry",
-      cancel: "Cancel upload",
-      dismiss: "Clear finished",
+      cancel: "Cancel Upload",
+      dismiss: "Clear Finished",
       tooLarge: (limit: string) => `Larger than the upload limit of ${limit}.`,
       overwrite: (names: string) =>
         `Replace existing files? ${names} will be overwritten.`,
@@ -76,29 +76,29 @@ export const filesMessages = defineMessages({
     },
     dialogs: {
       newFile: {
-        title: "New file",
-        label: "File name",
+        title: "New File",
+        label: "File Name",
         submit: "Create",
       },
       newFolder: {
-        title: "New folder",
-        label: "Folder name",
+        title: "New Folder",
+        label: "Folder Name",
         submit: "Create",
       },
-      rename: { title: "Rename", label: "New name", submit: "Rename" },
+      rename: { title: "Rename", label: "New Name", submit: "Rename" },
       archive: {
-        title: "Create archive",
+        title: "Create Archive",
         description: (n: number) =>
           n === 1
             ? "Pack the selected item into a ZIP file in this folder."
             : `Pack ${n} items into a ZIP file in this folder.`,
-        label: "Archive name",
-        submit: "Create archive",
+        label: "Archive Name",
+        submit: "Create Archive",
       },
       extract: {
-        title: "Extract archive",
+        title: "Extract Archive",
         description: "The content goes into a new folder.",
-        label: "Folder name",
+        label: "Folder Name",
         submit: "Extract",
       },
       move: {
@@ -108,7 +108,7 @@ export const filesMessages = defineMessages({
           n === 1
             ? "Choose the destination folder."
             : `Choose the destination folder for ${n} items.`,
-        label: "Destination folder",
+        label: "Destination Folder",
         hint: "Relative to the home folder, e.g. httpdocs/assets. Leave empty for the home folder.",
         submit: "Move",
         copySubmit: "Copy",
@@ -156,10 +156,10 @@ export const filesMessages = defineMessages({
       save: "Save",
       saving: "Saving…",
       saved: "Saved",
-      unsaved: "Unsaved changes",
-      openFull: "Open in full page",
+      unsaved: "Unsaved Changes",
+      openFull: "Open in Full Page",
       close: "Close",
-      back: "Back to files",
+      back: "Back to Files",
       loading: "Loading editor…",
       tooLarge:
         "This file is too large for the editor (max 2 MB). Download it instead.",
@@ -173,10 +173,10 @@ export const filesMessages = defineMessages({
   },
   tr: {
     title: "Dosyalar",
-    home: "Ana klasör",
+    home: "Ana Klasör",
     card: {
       description: "Bu sitenin dosyalarına göz at, yükle ve düzenle.",
-      open: "Dosya yöneticisini aç",
+      open: "Dosya Yöneticisini Aç",
       used: (used: string, quota: string | null) =>
         quota
           ? `${quota} alanın ${used} kadarı kullanılıyor`
@@ -185,16 +185,16 @@ export const filesMessages = defineMessages({
     toolbar: {
       items: (n: number) => `${n} öğe`,
       upload: "Yükle",
-      newFile: "Yeni dosya",
-      newFolder: "Yeni klasör",
+      newFile: "Yeni Dosya",
+      newFolder: "Yeni Klasör",
       archive: "Arşivle",
-      extract: "Arşivden çıkar",
+      extract: "Arşivden Çıkar",
       download: "İndir",
       delete: "Sil",
       refresh: "Yenile",
       more: "Diğer",
       selected: (n: number) => `${n} seçili`,
-      clearSelection: "Seçimi temizle",
+      clearSelection: "Seçimi Temizle",
     },
     columns: {
       name: "Ad",
@@ -202,10 +202,10 @@ export const filesMessages = defineMessages({
       modified: "Değiştirilme",
       permissions: "İzinler",
     },
-    selectAll: "Tümünü seç",
+    selectAll: "Tümünü Seç",
     selectRow: (name: string) => `${name} öğesini seç`,
     rowActions: (name: string) => `${name} için işlemler`,
-    parentFolder: "Üst klasör",
+    parentFolder: "Üst Klasör",
     empty: {
       title: "Bu klasör boş",
       description: "Dosyaları buraya bırak ya da Yükle'yi kullan.",
@@ -214,20 +214,20 @@ export const filesMessages = defineMessages({
       open: "Aç",
       edit: "Düzenle",
       download: "İndir",
-      rename: "Yeniden adlandır",
+      rename: "Yeniden Adlandır",
       move: "Taşı",
       copy: "Kopyala",
       chmod: "İzinler",
-      extract: "Buraya çıkar",
-      archive: "Arşive ekle",
+      extract: "Buraya Çıkar",
+      archive: "Arşive Ekle",
       delete: "Sil",
     },
     drop: {
-      title: "Yüklemek için bırak",
+      title: "Yüklemek İçin Bırak",
       description: (folder: string) => `Dosyalar ${folder} klasörüne yüklenir.`,
     },
     usage: {
-      label: "Disk kullanımı",
+      label: "Disk Kullanımı",
       of: (used: string, quota: string) => `${used} / ${quota}`,
       unlimited: (used: string) => `${used} kullanılıyor`,
     },
@@ -237,9 +237,9 @@ export const filesMessages = defineMessages({
       failed: "Başarısız",
       cancelled: "İptal edildi",
       waiting: "Sırada",
-      retry: "Tekrar dene",
-      cancel: "Yüklemeyi iptal et",
-      dismiss: "Bitenleri temizle",
+      retry: "Tekrar Dene",
+      cancel: "Yüklemeyi İptal Et",
+      dismiss: "Bitenleri Temizle",
       tooLarge: (limit: string) => `${limit} yükleme sınırından büyük.`,
       overwrite: (names: string) =>
         `Mevcut dosyalar değiştirilsin mi? ${names} üzerine yazılacak.`,
@@ -247,29 +247,29 @@ export const filesMessages = defineMessages({
     },
     dialogs: {
       newFile: {
-        title: "Yeni dosya",
-        label: "Dosya adı",
+        title: "Yeni Dosya",
+        label: "Dosya Adı",
         submit: "Oluştur",
       },
       newFolder: {
-        title: "Yeni klasör",
-        label: "Klasör adı",
+        title: "Yeni Klasör",
+        label: "Klasör Adı",
         submit: "Oluştur",
       },
-      rename: { title: "Yeniden adlandır", label: "Yeni ad", submit: "Kaydet" },
+      rename: { title: "Yeniden Adlandır", label: "Yeni Ad", submit: "Kaydet" },
       archive: {
-        title: "Arşiv oluştur",
+        title: "Arşiv Oluştur",
         description: (n: number) =>
           n === 1
             ? "Seçili öğe bu klasörde bir ZIP dosyasına paketlenir."
             : `${n} öğe bu klasörde bir ZIP dosyasına paketlenir.`,
-        label: "Arşiv adı",
-        submit: "Arşiv oluştur",
+        label: "Arşiv Adı",
+        submit: "Arşiv Oluştur",
       },
       extract: {
-        title: "Arşivden çıkar",
+        title: "Arşivden Çıkar",
         description: "İçerik yeni bir klasöre çıkarılır.",
-        label: "Klasör adı",
+        label: "Klasör Adı",
         submit: "Çıkar",
       },
       move: {
@@ -277,7 +277,7 @@ export const filesMessages = defineMessages({
         copyTitle: "Kopyala",
         description: (n: number) =>
           n === 1 ? "Hedef klasörü seç." : `${n} öğe için hedef klasörü seç.`,
-        label: "Hedef klasör",
+        label: "Hedef Klasör",
         hint: "Ana klasöre göre, ör. httpdocs/assets. Ana klasör için boş bırak.",
         submit: "Taşı",
         copySubmit: "Kopyala",
@@ -325,10 +325,10 @@ export const filesMessages = defineMessages({
       save: "Kaydet",
       saving: "Kaydediliyor…",
       saved: "Kaydedildi",
-      unsaved: "Kaydedilmemiş değişiklikler",
-      openFull: "Tam sayfada aç",
+      unsaved: "Kaydedilmemiş Değişiklikler",
+      openFull: "Tam Sayfada Aç",
       close: "Kapat",
-      back: "Dosyalara dön",
+      back: "Dosyalara Dön",
       loading: "Düzenleyici yükleniyor…",
       tooLarge:
         "Bu dosya düzenleyici için çok büyük (en fazla 2 MB). Bunun yerine indir.",
@@ -337,7 +337,7 @@ export const filesMessages = defineMessages({
       leaveDescription: "Bu dosyadaki değişikliklerin kaybolacak.",
       leaveConfirm: "Değişiklikleri sil",
       leaveStay: "Düzenlemeye devam et",
-      shortcut: "⌘S / Ctrl+S ile kaydet",
+      shortcut: "⌘S / Ctrl+S ile Kaydet",
     },
   },
 })

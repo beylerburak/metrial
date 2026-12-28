@@ -8,41 +8,41 @@ export const dashboardMessages = defineMessages({
     title: "Overview",
     pageDescription:
       "Server status, what needs attention and the latest actions.",
-    newSubscription: "New project",
+    newSubscription: "New Project",
     checklist: {
-      title: "Finish setting up",
+      title: "Finish Setting Up",
       progress: (done: number, total: number) => `${done} of ${total} done`,
       hide: "Hide",
       fix: "Fix",
       steps: {
         offsite_backup: {
-          title: "Back up off this server",
+          title: "Back Up Off This Server",
           hint: "Backups only live on this server's disk. Add an S3 or Google Drive destination.",
         },
         backup_plan: {
-          title: "Schedule backups",
+          title: "Schedule Backups",
           hint: "No backup plan runs yet. Create one so backups happen on their own.",
         },
         notification_channel: {
-          title: "Get alerts",
+          title: "Get Alerts",
           hint: "Nobody is told when something fails. Add an email, webhook or Telegram channel.",
         },
         admin_2fa: {
-          title: "Two-factor sign-in",
+          title: "Two-Factor Sign-In",
           hint: "Turn on two-factor sign-in for your admin account.",
         },
         panel_https: {
-          title: "Serve the panel over https",
+          title: "Serve the Panel over HTTPS",
           hint: "Give the panel a host name with a valid certificate.",
         },
         security_check: {
-          title: "Security check",
+          title: "Security Check",
           hint: "The security score is below good. Work through the open items.",
         },
       } as Record<string, { title: string; hint: string }>,
     },
     health: {
-      title: "Server health",
+      title: "Server Health",
       uptime: (text: string) => `Up ${text}`,
       load: "Load",
       loadValue: (load: string, cpus: number) =>
@@ -64,7 +64,7 @@ export const dashboardMessages = defineMessages({
         activating: "Starting",
         deactivating: "Stopping",
         reloading: "Reloading",
-        not_installed: "Not installed",
+        not_installed: "Not Installed",
         unknown: "Unknown",
       } as Record<string, string>,
       panel: (version: string, rss: string) =>
@@ -74,7 +74,7 @@ export const dashboardMessages = defineMessages({
       duration: { d: "d", h: "h", m: "m" },
     },
     home: {
-      title: "Get started with Metrial",
+      title: "Get Started with Metrial",
       lead: "Your server is ready. Create a plan, add a customer, then create the first project: its site, mail and databases are set up in one step.",
       own: {
         lead: "Your server is ready. Create your first project: its site, mail and databases are set up in one step.",
@@ -83,39 +83,39 @@ export const dashboardMessages = defineMessages({
         customers: {
           title: "Hosting for customers?",
           description:
-            "Switch to Everything at the top left: customers and plans appear. You can switch back any time.",
-          action: "Show customers and plans",
+            "Switch to Manage at the top left: customers and plans appear. You can switch back any time.",
+          action: "Show Customers and Plans",
         },
       },
-      skip: "Skip to dashboard",
-      backToStart: "Get started",
+      skip: "Skip to Dashboard",
+      backToStart: "Get Started",
       plan: {
-        title: "Create a plan",
+        title: "Create a Plan",
         description:
           "Limits and features a project gets: disk, domains, databases, mailboxes, PHP.",
-        action: "New plan",
+        action: "New Plan",
       },
       customer: {
-        title: "Add a customer",
+        title: "Add a Customer",
         description:
           "The person or company a project belongs to. They can get their own login.",
-        action: "New customer",
+        action: "New Customer",
       },
       subscription: {
-        title: "Create the first project",
+        title: "Create the First Project",
         description:
           "A domain for a customer, on a plan: Metrial creates its Linux user, web server config and site folder.",
-        action: "New project",
+        action: "New Project",
       },
       done: "Done",
       search: "Search everything",
       status: (running: number, total: number) =>
         `Server is up · ${running} of ${total} services running`,
       statusUnknown: "Server is up",
-      statusLink: "Server health →",
+      statusLink: "Server Health →",
     },
     tiles: {
-      health: "Server health",
+      health: "Server Health",
       subscriptions: "Projects",
       customers: "Customers",
       domains: "Domains",
@@ -131,26 +131,26 @@ export const dashboardMessages = defineMessages({
       hide: "Hide",
       legend: {
         active: "Active",
-        expiring: "Ending soon",
+        expiring: "Ending Soon",
         suspended: "Suspended",
         expired: "Expired",
       },
     },
-    activity: { title: "Recent activity", viewAll: "View all" },
+    activity: { title: "Recent Activity", viewAll: "View All" },
     quick: {
-      title: "Quick actions",
-      newSubscription: "New project",
-      newCustomer: "New customer",
-      newPlan: "New plan",
+      title: "Quick Actions",
+      newSubscription: "New Project",
+      newCustomer: "New Customer",
+      newPlan: "New Plan",
       search: "Search everything",
     },
   },
   tr: {
-    title: "Genel bakış",
+    title: "Genel Bakış",
     pageDescription: "Sunucunun durumu, dikkat gerektirenler ve son işlemler.",
-    newSubscription: "Yeni proje",
+    newSubscription: "Yeni Proje",
     checklist: {
-      title: "Kurulumu tamamla",
+      title: "Kurulumu Tamamla",
       // Accusative suffix by the number's last vowel (bir'i, iki'si, üç'ü, ...); at most 7 steps.
       progress: (done: number, total: number) =>
         `${total} adımdan ${done}'${["ı", "i", "si", "ü", "ü", "i", "sı", "si"][done] ?? "i"} tamam`,
@@ -158,33 +158,33 @@ export const dashboardMessages = defineMessages({
       fix: "Düzelt",
       steps: {
         offsite_backup: {
-          title: "Bu sunucunun dışına yedekle",
+          title: "Bu Sunucunun Dışına Yedekle",
           hint: "Yedekler yalnızca bu sunucunun diskinde duruyor. Bir S3 veya Google Drive hedefi ekle.",
         },
         backup_plan: {
-          title: "Yedekleri zamanla",
+          title: "Yedekleri Zamanla",
           hint: "Çalışan bir yedek planı yok. Yedekler kendiliğinden alınsın diye bir plan oluştur.",
         },
         notification_channel: {
-          title: "Uyarı al",
+          title: "Uyarı Al",
           hint: "Bir şey bozulduğunda kimseye haber gitmiyor. E-posta, webhook veya Telegram kanalı ekle.",
         },
         admin_2fa: {
-          title: "İki adımlı giriş",
+          title: "İki Adımlı Giriş",
           hint: "Yönetici hesabın için iki adımlı girişi aç.",
         },
         panel_https: {
-          title: "Paneli https ile sun",
+          title: "Paneli HTTPS ile Sun",
           hint: "Panele geçerli sertifikalı bir alan adı ver.",
         },
         security_check: {
-          title: "Güvenlik kontrolü",
+          title: "Güvenlik Kontrolü",
           hint: "Güvenlik puanı iyi seviyenin altında. Açık maddeleri gider.",
         },
       } as Record<string, { title: string; hint: string }>,
     },
     health: {
-      title: "Sunucu durumu",
+      title: "Sunucu Durumu",
       uptime: (text: string) => `${text} çalışıyor`,
       load: "Yük",
       loadValue: (load: string, cpus: number) => `${cpus} CPU üzerinde ${load}`,
@@ -205,7 +205,7 @@ export const dashboardMessages = defineMessages({
         activating: "Başlıyor",
         deactivating: "Duruyor",
         reloading: "Yenileniyor",
-        not_installed: "Kurulu değil",
+        not_installed: "Kurulu Değil",
         unknown: "Bilinmiyor",
       } as Record<string, string>,
       panel: (version: string, rss: string) =>
@@ -215,7 +215,7 @@ export const dashboardMessages = defineMessages({
       duration: { d: "g", h: "sa", m: "dk" },
     },
     home: {
-      title: "Metrial ile başla",
+      title: "Metrial ile Başla",
       lead: "Sunucun hazır. Bir paket oluştur, bir müşteri ekle, sonra ilk projeyi oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
       own: {
         lead: "Sunucun hazır. İlk projeni oluştur: sitesi, postası ve veritabanları tek adımda kurulur.",
@@ -224,42 +224,42 @@ export const dashboardMessages = defineMessages({
         customers: {
           title: "Müşterilere de hizmet verecek misin?",
           description:
-            "Sol üstten Tümü'ne geçince müşteriler ve paketler gelir. İstediğin zaman geri dönersin.",
-          action: "Müşterileri ve paketleri göster",
+            "Sol üstten Yönetim'e geçince müşteriler ve paketler gelir. İstediğin zaman geri dönersin.",
+          action: "Müşterileri ve Paketleri Göster",
         },
       },
-      skip: "Panoya geç",
+      skip: "Panoya Geç",
       backToStart: "Başlangıç",
       plan: {
-        title: "Bir paket oluştur",
+        title: "Bir Paket Oluştur",
         description:
           "Projenin alacağı sınırlar ve özellikler: disk, alan adı, veritabanı, posta kutusu, PHP.",
-        action: "Yeni paket",
+        action: "Yeni Paket",
       },
       customer: {
-        title: "Bir müşteri ekle",
+        title: "Bir Müşteri Ekle",
         description:
           "Projenin sahibi olan kişi ya da şirket. Kendi girişi de olabilir.",
-        action: "Yeni müşteri",
+        action: "Yeni Müşteri",
       },
       subscription: {
-        title: "İlk projeyi oluştur",
+        title: "İlk Projeyi Oluştur",
         description:
           "Bir pakete bağlı alan adı: Metrial Linux kullanıcısını, web sunucusu ayarını ve site klasörünü oluşturur.",
-        action: "Yeni proje",
+        action: "Yeni Proje",
       },
       done: "Tamam",
       search: "Her şeyi ara",
       status: (running: number, total: number) =>
         `Sunucu çalışıyor · ${total} servisten ${running} tanesi açık`,
       statusUnknown: "Sunucu çalışıyor",
-      statusLink: "Sunucu durumu →",
+      statusLink: "Sunucu Durumu →",
     },
     tiles: {
-      health: "Sunucu durumu",
+      health: "Sunucu Durumu",
       subscriptions: "Projeler",
       customers: "Müşteriler",
-      domains: "Alan adları",
+      domains: "Alan Adları",
       databases: "Veritabanları",
       certificates: "Sertifikalar",
       certificatesFailing: (n: number) => `${n} hatalı`,
@@ -272,17 +272,17 @@ export const dashboardMessages = defineMessages({
       hide: "Gizle",
       legend: {
         active: "Aktif",
-        expiring: "Süresi yaklaşan",
+        expiring: "Süresi Yaklaşan",
         suspended: "Askıda",
-        expired: "Süresi dolmuş",
+        expired: "Süresi Dolmuş",
       },
     },
-    activity: { title: "Son etkinlikler", viewAll: "Tümünü gör" },
+    activity: { title: "Son Etkinlikler", viewAll: "Tümünü Gör" },
     quick: {
-      title: "Hızlı işlemler",
-      newSubscription: "Yeni proje",
-      newCustomer: "Yeni müşteri",
-      newPlan: "Yeni paket",
+      title: "Hızlı İşlemler",
+      newSubscription: "Yeni Proje",
+      newCustomer: "Yeni Müşteri",
+      newPlan: "Yeni Paket",
       search: "Her şeyi ara",
     },
   },

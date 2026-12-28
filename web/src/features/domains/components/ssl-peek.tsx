@@ -36,7 +36,13 @@ import { useFormatters } from "@/lib/use-formatters"
 import { useDomainError } from "../hooks/use-domain-error"
 import { useSslMutations, useUpdateDomain } from "../hooks/use-domain-mutations"
 import { domainsMessages } from "../messages"
-import type { AccessLogQuery, AcmeChallenge, Domain, IssueOptions, SslOptions } from "../types"
+import type {
+  AccessLogQuery,
+  AcmeChallenge,
+  Domain,
+  IssueOptions,
+  SslOptions,
+} from "../types"
 import { SslBadge } from "./badges"
 import { DomainPeek } from "./domain-peek"
 import { ProbeResultCallout } from "./probe-result"
@@ -242,10 +248,7 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
                 <FieldLabel htmlFor="ssl-challenge-provider">
                   {s.challengeProvider}
                 </FieldLabel>
-                <Select
-                  value={chosenProvider}
-                  onValueChange={setDnsProvider}
-                >
+                <Select value={chosenProvider} onValueChange={setDnsProvider}>
                   <SelectTrigger id="ssl-challenge-provider" className="w-full">
                     <SelectValue placeholder={s.challengeNoProvider} />
                   </SelectTrigger>

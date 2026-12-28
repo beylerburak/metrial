@@ -1,4 +1,5 @@
 export { SubscriptionsTable } from "./components/subscriptions-table"
+export { projectState, type ProjectState } from "./lib/project-state"
 export { useSubscriptions } from "./hooks/use-subscriptions"
 export { SubscriptionDetailPage } from "./pages/subscription-detail-page"
 export { SubscriptionsPage } from "./pages/subscriptions-page"

@@ -11,7 +11,8 @@ export type SiteBuild = {
   expected_mb: number
 }
 
-export type QueueReason = "slots" | "subscription" | "group" | "memory" | "queue"
+export type QueueReason =
+  "slots" | "subscription" | "group" | "memory" | "queue"
 
 export type BuildLimits = {
   global: number

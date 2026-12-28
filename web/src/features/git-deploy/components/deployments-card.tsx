@@ -44,7 +44,12 @@ type DeploymentsCardProps = {
   onRollback: (id: number) => void
   /** Adds the site column (lists across several sites). */
   showSite?: boolean
+  title?: string
   description?: string
+  /** Rows before "Load more"; 0 (default) shows all. */
+  pageSize?: number
+  /** `false` leaves out search and filters (short lists). */
+  toolbar?: boolean
   /** Distinguishes two lists on one page in the URL. */
   urlPrefix?: string
 }
@@ -64,8 +69,11 @@ export function DeploymentsCard({
   onOpen,
   onRollback,
   showSite = false,
+  title,
   description,
   urlPrefix = "gd",
+  pageSize = 0,
+  toolbar = true,
 }: DeploymentsCardProps) {
   const { deployments: t, rollback } = useMessages(gitDeployMessages)
 
@@ -197,7 +205,7 @@ export function DeploymentsCard({
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <SectionHeader
-        title={t.title}
+        title={title ?? t.title}
         description={description ?? t.description}
       />
       <DataView
@@ -214,7 +222,8 @@ export function DeploymentsCard({
         }
         searchPlaceholder={t.search}
         defaultSort={{ id: "started", desc: true }}
-        pageSize={0}
+        pageSize={pageSize}
+        toolbar={toolbar}
         empty={{
           icon: <RocketIcon />,
           title: t.emptyState.title,

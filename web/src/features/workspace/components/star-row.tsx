@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { GithubMark } from "@/components/brand"
 import { useMessages } from "@/i18n"
 import { REPO_URL } from "@/lib/project-links"
 
@@ -119,7 +120,7 @@ export function StarRow() {
             {thanks ? t.starThanks : t.starMissing}
           </span>
           <span className="truncate text-xs leading-4 text-secondary">
-            {thanks ? t.starThanksHint : t.starHint}
+            {thanks ? t.starThanksHint : <WithGithubMark text={t.starHint} />}
           </span>
         </span>
       </a>
@@ -134,5 +135,20 @@ export function StarRow() {
         </button>
       )}
     </div>
+  )
+}
+
+/** The text with GitHub's mark right before its name, in the line like a letter. */
+function WithGithubMark({ text }: { text: string }) {
+  const [before, after = ""] = text.split("GitHub")
+  return (
+    <>
+      {before}
+      <span className="font-medium whitespace-nowrap text-foreground">
+        <GithubMark className="mr-1 inline size-3 align-[-1.5px]" />
+        GitHub
+      </span>
+      {after}
+    </>
   )
 }

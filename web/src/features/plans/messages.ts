@@ -4,7 +4,7 @@ export const plansMessages = defineMessages({
   en: {
     title: "Plans",
     pageDescription: "Resource limits you assign to projects.",
-    add: "Add plan",
+    add: "Add Plan",
     empty: {
       title: "No plans yet",
       description: "Create at least one plan before opening a project.",
@@ -26,32 +26,32 @@ export const plansMessages = defineMessages({
     },
     search: "Search plans",
     edit: {
-      title: "Edit plan",
+      title: "Edit Plan",
       phpHint:
         "Live projects on this plan switch to the new version right away.",
     },
     deleteDialog: {
-      title: "Delete plan",
+      title: "Delete Plan",
       description: (name: string) =>
         `Delete the plan ${name}? A plan that projects still use can't be deleted.`,
-      submit: "Delete plan",
+      submit: "Delete Plan",
       inUse:
         "This plan is still used by projects. Move them to another plan first.",
     },
     form: {
-      title: "New plan",
-      submit: "Create plan",
+      title: "New Plan",
+      submit: "Create Plan",
       duplicate: "A plan with this name already exists.",
       general: {
         title: "General",
         description: "The plan name customers see.",
       },
-      name: "Plan name",
+      name: "Plan Name",
       namePlaceholder: "Starter",
-      shell: "Shell access",
+      shell: "Shell Access",
       none: "Disabled",
-      sftp: "SFTP only",
-      ssh: "SSH and terminal",
+      sftp: "SFTP Only",
+      ssh: "SSH and Terminal",
       resources: {
         title: "Resources",
         description:
@@ -67,24 +67,24 @@ export const plansMessages = defineMessages({
       domains: "Domains",
       databases: "Databases",
       mailboxes: "Mailboxes",
-      php: "PHP version",
+      php: "PHP Version",
       phpHint: "Used by default for new sites.",
-      phpNotInstalled: "not installed",
+      phpNotInstalled: "Not Installed",
       phpUndetected:
         "No PHP-FPM version was detected on this server, so the common versions are listed.",
       processes: {
-        title: "Cron jobs and apps",
+        title: "Cron Jobs and Apps",
         description:
           "Shared ceiling for everything the panel runs as the project's user. 0 = unlimited.",
       },
-      cpu: "CPU (% of a core)",
+      cpu: "CPU (% of a Core)",
       memory: "Memory (MB)",
       tasks: "Processes",
       containers: {
         title: "Containers",
         description:
           "What the project's containers and compose stacks may use.",
-        tier: "Container tier",
+        tier: "Container Tier",
         lowerHint:
           "Lowering the tier is refused while a project on this plan runs something that needs more.",
       },
@@ -92,15 +92,15 @@ export const plansMessages = defineMessages({
         title: "Backups",
         description:
           "Local backups a project may keep. Creating one beyond the limit fails. 0 = unlimited.",
-        count: "Max backups",
-        size: "Max total size (MB)",
+        count: "Max Backups",
+        size: "Max Total Size (MB)",
       },
     },
   },
   tr: {
     title: "Paketler",
     pageDescription: "Projelere atadığın kaynak limitleri.",
-    add: "Paket ekle",
+    add: "Paket Ekle",
     empty: {
       title: "Henüz paket yok",
       description: "Proje açmadan önce en az bir paket oluştur.",
@@ -113,7 +113,7 @@ export const plansMessages = defineMessages({
       name: "Paket",
       disk: "Disk",
       traffic: "Trafik",
-      domains: "Alan adı",
+      domains: "Alan Adı",
       databases: "Veritabanı",
       mailboxes: "E-posta",
       backups: "Yedek",
@@ -122,31 +122,31 @@ export const plansMessages = defineMessages({
     },
     search: "Paket ara",
     edit: {
-      title: "Paketi düzenle",
+      title: "Paketi Düzenle",
       phpHint: "Bu paketteki aktif projeler hemen yeni sürüme geçer.",
     },
     deleteDialog: {
-      title: "Paketi sil",
+      title: "Paketi Sil",
       description: (name: string) =>
         `${name} paketi silinsin mi? Projelerin kullandığı bir paket silinemez.`,
-      submit: "Paketi sil",
+      submit: "Paketi Sil",
       inUse:
         "Bu paketi kullanan projeler var. Önce onları başka bir pakete taşı.",
     },
     form: {
-      title: "Yeni paket",
-      submit: "Paketi oluştur",
+      title: "Yeni Paket",
+      submit: "Paketi Oluştur",
       duplicate: "Bu isimde bir paket zaten var.",
       general: {
         title: "Genel",
         description: "Paketin müşterilere görünen adı.",
       },
-      name: "Paket adı",
+      name: "Paket Adı",
       namePlaceholder: "Başlangıç",
-      shell: "Kabuk erişimi",
+      shell: "Kabuk Erişimi",
       none: "Kapalı",
       sftp: "Yalnız SFTP",
-      ssh: "SSH ve terminal",
+      ssh: "SSH ve Terminal",
       resources: {
         title: "Kaynaklar",
         description:
@@ -159,27 +159,27 @@ export const plansMessages = defineMessages({
         description:
           "Proje altında açılabilecek en fazla kayıt sayısı (ana alan adı dahil). 0 = sınırsız.",
       },
-      domains: "Alan adı",
+      domains: "Alan Adı",
       databases: "Veritabanı",
       mailboxes: "E-posta",
-      php: "PHP sürümü",
+      php: "PHP Sürümü",
       phpHint: "Yeni sitelerde varsayılan olarak kullanılır.",
-      phpNotInstalled: "yüklü değil",
+      phpNotInstalled: "Yüklü Değil",
       phpUndetected:
         "Bu sunucuda PHP-FPM sürümü algılanamadı, bu yüzden bilinen sürümler listeleniyor.",
       processes: {
-        title: "Cron görevleri ve uygulamalar",
+        title: "Cron Görevleri ve Uygulamalar",
         description:
           "Panelin proje kullanıcısıyla çalıştırdığı her şey için ortak üst sınır. 0 = sınırsız.",
       },
-      cpu: "CPU (çekirdeğin %'si)",
+      cpu: "CPU (Çekirdeğin %'si)",
       memory: "Bellek (MB)",
-      tasks: "İşlem sayısı",
+      tasks: "İşlem Sayısı",
       containers: {
         title: "Konteynerler",
         description:
           "Projenin konteynerlerinin ve compose yığınlarının kullanabilecekleri.",
-        tier: "Konteyner seviyesi",
+        tier: "Konteyner Seviyesi",
         lowerHint:
           "Bu paketteki bir proje daha fazlasını gerektiren bir şey çalıştırıyorsa seviye düşürülemez.",
       },
@@ -187,8 +187,8 @@ export const plansMessages = defineMessages({
         title: "Yedekler",
         description:
           "Bir projenin tutabileceği yerel yedekler. Limitin ötesinde yedek almak başarısız olur. 0 = sınırsız.",
-        count: "En fazla yedek",
-        size: "En fazla toplam boyut (MB)",
+        count: "En Fazla Yedek",
+        size: "En Fazla Toplam Boyut (MB)",
       },
     },
   },

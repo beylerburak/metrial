@@ -5,7 +5,7 @@ export const teamMessages = defineMessages({
     title: "Team",
     description:
       "People who manage this panel. Admins can do everything; staff manage customers and their projects, but not the server.",
-    invite: "Invite member",
+    invite: "Invite Member",
     search: "Search team",
     empty: {
       title: "No team members",
@@ -16,7 +16,7 @@ export const teamMessages = defineMessages({
       role: "Role",
       twoFactor: "2FA",
       status: "Status",
-      lastLogin: "Last sign-in",
+      lastLogin: "Last Sign-In",
     },
     roles: { admin: "Admin", staff: "Staff" },
     roleHints: {
@@ -27,7 +27,7 @@ export const teamMessages = defineMessages({
     badges: {
       active: "Active",
       disabled: "Disabled",
-      invited: "Invite pending",
+      invited: "Invite Pending",
       twoFactorOn: "On",
       twoFactorOff: "Off",
       you: "You",
@@ -45,20 +45,20 @@ export const teamMessages = defineMessages({
     disabledDone: (name: string) => `${name} disabled`,
     enabledDone: (name: string) => `${name} enabled`,
     addDialog: {
-      title: "Invite member",
+      title: "Invite Member",
       description: "Add an admin or a staff member to the panel.",
       name: "Name",
       email: "Email",
       emailPlaceholder: "name@company.com",
       role: "Role",
       access: "Access",
-      invite: "Send invite link",
-      setPassword: "Set password",
+      invite: "Send Invite Link",
+      setPassword: "Set Password",
       inviteHint:
         "You get a link to share (also emailed when SMTP is set up); the person chooses their own password.",
       password: "Password",
       passwordHint: "At least 8 characters.",
-      submit: "Invite member",
+      submit: "Invite Member",
       added: (name: string) => `${name} added to the team`,
       duplicate: "A user with this email already exists.",
     },
@@ -67,7 +67,7 @@ export const teamMessages = defineMessages({
     title: "Ekip",
     description:
       "Bu paneli yöneten kişiler. Yöneticiler her şeyi yapabilir; çalışanlar müşterileri ve projeleri yönetir, sunucuyu yönetemez.",
-    invite: "Üye davet et",
+    invite: "Üye Davet Et",
     search: "Ekipte ara",
     empty: {
       title: "Ekip üyesi yok",
@@ -79,7 +79,7 @@ export const teamMessages = defineMessages({
       role: "Rol",
       twoFactor: "2FA",
       status: "Durum",
-      lastLogin: "Son giriş",
+      lastLogin: "Son Giriş",
     },
     roles: { admin: "Yönetici", staff: "Çalışan" },
     roleHints: {
@@ -89,7 +89,7 @@ export const teamMessages = defineMessages({
     badges: {
       active: "Aktif",
       disabled: "Devre dışı",
-      invited: "Davet bekliyor",
+      invited: "Davet Bekliyor",
       twoFactorOn: "Açık",
       twoFactorOff: "Kapalı",
       you: "Sen",
@@ -107,20 +107,20 @@ export const teamMessages = defineMessages({
     disabledDone: (name: string) => `${name} devre dışı bırakıldı`,
     enabledDone: (name: string) => `${name} etkinleştirildi`,
     addDialog: {
-      title: "Üye davet et",
+      title: "Üye Davet Et",
       description: "Panele bir yönetici ya da çalışan ekle.",
       name: "Ad",
       email: "E-posta",
       emailPlaceholder: "ad@sirket.com",
       role: "Rol",
       access: "Erişim",
-      invite: "Davet bağlantısı gönder",
-      setPassword: "Şifre belirle",
+      invite: "Davet Bağlantısı Gönder",
+      setPassword: "Şifre Belirle",
       inviteHint:
         "Paylaşacağın bir bağlantı alırsın (SMTP kuruluysa e-postayla da gider); kişi şifresini kendisi seçer.",
       password: "Şifre",
       passwordHint: "En az 8 karakter.",
-      submit: "Üye davet et",
+      submit: "Üye Davet Et",
       added: (name: string) => `${name} ekibe eklendi`,
       duplicate: "Bu e-postayla bir kullanıcı zaten var.",
     },

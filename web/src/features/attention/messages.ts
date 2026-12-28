@@ -57,10 +57,10 @@ function alertTr(a: Attention): string {
 
 export const attentionMessages = defineMessages({
   en: {
-    title: "Needs attention",
+    title: "Needs Attention",
     description:
       "Terms, certificates, backups, deployments, disk, uptime, DNS and alerts",
-    allClear: "All clear",
+    allClear: "All Clear",
     allClearHint: "Nothing needs your attention right now.",
     critical: "Critical",
     warning: "Warning",
@@ -99,10 +99,10 @@ export const attentionMessages = defineMessages({
     other: "Needs a look",
   },
   tr: {
-    title: "İlgilenilmesi gerekenler",
+    title: "İlgilenilmesi Gerekenler",
     description:
       "Süreler, sertifikalar, yedekler, dağıtımlar, disk, erişilebilirlik, DNS ve alarmlar",
-    allClear: "Her şey yolunda",
+    allClear: "Her Şey Yolunda",
     allClearHint: "Şu an ilgilenmen gereken bir şey yok.",
     critical: "Kritik",
     warning: "Uyarı",

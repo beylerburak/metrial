@@ -67,9 +67,10 @@ pub fn all() -> Vec<Tool> {
         Tool::new("git_env_set", Write, "Replace the shared environment variables of a project. Running node apps restart with them; builds use them from the next deployment.")
             .param("project", super::project())
             .param("env", env_list("The complete list (replaces the current one). Omit `value` to keep a stored value, e.g. a secret.")),
-        Tool::new("deployment_list", Read, "List the latest 30 deployments (deploys and rollbacks) of a site, or of all sites of a project; with status, commit, live/kept release.")
+        Tool::new("deployment_list", Read, "List the latest 30 deployments (deploys and rollbacks) of a site, of all sites of a project, or (without either) across all projects; with status, commit, live/kept release.")
             .optional("domain", domain())
-            .optional("project", super::project()),
+            .optional("project", super::project())
+            .optional("own", boolean("Across projects: only those without a customer.")),
         Tool::new("deployment_show", Read, "Show one deployment including its log.")
             .param("id", integer("Deployment id.")),
         Tool::new("build_show", Read, "Show a site's build memory: its own setting or the default (server default, at most the plan's memory limit), the cap its next build runs with, the learned peak of its builds and what the build queue expects it to need.")
@@ -146,6 +147,7 @@ struct EnvArgs {
 struct ListArgs {
     domain: Option<Key>,
     project: Option<Key>,
+    own: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -194,7 +196,7 @@ pub async fn dispatch(
         "git_detect" => detect(core, args).await,
         "git_env" => env(core, args).await,
         "git_env_set" => env_set(core, actor, args).await,
-        "deployment_list" => deployments(core, args).await,
+        "deployment_list" => deployments(core, actor, args).await,
         "deployment_show" => deployment(core, actor, args).await,
         "project_tag" => tag(core, actor, args).await,
         "build_show" => build_show(core, args).await,
@@ -326,12 +328,17 @@ async fn env_set(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     out(git::set_shared_env(core, actor, input).await?)
 }
 
-async fn deployments(core: &Core, args: Value) -> CoreResult<Value> {
+async fn deployments(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: ListArgs = parse(args)?;
+    let own = a.own.unwrap_or(false);
     match (a.domain, a.project) {
+        (None, None) => out(crate::core::scoped::deployments(core, actor, own).await?),
+        _ if own => Err(CoreError::invalid("own goes without domain and project")),
         (Some(d), None) => out(git::list_site_deployments(core, dom(core, &d).await?).await?),
         (None, Some(s)) => out(git::list_deployments(core, sub(core, &s).await?).await?),
-        _ => Err(CoreError::invalid("give either domain or project")),
+        _ => Err(CoreError::invalid(
+            "give either domain or project, not both",
+        )),
     }
 }
 

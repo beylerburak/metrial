@@ -111,7 +111,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial git detect <domain>                   suggest a build from the site's folder
        metrial git env <project> [--env-file <file|->] [--secret-env-file <file|->]
                                                      shared variables of all sites (site wins)
-       metrial deployment list <domain> | --project <id|domain>
+       metrial deployment list [<domain> | --project <id|domain> | --own]   latest 30; default: all projects
        metrial deployment show <id>
        metrial build show <domain>                   build memory, learned peak, expected need
        metrial build memory <domain> <MB|default>    memory cap of the site's builds (admins)

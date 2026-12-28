@@ -62,7 +62,7 @@ METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote tools
 METRIAL_URL=https://panel.example.com METRIAL_TOKEN=mt_... metrial remote files_ls project=acme.test path=/
 ```
 
-## Site map
+## Project map
 
 `project_map` (read-only, `project` = id or domain; customer tokens can use it on their own
 projects) returns the graph of how a project is wired: `nodes` (domains, redirects, apps,

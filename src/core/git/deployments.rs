@@ -107,6 +107,28 @@ pub async fn list_deployments(core: &Core, subscription_id: i64) -> CoreResult<V
     .await?)
 }
 
+/// The latest 30 deployments across projects, newest first: those of `visible` (`None` = every
+/// project); `own_only` leaves out projects that belong to a customer. Adapters go through
+/// [`crate::core::scoped::deployments`].
+pub(crate) async fn list_recent(
+    core: &Core,
+    visible: Option<&[i64]>,
+    own_only: bool,
+) -> CoreResult<Vec<Deployment>> {
+    Ok(sqlx::query_as::<_, Deployment>(concat!(
+        select!(),
+        from!(),
+        " WHERE ($1::bigint[] IS NULL OR x.subscription_id = ANY($1))
+            AND (NOT $2 OR EXISTS (SELECT 1 FROM subscriptions s
+                                   WHERE s.id = x.subscription_id AND s.customer_id IS NULL))
+          ORDER BY x.id DESC LIMIT 30"
+    ))
+    .bind(visible)
+    .bind(own_only)
+    .fetch_all(&core.db)
+    .await?)
+}
+
 /// The latest 30 deployments of a site, newest first.
 pub async fn list_site_deployments(core: &Core, domain_id: i64) -> CoreResult<Vec<Deployment>> {
     Ok(sqlx::query_as::<_, Deployment>(concat!(

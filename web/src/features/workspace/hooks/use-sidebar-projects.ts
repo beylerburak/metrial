@@ -54,11 +54,11 @@ export function useSidebarProjects() {
     }
   }, [opened])
 
-  const projects = useMemo(() => {
+  const { projects, hidden } = useMemo(() => {
     const byName = (query.data ?? [])
       .filter((p) => !isOperator || view !== "own" || p.customer_id === null)
       .sort((a, b) => a.domain.localeCompare(b.domain, locale))
-    if (byName.length <= MAX_ROWS) return byName
+    if (byName.length <= MAX_ROWS) return { projects: byName, hidden: 0 }
     const rank = new Map(opened.map((id, index) => [id, index]))
     const shown = new Set(
       [...byName]
@@ -70,8 +70,11 @@ export function useSidebarProjects() {
         .slice(0, MAX_ROWS)
         .map((p) => p.id)
     )
-    return byName.filter((p) => shown.has(p.id))
+    return {
+      projects: byName.filter((p) => shown.has(p.id)),
+      hidden: byName.length - MAX_ROWS,
+    }
   }, [query.data, isOperator, view, locale, opened])
 
-  return { projects, openId, isPending: query.isPending }
+  return { projects, hidden, openId, isPending: query.isPending }
 }

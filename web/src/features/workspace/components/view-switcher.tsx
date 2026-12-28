@@ -8,16 +8,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import {
-  isCustomersPath,
-  usePanelView,
-  type PanelView,
-} from "@/features/panel-view"
-import { useSubscriptions } from "@/features/subscriptions"
-import { useLocalizedPath, useMessages } from "@/i18n"
+import { usePanelView, type PanelView } from "@/features/panel-view"
+import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
-import { useOpenProjectId } from "../hooks/use-sidebar-projects"
 import { workspaceMessages } from "../messages"
 
 const VIEWS = [
@@ -26,8 +20,8 @@ const VIEWS = [
 ] as const satisfies { value: PanelView; icon: unknown }[]
 
 /**
- * Two segments under the logo with a sliding thumb: the own projects, or everything with
- * customers and plans. On the rail the same switch stands upright. It only changes what is shown.
+ * Two segments under the logo with a sliding thumb: the own projects, or the server run
+ * for customers (customers, plans, every project). On the rail the same switch stands upright. It only changes what is shown.
  */
 export function ViewSwitcher() {
   const { views: t } = useMessages(workspaceMessages)
@@ -36,17 +30,13 @@ export function ViewSwitcher() {
   const { pathname } = useLocation()
   const localize = useLocalizedPath()
   const { state, isMobile } = useSidebar()
-  const openId = useOpenProjectId()
-  const projects = useSubscriptions().data
   const rail = state === "collapsed" && !isMobile
 
+  // Each view has a home. Server settings belong to both, so there the page stays.
   function choose(next: PanelView) {
     setView(next)
-    // The open page belongs to the other view only.
-    const foreign =
-      isCustomersPath(pathname) ||
-      projects?.some((p) => p.id === openId && p.customer_id !== null)
-    if (next === "own" && foreign) void navigate(localize("/projects"))
+    if (/^\/settings(\/|$)/.test(stripLocale(pathname))) return
+    void navigate(localize(next === "own" ? "/projects" : "/"))
   }
 
   return (

@@ -6,16 +6,16 @@ type StepText = { title: string; description: string }
 
 export const setupMessages = defineMessages({
   en: {
-    title: "Server setup",
+    title: "Server Setup",
     description: "A few things this server needs before you host sites on it.",
-    notNow: "Not now",
+    notNow: "Not Now",
     dismissed:
-      "Setup postponed. Open it any time from Tools & Settings › Server setup.",
-    showAgain: "Show after login again",
+      "Setup postponed. Open it any time from Tools & Settings › Server Setup.",
+    showAgain: "Show After Login Again",
     shownAgain: "Server setup will show after the next sign-in.",
     finishedOn: (date: string) => `Finished on ${date}.`,
     postponedNote: "Postponed: it no longer opens after sign-in.",
-    stepsLabel: "Setup steps",
+    stepsLabel: "Setup Steps",
     stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
     back: "Back",
     next: "Next",
@@ -24,9 +24,9 @@ export const setupMessages = defineMessages({
     optional: "Optional",
     status: {
       done: "Done",
-      todo: "To do",
+      todo: "To Do",
       skipped: "Skipped",
-      unavailable: "Not available",
+      unavailable: "Not Available",
     } satisfies Record<StepStatus, string>,
     level: {
       ok: "OK",
@@ -37,36 +37,36 @@ export const setupMessages = defineMessages({
     skippedNote: {
       lead: "You skipped this step.",
       text: "It stays open on the list; you can still do it here.",
-      undo: "Undo skip",
+      undo: "Undo Skip",
     },
     steps: {
       public_address: {
-        title: "Public address",
+        title: "Public Address",
         description:
           "The IP address the internet reaches this server on. DNS records of every site point here.",
       },
       panel_address: {
-        title: "Panel address",
+        title: "Panel Address",
         description:
           "A host name for this panel with a Let's Encrypt certificate.",
       },
       mail_host: {
-        title: "Mail server name",
+        title: "Mail Server Name",
         description:
           "The name this server greets other mail servers with. It needs matching DNS and reverse DNS.",
       },
       acme_email: {
-        title: "Let's Encrypt contact",
+        title: "Let's Encrypt Contact",
         description:
           "Let's Encrypt writes here before a certificate expires or when something about it changes.",
       },
       defaults: {
-        title: "First plan",
+        title: "First Plan",
         description:
           "Customers' projects are on a plan: the limits for disk, traffic, domains, databases and mailboxes.",
       },
       customer: {
-        title: "First customer",
+        title: "First Customer",
         description:
           "Add a customer and their first project now, or later from Customers.",
       },
@@ -79,8 +79,8 @@ export const setupMessages = defineMessages({
       diagnostics: "Diagnostics",
       diagnosticsDescription:
         "The same checks as Tools & Settings › Diagnostics.",
-      rerun: "Run again",
-      finish: "Finish setup",
+      rerun: "Run Again",
+      finish: "Finish Setup",
       finished: "Server setup finished.",
       open: "Open",
       remaining: (n: number) =>
@@ -90,7 +90,7 @@ export const setupMessages = defineMessages({
       allDone: "Every step is done.",
     },
     public: {
-      checkTitle: "Public address",
+      checkTitle: "Public Address",
       ok: (ip: string) => `Known: ${ip}`,
       okDetected: (ip: string) =>
         `Detected on an interface: ${ip}. Save it to confirm.`,
@@ -109,37 +109,37 @@ export const setupMessages = defineMessages({
       natNote:
         "A private address is fine behind NAT, but sites will then only work where that address is reachable.",
       saved: "Public address saved",
-      interfaces: "Addresses on this server",
+      interfaces: "Addresses on This Server",
       interfacesDescription:
         "Read from the network interfaces; nothing is sent out.",
       noInterfaces: "No interface addresses found.",
       showAll: (n: number) => `Show all ${n}`,
-      showFewer: "Show fewer",
+      showFewer: "Show Fewer",
       scope: {
         public: "Public",
         private: "Private",
         tailscale: "Tailscale",
         loopback: "Loopback",
-        link_local: "Link-local",
+        link_local: "Link-Local",
       },
       detect: {
         lead: "Behind NAT?",
         text: "Ask an IP echo service which address your traffic comes from.",
-        button: "Detect via internet",
+        button: "Detect via Internet",
         endpoint: (url: string) => `Asks ${url}`,
         found: "Detected. Check the fields and save.",
         none: "No address detected",
       },
     },
     panel: {
-      current: "Current address",
-      host: "Host name",
+      current: "Current Address",
+      host: "Host Name",
       url: "Panel URL",
       https: "HTTPS",
       certificate: "Certificate",
       issuer: "Issuer",
       expires: "Expires",
-      notSet: "Not set",
+      notSet: "Not Set",
       httpsOn: "On",
       httpsOff: "Off",
       none: "None",
@@ -151,37 +151,37 @@ export const setupMessages = defineMessages({
       httpsOk: (date: string) => `Valid until ${date}`,
       httpsMissing: "No certificate: the panel answers on plain http.",
       noHost: "No host name yet: the panel is only reachable by IP address.",
-      newHost: "Host name",
+      newHost: "Host Name",
       newHostPlaceholder: "panel.example.com",
       newHostHint:
         "The name must already point to this server: Let's Encrypt checks it before issuing.",
       httpOnly: "HTTP only, no certificate",
       httpOnlyHint:
         "Not recommended: passwords travel unencrypted. Use it only on a private network.",
-      submit: "Move panel and get certificate",
-      submitHttp: "Move panel (http)",
+      submit: "Move Panel and Get Certificate",
+      submitHttp: "Move Panel (HTTP)",
       moving: "Asking Let's Encrypt… this can take a minute.",
       failed: "The panel was not moved.",
       movedLead: (url: string) => `Panel moved to ${url}.`,
       movedText: "You'll sign in again there. Redirecting…",
-      go: "Go to the new address",
+      go: "Go to the New Address",
       dbUi: {
-        title: "phpMyAdmin and pgweb address",
+        title: "phpMyAdmin and pgweb Address",
         intro:
           "By default phpMyAdmin and pgweb answer on the panel's own address. Giving them a host name of their own keeps a flaw in either tool away from the panel's session.",
-        host: "Host name",
+        host: "Host Name",
         sameOrigin: "The panel's own address",
         certificate: "Certificate",
         dnsTitle: (name: string) => `DNS for ${name}`,
         certOk: (date: string) => `Valid until ${date}`,
         certMissing: "No certificate: sign-in links travel over plain http.",
-        newHost: "Host name for phpMyAdmin and pgweb",
+        newHost: "Host Name for phpMyAdmin and pgweb",
         newHostPlaceholder: "db.example.com",
         newHostHint:
           "A name of its own, pointing to this server. The panel's address then answers 404 for both tools.",
-        submit: "Move the tools and get certificate",
-        submitHttp: "Move the tools (http)",
-        remove: "Back to the panel's address",
+        submit: "Move the Tools and Get Certificate",
+        submitHttp: "Move the Tools (HTTP)",
+        remove: "Back to the Panel's Address",
         working: "Asking Let's Encrypt… this can take a minute.",
         failed: "The database tools were not moved.",
         movedLead: (url: string) => `phpMyAdmin and pgweb now open on ${url}.`,
@@ -202,7 +202,7 @@ export const setupMessages = defineMessages({
       notInstalledLead: "Mail isn't installed on this server.",
       notInstalledText:
         "This step is for servers with the mail stack. To add it, run the installer again on the server with --mail.",
-      name: "Mail server name",
+      name: "Mail Server Name",
       namePlaceholder: "mail.example.com",
       nameHint:
         "Usually the panel's host name. It must be a fully qualified name that resolves to this server.",
@@ -214,18 +214,18 @@ export const setupMessages = defineMessages({
       certOk: "The panel certificate covers this name: SMTP and IMAP use it.",
       certMissing:
         "The panel certificate doesn't cover this name. Use the panel host name, or set the panel address first.",
-      hostSpf: "SPF of the mail name",
-      hostDkim: "DKIM of the mail name",
+      hostSpf: "SPF of the Mail Name",
+      hostDkim: "DKIM of the Mail Name",
       hostRecordOk: (name: string) => `${name} is published.`,
       hostRecordMissing:
         "PHP mail() of sites without mail here, cron output and bounces leave as <user>@ this name: publish this record so Gmail and others accept them.",
-      inbound: "Inbound ports",
+      inbound: "Inbound Ports",
       inboundText:
         "Ports 25, 465, 587 and 993 must be open in any firewall in front of this server (provider or cloud firewall, router). This can't be tested from inside.",
-      outbound: "Outbound port 25",
+      outbound: "Outbound Port 25",
       outboundText:
         "Many providers block outgoing mail on port 25 until you ask them to open it.",
-      outboundButton: "Test outbound port 25",
+      outboundButton: "Test Outbound Port 25",
       outboundOk: (target: string) => `Reachable: ${target} answered.`,
       outboundFail: (target: string, error: string) =>
         `Blocked: ${target} — ${error}`,
@@ -249,7 +249,7 @@ export const setupMessages = defineMessages({
         `Set the reverse DNS of ${ip} to ${name} at your hosting provider (or ISP, for a home connection). Look for "Reverse DNS", "rDNS" or "PTR" in their panel. It is one setting per server IP, not per customer. Many mail servers reject mail without it.`,
     },
     acme: {
-      email: "Contact email",
+      email: "Contact Email",
       placeholder: "admin@example.com",
       hint: "Use an address you read; Let's Encrypt only writes about your certificates.",
       ok: (email: string) => `Saved: ${email}`,
@@ -264,17 +264,17 @@ export const setupMessages = defineMessages({
         n === 1 ? "1 plan exists." : `${n} plans exist.`,
       openPlans: "Open Plans",
       none: "No plans yet: projects can't be created without one.",
-      values: "Built-in defaults",
-      name: "Plan name",
+      values: "Built-In Defaults",
+      name: "Plan Name",
       disk: "Disk",
-      traffic: "Traffic per month",
+      traffic: "Traffic per Month",
       domains: "Domains",
       databases: "Databases",
       mailboxes: "Mailboxes",
       php: "PHP",
-      phpNewest: "Newest installed",
-      shell: "Shell access",
-      create: "Create plan",
+      phpNewest: "Newest Installed",
+      shell: "Shell Access",
+      create: "Create Plan",
       customize: "Customize…",
       created: (name: string) => `Plan ${name} created`,
     },
@@ -282,31 +282,31 @@ export const setupMessages = defineMessages({
       existing: (customers: number, subscriptions: number) =>
         `${customers} ${customers === 1 ? "customer" : "customers"}, ${subscriptions} ${subscriptions === 1 ? "project" : "projects"}.`,
       none: "No customers yet.",
-      addCustomer: "Add customer",
-      addSubscription: "Add project",
+      addCustomer: "Add Customer",
+      addSubscription: "Add Project",
       needPlan: "Create a plan first: a project needs one.",
       openCustomers: "Open Customers",
     },
-    hub: "Server setup",
+    hub: "Server Setup",
   },
   tr: {
-    title: "Sunucu kurulumu",
+    title: "Sunucu Kurulumu",
     description:
       "Bu sunucuda site barındırmadan önce ayarlanması gereken birkaç şey.",
-    notNow: "Şimdi değil",
+    notNow: "Şimdi Değil",
     dismissed:
-      "Kurulum ertelendi. Araçlar ve Ayarlar › Sunucu kurulumu'ndan istediğin zaman açabilirsin.",
-    showAgain: "Girişten sonra yine göster",
+      "Kurulum ertelendi. Araçlar ve Ayarlar › Sunucu Kurulumu'ndan istediğin zaman açabilirsin.",
+    showAgain: "Girişten Sonra Yine Göster",
     shownAgain: "Sunucu kurulumu bir sonraki girişte gösterilecek.",
     finishedOn: (date: string) => `${date} tarihinde tamamlandı.`,
     postponedNote: "Ertelendi: girişten sonra artık açılmıyor.",
-    stepsLabel: "Kurulum adımları",
+    stepsLabel: "Kurulum Adımları",
     stepOf: (n: number, total: number) => `Adım ${n} / ${total}`,
     back: "Geri",
     next: "İleri",
     skip: "Atla",
     save: "Kaydet",
-    optional: "İsteğe bağlı",
+    optional: "İsteğe Bağlı",
     status: {
       done: "Tamam",
       todo: "Yapılacak",
@@ -322,35 +322,35 @@ export const setupMessages = defineMessages({
     skippedNote: {
       lead: "Bu adımı atladın.",
       text: "Listede açık kalır; yine de burada yapabilirsin.",
-      undo: "Atlamayı geri al",
+      undo: "Atlamayı Geri Al",
     },
     steps: {
       public_address: {
-        title: "Genel adres",
+        title: "Genel Adres",
         description:
           "İnternetin bu sunucuya ulaştığı IP adresi. Tüm sitelerin DNS kayıtları buraya yönlenir.",
       },
       panel_address: {
-        title: "Panel adresi",
+        title: "Panel Adresi",
         description: "Bu panel için Let's Encrypt sertifikalı bir alan adı.",
       },
       mail_host: {
-        title: "Posta sunucusu adı",
+        title: "Posta Sunucusu Adı",
         description:
           "Bu sunucunun diğer posta sunucularına kendini tanıttığı ad. Uyumlu DNS ve ters DNS gerekir.",
       },
       acme_email: {
-        title: "Let's Encrypt iletişim adresi",
+        title: "Let's Encrypt İletişim Adresi",
         description:
           "Let's Encrypt bir sertifikanın süresi dolmadan önce ya da bir değişiklik olduğunda buraya yazar.",
       },
       defaults: {
-        title: "İlk paket",
+        title: "İlk Paket",
         description:
           "Müşteri projeleri bir pakete bağlıdır: disk, trafik, alan adı, veritabanı ve posta kutusu sınırları.",
       },
       customer: {
-        title: "İlk müşteri",
+        title: "İlk Müşteri",
         description:
           "Bir müşteri ve ilk projesini şimdi ekle ya da daha sonra Müşteriler'den.",
       },
@@ -362,8 +362,8 @@ export const setupMessages = defineMessages({
       diagnostics: "Tanılama",
       diagnosticsDescription:
         "Araçlar ve Ayarlar › Tanılama ile aynı kontroller.",
-      rerun: "Yeniden çalıştır",
-      finish: "Kurulumu tamamla",
+      rerun: "Yeniden Çalıştır",
+      finish: "Kurulumu Tamamla",
       finished: "Sunucu kurulumu tamamlandı.",
       open: "Aç",
       remaining: (n: number) =>
@@ -371,7 +371,7 @@ export const setupMessages = defineMessages({
       allDone: "Tüm adımlar tamam.",
     },
     public: {
-      checkTitle: "Genel adres",
+      checkTitle: "Genel Adres",
       ok: (ip: string) => `Biliniyor: ${ip}`,
       okDetected: (ip: string) =>
         `Bir ağ arayüzünde bulundu: ${ip}. Onaylamak için kaydet.`,
@@ -389,12 +389,12 @@ export const setupMessages = defineMessages({
       natNote:
         "NAT arkasında özel adres kullanılabilir, ama siteler yalnızca bu adrese ulaşılabilen yerlerde çalışır.",
       saved: "Genel adres kaydedildi",
-      interfaces: "Bu sunucudaki adresler",
+      interfaces: "Bu Sunucudaki Adresler",
       interfacesDescription:
         "Ağ arayüzlerinden okunur; dışarıya hiçbir şey gönderilmez.",
       noInterfaces: "Arayüz adresi bulunamadı.",
       showAll: (n: number) => `${n} adresin tümünü göster`,
-      showFewer: "Daha az göster",
+      showFewer: "Daha Az Göster",
       scope: {
         public: "Genel",
         private: "Özel",
@@ -405,15 +405,15 @@ export const setupMessages = defineMessages({
       detect: {
         lead: "NAT arkasında mı?",
         text: "Trafiğinin hangi adresten çıktığını bir IP yankı servisine sor.",
-        button: "İnternet üzerinden algıla",
+        button: "İnternet Üzerinden Algıla",
         endpoint: (url: string) => `${url} adresine sorar`,
         found: "Algılandı. Alanları kontrol edip kaydet.",
         none: "Adres algılanamadı",
       },
     },
     panel: {
-      current: "Geçerli adres",
-      host: "Alan adı",
+      current: "Geçerli Adres",
+      host: "Alan Adı",
       url: "Panel URL'si",
       https: "HTTPS",
       certificate: "Sertifika",
@@ -431,38 +431,38 @@ export const setupMessages = defineMessages({
       httpsOk: (date: string) => `${date} tarihine kadar geçerli`,
       httpsMissing: "Sertifika yok: panel düz http üzerinden yanıt veriyor.",
       noHost: "Henüz alan adı yok: panele yalnızca IP adresiyle ulaşılıyor.",
-      newHost: "Alan adı",
+      newHost: "Alan Adı",
       newHostPlaceholder: "panel.example.com",
       newHostHint:
         "Ad şimdiden bu sunucuya yönlenmeli: Let's Encrypt sertifika vermeden önce kontrol eder.",
       httpOnly: "Yalnızca HTTP, sertifikasız",
       httpOnlyHint:
         "Önerilmez: parolalar şifrelenmeden gider. Yalnızca özel ağda kullan.",
-      submit: "Paneli taşı ve sertifika al",
-      submitHttp: "Paneli taşı (http)",
+      submit: "Paneli Taşı ve Sertifika Al",
+      submitHttp: "Paneli Taşı (HTTP)",
       moving: "Let's Encrypt'e soruluyor… bir dakika sürebilir.",
       failed: "Panel taşınmadı.",
       movedLead: (url: string) => `Panel ${url} adresine taşındı.`,
       movedText: "Orada yeniden giriş yapacaksın. Yönlendiriliyor…",
-      go: "Yeni adrese git",
+      go: "Yeni Adrese Git",
       dbUi: {
-        title: "phpMyAdmin ve pgweb adresi",
+        title: "phpMyAdmin ve pgweb Adresi",
         intro:
           "Varsayılan olarak phpMyAdmin ve pgweb panelin kendi adresinde yanıt verir. Onlara ayrı bir alan adı vermek, iki araçtan birindeki bir açığın panelin oturumuna ulaşmasını engeller.",
-        host: "Alan adı",
+        host: "Alan Adı",
         sameOrigin: "Panelin kendi adresi",
         certificate: "Sertifika",
         dnsTitle: (name: string) => `${name} için DNS`,
         certOk: (date: string) => `${date} tarihine kadar geçerli`,
         certMissing:
           "Sertifika yok: giriş bağlantıları düz http üzerinden gider.",
-        newHost: "phpMyAdmin ve pgweb için alan adı",
+        newHost: "phpMyAdmin ve pgweb İçin Alan Adı",
         newHostPlaceholder: "db.example.com",
         newHostHint:
           "Kendine ait, bu sunucuya yönlenen bir ad. Panelin adresi bu iki araç için 404 döner.",
-        submit: "Araçları taşı ve sertifika al",
-        submitHttp: "Araçları taşı (http)",
-        remove: "Panelin adresine geri dön",
+        submit: "Araçları Taşı ve Sertifika Al",
+        submitHttp: "Araçları Taşı (HTTP)",
+        remove: "Panelin Adresine Geri Dön",
         working: "Let's Encrypt'e soruluyor… bir dakika sürebilir.",
         failed: "Veritabanı araçları taşınmadı.",
         movedLead: (url: string) =>
@@ -484,7 +484,7 @@ export const setupMessages = defineMessages({
       notInstalledLead: "Bu sunucuda posta kurulu değil.",
       notInstalledText:
         "Bu adım posta altyapısı olan sunucular için. Eklemek için sunucuda kurulum betiğini --mail ile yeniden çalıştır.",
-      name: "Posta sunucusu adı",
+      name: "Posta Sunucusu Adı",
       namePlaceholder: "mail.example.com",
       nameHint:
         "Genellikle panelin alan adı. Bu sunucuya çözümlenen tam bir alan adı olmalı.",
@@ -496,18 +496,18 @@ export const setupMessages = defineMessages({
       certOk: "Panel sertifikası bu adı kapsıyor: SMTP ve IMAP bunu kullanır.",
       certMissing:
         "Panel sertifikası bu adı kapsamıyor. Panelin alan adını kullan ya da önce panel adresini ayarla.",
-      hostSpf: "Posta sunucusu adının SPF kaydı",
-      hostDkim: "Posta sunucusu adının DKIM kaydı",
+      hostSpf: "Posta Sunucusu Adının SPF Kaydı",
+      hostDkim: "Posta Sunucusu Adının DKIM Kaydı",
       hostRecordOk: (name: string) => `${name} yayında.`,
       hostRecordMissing:
         "Postası burada olmayan sitelerin PHP mail() iletileri, cron çıktısı ve geri dönen postalar <kullanıcı>@ bu ad olarak gider: Gmail ve diğerlerinin kabul etmesi için bu kaydı yayınla.",
-      inbound: "Gelen portlar",
+      inbound: "Gelen Portlar",
       inboundText:
         "25, 465, 587 ve 993 numaralı portlar sunucunun önündeki her güvenlik duvarında (sağlayıcı ya da bulut güvenlik duvarı, modem) açık olmalı. Bu, sunucunun içinden test edilemez.",
-      outbound: "Giden 25 numaralı port",
+      outbound: "Giden 25 Numaralı Port",
       outboundText:
         "Birçok sağlayıcı, sen açılmasını isteyene kadar 25 numaralı porttan giden postayı engeller.",
-      outboundButton: "Giden 25 numaralı portu test et",
+      outboundButton: "Giden 25 Numaralı Portu Test Et",
       outboundOk: (target: string) => `Erişilebilir: ${target} yanıt verdi.`,
       outboundFail: (target: string, error: string) =>
         `Engelli: ${target} — ${error}`,
@@ -531,7 +531,7 @@ export const setupMessages = defineMessages({
         `${ip} adresinin ters DNS kaydını hosting sağlayıcında (ev bağlantısında internet sağlayıcında) ${name} olarak ayarla. Panellerinde "Reverse DNS", "rDNS" ya da "PTR" olarak geçer. Müşteri başına değil, sunucu IP'si başına tek bir ayardır. Birçok posta sunucusu bu kayıt olmadan postayı reddeder.`,
     },
     acme: {
-      email: "İletişim e-postası",
+      email: "İletişim E-postası",
       placeholder: "admin@example.com",
       hint: "Okuduğun bir adres kullan; Let's Encrypt yalnızca sertifikaların hakkında yazar.",
       ok: (email: string) => `Kayıtlı: ${email}`,
@@ -543,19 +543,19 @@ export const setupMessages = defineMessages({
     },
     defaults: {
       existing: (n: number) => `${n} paket var.`,
-      openPlans: "Paketleri aç",
+      openPlans: "Paketleri Aç",
       none: "Henüz paket yok: paket olmadan proje oluşturulamaz.",
-      values: "Hazır varsayılanlar",
-      name: "Paket adı",
+      values: "Hazır Varsayılanlar",
+      name: "Paket Adı",
       disk: "Disk",
-      traffic: "Aylık trafik",
-      domains: "Alan adı",
+      traffic: "Aylık Trafik",
+      domains: "Alan Adı",
       databases: "Veritabanı",
-      mailboxes: "Posta kutusu",
+      mailboxes: "Posta Kutusu",
       php: "PHP",
-      phpNewest: "Kurulu en yeni sürüm",
-      shell: "Kabuk erişimi",
-      create: "Paket oluştur",
+      phpNewest: "Kurulu En Yeni Sürüm",
+      shell: "Kabuk Erişimi",
+      create: "Paket Oluştur",
       customize: "Özelleştir…",
       created: (name: string) => `${name} paketi oluşturuldu`,
     },
@@ -563,11 +563,11 @@ export const setupMessages = defineMessages({
       existing: (customers: number, subscriptions: number) =>
         `${customers} müşteri, ${subscriptions} proje.`,
       none: "Henüz müşteri yok.",
-      addCustomer: "Müşteri ekle",
-      addSubscription: "Proje ekle",
+      addCustomer: "Müşteri Ekle",
+      addSubscription: "Proje Ekle",
       needPlan: "Önce bir paket oluştur: projenin bir pakete ihtiyacı var.",
-      openCustomers: "Müşterileri aç",
+      openCustomers: "Müşterileri Aç",
     },
-    hub: "Sunucu kurulumu",
+    hub: "Sunucu Kurulumu",
   },
 })

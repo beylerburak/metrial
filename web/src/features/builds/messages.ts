@@ -5,27 +5,27 @@ import type { QueueReason } from "./types"
 export const buildsMessages = defineMessages({
   en: {
     memory: {
-      label: "Build memory",
+      label: "Build Memory",
       change: "Change",
       effective: (mb: string) => mb,
-      defaultSetting: "server default",
-      ownSetting: "set for this site",
+      defaultSetting: "Server Default",
+      ownSetting: "Set for This Site",
       peak: (mb: string) => `learned peak ${mb}`,
       noPeak: "no peak learned yet",
-      title: "Build memory",
+      title: "Build Memory",
       description:
         "The most memory a build of this site may use. A build that needs more is stopped; builds wait in the queue until this much is free.",
       field: "Memory (MB)",
       hint: (min: number) =>
         `At least ${min} MB and at most the server's memory. Leave the default to use the server setting.`,
-      useDefault: "Use default",
+      useDefault: "Use Default",
       save: "Save",
       saved: "Build memory saved",
       reset: "Build memory reset to the default",
     },
     queue: {
       queued: (position: number) => `Queued · #${position}`,
-      oom: "Out of memory",
+      oom: "Out of Memory",
       oomHint:
         "The build ran out of memory. Raise the build memory of this site and deploy again.",
       reason: {
@@ -37,7 +37,7 @@ export const buildsMessages = defineMessages({
       } as Record<QueueReason, string>,
       memoryDetail: (need: string, free: string) =>
         `Waiting for memory (needs ${need}, ${free} free)`,
-      logPeak: "Build memory",
+      logPeak: "Build Memory",
       logPeakValue: (peak: string, cap: string) => `peak ${peak} of ${cap}`,
     },
     page: {
@@ -49,28 +49,28 @@ export const buildsMessages = defineMessages({
       automatic: (value: string) => `Automatic (${value})`,
       fields: {
         build_concurrency: {
-          label: "Builds at once",
+          label: "Builds at Once",
           description:
             "Builds that may run at the same time on this server. Empty = automatic.",
         },
         build_concurrency_subscription: {
-          label: "Builds at once per project",
+          label: "Builds at Once per Project",
           description: "Builds one project may run at the same time.",
         },
         build_memory_reserve_mb: {
-          label: "Memory kept free (MB)",
+          label: "Memory Kept Free (MB)",
           description:
             "Memory builds never take, so the server and sites stay responsive. Empty = automatic.",
         },
         build_memory_default_mb: {
-          label: "Default build memory (MB)",
+          label: "Default Build Memory (MB)",
           description:
             "Memory cap of a build when the site has no setting of its own. Empty = automatic.",
         },
       } as Record<string, { label: string; description: string }>,
     },
     list: {
-      title: "Build queue",
+      title: "Build Queue",
       description: "Running and waiting builds across the server.",
       columns: {
         site: "Site",
@@ -92,27 +92,27 @@ export const buildsMessages = defineMessages({
   },
   tr: {
     memory: {
-      label: "Derleme belleği",
+      label: "Derleme Belleği",
       change: "Değiştir",
       effective: (mb: string) => mb,
-      defaultSetting: "sunucu varsayılanı",
-      ownSetting: "bu site için ayarlı",
+      defaultSetting: "Sunucu Varsayılanı",
+      ownSetting: "Bu Site İçin Ayarlı",
       peak: (mb: string) => `öğrenilen tepe ${mb}`,
       noPeak: "henüz tepe değeri öğrenilmedi",
-      title: "Derleme belleği",
+      title: "Derleme Belleği",
       description:
         "Bu sitenin bir derlemesinin kullanabileceği en fazla bellek. Daha fazlasına ihtiyaç duyan derleme durdurulur; derlemeler bu kadar bellek boşalana dek kuyrukta bekler.",
       field: "Bellek (MB)",
       hint: (min: number) =>
         `En az ${min} MB, en çok sunucunun belleği kadar. Sunucu ayarını kullanmak için varsayılanı seç.`,
-      useDefault: "Varsayılanı kullan",
+      useDefault: "Varsayılanı Kullan",
       save: "Kaydet",
       saved: "Derleme belleği kaydedildi",
       reset: "Derleme belleği varsayılana döndü",
     },
     queue: {
       queued: (position: number) => `Kuyrukta · #${position}`,
-      oom: "Bellek yetmedi",
+      oom: "Bellek Yetmedi",
       oomHint:
         "Derleme belleği aştı. Bu sitenin derleme belleğini artırıp yeniden dağıt.",
       reason: {
@@ -124,7 +124,7 @@ export const buildsMessages = defineMessages({
       } as Record<QueueReason, string>,
       memoryDetail: (need: string, free: string) =>
         `Bellek bekleniyor (${need} gerekli, ${free} boş)`,
-      logPeak: "Derleme belleği",
+      logPeak: "Derleme Belleği",
       logPeakValue: (peak: string, cap: string) => `tepe ${peak} / ${cap}`,
     },
     page: {
@@ -136,29 +136,29 @@ export const buildsMessages = defineMessages({
       automatic: (value: string) => `Otomatik (${value})`,
       fields: {
         build_concurrency: {
-          label: "Aynı anda derleme",
+          label: "Aynı Anda Derleme",
           description:
             "Bu sunucuda aynı anda çalışabilecek derleme sayısı. Boş = otomatik.",
         },
         build_concurrency_subscription: {
-          label: "Proje başına aynı anda derleme",
+          label: "Proje Başına Aynı Anda Derleme",
           description:
             "Bir projenin aynı anda çalıştırabileceği derleme sayısı.",
         },
         build_memory_reserve_mb: {
-          label: "Boş tutulan bellek (MB)",
+          label: "Boş Tutulan Bellek (MB)",
           description:
             "Sunucu ve siteler yanıt vermeye devam etsin diye derlemelerin dokunmadığı bellek. Boş = otomatik.",
         },
         build_memory_default_mb: {
-          label: "Varsayılan derleme belleği (MB)",
+          label: "Varsayılan Derleme Belleği (MB)",
           description:
             "Sitenin kendi ayarı yoksa bir derlemenin bellek sınırı. Boş = otomatik.",
         },
       } as Record<string, { label: string; description: string }>,
     },
     list: {
-      title: "Derleme kuyruğu",
+      title: "Derleme Kuyruğu",
       description: "Sunucudaki çalışan ve bekleyen derlemeler.",
       columns: {
         site: "Site",

@@ -2,9 +2,9 @@ import { defineMessages } from "@/i18n"
 
 export const layoutMessages = defineMessages({
   en: {
-    badge: "Plesk layout",
-    action: "Client layout",
-    label: "Client layout",
+    badge: "Plesk Layout",
+    action: "Client Layout",
+    label: "Client Layout",
     options: {
       metrial: "metrial (folders at the top, Junk)",
       plesk: "Plesk (folders under INBOX., Spam, Plesk POP3 ids)",
@@ -13,13 +13,13 @@ export const layoutMessages = defineMessages({
     warningLead: "Mail clients see moved folders.",
     warning:
       "Changing it on a mailbox in use looks to its mail clients like moved folders: they may download mail again or lose local folder settings.",
-    title: "Change client layout",
+    title: "Change Client Layout",
     submit: "Save",
   },
   tr: {
-    badge: "Plesk düzeni",
-    action: "İstemci düzeni",
-    label: "İstemci düzeni",
+    badge: "Plesk Düzeni",
+    action: "İstemci Düzeni",
+    label: "İstemci Düzeni",
     options: {
       metrial: "metrial (klasörler en üstte, Junk)",
       plesk: "Plesk (klasörler INBOX. altında, Spam, Plesk POP3 kimlikleri)",
@@ -28,7 +28,7 @@ export const layoutMessages = defineMessages({
     warningLead: "Posta istemcileri klasörleri taşınmış görür.",
     warning:
       "Kullanımdaki bir posta kutusunda değiştirmek, posta istemcilerine klasörler taşınmış gibi görünür: postaları yeniden indirebilir ya da yerel klasör ayarlarını kaybedebilirler.",
-    title: "İstemci düzenini değiştir",
+    title: "İstemci Düzenini Değiştir",
     submit: "Kaydet",
   },
 })

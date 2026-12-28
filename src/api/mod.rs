@@ -215,6 +215,7 @@ pub fn router() -> Router<AppState> {
             get(builds::show).put(builds::set_memory),
         )
         .route("/builds", get(builds::queue))
+        .route("/deployments", get(git::list_recent_deployments))
         .route("/deployments/{id}", get(git::get_deployment))
         .route("/deployments/{id}/rollback", post(git::rollback))
         .route(

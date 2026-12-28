@@ -4,7 +4,7 @@
 use axum::{
     Extension, Json,
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use serde::Deserialize;
@@ -136,6 +136,25 @@ pub async fn set_build(
 /// Suggested build settings for the site's folder of the branch.
 pub async fn detect(State(core): State<Core>, Path(id): Path<i64>) -> ApiResult<Json<Detection>> {
     Ok(Json(git::detect(&core, id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct RecentQuery {
+    /// `1`/`true`: only projects without a customer.
+    #[serde(default)]
+    own: Option<String>,
+}
+
+/// `GET /api/deployments[?own=1]`: the latest across every project the actor sees.
+pub async fn list_recent_deployments(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Query(query): Query<RecentQuery>,
+) -> ApiResult<Json<Vec<Deployment>>> {
+    let own = matches!(query.own.as_deref(), Some("1" | "true"));
+    Ok(Json(
+        crate::core::scoped::deployments(&core, &actor, own).await?,
+    ))
 }
 
 /// The subscription's deployments across its sites.

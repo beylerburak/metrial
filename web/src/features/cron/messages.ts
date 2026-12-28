@@ -117,10 +117,10 @@ const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 export const cronMessages = defineMessages({
   en: {
     tab: "Cron",
-    title: "Scheduled commands",
+    title: "Scheduled Commands",
     description:
       "Run as the project's user in its home directory, on server time.",
-    add: "Add cron job",
+    add: "Add Cron Job",
     empty: {
       title: "No cron jobs yet",
       description: "Run a command on a schedule, e.g. a nightly backup.",
@@ -128,7 +128,7 @@ export const cronMessages = defineMessages({
     columns: {
       schedule: "Schedule",
       command: "Command",
-      lastRun: "Last run",
+      lastRun: "Last Run",
       enabled: "Enabled",
       actions: "Actions",
     },
@@ -137,7 +137,7 @@ export const cronMessages = defineMessages({
     filter: {
       on: "Enabled",
       off: "Disabled",
-      result: "Last result",
+      result: "Last Result",
       failed: "Failed",
     },
     describe: (d: Description) => capitalize(describeEn(d)),
@@ -145,7 +145,7 @@ export const cronMessages = defineMessages({
     results: {
       success: "Succeeded",
       "exit-code": "Failed",
-      timeout: "Timed out",
+      timeout: "Timed Out",
       signal: "Killed",
       running: "Running",
     } as Record<string, string>,
@@ -160,25 +160,25 @@ export const cronMessages = defineMessages({
       more: "Actions",
     },
     form: {
-      createTitle: "New cron job",
-      editTitle: "Edit cron job",
-      create: "Add cron job",
+      createTitle: "New Cron Job",
+      editTitle: "Edit Cron Job",
+      create: "Add Cron Job",
       scheduleSection: {
         title: "Schedule",
         description: "When the command runs, in the server's time zone.",
       },
       preset: "Repeat",
       presets: {
-        everyMinute: "Every minute",
-        every5Minutes: "Every 5 minutes",
-        every15Minutes: "Every 15 minutes",
-        hourly: "Every hour",
-        daily: "Every day at 03:00",
+        everyMinute: "Every Minute",
+        every5Minutes: "Every 5 Minutes",
+        every15Minutes: "Every 15 Minutes",
+        hourly: "Every Hour",
+        daily: "Every Day at 03:00",
         weekly: "Every Monday at 03:00",
-        monthly: "On the 1st of every month",
+        monthly: "On the 1st of Every Month",
         custom: "Custom",
       },
-      expression: "Cron expression",
+      expression: "Cron Expression",
       expressionHint:
         "minute hour day-of-month month day-of-week, or @hourly, @daily, @weekly, @monthly.",
       commandSection: {
@@ -188,7 +188,7 @@ export const cronMessages = defineMessages({
       },
       command: "Command",
       commandPlaceholder: "php artisan schedule:run",
-      timeout: "Timeout (seconds)",
+      timeout: "Timeout (Seconds)",
       timeoutHint: "The run is stopped after this long (max 86400).",
       enabled: "Enabled",
       enabledHint: "Off keeps the job without scheduling it.",
@@ -200,7 +200,7 @@ export const cronMessages = defineMessages({
     disabledToast: "Cron job disabled",
     suspended: "The project is suspended: jobs don't run until it is resumed.",
     runsPeek: {
-      title: "Run history",
+      title: "Run History",
       refresh: "Refresh",
       empty: "No runs recorded yet.",
       emptyHint:
@@ -213,16 +213,16 @@ export const cronMessages = defineMessages({
       title: "Delete cron job?",
       description: (command: string) =>
         `"${command}" stops running and its timer is removed.`,
-      submit: "Delete cron job",
+      submit: "Delete Cron Job",
       removed: "Cron job deleted",
     },
   },
   tr: {
     tab: "Cron",
-    title: "Zamanlanmış komutlar",
+    title: "Zamanlanmış Komutlar",
     description:
       "Proje kullanıcısıyla kendi dizininde, sunucu saatine göre çalışır.",
-    add: "Cron görevi ekle",
+    add: "Cron Görevi Ekle",
     empty: {
       title: "Henüz cron görevi yok",
       description: "Bir komutu zamanlanmış çalıştır, örneğin gece yedeği.",
@@ -230,7 +230,7 @@ export const cronMessages = defineMessages({
     columns: {
       schedule: "Zamanlama",
       command: "Komut",
-      lastRun: "Son çalışma",
+      lastRun: "Son Çalışma",
       enabled: "Etkin",
       actions: "İşlemler",
     },
@@ -238,8 +238,8 @@ export const cronMessages = defineMessages({
     search: "Cron görevi ara",
     filter: {
       on: "Etkin",
-      off: "Devre dışı",
-      result: "Son sonuç",
+      off: "Devre Dışı",
+      result: "Son Sonuç",
       failed: "Hata",
     },
     describe: (d: Description) => capitalize(describeTr(d)),
@@ -247,7 +247,7 @@ export const cronMessages = defineMessages({
     results: {
       success: "Başarılı",
       "exit-code": "Hata",
-      timeout: "Zaman aşımı",
+      timeout: "Zaman Aşımı",
       signal: "Durduruldu",
       running: "Çalışıyor",
     } as Record<string, string>,
@@ -262,25 +262,25 @@ export const cronMessages = defineMessages({
       more: "İşlemler",
     },
     form: {
-      createTitle: "Yeni cron görevi",
-      editTitle: "Cron görevini düzenle",
-      create: "Cron görevi ekle",
+      createTitle: "Yeni Cron Görevi",
+      editTitle: "Cron Görevini Düzenle",
+      create: "Cron Görevi Ekle",
       scheduleSection: {
         title: "Zamanlama",
         description: "Komutun çalışacağı zaman, sunucunun saat diliminde.",
       },
       preset: "Tekrar",
       presets: {
-        everyMinute: "Her dakika",
-        every5Minutes: "5 dakikada bir",
-        every15Minutes: "15 dakikada bir",
-        hourly: "Her saat",
-        daily: "Her gün 03:00",
-        weekly: "Her pazartesi 03:00",
-        monthly: "Her ayın 1'i",
+        everyMinute: "Her Dakika",
+        every5Minutes: "5 Dakikada Bir",
+        every15Minutes: "15 Dakikada Bir",
+        hourly: "Her Saat",
+        daily: "Her Gün 03:00",
+        weekly: "Her Pazartesi 03:00",
+        monthly: "Her Ayın 1'i",
         custom: "Özel",
       },
-      expression: "Cron ifadesi",
+      expression: "Cron İfadesi",
       expressionHint:
         "dakika saat ay-günü ay hafta-günü ya da @hourly, @daily, @weekly, @monthly.",
       commandSection: {
@@ -290,7 +290,7 @@ export const cronMessages = defineMessages({
       },
       command: "Komut",
       commandPlaceholder: "php artisan schedule:run",
-      timeout: "Zaman aşımı (saniye)",
+      timeout: "Zaman Aşımı (Saniye)",
       timeoutHint: "Çalışma bu süreden sonra durdurulur (en fazla 86400).",
       enabled: "Etkin",
       enabledHint: "Kapalıyken görev durur ama silinmez.",
@@ -302,7 +302,7 @@ export const cronMessages = defineMessages({
     disabledToast: "Cron görevi devre dışı bırakıldı",
     suspended: "Proje askıda: devam ettirilene kadar görevler çalışmaz.",
     runsPeek: {
-      title: "Çalışma geçmişi",
+      title: "Çalışma Geçmişi",
       refresh: "Yenile",
       empty: "Henüz kayıtlı çalışma yok.",
       emptyHint:
@@ -315,7 +315,7 @@ export const cronMessages = defineMessages({
       title: "Cron görevi silinsin mi?",
       description: (command: string) =>
         `"${command}" artık çalışmaz ve zamanlayıcısı kaldırılır.`,
-      submit: "Cron görevini sil",
+      submit: "Cron Görevini Sil",
       removed: "Cron görevi silindi",
     },
   },

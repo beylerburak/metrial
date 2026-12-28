@@ -24,12 +24,17 @@ and [architecture.md](architecture.md).
   see these. Admins give a project to a customer and take it back (edit peek / "Change owner", `project update --customer none`, MCP
   `customer: null`); the move is an owner change in the action log. The Plesk importer maps
   admin-owned projects to no customer.
-- Two views in the panel, *My projects* and *Everything*, switched at the top left of the sidebar;
+- Two views in the panel, *My Projects* and *Manage*, switched at the top left of the sidebar;
   they only filter what is shown ([ui.md](ui.md#information-architecture)).
 - Projects list: `GET /api/projects` rows also carry the main site's `git_url` and `git_branch`, its
   last `deployment_status` and `deployed_at`, and the `memory_mb` and `cpu_percent` that apply.
+- Scoreboard (home of My Projects): how many own projects are live, deploying, need attention or are
+  suspended, the list, and the latest deployments across them.
+- Latest 30 deployments across projects: `GET /api/deployments[?own=1]`, `metrial deployment list
+  [--own]`, MCP `deployment_list` without `domain` and `project`. Everyone sees those of the projects
+  they may see; `own` keeps projects without a customer.
 - Notifications: expiring (7 days), expired, failed deployment, failed provisioning.
-- **Site map.** A read-only graph of how one project is wired: domains and redirects
+- **Project Map.** A read-only graph of how one project is wired: domains and redirects
   (runtime, PHP version, https), the app, extra processes or compose services each route reaches
   (`/` and path prefixes), the databases each part uses, `depends_on` between services, aliases,
   mail per domain and cron. A link to a database is read from the settings: `wp-config.php` and

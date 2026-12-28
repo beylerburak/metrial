@@ -5,7 +5,7 @@ export const doctorMessages = defineMessages({
     title: "Diagnostics",
     description:
       "Checks whether this installation is ready for production: panel settings, database, secret key and server.",
-    rerun: "Run again",
+    rerun: "Run Again",
     summary: {
       pass: (n: number) => `${n} passed`,
       warn: (n: number) => `${n} warnings`,
@@ -27,7 +27,7 @@ export const doctorMessages = defineMessages({
     title: "Tanılama",
     description:
       "Kurulumun canlıya hazır olup olmadığını denetler: panel ayarları, veritabanı, gizli anahtar ve sunucu.",
-    rerun: "Yeniden çalıştır",
+    rerun: "Yeniden Çalıştır",
     summary: {
       pass: (n: number) => `${n} başarılı`,
       warn: (n: number) => `${n} uyarı`,

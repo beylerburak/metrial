@@ -2,7 +2,7 @@ import {
   ArrowUpRightIcon,
   CircleAlertIcon,
   CircleXIcon,
-  LayoutGridIcon,
+  EllipsisIcon,
   OctagonAlertIcon,
   PlusIcon,
 } from "lucide-react"
@@ -26,26 +26,17 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useIsOperator } from "@/features/auth"
-import type { ProjectRow } from "@/features/subscriptions"
+import {
+  projectState,
+  type ProjectRow,
+  type ProjectState,
+} from "@/features/subscriptions"
 import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
 
 import { useSidebarProjects } from "../hooks/use-sidebar-projects"
 import { workspaceMessages } from "../messages"
 
-type State = "deploying" | "failed" | "critical" | "warning" | "suspended"
-
-/** The one thing worth knowing about a project right now; null when all is well. */
-function projectState(p: ProjectRow): State | null {
-  if (p.deployment_status === "queued" || p.deployment_status === "running") {
-    return "deploying"
-  }
-  if (p.status !== "active") return "suspended"
-  if (p.attention && p.attention.critical > 0) return "critical"
-  if (p.deployment_status === "failed") return "failed"
-  return p.attention && p.attention.warning > 0 ? "warning" : null
-}
-
-const STATE_ICONS: Record<State, ReactNode> = {
+const STATE_ICONS: Record<ProjectState, ReactNode> = {
   deploying: <Spinner className="size-full" />,
   failed: <CircleXIcon className="size-full text-error" strokeWidth={1.75} />,
   critical: (
@@ -67,17 +58,25 @@ const STATE_ICONS: Record<State, ReactNode> = {
  */
 export function ProjectNav() {
   const { nav, quick, projectNav: t } = useMessages(workspaceMessages)
-  const { projects, openId, isPending } = useSidebarProjects()
+  const { projects, hidden, openId, isPending } = useSidebarProjects()
   const isOperator = useIsOperator()
   const localize = useLocalizedPath()
-  const { pathname } = useLocation()
   const { isMobile, setOpenMobile } = useSidebar()
   const close = () => isMobile && setOpenMobile(false)
   const create = localize("/projects?new=1")
 
   return (
     <SidebarNavGroup
-      title={nav.subscriptions}
+      title={
+        <Link
+          to={localize("/projects")}
+          onClick={close}
+          className="rounded-md focus-ring transition-colors hover:text-foreground"
+        >
+          {nav.subscriptions}
+        </Link>
+      }
+      aria-label={nav.subscriptions}
       action={
         isOperator ? (
           <Link
@@ -114,13 +113,14 @@ export function ProjectNav() {
           onNavigate={close}
         />
       ) : null}
-      <PlainEntry
-        to={localize("/projects")}
-        icon={<LayoutGridIcon aria-hidden size={18} strokeWidth={1.5} />}
-        label={t.all}
-        active={stripLocale(pathname) === "/projects"}
-        onNavigate={close}
-      />
+      {hidden > 0 ? (
+        <PlainEntry
+          to={localize("/projects")}
+          icon={<EllipsisIcon aria-hidden size={18} strokeWidth={1.5} />}
+          label={t.more(hidden)}
+          onNavigate={close}
+        />
+      ) : null}
     </SidebarNavGroup>
   )
 }
@@ -222,24 +222,17 @@ function PlainEntry({
   to,
   icon,
   label,
-  active = false,
   onNavigate,
 }: {
   to: string
   icon: ReactNode
   label: string
-  active?: boolean
   onNavigate: () => void
 }) {
   const { state, isMobile } = useSidebar()
   const link = (
-    <Link
-      to={to}
-      aria-current={active ? "page" : undefined}
-      className={sidebarNavLinkClass}
-      onClick={onNavigate}
-    >
-      <SidebarNavRow icon={icon} label={label} active={active} />
+    <Link to={to} className={sidebarNavLinkClass} onClick={onNavigate}>
+      <SidebarNavRow icon={icon} label={label} />
     </Link>
   )
   return (

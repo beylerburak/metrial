@@ -12,15 +12,20 @@ who run a server.
 
 ### Added
 
-- A switch at the top left: **My projects** shows only your own sites, without customers and plans;
-  **Everything** shows every project, customer and plan as before. A panel with customers opens in
-  Everything, one without opens in My projects, and your choice is remembered. Nothing on the server changes when you switch, and customers' logins look the same.
-- Projects are in the sidebar, each with its live state: deploying, last deployment failed, needs
+- A switch at the top left: **My Projects** shows only your own sites, without customers and plans;
+  **Manage** shows every project, customer and plan as before. A panel with customers opens in
+  Manage, one without opens in My Projects, and your choice is remembered. Nothing on the server changes when you switch, and customers' logins look the same.
+- **Scoreboard**, the home of My Projects: how many projects are live, deploying, need attention or are
+  suspended (click a number to see which), the list and the latest deployments across them. The
+  server's Overview is unchanged.
+- The latest deployments across all projects: `metrial deployment list` without a site, `GET
+  /api/deployments` and MCP `deployment_list`.
+- In My Projects your projects are in the sidebar, each with its live state: deploying, last deployment failed, needs
   attention or suspended. Going from one project to another keeps the open tab. With many projects
   the sidebar shows the ones you opened last.
-- My projects lists each site's repository and branch, its last deployment and its limits. A new
+- The list in My Projects shows each site's repository and branch, its last deployment and its limits. A new
   project there takes only a domain and, if you like, a Git repository.
-- Your own sites no longer need a plan: choose "No plan" in the panel or leave `--plan` out of
+- Your own sites no longer need a plan: choose "No Plan" in the panel or leave `--plan` out of
   `metrial project create`. They start without limits.
 - Resource limits on a project's Overview: memory, CPU and disk next to what it uses now.
 - Disk, CPU, memory and process limits can be set for a single project, over its plan
@@ -28,8 +33,11 @@ who run a server.
 
 ### Changed
 
+- The site map of a project is called Project Map.
+- Names of pages, buttons, columns and fields are written the same way everywhere, in English and
+  Turkish: each word starts with a capital.
 - Subscriptions are called projects in the panel too, and "Platform" as an owner reads "No
-  customer". Old links and bookmarks (`/subscriptions/...`) lead to the new pages.
+  Customer". Old links and bookmarks (`/subscriptions/...`) lead to the new pages.
 - Subscriptions are called projects in the command line, the API and MCP (`metrial project list`,
   `/api/projects`, `project_show`). The old names keep working, so scripts and connected tools need
   no change. Field names in answers, error codes and action names stay as they were.

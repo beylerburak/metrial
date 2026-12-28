@@ -23,9 +23,11 @@ import { quickActions } from "../config/quick-actions"
 import { workspaceMessages } from "../messages"
 import { ProjectNav } from "./project-nav"
 
-function isActive(itemPath: string, pathname: string) {
+function isActive(item: NavItem, pathname: string) {
   const path = stripLocale(pathname)
-  return itemPath === "/" ? path === "/" : path.startsWith(itemPath)
+  return item.exact || item.path === "/"
+    ? path === item.path
+    : path.startsWith(item.path)
 }
 
 /** Lucide icons at nav size: 18px, 1.5 stroke. */
@@ -65,7 +67,7 @@ function NavEntry({ item }: { item: NavItem }) {
     <SidebarNavRow
       icon={<NavIcon item={item} />}
       label={label}
-      active={!item.external && isActive(item.path, pathname)}
+      active={!item.external && isActive(item, pathname)}
     />
   )
 
@@ -81,7 +83,7 @@ function NavEntry({ item }: { item: NavItem }) {
   ) : (
     <NavLink
       to={localize(item.path)}
-      end={item.path === "/"}
+      end={item.exact || item.path === "/"}
       className={sidebarNavLinkClass}
       onClick={() => isMobile && setOpenMobile(false)}
     >

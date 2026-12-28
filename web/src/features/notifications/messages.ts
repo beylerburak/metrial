@@ -4,7 +4,7 @@ export const notificationsMessages = defineMessages({
   en: {
     title: "Notifications",
     unread: (n: number) => `${n} unread`,
-    markAllRead: "Mark all read",
+    markAllRead: "Mark All Read",
     empty: "You're all caught up",
     emptyHint:
       "Expiring projects, failed deployments and provisioning errors show up here.",
@@ -33,14 +33,14 @@ export const notificationsMessages = defineMessages({
       deploymentFailed: "Open the project to read the deployment log.",
       provisionFailed: "The server change failed; nothing was saved.",
       renewFailed:
-        "Check that the domain still points to this server, then renew it from its SSL panel.",
+        "Check That the Domain Still Points to This Server, Then Renew It from Its SSL panel.",
       planFailed: "Open Tools & Settings › Backups to see the run.",
     },
   },
   tr: {
     title: "Bildirimler",
     unread: (n: number) => `${n} okunmamış`,
-    markAllRead: "Tümünü okundu say",
+    markAllRead: "Tümünü Okundu Say",
     empty: "Her şey yolunda",
     emptyHint:
       "Süresi dolmak üzere olan projeler, başarısız dağıtımlar ve kurulum hataları burada görünür.",

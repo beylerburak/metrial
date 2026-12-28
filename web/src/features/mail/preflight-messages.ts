@@ -2,10 +2,10 @@ import { defineMessages } from "@/i18n"
 
 export const preflightMessages = defineMessages({
   en: {
-    action: "Pre-flight",
+    action: "Pre-Flight",
     title: (domain: string) => `Pre-flight: ${domain}`,
     description: "What moving this domain's mail here will meet.",
-    refresh: "Check again",
+    refresh: "Check Again",
     loading:
       "Checking the old server over SSH and IMAP. This can take a few seconds.",
     warningsLead: (n: number) => (n === 1 ? "1 warning" : `${n} warnings`),
@@ -13,23 +13,23 @@ export const preflightMessages = defineMessages({
     mailboxes: {
       title: "Mailboxes",
       here: "Here",
-      plesk: "Plesk layout",
+      plesk: "Plesk Layout",
       legacy: "Ready for CRAM-MD5/DIGEST-MD5",
-      source: "On the old server",
+      source: "On the Old Server",
       unknown: "Unknown",
       sourceValue: (count: number, size: string) => `${count} · ${size}`,
-      method: "Copy method",
+      method: "Copy Method",
       methods: {
-        imap: "IMAP (master user)",
+        imap: "IMAP (Master User)",
         import: "Import (SSH)",
-        staged: "Pre-copied maildirs (staged)",
+        staged: "Pre-Copied Maildirs (Staged)",
       } as Record<string, string>,
-      legacyOffered: "CRAM-MD5/DIGEST-MD5 offered",
+      legacyOffered: "CRAM-MD5/DIGEST-MD5 Offered",
       yes: "Yes",
       no: "No",
     },
     protocols: {
-      title: "Logins on the old server",
+      title: "Logins on the Old Server",
       description: "The last 14 days of its mail log, for this domain.",
       unknown:
         "Connect an import source to the mail source to see how clients log in.",
@@ -44,10 +44,10 @@ export const preflightMessages = defineMessages({
       },
       transports: {
         tls: "TLS",
-        plaintext: "Plain text",
+        plaintext: "Plain Text",
         unknown: "Unknown",
       } as Record<string, string>,
-      origins: { client: "Client", local: "Webmail (local)" } as Record<
+      origins: { client: "Client", local: "Webmail (Local)" } as Record<
         string,
         string
       >,
@@ -59,21 +59,21 @@ export const preflightMessages = defineMessages({
       empty: "The old server sends everything directly.",
       columns: {
         rule: "Rule",
-        relay: "Relay there",
+        relay: "Relay There",
         status: "Here",
       },
       kinds: { recipient: "To", default: "Everything else" } as Record<
         string,
         string
       >,
-      login: "with login",
+      login: "With Login",
       covered: "Covered",
-      missing: "Not covered",
+      missing: "Not Covered",
       here: (names: string) => `Relays here: ${names}`,
       noneHere: "No relays here yet.",
     },
     dns: {
-      title: "DNS changes",
+      title: "DNS Changes",
       description:
         "Keep means an old record that must stay until the old server is gone.",
       empty: "Nothing to change.",
@@ -91,18 +91,18 @@ export const preflightMessages = defineMessages({
         keep: "Keep",
       } as Record<string, string>,
       none: "—",
-      copy: "Copy the wanted value",
+      copy: "Copy the Wanted Value",
       copied: "Copied",
     },
     sync: {
-      title: "Dry run of the copy",
+      title: "Dry Run of the Copy",
       description: "Per mailbox; click one for its folders.",
       empty:
         "No dry run: it needs the IMAP copy method with a master user and mailboxes here.",
       columns: {
         address: "Mailbox",
-        toCopy: "To copy",
-        uidvalidity: "UIDVALIDITY changes",
+        toCopy: "To Copy",
+        uidvalidity: "UIDVALIDITY Changes",
         status: "Status",
       },
       ok: "OK",
@@ -110,46 +110,46 @@ export const preflightMessages = defineMessages({
       folders: (address: string) => `Folders of ${address}`,
       folderColumns: {
         name: "Folder",
-        source: "Old server",
+        source: "Old Server",
         here: "Here",
         uidvalidity: "UIDVALIDITY",
       },
       missing: "missing",
       noFolders: "No folders.",
       messages: (n: number) => `${n} messages`,
-      same: "same",
-      differs: "differs",
+      same: "Same",
+      differs: "Differs",
     },
   },
   tr: {
-    action: "Ön kontrol",
+    action: "Ön Kontrol",
     title: (domain: string) => `Ön kontrol: ${domain}`,
     description: "Bu alan adının postasını buraya taşırken karşılaşılacaklar.",
-    refresh: "Yeniden kontrol et",
+    refresh: "Yeniden Kontrol Et",
     loading:
       "Eski sunucu SSH ve IMAP ile kontrol ediliyor. Bu birkaç saniye sürebilir.",
     warningsLead: (n: number) => `${n} uyarı`,
     noWarnings: "Uyarı yok.",
     mailboxes: {
-      title: "Posta kutuları",
+      title: "Posta Kutuları",
       here: "Burada",
-      plesk: "Plesk düzeninde",
-      legacy: "CRAM-MD5/DIGEST-MD5 için hazır",
-      source: "Eski sunucuda",
+      plesk: "Plesk Düzeninde",
+      legacy: "CRAM-MD5/DIGEST-MD5 İçin Hazır",
+      source: "Eski Sunucuda",
       unknown: "Bilinmiyor",
       sourceValue: (count: number, size: string) => `${count} · ${size}`,
-      method: "Kopyalama yöntemi",
+      method: "Kopyalama Yöntemi",
       methods: {
-        imap: "IMAP (ana kullanıcı)",
-        import: "İçe aktarma (SSH)",
-        staged: "Önceden kopyalanmış maildir'ler",
+        imap: "IMAP (Ana Kullanıcı)",
+        import: "İçe Aktarma (SSH)",
+        staged: "Önceden Kopyalanmış Maildir'ler",
       } as Record<string, string>,
-      legacyOffered: "CRAM-MD5/DIGEST-MD5 sunuluyor",
+      legacyOffered: "CRAM-MD5/DIGEST-MD5 Sunuluyor",
       yes: "Evet",
       no: "Hayır",
     },
     protocols: {
-      title: "Eski sunucudaki girişler",
+      title: "Eski Sunucudaki Girişler",
       description: "Bu alan adı için posta günlüğünün son 14 günü.",
       unknown:
         "İstemcilerin nasıl giriş yaptığını görmek için posta kaynağına bir içe aktarma kaynağı bağlayın.",
@@ -164,10 +164,10 @@ export const preflightMessages = defineMessages({
       },
       transports: {
         tls: "TLS",
-        plaintext: "Düz metin",
+        plaintext: "Düz Metin",
         unknown: "Bilinmiyor",
       } as Record<string, string>,
-      origins: { client: "İstemci", local: "Web posta (yerel)" } as Record<
+      origins: { client: "İstemci", local: "Web Posta (Yerel)" } as Record<
         string,
         string
       >,
@@ -179,29 +179,29 @@ export const preflightMessages = defineMessages({
       empty: "Eski sunucu her şeyi doğrudan gönderiyor.",
       columns: {
         rule: "Kural",
-        relay: "Oradaki röle",
+        relay: "Oradaki Röle",
         status: "Burada",
       },
       kinds: { recipient: "Alıcı", default: "Diğer her şey" } as Record<
         string,
         string
       >,
-      login: "girişli",
+      login: "Girişli",
       covered: "Karşılanıyor",
       missing: "Karşılanmıyor",
       here: (names: string) => `Buradaki röleler: ${names}`,
       noneHere: "Burada henüz röle yok.",
     },
     dns: {
-      title: "DNS değişiklikleri",
+      title: "DNS Değişiklikleri",
       description:
         "Koru, eski sunucu kapanana kadar kalması gereken eski bir kayıt demektir.",
       empty: "Değiştirilecek bir şey yok.",
       columns: {
         type: "Tür",
         name: "Ad",
-        current: "Şu an",
-        wanted: "Olması gereken",
+        current: "Şu An",
+        wanted: "Olması Gereken",
         action: "İşlem",
       },
       actions: {
@@ -211,18 +211,18 @@ export const preflightMessages = defineMessages({
         keep: "Koru",
       } as Record<string, string>,
       none: "—",
-      copy: "Olması gereken değeri kopyala",
+      copy: "Olması Gereken Değeri Kopyala",
       copied: "Kopyalandı",
     },
     sync: {
-      title: "Kopyalamanın deneme çalışması",
+      title: "Kopyalamanın Deneme Çalışması",
       description: "Posta kutusu başına; klasörleri için birine tıklayın.",
       empty:
         "Deneme çalışması yok: ana kullanıcılı IMAP kopyalama yöntemi ve burada posta kutuları gerekir.",
       columns: {
-        address: "Posta kutusu",
+        address: "Posta Kutusu",
         toCopy: "Kopyalanacak",
-        uidvalidity: "UIDVALIDITY değişimi",
+        uidvalidity: "UIDVALIDITY Değişimi",
         status: "Durum",
       },
       ok: "Tamam",
@@ -230,15 +230,15 @@ export const preflightMessages = defineMessages({
       folders: (address: string) => `${address} klasörleri`,
       folderColumns: {
         name: "Klasör",
-        source: "Eski sunucu",
+        source: "Eski Sunucu",
         here: "Burada",
         uidvalidity: "UIDVALIDITY",
       },
       missing: "yok",
       noFolders: "Klasör yok.",
       messages: (n: number) => `${n} ileti`,
-      same: "aynı",
-      differs: "farklı",
+      same: "Aynı",
+      differs: "Farklı",
     },
   },
 })

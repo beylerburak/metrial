@@ -9,6 +9,7 @@ use super::{
     conceal,
     databases::{self, Database},
     domains::{self, CertificateOverview},
+    git::{self, Deployment},
     mail::{self, Mailbox},
     projects::{self, ProjectRow},
     server::{self, SearchHit, SearchQuery, attention},
@@ -75,6 +76,17 @@ pub async fn mailboxes(core: &Core, actor: &Actor, sub: Option<i64>) -> CoreResu
     }
     let all = mail::list_mailboxes(core, sub).await?;
     access::retain(core, actor, all, |m| Some(m.subscription_id)).await
+}
+
+/// The latest deployments across every project `actor` sees; `own_only` leaves out projects
+/// that belong to a customer.
+pub async fn deployments(
+    core: &Core,
+    actor: &Actor,
+    own_only: bool,
+) -> CoreResult<Vec<Deployment>> {
+    let visible = access::visible_subscriptions(core, actor).await?;
+    git::list_recent(core, visible.as_deref(), own_only).await
 }
 
 pub async fn certificates(core: &Core, actor: &Actor) -> CoreResult<Vec<CertificateOverview>> {
@@ -145,5 +157,41 @@ mod tests {
         };
         let err = actions(&lazy_core(), &actor, &filter).await.unwrap_err();
         assert!(matches!(err, CoreError::NotFound(_)));
+    }
+
+    #[tokio::test]
+    async fn deployments_across_projects_against_a_database() {
+        let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
+            return;
+        };
+        let f = crate::auth::matrix_tests::fixture(&url).await;
+        let customer_of = async |project: i64| -> Option<i64> {
+            sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+                .bind(project)
+                .fetch_one(&f.core.db)
+                .await
+                .unwrap()
+        };
+        let customer = Actor::Customer {
+            id: 5,
+            email: "c@x.test".into(),
+            customer_id: customer_of(f.own.subscription).await.unwrap(),
+            impersonator: None,
+        };
+        let ids = |list: Vec<Deployment>| list.iter().map(|d| d.id).collect::<Vec<_>>();
+        let seen = deployments(&f.core, &customer, false).await.unwrap();
+        assert_eq!(ids(seen), [f.own.deployment]);
+        // A customer has no projects without a customer.
+        assert!(
+            deployments(&f.core, &customer, true)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let own = deployments(&f.core, &Actor::Cli, true).await.unwrap();
+        assert!(!own.is_empty() && own.len() <= 30);
+        for d in own {
+            assert_eq!(customer_of(d.subscription_id).await, None);
+        }
     }
 }

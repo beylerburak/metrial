@@ -52,6 +52,7 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("GET", "/database-engines", Own),
     ("GET", "/adminer", Own),
     ("GET", "/certificates", Own),
+    ("GET", "/deployments", Own),
     ("GET", "/actions", Own),
     ("GET", "/search", Own),
     ("GET", "/cron/preview", Own),

@@ -1,4 +1,5 @@
-export type SettingGroup = "general" | "acme" | "smtp" | "mail" | "backups" | "builds"
+export type SettingGroup =
+  "general" | "acme" | "smtp" | "mail" | "backups" | "builds"
 
 export type SettingKind =
   "text" | "url" | "email" | "number" | "select" | "secret"

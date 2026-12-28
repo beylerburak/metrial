@@ -45,7 +45,7 @@ export const appsMessages = defineMessages({
       failed: "Failed",
       reloading: "Reloading",
       installed: "Configured",
-      notInstalled: "Not installed",
+      notInstalled: "Not Installed",
     } as Record<string, string>,
     devHint: "No systemd here (dev mode): live state is unavailable.",
     uptime: (text: string) => `up ${text}`,
@@ -76,25 +76,25 @@ export const appsMessages = defineMessages({
         description:
           "Runs as the project's user, inside the plan's CPU and memory limits. Listen on $PORT (HOST is 127.0.0.1).",
       },
-      command: "Start command",
+      command: "Start Command",
       commandHint: "Shell command, e.g. npm start or node server.js.",
-      workdir: "Working directory",
+      workdir: "Working Directory",
       workdirHint: (home: string) =>
         `Relative to ${home}. "." is the project home.`,
       port: "Port",
       portAssigned: "Assigned when saved.",
-      staticFallback: "Serve static files first",
+      staticFallback: "Serve Static Files First",
       staticFallbackHint:
         "Existing files in the document root are served by nginx; everything else goes to the app.",
-      nodeMemoryLimit: "Memory limit (MiB)",
+      nodeMemoryLimit: "Memory Limit (MiB)",
       nodeMemoryLimitHint:
         "Optional, 16 or more. Applies to the app and to each extra process on top of the project's limit. Empty means only the project's limit applies.",
       nodeMemoryPlaceholder: "No extra limit",
-      restartOnDeploy: "Restart after git deploy",
+      restartOnDeploy: "Restart After Git Deploy",
       restartOnDeployHint:
         "Restarts the app when a deployment of this project succeeds.",
       envSection: {
-        title: "Environment variables",
+        title: "Environment Variables",
         description:
           "Stored for the app only, never in the action log. Secret values cannot be read back.",
       },
@@ -103,16 +103,16 @@ export const appsMessages = defineMessages({
       secret: "Secret",
       secretKept: "Saved · leave empty to keep",
       addVar: "Add",
-      revealValue: "Show value",
-      hideValue: "Hide value",
-      copyValue: "Copy value",
+      revealValue: "Show Value",
+      hideValue: "Hide Value",
+      copyValue: "Copy Value",
       copiedValue: "Copied",
       noVars: "No variables yet.",
       removeVar: (key: string) => `Remove ${key || "variable"}`,
       statusSection: "Status",
       source: "Source",
       sourceBuild: "Build from Dockerfile",
-      sourceImage: "Registry image",
+      sourceImage: "Registry Image",
       sourceSummaryBuild: (context: string, dockerfile: string) =>
         `Dockerfile ${dockerfile} in ${context}`,
       containerSection: {
@@ -120,29 +120,29 @@ export const appsMessages = defineMessages({
         description:
           "Saving builds the image (or pulls it) and restarts the container; this can take a while. The app must listen on $PORT.",
       },
-      sourceLabel: "Image source",
-      context: "Build context",
+      sourceLabel: "Image Source",
+      context: "Build Context",
       contextHint: (home: string) =>
         `Empty: the site's document root, where its git deploy puts the live release (a deploy or rollback rebuilds the image). Otherwise a folder relative to ${home}.`,
       dockerfile: "Dockerfile",
       dockerfileHint: "Path relative to the build context.",
       image: "Image",
       imageHint: "Registry references only (no local paths or tarballs).",
-      containerPort: "Container port",
+      containerPort: "Container Port",
       containerPortHint:
         "The port the app listens on inside the container; it is passed as $PORT.",
-      memoryLimit: "Memory limit (MiB)",
+      memoryLimit: "Memory Limit (MiB)",
       memoryLimitHint:
         "Optional. Empty means only the project's limit applies.",
       memoryPlaceholder: "No extra limit",
       securitySection: {
-        title: "Capabilities and devices",
+        title: "Capabilities and Devices",
         description:
           "Extra privileges inside the container. What you add decides the container tier it needs.",
       },
-      tierNeeded: "Needed tier",
-      tierCeiling: "Project tier",
-      capAdd: "Added capabilities",
+      tierNeeded: "Needed Tier",
+      tierCeiling: "Project Tier",
+      capAdd: "Added Capabilities",
       capAddHint: (standard: string, extended: string) =>
         `Comma-separated. Standard: ${standard}. Extended adds ${extended}. Anything else needs Trusted.`,
       devices: "Devices",
@@ -152,13 +152,13 @@ export const appsMessages = defineMessages({
       unmaskHint:
         "For nested Podman and sandboxes that mount a fresh /proc. Needs Extended.",
       volumesSection: {
-        title: "Persistent folders",
+        title: "Persistent Folders",
         description:
           "Folders in the project home mounted into the container, so data survives rebuilds.",
       },
       volumeName: "Name",
-      volumePath: "Folder under home",
-      volumeTarget: "Path in container",
+      volumePath: "Folder Under Home",
+      volumeTarget: "Path in Container",
       noVolumes: "No persistent folders yet.",
       addVolume: "Add",
       removeVolume: (name: string) => `Remove ${name || "folder"}`,
@@ -175,7 +175,7 @@ export const appsMessages = defineMessages({
         description:
           "How nginx maps paths to files, extra response headers and browser caching.",
       },
-      urlMode: "URL mode",
+      urlMode: "URL Mode",
       urlModes: { files: "Files", clean_urls: "Clean URLs", spa: "SPA" },
       urlModeHints: {
         files: "Paths map to files and folders; anything else is a 404.",
@@ -183,18 +183,18 @@ export const appsMessages = defineMessages({
         spa: "Unknown paths serve /index.html, for single-page apps.",
       },
       spaStaticOnly: "SPA fallback needs the Static runtime.",
-      assetCache: "Cache assets in browsers",
+      assetCache: "Cache Assets in Browsers",
       assetCacheHint:
         "Images and fonts for 1 year, CSS and JavaScript for 7 days. Use file names that change with each build.",
       headersSection: {
-        title: "Response headers",
+        title: "Response Headers",
         description:
           "Added to every response, errors and assets included. Replaces the same header from HSTS or Security.",
       },
       headerName: "Header",
       headerValue: "Value",
-      headerPick: "Choose a header",
-      addHeader: "Add header",
+      headerPick: "Choose a Header",
+      addHeader: "Add Header",
       noHeaders: "No extra headers.",
       removeHeader: (name: string) => `Remove ${name || "header"}`,
     },
@@ -202,23 +202,23 @@ export const appsMessages = defineMessages({
       title: "Processes",
       description:
         "Extra processes next to the app: they share its variables, run as the same user, and run only while the app runs.",
-      add: "Add process",
+      add: "Add Process",
       count: (n: number) => (n === 1 ? "+1 process" : `+${n} processes`),
       empty: "No extra processes",
       emptyHint:
         "Add a worker that runs next to the web app, or a second server (e.g. an API) reached through a path such as /api/.",
       columns: {
         process: "Process",
-        routes: "Port & routes",
+        routes: "Port & Routes",
         state: "State",
       },
-      noPort: "No port",
-      strip: "strip",
+      noPort: "No Port",
+      strip: "Strip",
       stripTitle:
         "The prefix is removed before the request reaches the process.",
       exactTitle: "Exact path: only this path, not the ones under it.",
-      wanted: { running: "Should run", stopped: "Stopped manually" },
-      appStopped: "Starts with the app",
+      wanted: { running: "Should Run", stopped: "Stopped Manually" },
+      appStopped: "Starts with the App",
       menu: (name: string) => `Actions for ${name}`,
       edit: "Edit",
       remove: "Remove",
@@ -230,7 +230,7 @@ export const appsMessages = defineMessages({
         restart: (name: string) => `Process ${name} restarted`,
       },
       dialog: {
-        addTitle: "Add process",
+        addTitle: "Add Process",
         editTitle: (name: string) => `Edit process ${name}`,
         description:
           "Runs as the project's user with the app's variables, and starts and stops with the app.",
@@ -239,10 +239,10 @@ export const appsMessages = defineMessages({
           "Lowercase letters, digits and dashes, starting with a letter. Cannot be changed later.",
         command: "Command",
         commandHint: "Shell command, e.g. node worker.js or npm run api.",
-        workdir: "Working directory",
+        workdir: "Working Directory",
         workdirHint: (dir: string) =>
           `Empty uses the app's directory (${dir}).`,
-        ownPort: "Own port",
+        ownPort: "Own Port",
         ownPortHint:
           "The panel assigns a port and sets $PORT. Needed for routes.",
         routes: "Routes",
@@ -250,16 +250,16 @@ export const appsMessages = defineMessages({
           "Requests under these paths go to this process instead of the app: /api/ or /api (also /api/..., not /apiary). Exact matches only that path, e.g. /health.",
         routesNeedPort: "Turn on Own port to route paths to this process.",
         routePath: "Path",
-        stripPrefix: "Strip prefix",
+        stripPrefix: "Strip Prefix",
         exact: "Exact",
         exactHint: "Exact path only; no strip prefix.",
-        addRoute: "Add route",
+        addRoute: "Add Route",
         removeRoute: (path: string) => `Remove route ${path}`,
-        env: "Environment variables",
+        env: "Environment Variables",
         envHint:
           "Added to the app's variables; the same name overrides the app's value.",
         save: "Save",
-        create: "Add process",
+        create: "Add Process",
       },
       removeDialog: {
         title: (name: string) => `Remove process ${name}?`,
@@ -270,7 +270,7 @@ export const appsMessages = defineMessages({
           "Its own variables and routes are deleted.",
         ],
         confirm: (name: string) => `Type ${name} to confirm`,
-        submit: "Remove process",
+        submit: "Remove Process",
       },
     },
     logs: {
@@ -286,12 +286,12 @@ export const appsMessages = defineMessages({
     },
   },
   tr: {
-    title: "Çalışma ortamı",
+    title: "Çalışma Ortamı",
     empty: "Henüz domain yok.",
     description:
       "Her alan adının ne çalıştırdığı: statik dosyalar, PHP ya da nginx arkasında bir Node.js uygulaması.",
     columns: {
-      domain: "Alan adı",
+      domain: "Alan Adı",
       runtime: "Ortam",
       state: "Durum",
       port: "Port",
@@ -329,7 +329,7 @@ export const appsMessages = defineMessages({
       failed: "Hata",
       reloading: "Yenileniyor",
       installed: "Yapılandırıldı",
-      notInstalled: "Kurulu değil",
+      notInstalled: "Kurulu Değil",
     } as Record<string, string>,
     devHint: "Burada systemd yok (geliştirme modu): canlı durum okunamıyor.",
     uptime: (text: string) => `${text} süredir açık`,
@@ -349,7 +349,7 @@ export const appsMessages = defineMessages({
       restart: "Uygulama yeniden başlatıldı",
     },
     peek: {
-      title: (domain: string) => `Çalışma ortamı · ${domain}`,
+      title: (domain: string) => `Çalışma Ortamı · ${domain}`,
       runtimeSection: {
         title: "Ortam",
         description: "Değiştirmek domainin web sunucusu ayarını yeniden yazar.",
@@ -360,25 +360,25 @@ export const appsMessages = defineMessages({
         description:
           "Proje kullanıcısıyla, paketin CPU ve bellek sınırları içinde çalışır. $PORT üzerinde dinlemeli (HOST 127.0.0.1).",
       },
-      command: "Başlatma komutu",
+      command: "Başlatma Komutu",
       commandHint: "Kabuk komutu, örneğin npm start ya da node server.js.",
-      workdir: "Çalışma dizini",
+      workdir: "Çalışma Dizini",
       workdirHint: (home: string) =>
         `${home} içinde göreli yol. "." proje dizinidir.`,
       port: "Port",
       portAssigned: "Kaydedince atanır.",
-      staticFallback: "Önce statik dosyaları sun",
+      staticFallback: "Önce Statik Dosyaları Sun",
       staticFallbackHint:
         "Doküman kökündeki mevcut dosyaları nginx sunar; gerisi uygulamaya gider.",
-      nodeMemoryLimit: "Bellek sınırı (MiB)",
+      nodeMemoryLimit: "Bellek Sınırı (MiB)",
       nodeMemoryLimitHint:
         "İsteğe bağlı, en az 16. Uygulamaya ve her ek sürece, projenin sınırına ek olarak uygulanır. Boşsa yalnızca projenin sınırı geçerli olur.",
       nodeMemoryPlaceholder: "Ek sınır yok",
-      restartOnDeploy: "Git dağıtımından sonra yeniden başlat",
+      restartOnDeploy: "Git Dağıtımından Sonra Yeniden Başlat",
       restartOnDeployHint:
         "Bu projenin bir dağıtımı başarılı olunca uygulamayı yeniden başlatır.",
       envSection: {
-        title: "Ortam değişkenleri",
+        title: "Ortam Değişkenleri",
         description:
           "Sadece uygulama için saklanır, işlem günlüğüne yazılmaz. Gizli değerler geri okunamaz.",
       },
@@ -387,16 +387,16 @@ export const appsMessages = defineMessages({
       secret: "Gizli",
       secretKept: "Kayıtlı · korumak için boş bırak",
       addVar: "Ekle",
-      revealValue: "Değeri göster",
-      hideValue: "Değeri gizle",
-      copyValue: "Değeri kopyala",
+      revealValue: "Değeri Göster",
+      hideValue: "Değeri Gizle",
+      copyValue: "Değeri Kopyala",
       copiedValue: "Kopyalandı",
       noVars: "Henüz değişken yok.",
       removeVar: (key: string) => `${key || "Değişkeni"} kaldır`,
       statusSection: "Durum",
       source: "Kaynak",
-      sourceBuild: "Dockerfile'dan derle",
-      sourceImage: "Kayıt defterinden imaj",
+      sourceBuild: "Dockerfile'dan Derle",
+      sourceImage: "Kayıt Defterinden İmaj",
       sourceSummaryBuild: (context: string, dockerfile: string) =>
         `${context} içinde ${dockerfile}`,
       containerSection: {
@@ -404,45 +404,45 @@ export const appsMessages = defineMessages({
         description:
           "Kaydetmek imajı derler (ya da çeker) ve konteyneri yeniden başlatır; biraz sürebilir. Uygulama $PORT üzerinde dinlemeli.",
       },
-      sourceLabel: "İmaj kaynağı",
-      context: "Derleme bağlamı",
+      sourceLabel: "İmaj Kaynağı",
+      context: "Derleme Bağlamı",
       contextHint: (home: string) =>
         `Boş: sitenin belge kökü; git deploy canlı sürümü buraya koyar (deploy ya da geri alma imajı yeniden derler). Aksi halde ${home} içinde göreli bir klasör.`,
       dockerfile: "Dockerfile",
       dockerfileHint: "Derleme bağlamına göre yol.",
       image: "İmaj",
       imageHint: "Yalnızca kayıt defteri adresleri (yerel yol ya da tar yok).",
-      containerPort: "Konteyner portu",
+      containerPort: "Konteyner Portu",
       containerPortHint:
         "Uygulamanın konteyner içinde dinlediği port; $PORT olarak verilir.",
-      memoryLimit: "Bellek sınırı (MiB)",
+      memoryLimit: "Bellek Sınırı (MiB)",
       memoryLimitHint:
         "İsteğe bağlı. Boşsa yalnızca projenin sınırı geçerli olur.",
       memoryPlaceholder: "Ek sınır yok",
       securitySection: {
-        title: "Yetkiler ve cihazlar",
+        title: "Yetkiler ve Cihazlar",
         description:
           "Konteyner içindeki ek ayrıcalıklar. Eklediklerin konteynerin gerektirdiği seviyeyi belirler.",
       },
-      tierNeeded: "Gereken seviye",
-      tierCeiling: "Proje seviyesi",
-      capAdd: "Eklenen yetkiler",
+      tierNeeded: "Gereken Seviye",
+      tierCeiling: "Proje Seviyesi",
+      capAdd: "Eklenen Yetkiler",
       capAddHint: (standard: string, extended: string) =>
         `Virgülle ayır. Standart: ${standard}. Genişletilmiş şunları ekler: ${extended}. Diğer her şey Güvenilir gerektirir.`,
       devices: "Cihazlar",
       devicesHint:
         "Virgülle ayrılmış HOST[:CONTAINER[:PERMS]]. Genişletilmiş seviye /dev/net/tun ve /dev/fuse cihazlarına kendi yollarında izin verir; diğer cihazlar Güvenilir gerektirir.",
-      unmask: "/proc ve /sys maskesini kaldır",
+      unmask: "/proc ve /sys Maskesini Kaldır",
       unmaskHint:
         "İç içe Podman ve yeni bir /proc bağlayan sandbox'lar için. Genişletilmiş gerektirir.",
       volumesSection: {
-        title: "Kalıcı klasörler",
+        title: "Kalıcı Klasörler",
         description:
           "Proje dizinindeki klasörler konteynere bağlanır; veri yeniden derlemelerde korunur.",
       },
       volumeName: "Ad",
-      volumePath: "Dizin altındaki klasör",
-      volumeTarget: "Konteynerdeki yol",
+      volumePath: "Dizin Altındaki Klasör",
+      volumeTarget: "Konteynerdeki Yol",
       noVolumes: "Henüz kalıcı klasör yok.",
       addVolume: "Ekle",
       removeVolume: (name: string) => `${name || "Klasörü"} kaldır`,
@@ -451,15 +451,15 @@ export const appsMessages = defineMessages({
       state: "Durum",
       pid: "PID",
       memory: "Bellek",
-      uptime: "Çalışma süresi",
-      restartsLabel: "Yeniden başlatma",
+      uptime: "Çalışma Süresi",
+      restartsLabel: "Yeniden Başlatma",
       upstream: "Hedef",
       servingSection: {
         title: "Sunum",
         description:
           "nginx'in yolları dosyalara nasıl eşlediği, ek yanıt başlıkları ve tarayıcı önbelleği.",
       },
-      urlMode: "URL modu",
+      urlMode: "URL Modu",
       urlModes: { files: "Dosyalar", clean_urls: "Temiz URL", spa: "SPA" },
       urlModeHints: {
         files: "Yollar dosya ve klasörlere eşlenir; gerisi 404 olur.",
@@ -467,18 +467,18 @@ export const appsMessages = defineMessages({
         spa: "Bilinmeyen yollar /index.html sunar; tek sayfalık uygulamalar için.",
       },
       spaStaticOnly: "SPA yönlendirmesi için ortam Statik olmalı.",
-      assetCache: "Dosyaları tarayıcıda önbelleğe al",
+      assetCache: "Dosyaları Tarayıcıda Önbelleğe Al",
       assetCacheHint:
         "Görseller ve fontlar 1 yıl, CSS ve JavaScript 7 gün. Her derlemede değişen dosya adları kullanın.",
       headersSection: {
-        title: "Yanıt başlıkları",
+        title: "Yanıt Başlıkları",
         description:
           "Hatalar ve dosyalar dahil her yanıta eklenir. HSTS ya da Güvenlik ayarındaki aynı başlığın yerine geçer.",
       },
       headerName: "Başlık",
       headerValue: "Değer",
-      headerPick: "Başlık seçin",
-      addHeader: "Başlık ekle",
+      headerPick: "Başlık Seçin",
+      addHeader: "Başlık Ekle",
       noHeaders: "Ek başlık yok.",
       removeHeader: (name: string) => `${name || "Başlığı"} kaldır`,
     },
@@ -486,22 +486,22 @@ export const appsMessages = defineMessages({
       title: "Süreçler",
       description:
         "Uygulamanın yanında çalışan ek süreçler: onun değişkenlerini paylaşır, aynı kullanıcıyla ve sadece uygulama çalışırken çalışırlar.",
-      add: "Süreç ekle",
+      add: "Süreç Ekle",
       count: (n: number) => `+${n} süreç`,
       empty: "Ek süreç yok",
       emptyHint:
         "Web uygulamasının yanında çalışan bir worker ya da /api/ gibi bir yoldan erişilen ikinci bir sunucu (örneğin bir API) ekle.",
       columns: {
         process: "Süreç",
-        routes: "Port ve yollar",
+        routes: "Port ve Yollar",
         state: "Durum",
       },
-      noPort: "Port yok",
-      strip: "önek atılır",
+      noPort: "Port Yok",
+      strip: "Önek Atılır",
       stripTitle: "İstek sürece ulaşmadan önce önek kaldırılır.",
       exactTitle: "Tam yol: yalnızca bu yol, altındakiler değil.",
-      wanted: { running: "Çalışmalı", stopped: "Elle durduruldu" },
-      appStopped: "Uygulamayla başlar",
+      wanted: { running: "Çalışmalı", stopped: "Elle Durduruldu" },
+      appStopped: "Uygulamayla Başlar",
       menu: (name: string) => `${name} işlemleri`,
       edit: "Düzenle",
       remove: "Kaldır",
@@ -513,7 +513,7 @@ export const appsMessages = defineMessages({
         restart: (name: string) => `${name} süreci yeniden başlatıldı`,
       },
       dialog: {
-        addTitle: "Süreç ekle",
+        addTitle: "Süreç Ekle",
         editTitle: (name: string) => `${name} sürecini düzenle`,
         description:
           "Proje kullanıcısıyla, uygulamanın değişkenleriyle çalışır; uygulamayla birlikte başlar ve durur.",
@@ -522,10 +522,10 @@ export const appsMessages = defineMessages({
           "Küçük harf, rakam ve tire; harfle başlamalı. Sonradan değiştirilemez.",
         command: "Komut",
         commandHint: "Kabuk komutu, örneğin node worker.js ya da npm run api.",
-        workdir: "Çalışma dizini",
+        workdir: "Çalışma Dizini",
         workdirHint: (dir: string) =>
           `Boş bırakılırsa uygulamanın dizini (${dir}) kullanılır.`,
-        ownPort: "Kendi portu",
+        ownPort: "Kendi Portu",
         ownPortHint:
           "Panel bir port atar ve $PORT'u ayarlar. Yollar için gerekli.",
         routes: "Yollar",
@@ -533,16 +533,16 @@ export const appsMessages = defineMessages({
           "Bu yolların altındaki istekler uygulama yerine bu sürece gider: /api/ veya /api (/api/... da, /apiary değil). Tam, yalnızca o yolu eşler, ör. /health.",
         routesNeedPort: "Bu sürece yol yönlendirmek için Kendi portu'nu aç.",
         routePath: "Yol",
-        stripPrefix: "Öneki at",
+        stripPrefix: "Öneki At",
         exact: "Tam",
         exactHint: "Yalnızca bu yol; önek atılamaz.",
-        addRoute: "Yol ekle",
+        addRoute: "Yol Ekle",
         removeRoute: (path: string) => `${path || "Yolu"} kaldır`,
-        env: "Ortam değişkenleri",
+        env: "Ortam Değişkenleri",
         envHint:
           "Uygulamanın değişkenlerine eklenir; aynı ad uygulamadaki değeri ezer.",
         save: "Kaydet",
-        create: "Süreç ekle",
+        create: "Süreç Ekle",
       },
       removeDialog: {
         title: (name: string) => `${name} süreci kaldırılsın mı?`,
@@ -553,7 +553,7 @@ export const appsMessages = defineMessages({
           "Sürecin kendi değişkenleri ve yolları silinir.",
         ],
         confirm: (name: string) => `Onaylamak için ${name} yaz`,
-        submit: "Süreci kaldır",
+        submit: "Süreci Kaldır",
       },
     },
     logs: {

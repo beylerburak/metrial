@@ -2,17 +2,17 @@ import { defineMessages } from "@/i18n"
 
 export const flowMapMessages = defineMessages({
   en: {
-    zoomIn: "Zoom in",
-    zoomOut: "Zoom out",
-    fit: "Fit to view",
-    exitFullscreen: "Exit full screen",
+    zoomIn: "Zoom In",
+    zoomOut: "Zoom Out",
+    fit: "Fit to View",
+    exitFullscreen: "Exit Full Screen",
     closeFullscreen: "Close (Esc)",
   },
   tr: {
     zoomIn: "Yakınlaştır",
     zoomOut: "Uzaklaştır",
-    fit: "Görünüme sığdır",
-    exitFullscreen: "Tam ekrandan çık",
+    fit: "Görünüme Sığdır",
+    exitFullscreen: "Tam Ekrandan Çık",
     closeFullscreen: "Kapat (Esc)",
   },
 })
