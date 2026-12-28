@@ -1,5 +1,6 @@
 //! The search box: free text plus `site:`, `status:`, `kind:`, `method:` and `path:` tokens.
 use super::line::{Kind, Parsed};
+use crate::core::access::absent::Absent;
 
 /// Longest query text accepted.
 const MAX_QUERY: usize = 512;
@@ -44,6 +45,8 @@ pub struct Filter {
     pub kind: Option<Kind>,
     pub method: Option<String>,
     pub path: Option<String>,
+    /// Not from the query: lines naming a project that does not exist for the searcher.
+    pub absent: Absent,
 }
 
 /// Splits on whitespace; double quotes group words (`"two words"`, `path:"/a b"`).
@@ -135,6 +138,9 @@ impl Filter {
 
     /// The cheap test on the raw line, before it is parsed.
     pub fn text_matches(&self, raw: &str) -> bool {
+        if self.absent.mentions(raw) {
+            return false;
+        }
         if self.terms.is_empty() {
             return true;
         }

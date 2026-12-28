@@ -37,6 +37,8 @@ export type Subscription = {
   container_tier: string | null
   /** The tier that applies: the subscription's, else the plan's. */
   container_tier_effective: string
+  /** The project does not exist for staff. */
+  admin_only: boolean
   /** Open attention items by worst severity; only on the subscriptions list. */
   attention?: AttentionCounts
 }
@@ -165,7 +167,7 @@ export type SubscriptionHealth = {
   attention: Attention[]
 }
 
-/** What stays in place when a subscription becomes `trusted`. */
+/** What stays in place when a subscription becomes `trusted` or admin only. */
 export type TrustedLeftover = {
   kind:
     | "ssh_keys"

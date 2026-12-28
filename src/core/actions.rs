@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{Postgres, QueryBuilder};
 
-use super::{Actor, Core, CoreResult};
+use super::{Actor, Core, CoreResult, access::absent::Absent};
 
 tokio::task_local! {
     /// The client address of the HTTP request being served (set by the panel's middleware).
@@ -174,20 +174,24 @@ pub async fn list_in(
     filter: &ActionFilter,
     only: Option<&[i64]>,
 ) -> CoreResult<ActionPage> {
-    query(core, filter, only, false).await
+    query(core, filter, only, None).await
 }
 
 /// Like [`list`], without the entries about the panel's own backups (staff: see
-/// [`super::access::panel_data`]).
-pub async fn list_without_panel(core: &Core, filter: &ActionFilter) -> CoreResult<ActionPage> {
-    query(core, filter, None, true).await
+/// [`super::access::panel_data`]) and without those about, or naming, what is `absent` for them.
+pub async fn list_for_staff(
+    core: &Core,
+    filter: &ActionFilter,
+    absent: &Absent,
+) -> CoreResult<ActionPage> {
+    query(core, filter, None, Some(absent)).await
 }
 
 async fn query(
     core: &Core,
     filter: &ActionFilter,
     only: Option<&[i64]>,
-    hide_panel: bool,
+    staff: Option<&Absent>,
 ) -> CoreResult<ActionPage> {
     let limit = filter.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let mut q: QueryBuilder<Postgres> = QueryBuilder::new(
@@ -195,11 +199,34 @@ async fn query(
                 subscription_id, result, error, detail, host(ip) AS ip
          FROM action_log WHERE true",
     );
-    if hide_panel {
+    if let Some(absent) = staff {
         // `backup.panel` (the snapshot itself) carries no subscription.
         q.push(" AND subscription_id IS DISTINCT FROM ")
             .push_bind(super::access::PANEL_SUBSCRIPTION)
             .push(" AND action <> 'backup.panel'");
+        if !absent.projects.is_empty() {
+            q.push(" AND (subscription_id IS NULL OR NOT subscription_id = ANY(")
+                .push_bind(absent.projects.clone())
+                .push("))");
+        }
+        // A success on a record that has no subscription on its entry. A failed attempt on its
+        // id stays: it reads like one on a missing id, which is what its maker was told.
+        if !absent.records.is_empty() {
+            q.push(" AND NOT (result = 'ok' AND COALESCE(target_type || ':' || target_id = ANY(")
+                .push_bind(absent.records.clone())
+                .push("), false))");
+        }
+        // Free text naming it: the label, who did it, the error and every value of the detail.
+        if let Some(pattern) = absent.pattern() {
+            q.push(" AND NOT (concat_ws(' ', target_label, actor_label, error) ~* ")
+                .push_bind(pattern.clone())
+                .push(
+                    " OR EXISTS (SELECT 1 FROM jsonb_path_query(detail, 'strict $.** ? (@.type() == \"string\")') AS v
+                      WHERE v #>> '{}' ~* ",
+                )
+                .push_bind(pattern)
+                .push("))");
+        }
     }
     if let Some(ids) = only {
         q.push(" AND subscription_id = ANY(")

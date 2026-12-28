@@ -195,6 +195,10 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/container-tier",
             get(projects::trusted_leftovers).put(projects::set_container_tier),
         )
+        .route(
+            "/projects/{id}/admin-only",
+            get(projects::admin_only_leftovers).put(projects::set_admin_only),
+        )
         .route("/projects/{id}/git", get(git::list_sites))
         .route("/projects/{id}/deployments", get(git::list_deployments))
         .route(

@@ -39,7 +39,11 @@ pub fn parse_search(term: String, a: &mut Args) -> Result<ServerOp, String> {
 pub async fn run(core: &Core, op: ServerOp, as_json: bool) -> CoreResult<()> {
     match op {
         ServerOp::Status => show(as_json, &server::status(core).await?, status_text),
-        ServerOp::Overview => show(as_json, &server::overview(core).await?, overview_text),
+        ServerOp::Overview => show(
+            as_json,
+            &server::overview(core, &crate::core::Actor::Cli).await?,
+            overview_text,
+        ),
         ServerOp::Attention => {
             let items = server::attention::for_actor(core, &crate::core::Actor::Cli, None).await?;
             show(as_json, &AttentionList::new(items), |l| {

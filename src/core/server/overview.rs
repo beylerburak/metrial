@@ -3,8 +3,8 @@
 use chrono::Duration;
 use serde::Serialize;
 
-use super::attention::{self, Attention, CertificateCounts, Scope};
-use crate::core::{Core, CoreResult, projects::term::EXPIRY_WARNING_DAYS, today};
+use super::attention::{self, Attention, CertificateCounts};
+use crate::core::{Actor, Core, CoreResult, projects::term::EXPIRY_WARNING_DAYS, today};
 
 #[derive(Debug, Serialize)]
 pub struct Overview {
@@ -38,7 +38,11 @@ struct Counts {
     databases: i64,
 }
 
-pub async fn overview(core: &Core) -> CoreResult<Overview> {
+/// Counted without what does not exist for `actor` (staff: admin only projects).
+pub async fn overview(core: &Core, actor: &Actor) -> CoreResult<Overview> {
+    // For admins and staff this is the whole server.
+    let scope = attention::scope_for(core, actor, None).await?;
+    let without = scope.absent_projects();
     let today = today();
     let warn_until = today + Duration::days(EXPIRY_WARNING_DAYS);
     let subscriptions = sqlx::query_as::<_, ProjectCounts>(
@@ -49,22 +53,23 @@ pub async fn overview(core: &Core) -> CoreResult<Overview> {
                 count(*) FILTER (WHERE status = 'suspended' AND suspend_reason = 'expired') AS expired,
                 count(*) FILTER (WHERE status = 'active' AND ends_at IS NOT NULL
                                  AND ends_at <= $1) AS expiring
-         FROM subscriptions",
+         FROM subscriptions WHERE NOT id = ANY($2)",
     )
     .bind(warn_until)
+    .bind(without)
     .fetch_one(&core.db)
     .await?;
     let counts = sqlx::query_as::<_, Counts>(
         "SELECT (SELECT count(*) FROM customers) AS customers,
                 (SELECT count(*) FROM plans) AS plans,
-                (SELECT count(*) FROM domains) AS domains,
-                (SELECT count(*) FROM databases) AS databases",
+                (SELECT count(*) FROM domains WHERE NOT subscription_id = ANY($1)) AS domains,
+                (SELECT count(*) FROM databases WHERE NOT subscription_id = ANY($1)) AS databases",
     )
+    .bind(without)
     .fetch_one(&core.db)
     .await?;
 
-    let (attention, certificates) =
-        attention::collect_with_certificates(core, &Scope::all()).await?;
+    let (attention, certificates) = attention::collect_with_certificates(core, &scope).await?;
 
     Ok(Overview {
         subscriptions,

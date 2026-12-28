@@ -28,6 +28,11 @@ metrial token list                      # names, key hint, scope, created, last 
 metrial token revoke mcp-agent --yes
 ```
 
+An admin only project does not exist for a staff token: the tools answer for it as for one that was
+never there. An admin's token switches it with `project_admin_only` (`project`, `enabled`,
+`confirm` to switch it on); staff and customer tokens do not have the tool. See
+[security.md](security.md#admin-only-projects).
+
 ## Health and attention
 
 `project_health` (`project`; customer tokens on their own projects) returns the

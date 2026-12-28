@@ -253,6 +253,12 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveProject) -> CoreResul
             "a deployment is running; wait for it to finish",
         ));
     }
+    // Its names while its records still exist: they stay hidden after it is gone.
+    let names = if removed.admin_only {
+        Some(crate::core::access::absent::names_of(core, id).await?)
+    } else {
+        None
+    };
     let dropped = databases::drop_all(core, id).await?;
     log.detail("databases", dropped);
     let mail = crate::core::mail::teardown(core, &mut tx, id).await?;
@@ -268,6 +274,13 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveProject) -> CoreResul
         host.site_remove(&target.domain, &target.sys_user)
     })
     .await?;
+    if let Some(names) = names {
+        sqlx::query("INSERT INTO admin_only_removed (subscription_id, names) VALUES ($1, $2)")
+            .bind(id)
+            .bind(names)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("DELETE FROM subscriptions WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)

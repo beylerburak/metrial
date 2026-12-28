@@ -112,11 +112,23 @@ Logins have one of three roles:
 | "Log in as customer" | yes | yes (logged as `<staff email> as <customer>`) | no |
 | Action log, `/server/overview`, `/server/status`, search | all | all | own projects |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Admin only projects (hidden from staff) | switch it on and off, see them | do not exist | none |
 | The panel's own disaster-recovery snapshots (`backup list/download/remove/recovery-key/prune` of project 0) | yes | no | no |
 | Panel team (admin and staff logins), other people's API tokens | yes | no | no |
 | Server and provider configuration: settings, setup, import, services, doctor, firewall and IP bans, database servers, DNS provider and Cloudflare accounts, mail server, relays and migration, notification channels, backup destinations, backup plans, Google OAuth | yes | no | no |
 | Own account (password, 2FA, sessions) | yes | yes | yes |
 | Own API tokens (`/account/tokens`, `metrial token create --user`) | yes | yes | no |
+
+```sh
+metrial project admin-only <id|domain|name> on [--yes]   # hide a project from staff
+metrial project admin-only <id|domain|name> off
+```
+
+Only for a project without a customer, and only by admins. Without `--yes`, `on` is refused with a
+list of what stays in place (SSH keys and passwords, repositories, cron jobs, apps, databases,
+mailboxes). `metrial project show` says whether it is on. API: `GET /api/projects/{id}/admin-only`
+lists what would stay, `PUT` takes `{"enabled": true|false, "confirm": true}`. See
+[security.md](security.md#admin-only-projects).
 
 A customer sees only the projects of their customer, in the same UI with a reduced
 navigation (projects, databases; inside a project files, domains/SSL, PHP, cron, git,

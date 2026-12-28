@@ -156,9 +156,8 @@ pub async fn drills(
     Path(id): Path<i64>,
     Query(q): Query<DrillLimit>,
 ) -> ApiResult<Json<Vec<backups::BackupDrill>>> {
-    crate::core::access::view_subscription(&core, &actor, id).await?;
     Ok(Json(
-        backups::drills(&core, id, q.limit.unwrap_or(backups::DRILL_LIMIT)).await?,
+        backups::drills(&core, &actor, id, q.limit.unwrap_or(backups::DRILL_LIMIT)).await?,
     ))
 }
 

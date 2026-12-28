@@ -18,6 +18,13 @@
 //! operation uses unless it is a status read, which uses [`view`] and strips what is secret
 //! ([`crate::core::conceal`]). Deny by default: a new operation that calls [`check`] is closed.
 //! Automatic work (webhooks, timers) acts as the panel and keeps running.
+//!
+//! The third: an `admin_only` project does not exist for staff ([`absent`]). Every function here
+//! answers for it as for a missing id (`NotFound`, same wording) and leaves it out of every list,
+//! so an operation that uses them is closed without further work. Reads that aggregate over all
+//! projects themselves (counts, searches, the action log) take [`absent`] out on their own.
+
+pub mod absent;
 
 use std::collections::HashSet;
 
@@ -72,6 +79,28 @@ impl Target {
             Target::BackupDestination(_) => "backup destination",
             Target::Monitor(_) => "monitor",
         }
+    }
+
+    /// The `subscription_id` of the record `$1`; `None` for what belongs to no project.
+    fn subscription_sql(self) -> Option<&'static str> {
+        Some(match self {
+            Target::Project(_) => "SELECT id FROM subscriptions WHERE id = $1",
+            Target::Domain(_) => "SELECT subscription_id FROM domains WHERE id = $1",
+            Target::CronJob(_) => "SELECT subscription_id FROM cron_jobs WHERE id = $1",
+            Target::Database(_) => "SELECT subscription_id FROM databases WHERE id = $1",
+            Target::Deployment(_) => "SELECT subscription_id FROM deployments WHERE id = $1",
+            Target::Backup(_) => "SELECT subscription_id FROM backups WHERE id = $1",
+            Target::Mailbox(_) => {
+                "SELECT d.subscription_id FROM mailboxes t JOIN domains d ON d.id = t.domain_id WHERE t.id = $1"
+            }
+            Target::MailAlias(_) => {
+                "SELECT d.subscription_id FROM mail_aliases t JOIN domains d ON d.id = t.domain_id WHERE t.id = $1"
+            }
+            Target::SshKey(_) => "SELECT subscription_id FROM subscription_ssh_keys WHERE id = $1",
+            Target::Stack(_) => "SELECT subscription_id FROM compose_stacks WHERE id = $1",
+            Target::Monitor(_) => "SELECT subscription_id FROM monitors WHERE id = $1",
+            Target::BackupDestination(_) => return None,
+        })
     }
 
     /// `None`: the record belongs to no subscription. A backup also counts as trusted when its
@@ -215,6 +244,48 @@ pub fn deny_staff(actor: &Actor) -> CoreResult<()> {
     }
 }
 
+/// `NotFound` for staff when `target` does not exist, or is (part of) a project that does not
+/// exist for them: the two answers are one and the same. A backup is also looked up for the
+/// panel's own, which is the admin's.
+async fn staff_sees(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
+    // Project 0 is no project: the default backup schedule and the panel's own snapshots.
+    if target == Target::Project(PANEL_SUBSCRIPTION) {
+        return Ok(());
+    }
+    let Some(sql) = target.subscription_sql() else {
+        return Ok(());
+    };
+    let owner: Option<i64> = sqlx::query_scalar(sql)
+        .bind(target.id())
+        .fetch_optional(&core.db)
+        .await?;
+    let Some(subscription_id) = owner else {
+        return Err(CoreError::not_found(target.what()));
+    };
+    let mut hidden: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM hidden_from_staff WHERE subscription_id = $1)",
+    )
+    .bind(subscription_id)
+    .fetch_one(&core.db)
+    .await?;
+    if !hidden && matches!(target, Target::Backup(_)) {
+        hidden = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM backups WHERE id = $1 AND {})",
+            absent::BACKUP_MADE_ADMIN_ONLY
+        )))
+        .bind(target.id())
+        .fetch_one(&core.db)
+        .await?;
+    }
+    if hidden {
+        return Err(CoreError::not_found(target.what()));
+    }
+    if matches!(target, Target::Backup(_)) {
+        panel_data(actor, subscription_id)?;
+    }
+    Ok(())
+}
+
 /// Ok when `actor` may change `target` or read what is secret in it: [`view`], and on a
 /// trusted subscription admins only (staff get [`TRUSTED_ADMIN_ONLY`]).
 pub async fn check(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
@@ -236,7 +307,8 @@ pub async fn check(core: &Core, actor: &Actor, target: Target) -> CoreResult<()>
     Ok(())
 }
 
-/// The subscriptions whose secrets `actor` may not see: the trusted ones, for staff.
+/// The subscriptions whose secrets `actor` may not see: the trusted ones, for staff, and those
+/// that do not exist for them.
 pub async fn hidden_subscriptions(core: &Core, actor: &Actor) -> CoreResult<HashSet<i64>> {
     if !actor.is_staff() {
         return Ok(HashSet::new());
@@ -247,24 +319,18 @@ pub async fn hidden_subscriptions(core: &Core, actor: &Actor) -> CoreResult<Hash
     )
     .fetch_all(&core.db)
     .await?;
-    Ok(ids.into_iter().collect())
+    let mut hidden = absent::projects(core, actor).await?;
+    hidden.extend(ids);
+    Ok(hidden)
 }
 
-/// Ok when `actor` may see the status of `target`. Operators (admins and staff) pass without a
-/// query (the operation itself reports a missing record), except that a backup is looked up for
-/// staff, to keep the panel's own from them; a customer gets `NotFound` for anything not theirs.
+/// Ok when `actor` may see the status of `target`. Admins pass without a query (the operation
+/// itself reports a missing record); staff get `NotFound` for what does not exist for them
+/// (see [`absent`]) and `Forbidden` for the panel's own backups; a customer gets `NotFound` for
+/// anything not theirs.
 pub async fn view(core: &Core, actor: &Actor, target: Target) -> CoreResult<()> {
-    if let Target::Backup(id) = target
-        && actor.is_staff()
-    {
-        let owner: Option<i64> =
-            sqlx::query_scalar("SELECT subscription_id FROM backups WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&core.db)
-                .await?;
-        if let Some(subscription_id) = owner {
-            panel_data(actor, subscription_id)?;
-        }
+    if actor.is_staff() {
+        return staff_sees(core, actor, target).await;
     }
     let Some(customer_id) = actor.customer_scope() else {
         return Ok(());
@@ -329,8 +395,22 @@ pub async fn view_domain(core: &Core, actor: &Actor, id: i64) -> CoreResult<()> 
     view(core, actor, Target::Domain(id)).await
 }
 
-/// The subscription ids `actor` may see; `None` = all (admin, staff).
+/// The subscription ids `actor` may see; `None` = all (admin, and staff while no project is
+/// hidden from them). Records that belong to no project are not listed here: staff still see
+/// those, so filter their lists with [`retain`] or [`absent`], not with this allowlist.
 pub async fn visible_subscriptions(core: &Core, actor: &Actor) -> CoreResult<Option<Vec<i64>>> {
+    if actor.is_staff() {
+        let hidden = absent::projects(core, actor).await?;
+        if hidden.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM subscriptions ORDER BY id")
+            .fetch_all(&core.db)
+            .await?;
+        return Ok(Some(
+            ids.into_iter().filter(|id| !hidden.contains(id)).collect(),
+        ));
+    }
     let Some(customer_id) = actor.customer_scope() else {
         return Ok(None);
     };
@@ -342,13 +422,18 @@ pub async fn visible_subscriptions(core: &Core, actor: &Actor) -> CoreResult<Opt
     ))
 }
 
-/// Keeps the items whose subscription `actor` may see.
+/// Keeps the items whose subscription `actor` may see. Staff also keep those of no subscription.
 pub async fn retain<T>(
     core: &Core,
     actor: &Actor,
-    items: Vec<T>,
+    mut items: Vec<T>,
     subscription_of: impl Fn(&T) -> Option<i64>,
 ) -> CoreResult<Vec<T>> {
+    if actor.is_staff() {
+        let hidden = absent::projects(core, actor).await?;
+        items.retain(|i| subscription_of(i).is_none_or(|s| !hidden.contains(&s)));
+        return Ok(items);
+    }
     match visible_subscriptions(core, actor).await? {
         None => Ok(items),
         Some(ids) => Ok(items
@@ -442,22 +527,16 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        // So do staff for status reads: they see every subscription.
+        // Staff are looked up for everything (a project may not exist for them), so without
+        // a database every check fails closed.
         let staff = Actor::Staff {
             id: 2,
             email: "s@x.test".into(),
         };
-        assert!(view_subscription(&core, &staff, 1).await.is_ok());
-        // Anything else looks up whether it is trusted, so it fails closed without a database.
+        assert!(view_subscription(&core, &staff, 1).await.is_err());
         assert!(subscription(&core, &staff, 1).await.is_err());
-        assert!(
-            visible_subscriptions(&core, &staff)
-                .await
-                .unwrap()
-                .is_none()
-        );
-        // A backup is looked up for staff (it may be the panel's), so without a database
-        // the check fails closed. Admins still need none.
+        assert!(visible_subscriptions(&core, &staff).await.is_err());
+        // Admins still need none.
         assert!(backup(&core, &staff, 1).await.is_err());
         assert!(backup(&core, &Actor::Cli, 1).await.is_ok());
         assert!(panel_data(&staff, 1).is_ok() && panel_data(&Actor::Cli, 0).is_ok());

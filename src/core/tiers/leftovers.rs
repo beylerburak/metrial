@@ -117,20 +117,25 @@ pub(super) async fn of(core: &Core, subscription_id: i64) -> CoreResult<Vec<Left
 
 /// The refusal of an unconfirmed `trusted`, naming what stays.
 pub(super) fn confirm_message(domain: &str, leftovers: &[Leftover]) -> String {
-    let listed: Vec<String> = leftovers
-        .iter()
-        .map(|l| format!("{}: {}", l.kind.replace('_', " "), l.items.join(", ")))
-        .collect();
-    let listed = if listed.is_empty() {
-        "no keys, jobs, repositories or apps".to_string()
-    } else {
-        listed.join("; ")
-    };
+    let listed = listed(leftovers);
     format!(
         "confirm is needed to make {domain} trusted: whoever can run something on it may then get root. \
          Staff lose write access; what is there stays and keeps working, so check it first ({listed}). \
          Files, running processes and secrets read earlier stay too."
     )
+}
+
+/// The leftovers as one line of a confirmation.
+pub(super) fn listed(leftovers: &[Leftover]) -> String {
+    let listed: Vec<String> = leftovers
+        .iter()
+        .map(|l| format!("{}: {}", l.kind.replace('_', " "), l.items.join(", ")))
+        .collect();
+    if listed.is_empty() {
+        "no keys, jobs, repositories or apps".to_string()
+    } else {
+        listed.join("; ")
+    }
 }
 
 #[cfg(test)]

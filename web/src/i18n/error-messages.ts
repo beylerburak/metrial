@@ -196,6 +196,9 @@ export const errorCodeMessages = defineRecordMessages<
     plan_backup_operator_only:
       "This backup was made by a server backup plan. Only the server operator can delete it.",
     trusted_confirm_required: `Confirm what stays in place before making the project trusted.`,
+    admin_only_confirm_required: `Confirm what stays in place before hiding the project from staff.`,
+    admin_only_customer: `An admin only project cannot be given to a customer: switch admin only off first.`,
+    admin_only_platform_only: `Admin only is only for projects without a customer.`,
     // Setup wizard and panel settings.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],
@@ -468,6 +471,9 @@ export const errorCodeMessages = defineRecordMessages<
     plan_backup_operator_only:
       "Bu yedeği sunucunun yedekleme planı aldı. Yalnız sunucu işletmecisi silebilir.",
     trusted_confirm_required: `Projeyi güvenilir yapmadan önce yerinde kalanları onayla.`,
+    admin_only_confirm_required: `Projeyi personelden gizlemeden önce yerinde kalanları onayla.`,
+    admin_only_customer: `Yalnız yöneticiye açık bir proje müşteriye verilemez: önce bunu kapat.`,
+    admin_only_platform_only: `Yalnız yöneticiye açma yalnız müşterisiz projelerde olur.`,
     // Kurulum sihirbazı ve panel ayarları.
     panel_certificate_failed: withParams(
       ["host", "reason", "before"],

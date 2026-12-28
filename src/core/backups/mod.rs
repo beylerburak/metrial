@@ -165,6 +165,13 @@ async fn lock(core: &Core, id: i64) -> CoreResult<sqlx::Transaction<'static, sql
     }
     Ok(tx)
 }
+impl Backup {
+    /// Made while its project was admin only: staff never see it, whatever the project is now.
+    pub(crate) fn made_admin_only(&self) -> bool {
+        self.manifest["subscription"]["admin_only"] == true
+    }
+}
+
 pub async fn list(core: &Core, sub: Option<i64>) -> CoreResult<Vec<Backup>> {
     Ok(sqlx::query_as(select_backups!(
         "WHERE ($1::bigint IS NULL OR b.subscription_id=$1) ORDER BY b.id DESC"
@@ -600,6 +607,8 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                     ends_at: None,
                     features: None,
                 },
+                // A clone of an admin only project is one too (absent in older backups).
+                source["admin_only"] == true,
             )
             .await?
             .id

@@ -82,6 +82,7 @@ pub async fn drill_overview(core: &Core, actor: &Actor) -> CoreResult<Vec<DrillO
     )
     .fetch_all(&core.db)
     .await?;
+    let active = access::retain(core, actor, active, |(id, _)| Some(*id)).await?;
     let ids: Vec<i64> = active.iter().map(|(id, _)| *id).collect();
     let statuses: HashMap<i64, DrillStatus> = drill_status(core, Some(&ids))
         .await?

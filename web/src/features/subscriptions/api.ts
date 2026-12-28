@@ -117,6 +117,25 @@ export function updateSubscriptionContainerTier(
   })
 }
 
+/** Hides the project from staff, or shows it again (admin only). */
+export function updateSubscriptionAdminOnly(
+  id: number,
+  enabled: boolean,
+  confirm: boolean
+): Promise<Subscription> {
+  return apiRequest<Subscription>(`/projects/${id}/admin-only`, {
+    method: "PUT",
+    body: { enabled, confirm },
+  })
+}
+
+/** What an admin is shown before hiding the project from staff. */
+export function fetchAdminOnlyLeftovers(
+  id: number
+): Promise<{ remaining: TrustedLeftover[] }> {
+  return apiRequest(`/projects/${id}/admin-only`)
+}
+
 /** What an admin is shown before making the subscription `trusted`. */
 export function fetchTrustedLeftovers(
   id: number

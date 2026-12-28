@@ -166,6 +166,39 @@ pub async fn set_container_tier(
     ))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminOnly {
+    enabled: bool,
+    /// Needed to switch it on; see [`admin_only_leftovers`].
+    #[serde(default)]
+    confirm: bool,
+}
+
+/// `GET /projects/:id/admin-only` (admins): what would stay in place if the project stopped
+/// existing for staff.
+pub async fn admin_only_leftovers(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Leftovers>> {
+    Ok(Json(Leftovers {
+        remaining: projects::admin_only_leftovers(&core, &actor, id).await?,
+    }))
+}
+
+/// `PUT /projects/:id/admin-only` `{enabled, confirm?}` (admin only; only without a customer).
+pub async fn set_admin_only(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(body): Json<AdminOnly>,
+) -> ApiResult<Json<projects::AdminOnlyChange>> {
+    Ok(Json(
+        projects::set_admin_only(&core, &actor, id, body.enabled, body.confirm).await?,
+    ))
+}
+
 pub async fn suspend(
     State(core): State<Core>,
     Extension(actor): Extension<Actor>,

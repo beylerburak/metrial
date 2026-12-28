@@ -8,7 +8,7 @@ pub mod upgrade;
 mod version;
 
 pub use overview::{Overview, overview};
-pub use search::{SearchHit, SearchQuery, search};
+pub use search::{SearchHit, SearchQuery, search, search_without};
 pub use version::version;
 
 use super::{Core, CoreResult, blocking};

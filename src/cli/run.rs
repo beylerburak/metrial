@@ -160,6 +160,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                             None => format!("{} (plan)", s.container_tier_effective),
                         },
                     ),
+                    ("admin only", if s.admin_only { "yes" } else { "no" }.into()),
                     ("system user", s.sys_user.clone()),
                     (
                         "php",
@@ -301,6 +302,30 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                         " (plan)"
                     } else {
                         ""
+                    }
+                )
+            });
+        }
+        Op::ProjectAdminOnly {
+            subscription,
+            enabled,
+            confirm,
+        } => {
+            let id = projects::resolve(core, &subscription).await?;
+            let change = projects::set_admin_only(core, actor, id, enabled, confirm).await?;
+            show(as_json, &change, |c| {
+                let remaining: String = c
+                    .remaining
+                    .iter()
+                    .map(|l| format!("still in place, {}: {}\n", l.kind, l.items.join(", ")))
+                    .collect();
+                format!(
+                    "{}: admin only {}\n{remaining}",
+                    c.subscription.label(),
+                    if c.subscription.admin_only {
+                        "on"
+                    } else {
+                        "off"
                     }
                 )
             });

@@ -56,7 +56,11 @@ pub async fn run(core: &Core, op: BuildsOp, as_json: bool) -> CoreResult<()> {
             let done = builds::set_memory(core, &Actor::Cli, input).await?;
             show(as_json, &done, site_fields);
         }
-        BuildsOp::Queue => show(as_json, &builds::queue(core).await?, queue_table),
+        BuildsOp::Queue => show(
+            as_json,
+            &builds::queue(core, &crate::core::Actor::Cli).await?,
+            queue_table,
+        ),
     }
     Ok(())
 }

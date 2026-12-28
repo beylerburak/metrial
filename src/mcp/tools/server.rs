@@ -48,7 +48,7 @@ pub(super) async fn dispatch(
         "server_overview" => {
             async {
                 parse::<super::NoArgs>(args)?;
-                out(server::overview(core).await?)
+                out(server::overview(core, actor).await?)
             }
             .await
         }

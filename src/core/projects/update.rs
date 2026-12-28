@@ -59,6 +59,7 @@ struct Current {
     php_settings: Option<serde_json::Value>,
     /// The subscription's own container tier.
     container_tier: Option<String>,
+    admin_only: bool,
 }
 
 /// Changes plan, customer and/or term. A live site moves to the new plan's PHP version right
@@ -95,7 +96,8 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
         "SELECT s.name, s.domain, d.name AS main,
                 s.sys_user, s.php_enabled, s.status, s.suspend_reason, s.plan_id,
                 s.customer_id, s.starts_at, s.ends_at, p.php_version,
-                sp.version AS php_override, sp.settings AS php_settings, s.container_tier
+                sp.version AS php_override, sp.settings AS php_settings, s.container_tier,
+                s.admin_only
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          JOIN domains d ON d.subscription_id = s.id AND d.kind = 'main'
          LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
@@ -164,6 +166,11 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
         if cur.container_tier.as_deref() == Some("trusted") {
             return Err(CoreError::conflict(
                 "a trusted project cannot be given to a customer: set its container tier to standard or extended first",
+            ));
+        }
+        if cur.admin_only {
+            return Err(CoreError::conflict(
+                "an admin only project cannot be given to a customer: switch admin only off first",
             ));
         }
         crate::core::customers::lock_existing(&mut tx, c).await?;

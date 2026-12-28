@@ -12,7 +12,9 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::Serialize;
 
 use crate::core::{
-    Actor, Core, CoreResult, access, backups, domains, monitors, notifications,
+    Actor, Core, CoreResult,
+    access::{self, absent::Absent},
+    backups, domains, monitors, notifications,
     projects::term::{self, EXPIRY_WARNING_DAYS},
     today,
 };
@@ -310,6 +312,8 @@ pub struct Scope {
     subscriptions: Option<Vec<i64>>,
     /// A customer's view: operator-only sources (threshold alerts, restore tests) are left out.
     customer: bool,
+    /// What does not exist for who asks (staff: admin only projects).
+    absent: Absent,
 }
 
 impl Scope {
@@ -323,6 +327,7 @@ impl Scope {
         Self {
             subscriptions: Some(ids),
             customer: false,
+            absent: Absent::default(),
         }
     }
 
@@ -331,6 +336,7 @@ impl Scope {
         Self {
             subscriptions: Some(ids),
             customer: true,
+            absent: Absent::default(),
         }
     }
 
@@ -348,14 +354,21 @@ impl Scope {
         }
     }
 
+    /// The projects that do not exist for who this scope is of.
+    pub(super) fn absent_projects(&self) -> &[i64] {
+        &self.absent.projects
+    }
+
     fn ids(&self) -> Option<&[i64]> {
         self.subscriptions.as_deref()
     }
 
     fn allows(&self, id: i64) -> bool {
-        self.subscriptions
-            .as_ref()
-            .is_none_or(|ids| ids.contains(&id))
+        !self.absent.projects.contains(&id)
+            && self
+                .subscriptions
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&id))
     }
 
     /// Server-level items (no subscription) belong to the unscoped view only.
@@ -365,14 +378,20 @@ impl Scope {
 }
 
 /// The scope of `actor`'s view, optionally of one subscription: customers see their own
-/// subscriptions (another customer's is `NotFound`), staff and admins all, platform-owned
-/// included.
+/// subscriptions (another customer's is `NotFound`), admins all, staff all but those that do not
+/// exist for them.
 pub async fn scope_for(core: &Core, actor: &Actor, only: Option<i64>) -> CoreResult<Scope> {
     if let Some(id) = only {
         access::view_subscription(core, actor, id).await?;
     }
-    let visible = access::visible_subscriptions(core, actor).await?;
-    Ok(Scope::for_visible(visible, only))
+    let visible = match actor.customer_scope() {
+        Some(_) => access::visible_subscriptions(core, actor).await?,
+        None => None,
+    };
+    Ok(Scope {
+        absent: access::absent::load(core, actor).await?,
+        ..Scope::for_visible(visible, only)
+    })
 }
 
 /// The items of `actor`'s view, most severe first (see [`scope_for`]).
@@ -464,7 +483,7 @@ pub(super) async fn collect_with_certificates(
     let certificates = certificates(core, scope, &mut out).await?;
     deployments(core, scope, &mut out).await?;
     if scope.includes_server_items() {
-        provisioning(core, &mut out).await?;
+        provisioning(core, scope, &mut out).await?;
     }
     backups(core, scope, &mut out).await?;
     suspended(core, scope, &mut out).await?;
@@ -479,6 +498,8 @@ pub(super) async fn collect_with_certificates(
     dns(core, scope, &mut out).await?;
     restore_tests(core, scope, &mut out).await?;
     monitors(core, scope, &mut out).await?;
+    // Whatever a source read, nothing of an absent project stays.
+    out.retain(|a| a.subscription_id.is_none_or(|id| scope.allows(id)));
     // Extra sources are appended here, each as `source(core, scope, &mut out)`. An item sets
     // `subscription_id` (so the scope, the subscriptions list and the per-subscription view
     // pick it up) and a `tab`.
@@ -650,19 +671,27 @@ async fn suspended(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> Core
 
 /// Unread "provisioning failed" notifications of the last 30 days whose domain was not
 /// opened since. They belong to no subscription: only the unscoped view lists them.
-async fn provisioning(core: &Core, out: &mut Vec<Attention>) -> CoreResult<()> {
+async fn provisioning(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, DateTime<Utc>, String, Option<String>)> = sqlx::query_as(
         "SELECT n.id, n.created_at, n.label, n.detail->>'error' FROM notifications n
          WHERE n.kind = $1 AND n.read_at IS NULL
            AND n.created_at > now() - make_interval(days => $2)
            AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.domain = n.label OR s.name = n.label)
-         ORDER BY n.id DESC LIMIT 20",
+         ORDER BY n.id DESC",
     )
     .bind(notifications::PROVISION_FAILED)
     .bind(PROVISION_FAILURE_DAYS)
     .fetch_all(&core.db)
     .await?;
-    for (id, at, label, error) in rows {
+    // Filtered before the limit, so what is left out takes no place.
+    let named = |label: &str, error: &Option<String>| {
+        scope.absent.mentions(label) || error.as_deref().is_some_and(|e| scope.absent.mentions(e))
+    };
+    for (id, at, label, error) in rows
+        .into_iter()
+        .filter(|(_, _, label, error)| !named(label, error))
+        .take(20)
+    {
         let mut a = Attention::new("subscription.provision_failed", "critical", label);
         a.notification_id = Some(id);
         a.at = Some(at);

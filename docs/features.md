@@ -66,6 +66,7 @@ and [architecture.md](architecture.md).
 | Log search across every site (`/settings/logs`, `metrial logs search`, `logs_search`) | yes | yes | no |
 | Server attention (`/attention`, header status pill), a project's health (`/projects/{id}/health`) | all | all | health of own projects; no server attention |
 | Container tier | all, including `trusted` | `standard` and `extended`, never `trusted` | none |
+| Admin only projects (hidden from staff) | switch it on and off, see them | do not exist | none |
 | Threshold alerts of a project (monitors) | yes | yes | no |
 | Restore tests: start one, and the overview of every project (Tools & Settings › Backups, `GET /backups/drills`, `backup drills --all`, `backup_drill_overview`) | yes | yes | read the results of their own projects only |
 | The panel's own disaster-recovery snapshots (list, download, delete, recovery key, prune, their action-log entries) | yes | no | no |
@@ -77,6 +78,10 @@ and [architecture.md](architecture.md).
 - Staff are employees who run customers' hosting through the web panel and MCP without full
   admin power. Safe by default: staff are denied everything that is not allowed to them
   explicitly (`STAFF_ROUTES`, `STAFF_TOOLS`).
+- A project without a customer can be **admin only**: for staff it does not exist, on any surface
+  (web, API, MCP, staff API tokens, terminals and streams, search, lists, overviews and logs), while
+  admins, the CLI, webhooks and timers are unaffected. A small badge tells admins which projects are.
+  See [security.md](security.md#admin-only-projects).
 - Same app, scoped: a customer sees only their projects and only the tools their plan
   allows. Server enforces scope on every endpoint; the UI just hides what's not allowed.
 - Admins and staff can "log in as customer" (impersonation, written to the action log).

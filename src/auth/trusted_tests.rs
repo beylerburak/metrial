@@ -15,7 +15,7 @@ use crate::hosting::container::tier::Tier;
 /// The staff writes without a record in the path. Each either cannot reach a platform-owned
 /// subscription (own account, customers and their logins, a new subscription) or names one in
 /// the body, which core checks (tested below). A new route fails the test until decided.
-const OWN_WRITES: &[(&str, &str)] = &[
+pub(crate) const OWN_WRITES: &[(&str, &str)] = &[
     ("DELETE", "/account/sessions/{id}"),
     ("POST", "/account/sessions/revoke-others"),
     ("POST", "/account/totp/enroll"),

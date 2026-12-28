@@ -43,6 +43,11 @@ use Match::*;
 /// `(message match, code, field)` for `Invalid` errors.
 const INVALID: &[(Match, &str, Option<&str>)] = &[
     (
+        Exact("admin only is only for platform-owned projects (no customer)"),
+        "admin_only_platform_only",
+        None,
+    ),
+    (
         Template(
             "To enable mail for {domain}, point its MX record to a mail host on this server, or point its A/AAAA record to this server's public IP.",
         ),
@@ -639,6 +644,16 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
 
 /// The same for `Conflict` errors.
 const CONFLICT: &[(Match, &str, Option<&str>)] = &[
+    (
+        Prefix("confirm is needed to hide"),
+        "admin_only_confirm_required",
+        None,
+    ),
+    (
+        Exact("an admin only project cannot be given to a customer: switch admin only off first"),
+        "admin_only_customer",
+        Some("customer_id"),
+    ),
     (
         Prefix("confirm is needed to make"),
         "trusted_confirm_required",

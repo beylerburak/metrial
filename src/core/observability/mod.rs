@@ -18,6 +18,18 @@ pub struct Logs {
 pub async fn logs(core: &Core, actor: &Actor, domain: i64, query: LogQuery) -> CoreResult<Logs> {
     query.validate().map_err(CoreError::invalid)?;
     access::domain(core, actor, domain).await?;
+    let mut logs = read(core, domain, query).await?;
+    without_absent(core, actor, &mut logs).await?;
+    Ok(logs)
+}
+/// A site's own lines that name a project which does not exist for `actor` (a referrer, a
+/// proxied host) are left out.
+async fn without_absent(core: &Core, actor: &Actor, logs: &mut Logs) -> CoreResult<()> {
+    let absent = access::absent::load(core, actor).await?;
+    logs.lines.retain(|line| !absent.mentions(line));
+    Ok(())
+}
+async fn read(core: &Core, domain: i64, query: LogQuery) -> CoreResult<Logs> {
     let kind = query.kind.as_deref().unwrap_or("access");
     if kind == "node" {
         let result = super::apps::logs(core, domain, query.lines).await?;
@@ -71,7 +83,7 @@ pub async fn follow_logs(
     if query.kind.as_deref() == Some("node") {
         let (_, name, user) = identity(core, id).await?;
         let host = core.host();
-        return blocking("follow journal", move || {
+        let (mut logs, cursor) = blocking("follow journal", move || {
             let (lines, next) =
                 host.logs_journal(&user, &name, &cursor.inode, query.lines.unwrap_or(200))?;
             cursor.inode = next;
@@ -82,11 +94,13 @@ pub async fn follow_logs(
                 cursor,
             ))
         })
-        .await;
+        .await?;
+        without_absent(core, actor, &mut logs).await?;
+        return Ok((logs, cursor));
     }
     let (main, name, user) = identity(core, id).await?;
     let host = core.host();
-    blocking("follow log", move || {
+    let (mut logs, cursor) = blocking("follow log", move || {
         let kind = query.kind.clone().unwrap_or_else(|| "access".into());
         let lines = if cursor.initialized {
             let Some(b) =
@@ -112,7 +126,9 @@ pub async fn follow_logs(
         };
         Ok((Logs { lines }, cursor))
     })
-    .await
+    .await?;
+    without_absent(core, actor, &mut logs).await?;
+    Ok((logs, cursor))
 }
 
 #[derive(Serialize)]

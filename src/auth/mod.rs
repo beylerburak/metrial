@@ -1,4 +1,6 @@
 mod account;
+#[cfg(test)]
+pub(crate) mod admin_only_tests;
 pub mod client_ip;
 pub mod limiter;
 #[cfg(test)]

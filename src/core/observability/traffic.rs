@@ -78,10 +78,13 @@ pub async fn stats(
         access::view_domain(core, actor, id).await?;
     }
     let rows:Vec<(i64,DateTime<Utc>,serde_json::Value)>=sqlx::query_as("SELECT h.domain_id,h.hour,h.data FROM traffic_hours h JOIN domains d ON d.id=h.domain_id WHERE d.subscription_id=$1 AND ($2::bigint IS NULL OR d.id=$2) AND h.hour>=now()-make_interval(days=>$3) ORDER BY h.hour").bind(subscription).bind(domain).bind(days).fetch_all(&core.db).await?;
+    let absent = access::absent::load(core, actor).await?;
     rows.into_iter()
         .map(|(domain_id, hour, data)| {
-            let a: Aggregate =
+            let mut a: Aggregate =
                 serde_json::from_value(data).map_err(|e| CoreError::Internal(e.to_string()))?;
+            a.paths.retain(|path, _| !absent.mentions(path));
+            a.referrers.retain(|from, _| !absent.mentions(from));
             Ok(Hour {
                 domain_id,
                 hour,

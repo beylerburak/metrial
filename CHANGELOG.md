@@ -10,6 +10,16 @@ who run a server.
 
 ## [Unreleased]
 
+### Added
+
+- **Admin only** projects: an admin can hide a project of the platform owner (no customer) from staff,
+  in the project's **Overview** under **Visibility**, with `metrial project admin-only <project> on`
+  or the MCP tool `project_admin_only`. For staff it then does not exist: no list, search, count,
+  log or screen has it, and asking for it by id answers like a project that was never there. Turning
+  it on lists what stays in place (SSH keys, passwords, repositories, cron jobs), which is worth
+  checking if staff worked on it before. Backups made meanwhile stay hidden from staff. Admins, the
+  CLI, webhooks and scheduled jobs work as before, and so do your notification channels.
+
 ## [0.2.1] - 2026-12-28
 
 ### Changed

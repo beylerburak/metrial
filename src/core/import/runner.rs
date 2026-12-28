@@ -527,6 +527,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
             ends_at: ctx.plan.ends_at,
             features: None,
         },
+        false,
     )
     .await?;
     ctx.subscription_id = Some(created.id);

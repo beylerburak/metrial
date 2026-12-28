@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "react-router"
 
 import {
   TrustedNotice,
+  useIsAdmin,
   useIsOperator,
   useTrustedReadOnly,
 } from "@/features/auth"
@@ -20,6 +21,7 @@ import { SiteMapSection } from "@/features/site-map"
 import { StacksSection } from "@/features/stacks"
 import { PhpSection } from "@/features/php"
 import { Page } from "@/components/shared/page"
+import { Badge } from "@/components/ui/badge"
 import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
 import { usePlainHotkey } from "@/hooks/use-plain-hotkey"
@@ -29,6 +31,7 @@ import { hasAddress, projectName } from "@/lib/project-name"
 import { AddFeature } from "../components/add-feature"
 import { Deployments } from "../components/deployments"
 import { RecordTabRow } from "../components/record-tab-row"
+import { SubscriptionAdminOnly } from "../components/subscription-admin-only"
 import { SubscriptionContainerTier } from "../components/subscription-container-tier"
 import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
 import { ProjectLimits } from "../components/project-limits"
@@ -52,6 +55,7 @@ export function SubscriptionDetailPage() {
   const subscription = query.data
   usePrefetchTabs(subscription?.id)
   const isOperator = useIsOperator()
+  const isAdmin = useIsAdmin()
   const readOnly = useTrustedReadOnly(subscription?.container_tier_effective)
   const [search, setSearch] = useSearchParams()
   const own = subscription !== undefined && isOwn(subscription)
@@ -80,7 +84,14 @@ export function SubscriptionDetailPage() {
       crumb={subscription ? projectName(subscription) : t.detail.title}
       badges={
         subscription ? (
-          <SubscriptionStatusBadge subscription={subscription} />
+          <>
+            <SubscriptionStatusBadge subscription={subscription} />
+            {isAdmin && subscription.admin_only ? (
+              <Badge variant="secondary" size="sm">
+                {t.adminOnly.badge}
+              </Badge>
+            ) : null}
+          </>
         ) : undefined
       }
       description={
@@ -159,6 +170,7 @@ export function SubscriptionDetailPage() {
                     />
                     <SubscriptionHosting subscription={subscription} />
                     <SubscriptionContainerTier subscription={subscription} />
+                    <SubscriptionAdminOnly subscription={subscription} />
                     <SubscriptionActivitySection
                       subscriptionId={subscription.id}
                     />

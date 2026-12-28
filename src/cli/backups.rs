@@ -493,7 +493,7 @@ pub async fn run(core: &Core, op: BackupOp, as_json: bool) -> CoreResult<()> {
         }
         BackupOp::Drills(key) => {
             let id = projects::resolve(core, &key).await?;
-            let rows = backups::drills(core, id, backups::DRILL_LIMIT).await?;
+            let rows = backups::drills(core, actor, id, backups::DRILL_LIMIT).await?;
             show(as_json, &rows, |rows| {
                 let mut table = super::output::Table::new(&[
                     "ID", "BACKUP", "STATUS", "STARTED", "FINISHED", "RESULT",

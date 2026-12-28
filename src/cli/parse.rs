@@ -97,6 +97,10 @@ pub const USAGE: &str = "usage: metrial [serve]
                                    admins only; trusted only without a customer (and with
                                    METRIAL_CONTAINERS_TRUSTED=1 on the server). Without --yes,
                                    trusted is refused with a list of what stays in place
+       metrial project admin-only <id|domain> <on|off> [--yes]
+                                   while on, the project does not exist for staff; only
+                                   without a customer. Without --yes, on is refused with a
+                                   list of what stays in place
        metrial git list <project>               sites that deploy from git
        metrial git show <domain>
        metrial git connect <domain> --url <url> [--branch main] [--subdir sites/shop]
@@ -528,6 +532,11 @@ pub enum Op {
         tier: String,
         confirm: bool,
     },
+    ProjectAdminOnly {
+        subscription: String,
+        enabled: bool,
+        confirm: bool,
+    },
     Git(GitOp),
     Builds(super::builds::BuildsOp),
     Database(DbOp),
@@ -805,6 +814,15 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("project", "container-tier") => Op::ProjectTier {
             subscription: a.required("project")?,
             tier: a.required("tier (standard, extended, trusted or plan)")?,
+            confirm: a.switch("yes")?,
+        },
+        ("project", "admin-only") => Op::ProjectAdminOnly {
+            subscription: a.required("project")?,
+            enabled: match a.required("on or off")?.as_str() {
+                "on" => true,
+                "off" => false,
+                other => return Err(format!("admin-only takes on or off, not '{other}'")),
+            },
             confirm: a.switch("yes")?,
         },
         ("project", "tag") => Op::ProjectTag {

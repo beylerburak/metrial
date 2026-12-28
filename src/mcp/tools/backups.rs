@@ -172,9 +172,9 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
                 limit: Option<i64>,
             }
             let a: L = parse(args)?;
-            crate::core::access::view_subscription(core, actor, a.subscription_id).await?;
             out(backups::drills(
                 core,
+                actor,
                 a.subscription_id,
                 a.limit.unwrap_or(backups::DRILL_LIMIT),
             )

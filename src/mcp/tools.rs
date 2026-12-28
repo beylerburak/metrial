@@ -40,12 +40,14 @@ use crate::core::{
     some, users,
 };
 
+#[cfg(test)]
+mod admin_only_tests;
 mod files;
 #[cfg(test)]
 mod ownership_tests;
 pub mod policy;
 #[cfg(test)]
-mod trusted_tests;
+pub(crate) mod trusted_tests;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -258,6 +260,10 @@ fn core_tools() -> Vec<Tool> {
             .param("project", project())
             .param("tier", string("standard, extended, trusted or plan."))
             .optional("confirm", boolean("Needed for trusted: without it the refusal lists what stays in place (keys, jobs, repositories, apps).")),
+        Tool::new("project_admin_only", Write, "Switch a project's admin only flag (admins only). While it is on the project does not exist for staff: no screen, tool, API call, list or log they can see has it. Admins, the CLI and automatic work are unaffected. Only for a project without a customer.")
+            .param("project", project())
+            .param("enabled", boolean("true: admins only; false: staff see it again."))
+            .optional("confirm", boolean("Needed to switch it on: without it the refusal lists what stays in place (keys, jobs, repositories, apps).")),
         Tool::new("project_limits", Write, "Set a project's own limits, overriding its plan (without a plan an unset limit is unlimited). Only given fields change; 0 = unlimited, null follows the plan again. The limits that apply are in project_show (plan, own_limits).")
             .param("project", project())
             .optional("disk_mb", own_limit("Disk in MB."))
@@ -337,6 +343,15 @@ struct SubLimitsArgs {
     memory_mb: Option<Option<i32>>,
     #[serde(default, deserialize_with = "some")]
     tasks_max: Option<Option<i32>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SubAdminOnlyArgs {
+    project: Key,
+    enabled: bool,
+    #[serde(default)]
+    confirm: bool,
 }
 
 #[derive(Deserialize)]
@@ -743,6 +758,11 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
             let tier = crate::core::tiers::parse(&a.tier)?;
             let id = sub(core, &a.project).await?;
             out(crate::core::tiers::set_subscription_tier(core, actor, id, tier, a.confirm).await?)
+        }
+        "project_admin_only" => {
+            let a: SubAdminOnlyArgs = parse(args)?;
+            let id = sub(core, &a.project).await?;
+            out(projects::set_admin_only(core, actor, id, a.enabled, a.confirm).await?)
         }
         "project_resume" => {
             let a: SubArgs = parse(args)?;

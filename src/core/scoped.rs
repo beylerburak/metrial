@@ -26,10 +26,8 @@ pub async fn subscriptions(
         None => projects::list(core).await?,
         Some(customer) => projects::list_for_customer(core, customer).await?,
     };
-    let visible = actor
-        .customer_scope()
-        .map(|_| rows.iter().map(|s| s.id).collect());
-    let scope = attention::Scope::for_visible(visible, None);
+    let rows = access::retain(core, actor, rows, |s| Some(s.id)).await?;
+    let scope = attention::scope_for(core, actor, None).await?;
     let mut counts = attention::counts_by_subscription(core, &scope).await?;
     let ids: Vec<i64> = rows.iter().map(|s| s.id).collect();
     let mut summaries = projects::summaries(core, &ids).await?;
@@ -45,16 +43,18 @@ pub async fn subscriptions(
 }
 
 pub async fn databases(core: &Core, actor: &Actor) -> CoreResult<Vec<Database>> {
-    match access::visible_subscriptions(core, actor).await? {
-        None => databases::list(core, None).await,
-        Some(ids) => {
-            let mut all = Vec::new();
-            for id in ids {
-                all.extend(databases::list(core, Some(id)).await?);
-            }
-            Ok(all)
-        }
+    if actor.customer_scope().is_none() {
+        let all = databases::list(core, None).await?;
+        return access::retain(core, actor, all, |d| Some(d.subscription_id)).await;
     }
+    let mut all = Vec::new();
+    for id in access::visible_subscriptions(core, actor)
+        .await?
+        .unwrap_or_default()
+    {
+        all.extend(databases::list(core, Some(id)).await?);
+    }
+    Ok(all)
 }
 
 /// Backups of one subscription (`NotFound` if it is not the customer's) or all visible ones.
@@ -65,6 +65,9 @@ pub async fn backups(core: &Core, actor: &Actor, sub: Option<i64>) -> CoreResult
     let mut all = backups::list(core, sub).await?;
     // The panel's own snapshots are listed for admins only.
     all.retain(|b| access::panel_data(actor, b.subscription_id).is_ok());
+    if actor.is_staff() {
+        all.retain(|b| !b.made_admin_only());
+    }
     let all = access::retain(core, actor, all, |b| Some(b.subscription_id)).await?;
     conceal::view(core, actor, all).await
 }
@@ -105,22 +108,31 @@ pub async fn actions(core: &Core, actor: &Actor, filter: &ActionFilter) -> CoreR
     {
         return Err(CoreError::not_found("customer"));
     }
-    match access::visible_subscriptions(core, actor).await? {
-        None if actor.is_admin() => actions::list(core, filter).await,
-        // Staff: every subscription, but nothing about the panel's own backups, and no
-        // commands logged for a trusted one.
-        None => {
-            let mut page = actions::list_without_panel(core, filter).await?;
-            page.items = conceal::view(core, actor, page.items).await?;
-            Ok(page)
-        }
-        Some(ids) => actions::list_in(core, filter, Some(&ids)).await,
+    if actor.is_admin() {
+        return actions::list(core, filter).await;
     }
+    // Staff: every subscription, but nothing about the panel's own backups or the projects that
+    // do not exist for them, and no commands logged for a trusted one.
+    if actor.is_staff() {
+        let absent = access::absent::load(core, actor).await?;
+        let mut page = actions::list_for_staff(core, filter, &absent).await?;
+        page.items = conceal::view(core, actor, page.items).await?;
+        return Ok(page);
+    }
+    let ids = access::visible_subscriptions(core, actor)
+        .await?
+        .unwrap_or_default();
+    actions::list_in(core, filter, Some(&ids)).await
 }
 
 /// Customers find their own subscriptions and domains, never customers.
 pub async fn search(core: &Core, actor: &Actor, query: &SearchQuery) -> CoreResult<Vec<SearchHit>> {
-    let hits = server::search(core, query).await?;
+    // Left out in the query itself, so that they take no place among the limited hits.
+    let without: Vec<i64> = access::absent::projects(core, actor)
+        .await?
+        .into_iter()
+        .collect();
+    let hits = server::search_without(core, query, &without).await?;
     if actor.is_operator() {
         return Ok(hits);
     }

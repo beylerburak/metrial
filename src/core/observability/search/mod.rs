@@ -106,7 +106,7 @@ fn ts(secs: i64) -> DateTime<Utc> {
 
 pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResult<Search> {
     access::require_operator(actor)?;
-    let filter = parse_query(input.q.as_deref().unwrap_or("")).map_err(CoreError::invalid)?;
+    let mut filter = parse_query(input.q.as_deref().unwrap_or("")).map_err(CoreError::invalid)?;
     let limit = input.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err(CoreError::invalid(format!("limit must be 1-{MAX_LIMIT}")));
@@ -144,6 +144,8 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
     .await?;
     // Log lines of a trusted subscription are its output: not for staff.
     let hidden = access::hidden_subscriptions(core, actor).await?;
+    // Another site's lines may still name an admin only project (a referrer, a proxied host).
+    filter.absent = access::absent::load(core, actor).await?;
     let mut sources = Vec::new();
     for (subscription_id, main, user, site, key) in rows {
         if hidden.contains(&subscription_id) || !filter.site_matches(&site) {

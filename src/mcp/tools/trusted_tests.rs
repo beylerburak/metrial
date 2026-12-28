@@ -13,7 +13,7 @@ use crate::core::{Actor, CoreError, access};
 /// Staff writes that name no record: they cannot reach a trusted subscription (customers, a new
 /// subscription), skip trusted ones in core (`ssl_renew`), or name it inside an object that
 /// core checks (`backup_schedule_set`, called below). A new tool fails the test until decided.
-const NO_RECORD_WRITES: &[&str] = &[
+pub(crate) const NO_RECORD_WRITES: &[&str] = &[
     "backup_schedule_set",
     "customer_create",
     "customer_update",
@@ -35,7 +35,7 @@ const SECRET_TOOLS: &[&str] = &[
     "stack_show",
 ];
 
-fn value(arg: Arg, ids: &Ids, domain: &str) -> Value {
+pub(super) fn value(arg: Arg, ids: &Ids, domain: &str) -> Value {
     match arg {
         Arg::Project => json!(ids.subscription),
         Arg::Domain => json!(ids.domain),

@@ -212,7 +212,7 @@ pub async fn dispatch(
         "project_features" => features(core, actor, args).await,
         "build_show" => build_show(core, args).await,
         "build_memory" => build_memory(core, actor, args).await,
-        "build_queue" => build_queue(core, args).await,
+        "build_queue" => build_queue(core, actor, args).await,
         _ => return None,
     })
 }
@@ -231,9 +231,9 @@ async fn build_memory(core: &Core, actor: &Actor, args: Value) -> CoreResult<Val
     out(builds::set_memory(core, actor, input).await?)
 }
 
-async fn build_queue(core: &Core, args: Value) -> CoreResult<Value> {
+async fn build_queue(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     parse::<NoArgs>(args)?;
-    out(builds::queue(core).await?)
+    out(builds::queue(core, actor).await?)
 }
 
 async fn list(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {

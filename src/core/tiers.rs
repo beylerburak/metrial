@@ -11,6 +11,16 @@ use sqlx::PgConnection;
 
 pub use leftovers::Leftover;
 
+/// What is in place on a project (see [`Leftover`]).
+pub(crate) async fn leftovers_of(core: &Core, subscription_id: i64) -> CoreResult<Vec<Leftover>> {
+    leftovers::of(core, subscription_id).await
+}
+
+/// [`Leftover`]s as one line of a confirmation.
+pub(crate) fn listed(leftovers: &[Leftover]) -> String {
+    leftovers::listed(leftovers)
+}
+
 use super::{
     Actor, Core, CoreError, CoreResult, access,
     actions::Entry,

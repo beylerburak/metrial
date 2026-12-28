@@ -39,6 +39,9 @@ pub async fn set_memory(
 }
 
 /// `GET /builds`: running and waiting builds of the server with the queue's limits.
-pub async fn queue(State(core): State<Core>) -> ApiResult<Json<QueueView>> {
-    Ok(Json(builds::queue(&core).await?))
+pub async fn queue(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+) -> ApiResult<Json<QueueView>> {
+    Ok(Json(builds::queue(&core, &actor).await?))
 }

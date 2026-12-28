@@ -295,8 +295,10 @@ pub struct QueueView {
     pub builds: Vec<QueuedBuild>,
 }
 
-/// Running builds first, then the waiting ones in line (a read; admin only by the adapters).
-pub async fn queue(core: &Core) -> CoreResult<QueueView> {
+/// Running builds first, then the waiting ones in line (a read; admin and staff by the adapters).
+/// Without the builds of projects that do not exist for `actor`, and as if they held no place in
+/// line.
+pub async fn queue(core: &Core, actor: &Actor) -> CoreResult<QueueView> {
     let mut builds = sqlx::query_as::<_, QueuedBuild>(
         "SELECT j.id, j.kind, j.subscription_id, j.domain_id, d.name AS domain, j.deployment_id,
                 j.status, j.expected_mb, j.cap_mb, j.position, j.reason, j.need_mb, j.free_mb,
@@ -307,6 +309,17 @@ pub async fn queue(core: &Core) -> CoreResult<QueueView> {
     )
     .fetch_all(&core.db)
     .await?;
+    let absent = access::absent::projects(core, actor).await?;
+    if !absent.is_empty() {
+        builds.retain(|b| !absent.contains(&b.subscription_id));
+        for (at, b) in builds
+            .iter_mut()
+            .filter(|b| b.position.is_some())
+            .enumerate()
+        {
+            b.position = Some(at as i32 + 1);
+        }
+    }
     for b in &mut builds {
         if b.status == "running" {
             b.current_mb = b.cgroup.as_deref().map(system::cgroup_current_mb);

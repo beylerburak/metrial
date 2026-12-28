@@ -95,15 +95,33 @@ pub async fn get_drill(core: &Core, id: i64) -> CoreResult<BackupDrill> {
         .ok_or_else(|| CoreError::not_found("restore test"))
 }
 
-/// The tests of a subscription, newest first.
-pub async fn drills(core: &Core, subscription_id: i64, limit: i64) -> CoreResult<Vec<BackupDrill>> {
-    Ok(sqlx::query_as(drill_sql!(
+/// The tests of a subscription, newest first. Staff get none of a backup made while the project
+/// was admin only.
+pub async fn drills(
+    core: &Core,
+    actor: &Actor,
+    subscription_id: i64,
+    limit: i64,
+) -> CoreResult<Vec<BackupDrill>> {
+    access::view_subscription(core, actor, subscription_id).await?;
+    let mut rows: Vec<BackupDrill> = sqlx::query_as(drill_sql!(
         "WHERE subscription_id = $1 ORDER BY id DESC LIMIT $2"
     ))
     .bind(subscription_id)
     .bind(limit.clamp(1, 200))
     .fetch_all(&core.db)
-    .await?)
+    .await?;
+    if actor.is_staff() {
+        let hidden: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM backups WHERE subscription_id = $1 AND {}",
+            access::absent::BACKUP_MADE_ADMIN_ONLY
+        )))
+        .bind(subscription_id)
+        .fetch_all(&core.db)
+        .await?;
+        rows.retain(|d| d.backup_id.is_none_or(|id| !hidden.contains(&id)));
+    }
+    Ok(rows)
 }
 
 /// Whether a backup is off this server (S3, Google Drive). A local folder, even a mounted one,
@@ -121,11 +139,11 @@ fn pick(targets: &[&str]) -> Option<usize> {
         .or((!targets.is_empty()).then_some(0))
 }
 
-async fn pick_backup(core: &Core, subscription_id: i64) -> CoreResult<Backup> {
+async fn pick_backup(core: &Core, actor: &Actor, subscription_id: i64) -> CoreResult<Backup> {
     let finished: Vec<Backup> = list(core, Some(subscription_id))
         .await?
         .into_iter()
-        .filter(|b| b.status == "succeeded")
+        .filter(|b| b.status == "succeeded" && !(actor.is_staff() && b.made_admin_only()))
         .collect();
     let targets: Vec<&str> = finished.iter().map(|b| b.target.as_str()).collect();
     let at = pick(&targets)
@@ -168,7 +186,7 @@ async fn start(
     let begun = match checked {
         Ok(()) => {
             log.set_subscription(subscription_id);
-            begin(core, subscription_id).await
+            begin(core, actor, subscription_id).await
         }
         Err(e) => Err(e),
     };
@@ -191,11 +209,12 @@ type Lock = sqlx::Transaction<'static, sqlx::Postgres>;
 /// restore or retention touches what is being read) and records the running test.
 async fn begin(
     core: &Core,
+    actor: &Actor,
     subscription_id: i64,
 ) -> CoreResult<(BackupDrill, Lock, Slot, Backup, files::Site)> {
     let site = files::site(core, subscription_id).await?;
     let lock = lock(core, subscription_id).await?;
-    let backup = pick_backup(core, subscription_id).await?;
+    let backup = pick_backup(core, actor, subscription_id).await?;
     let slot = Slot::take().ok_or_else(|| {
         CoreError::conflict("restore tests are running for other projects; try again later")
     })?;

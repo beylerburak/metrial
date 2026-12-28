@@ -96,6 +96,33 @@ Server-wide operations require an administrator on every surface. Domain protect
 `core::access::domain`, including customer MCP tokens. All mutations record an action.
 Migration **0019** owns these tables.
 
+## Admin only projects
+
+A project without a customer can be hidden from staff (`subscriptions.admin_only`, enforced by a
+database check like `trusted`; only admins switch it, and it cannot be given to a customer while
+on). For staff it then does not exist: `core::access` answers for its records as for missing ones,
+on reads and writes, so an operation that uses the usual checks is closed without further work.
+Lists, counts and overviews leave it out, and so do the action log (old entries too, and entries
+that only name it in text), the log search, a visible site's own log lines and referrers that name
+it, attention items and the build queue. The database view `hidden_from_staff` holds these projects,
+deleted ones included, and backups made while a project was admin only stay hidden after the flag is
+cleared or the project deleted. Switching it on ends temporary database logins; open terminals and
+followed logs close at their next recheck. `auth/admin_only_tests.rs` and
+`mcp/tools/admin_only_tests.rs` walk every route and tool staff may call.
+
+What it does not do:
+
+- Whatever staff set up or read before keeps working or stays known: SSH keys and passwords,
+  repository access, cron jobs, apps, database and mailbox passwords, files. Switching it on lists
+  what is set up; check it, and change the passwords.
+- A domain or name it uses is still refused as taken (without saying by whom).
+- What a **visible** project stores about it is shown: its files, variables, DNS records, rewrite
+  rules, and the output of its containers and processes. A download that has started is finished.
+- Text is matched by the project's names, domains and system user as whole words: a project called
+  a common word also hides unrelated log lines and action log entries with that word from staff.
+- Notification channels are the server's: they still carry its alerts. Keep staff off them.
+- Root on the server, and everything an admin's login or token reaches, is not restricted.
+
 ## Reserved domains and DNS checks
 
 The panel host and its aliases, the configured public URL host, their `webmail.` names, the

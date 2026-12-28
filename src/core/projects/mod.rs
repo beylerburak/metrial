@@ -2,6 +2,7 @@
 //! it is on a plan), or to nobody: then it is the platform owner's own project, needs no plan,
 //! and no customer actor ever reaches it.
 
+mod admin_only;
 mod expiry;
 pub mod features;
 pub mod health;
@@ -15,6 +16,7 @@ mod tags;
 pub mod term;
 mod update;
 
+pub use admin_only::{AdminOnlyChange, admin_only_leftovers, set_admin_only};
 pub use expiry::{check_expiry, spawn_expiry_ticker};
 pub use lifecycle::{RemoveProject, remove, resume, suspend};
 pub(crate) use lifecycle::{rehydrate, switch_php};
@@ -55,6 +57,8 @@ pub struct Project {
     pub php_enabled: bool,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    /// The project does not exist for staff (only ever `true` for admins, who alone see it).
+    pub admin_only: bool,
     /// First day of the term.
     pub starts_at: NaiveDate,
     /// Last day of the term; `None` = no end.
@@ -145,7 +149,7 @@ macro_rules! select {
                     AND ",
             crate::is_public_sql!("d.name"),
             ") AS address,
-                s.sys_user, s.php_enabled, s.status, s.created_at,
+                s.sys_user, s.php_enabled, s.status, s.created_at, s.admin_only,
                 s.starts_at, s.ends_at, s.suspend_reason, s.tags, s.container_tier,
                 COALESCE(s.container_tier, p.container_tier) AS container_tier_effective
          FROM subscriptions s
@@ -254,16 +258,21 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
 /// in the DB.
 pub async fn create(core: &Core, actor: &Actor, input: NewProject) -> CoreResult<Project> {
     let check_reservation = super::domains::reservation::user_request(actor).is_some();
-    create_with_reservation(core, actor, input, check_reservation).await
+    create_with_reservation(core, actor, input, check_reservation, false).await
 }
 
-/// Provisions the destination subscription for an import or backup restore.
+/// Provisions the destination subscription for an import or backup restore. `admin_only`: a copy
+/// of a project that was, hidden from staff from its first moment.
 pub(crate) async fn create_for_recovery(
     core: &Core,
     actor: &Actor,
     input: NewProject,
+    admin_only: bool,
 ) -> CoreResult<Project> {
-    create_with_reservation(core, actor, input, false).await
+    if admin_only {
+        crate::core::access::require_admin(actor)?;
+    }
+    create_with_reservation(core, actor, input, false, admin_only).await
 }
 
 async fn create_with_reservation(
@@ -271,6 +280,7 @@ async fn create_with_reservation(
     actor: &Actor,
     input: NewProject,
     check_reservation: bool,
+    admin_only: bool,
 ) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
@@ -292,7 +302,7 @@ async fn create_with_reservation(
     if let Some(end) = input.ends_at {
         log.detail("ends_at", end);
     }
-    let result = open(core, input, domain, check_reservation).await;
+    let result = open(core, input, domain, check_reservation, admin_only).await;
     match &result {
         Ok(s) => {
             log.set_target("subscription", s.id);
@@ -302,7 +312,8 @@ async fn create_with_reservation(
             crate::core::security::loopback_changed();
         }
         // Bad input and duplicates are answered directly; only a failed server change is news.
-        Err(CoreError::Internal(e)) => {
+        // Not of an admin only copy: staff see failed provisioning, and it has no id to hide.
+        Err(CoreError::Internal(e)) if !admin_only => {
             let n = NewNotification {
                 kind: notifications::PROVISION_FAILED,
                 subscription_id: None,
@@ -322,6 +333,7 @@ async fn open(
     s: NewProject,
     domain: String,
     check_reservation: bool,
+    admin_only: bool,
 ) -> CoreResult<Project> {
     let name = match s.name.as_deref().filter(|n| !n.trim().is_empty()) {
         Some(_) if s.customer_id.is_some() => {
@@ -376,8 +388,9 @@ async fn open(
     let id: i64 = sqlx::query_scalar(
         "WITH n AS (SELECT nextval(pg_get_serial_sequence('subscriptions', 'id')) AS id)
          INSERT INTO subscriptions
-             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at, features, name)
-         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6, $7, $8 FROM n RETURNING id",
+             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at, features, name,
+              admin_only)
+         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6, $7, $8, $9 FROM n RETURNING id",
     )
     .bind(s.customer_id)
     .bind(s.plan_id)
@@ -387,6 +400,7 @@ async fn open(
     .bind(s.ends_at)
     .bind(features)
     .bind(&name)
+    .bind(admin_only)
     .fetch_one(&mut *tx)
     .await?;
     if s.plan_id.is_none() {

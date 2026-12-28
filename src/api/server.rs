@@ -15,8 +15,11 @@ pub async fn status(State(core): State<Core>) -> ApiResult<Json<Health>> {
 }
 
 /// `GET /api/server/overview`
-pub async fn overview(State(core): State<Core>) -> ApiResult<Json<Overview>> {
-    Ok(Json(server::overview(&core).await?))
+pub async fn overview(
+    State(core): State<Core>,
+    axum::Extension(actor): axum::Extension<crate::core::Actor>,
+) -> ApiResult<Json<Overview>> {
+    Ok(Json(server::overview(&core, &actor).await?))
 }
 
 /// `GET /api/attention`: what needs looking at across the server (admin and staff).
