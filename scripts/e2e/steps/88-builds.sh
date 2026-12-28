@@ -10,6 +10,33 @@ bq_poll_start() {
 }
 bq_poll_stop() { boxsh 'kill $(cat /tmp/bq.pid) 2>/dev/null; true'; }
 
+# bq_memory_start MB: the panel sees MB of free memory minus what the builds use, whatever else
+# the test machine does. A file over /proc/meminfo, for the panel's mount namespace and the CLI.
+bq_memory_start() {
+  boxsh "cat > /tmp/bq-mem.sh <<'SH'
+pid=\$(systemctl show metrial -p MainPID --value)
+write() {
+  used=0
+  for v in \$(systemctl show 'metrial-deploy-*' -p MemoryCurrent --value 2>/dev/null); do
+    case \$v in *[!0-9]*) ;; *) used=\$((used + v / 1024)) ;; esac
+  done
+  text=\$(sed \"s/^MemAvailable:.*/MemAvailable: \$((\$1 * 1024 - used)) kB/\" /proc/meminfo)
+  printf '%s\\n' \"\$text\" | dd of=/run/metrial/bq-meminfo conv=notrunc status=none
+}
+sed 's/\$/                    /' /proc/meminfo > /run/metrial/bq-meminfo
+write \$1
+nsenter -t \$pid -m mount --bind /run/metrial/bq-meminfo /proc/meminfo || exit 1
+mount --bind /run/metrial/bq-meminfo /proc/meminfo || exit 1
+touch /tmp/bq-mem.ready
+while :; do write \$1; sleep 0.2; done
+SH
+    rm -f /tmp/bq-mem.ready; nohup bash /tmp/bq-mem.sh $1 >/tmp/bq-mem.log 2>&1 & echo \$! >/tmp/bq-mem.pid
+    for i in \$(seq 50); do [ -e /tmp/bq-mem.ready ] && exit 0; sleep 0.1; done; cat /tmp/bq-mem.log; exit 1"
+}
+bq_memory_stop() {
+  boxsh 'kill $(cat /tmp/bq-mem.pid) 2>/dev/null; nsenter -t $(systemctl show metrial -p MainPID --value) -m umount /proc/meminfo; umount /proc/meminfo; rm -f /run/metrial/bq-meminfo'
+}
+
 # bq_stat PY: evaluates PY over `snaps` (list of queue views) in the box.
 bq_stat() {
   boxsh "python3 - <<'PY'
@@ -171,9 +198,9 @@ print(len(r), r[0]['domain'], r[0]['current_mb'], r[0]['cap_mb']); assert r"
     echo \"a=\$a c=\$c d=\$dd\"; [ \"\$a\" = \"['packages/ui']\" ] && [ \"\$c\" = \"['packages/other']\" ] && [ \"\$dd\" = '[]' ]"
 
   # Memory: leave room for one build's expected peak and a half; with one running the next waits.
-  local expected avail
+  local expected avail=20000
   expected=$(json_get "$(m build show a.$SITE --json)" "d['expected_mb']")
-  avail=$(boxsh "awk '/MemAvailable/ {print int(\$2/1024)}' /proc/meminfo")
+  check "free memory is a known number for the queue" bq_memory_start "$avail"
   check "reserve all but 1.5x one build's expected peak ($expected MB)" m settings set build_memory_reserve_mb $((avail - expected * 3 / 2))
   check "push v2 touching a root file (.npmrc)" as_user "$SUB_USER" "
     cd $work; echo '# v2' >> .npmrc; for s in a b c d; do echo \$s-v2 > sites/\$s/index.html; done
@@ -185,6 +212,7 @@ print(len(r), r[0]['domain'], r[0]['current_mb'], r[0]['cap_mb']); assert r"
     json_get '$out' \"sorted(x['domain'].split('.')[0] for x in d['deployments'])\" | grep -qx \"\\['a', 'b', 'c', 'd'\\]\" && echo $ids"
   check "v2 deployments finish" wait_for 300 all_done $ids
   bq_poll_stop
+  bq_memory_stop
   m settings unset build_memory_reserve_mb >/dev/null
   check "a build waited for memory with need and free shown" bq_stat "
 w = [b for s in snaps for b in s['builds'] if b['reason'] == 'memory']
