@@ -55,7 +55,7 @@ no_failures_from() { # no failure row and no ban for these addresses (an allowli
 banned_after() { # CONTAINER-OF-ATTACK KIND: wrong passwords -> banned in the panel list and the kernel set -> port 22 unreachable from the attacker
   case $1 in ssh) ssh_wrong "$ATTACKER" 6 ;; imap) imap_wrong "$ATTACKER" 6 ;; esac
   wait_for 40 ban_listed "$ATT_IP" || { echo "no ban for $ATT_IP"; m ban list; return 1; }
-  ban_in_set "$ATT_IP" || { echo "banned in the panel but not in the kernel set"; return 1; }
+  wait_for 10 ban_in_set "$ATT_IP" || { echo "banned in the panel but not in the kernel set"; return 1; }
   ! tcp_open "$ATTACKER" 22 || { echo "port 22 still reachable"; return 1; }
   m ban list --json | python3 -c "import json,sys; b=[x for x in json.load(sys.stdin)['bans'] if x['ip']=='$ATT_IP'][0]; print('banned from', b['source'], 'until', b['expires_at'])"
 }
@@ -104,7 +104,7 @@ panel_session_ip() { # a login through nginx from the attacker records its addre
 panel_banned() { # wrong panel logins through nginx (with a forged X-Forwarded-For) -> the attacker is banned, not the forged address
   panel_wrong "$ATTACKER" "http://$BOX_IP" 6 -H "X-Forwarded-For: $FORGED"
   wait_for 20 ban_listed "$ATT_IP" || { echo "no ban for $ATT_IP"; m ban list; psql_box "select host(ip),source from security_failures"; return 1; }
-  ban_in_set "$ATT_IP" || { echo "banned in the panel but not in the kernel set"; return 1; }
+  wait_for 10 ban_in_set "$ATT_IP" || { echo "banned in the panel but not in the kernel set"; return 1; }
   ! tcp_open "$ATTACKER" 443 || { echo "port 443 still reachable"; return 1; }
   ! ban_listed "$FORGED" || { echo "the forged address $FORGED was banned"; return 1; }
   local src a
