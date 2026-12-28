@@ -10,6 +10,7 @@ NM_UNIT=metrial-app-$NM_KEY.service
 nm_serves() { # HOST: the app answers for HOST
   curl -sS --max-time 10 -H "Host: $1" "http://$BOX_IP/" | grep -q 'Welcome to nginx'
 }
+nm_silent() { ! nm_serves "$1"; } # after nginx's graceful reload
 nm_run() { # what changes when the container is started again
   box systemctl show -p InvocationID -p MainPID "$NM_UNIT" | sort | tr '\n' ' '
 }
@@ -27,7 +28,7 @@ nm_gone() {
     ! ls /etc/nginx/metrial.d /etc/systemd/system | grep bungoo-test || exit 1
     echo 'home, vhost and units gone'"
 }
-export -f nm_serves nm_run nm_site_files
+export -f nm_serves nm_silent nm_run nm_site_files
 
 step_names() {
   step "8a2 a project by name, its domain optional"
@@ -50,7 +51,7 @@ step_names() {
     "m project suspend '$NM_NAME' >/dev/null && ! nm_serves $NM_ADDR && m project resume '$NM_NAME' >/dev/null && wait_for 60 nm_serves $NM_ADDR && echo 'served again'"
   NM_RUN=$(nm_run)
   check "domain remove: the address goes, the app stays" bash -c \
-    "m domain remove $NM_ADDR --yes >/dev/null && ! nm_serves $NM_ADDR && nm_serves $NM_KEY && echo 'no address, still running'"
+    "m domain remove $NM_ADDR --yes >/dev/null && wait_for 10 nm_silent $NM_ADDR && nm_serves $NM_KEY && echo 'no address, still running'"
   check "the container was not restarted" nm_same_run
   check "project remove by name" m project remove "$NM_NAME" --yes
   check "nothing of it is left" nm_gone
