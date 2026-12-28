@@ -10,6 +10,8 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 
 - A switch at the top left: **My Projects** shows only your own sites, without customers and plans;
@@ -56,6 +58,8 @@ who run a server.
   tools need no change. Field names in answers, error codes and action names stay as they were.
 - `plan_id` and `plan_name` of a subscription are `null` in the API when it has no plan. Sending
   `"plan_id": null` when updating one takes it off its plan (refused for a customer's).
+- Going back to 0.1.2 after this update works, but 0.1.2 does not list projects without a plan. Their
+  sites keep running, and they are listed again after the next update.
 
 ### Fixed
 

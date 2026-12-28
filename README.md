@@ -85,7 +85,7 @@ sudo bash get.sh --hostname panel.example.com --email you@example.com
 To download and verify by hand:
 
 ```sh
-version=0.1.2   # the release you want
+version=0.2.0   # the release you want
 arch=x86_64     # or aarch64
 url=https://github.com/beylerburak/metrial/releases/download/v$version
 curl -fsSLO "$url/metrial-$version-$arch-linux.tar.gz"

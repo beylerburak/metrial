@@ -9,8 +9,8 @@ UPD_SOCK=/run/metrial/helper.sock
 UPD_BIN=/usr/local/lib/metrial/metrial
 # The version the harness installed: this source's.
 UPD_BASE=$(sed -n '/^\[package\]/,/^\[dependencies\]/s/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml")
-UPD_GOOD=0.2.0
-UPD_BROKEN=0.3.0
+UPD_GOOD=0.3.0
+UPD_BROKEN=0.4.0
 
 # upd_variant NAME VERSION MIGRATIONS [broken]: build this source as a later release, with those
 # extra migrations (a release has the earlier releases' ones too).
@@ -194,7 +194,7 @@ print(d[\"latest\"])'"
   upd_publish "$UPD_GOOD" "$good" >/dev/null
   check "helper refuses the installed version" socket_refuses "$UPD_BASE" "never downgrade"
   check "helper refuses an older version" socket_refuses 0.0.9 "never downgrade"
-  check "helper refuses a version that is not the newest" socket_refuses 0.1.5 "not the newest"
+  check "helper refuses a version that is not the newest" socket_refuses 0.2.5 "not the newest"
   check "helper refuses a URL or checksum in the request" bash -c "
     out=\$(upd_socket '{\"install\":{\"version\":\"$UPD_GOOD\",\"url\":\"http://127.0.0.1/x\"}}'); echo \"\$out\" | grep '\"kind\":\"refused\"' | head -c 160"
   check "nothing was installed or started by the refused requests" bash -c \
@@ -266,29 +266,29 @@ print(d[\"latest\"])'"
   check "metrial doctor has no failures" bash -c "m doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(\"pass=%s warn=%s fail=%s\" % (d[\"pass\"], d[\"warn\"], d[\"fail\"])); sys.exit(d[\"fail\"])'"
 
   # ---- a list that does not match its download
-  upd_publish 0.4.0 "$first" >/dev/null
-  check "an older binary offered as 0.4.0: the run starts" bash -c "upd_socket_install 0.4.0 | grep -o '\"state\":\"running\"'"
-  check "... and fails: not the released version" bash -c "upd_wait 0.4.0 failed && upd_run | grep 'not the released version' | head -c 200"
+  upd_publish 0.5.0 "$first" >/dev/null
+  check "an older binary offered as 0.5.0: the run starts" bash -c "upd_socket_install 0.5.0 | grep -o '\"state\":\"running\"'"
+  check "... and fails: not the released version" bash -c "upd_wait 0.5.0 failed && upd_run | grep 'not the released version' | head -c 200"
   check "nothing changed" bash -c "expect_eq $before \$(upd_sum)"
   local pid; pid=$(box systemctl show metrial -p MainPID --value)
-  upd_publish 0.5.0 "$good" release "d['releases'][0]['assets']['x86_64']['sha256']='0'*64; d['releases'][0]['assets']['aarch64']['sha256']='0'*64" >/dev/null
-  check "wrong sha256: the run starts" bash -c "upd_socket_install 0.5.0 | grep -o '\"state\":\"running\"'"
-  check "... and fails on the checksum" bash -c "upd_wait 0.5.0 failed && upd_run | grep 'SHA-256' | head -c 200"
+  upd_publish 0.6.0 "$good" release "d['releases'][0]['assets']['x86_64']['sha256']='0'*64; d['releases'][0]['assets']['aarch64']['sha256']='0'*64" >/dev/null
+  check "wrong sha256: the run starts" bash -c "upd_socket_install 0.6.0 | grep -o '\"state\":\"running\"'"
+  check "... and fails on the checksum" bash -c "upd_wait 0.6.0 failed && upd_run | grep 'SHA-256' | head -c 200"
   check "nothing changed, the panel was not restarted" bash -c \
     "expect_eq $before \$(upd_sum) && expect_eq $pid \$(box systemctl show metrial -p MainPID --value)"
 
   # ---- one at a time, and a run that vanishes
-  upd_publish 0.6.0 "$good" release "[a.update(url='http://127.0.0.1:$UPD_STALL_PORT/x') for a in d['releases'][0]['assets'].values()]" >/dev/null
+  upd_publish 0.7.0 "$good" release "[a.update(url='http://127.0.0.1:$UPD_STALL_PORT/x') for a in d['releases'][0]['assets'].values()]" >/dev/null
   api_login >/dev/null
   upd_check >/dev/null
-  check "install a release whose download hangs: 202" bash -c "expect_eq 202 \$(upd_post_code 0.6.0)"
-  check "a second install from the panel: 409" bash -c "expect_eq 409 \$(upd_post_code 0.6.0)"
-  check "... from the socket: already running" bash -c "upd_socket_install 0.6.0 | grep 'already running' | head -c 160"
+  check "install a release whose download hangs: 202" bash -c "expect_eq 202 \$(upd_post_code 0.7.0)"
+  check "a second install from the panel: 409" bash -c "expect_eq 409 \$(upd_post_code 0.7.0)"
+  check "... from the socket: already running" bash -c "upd_socket_install 0.7.0 | grep 'already running' | head -c 160"
   check "... from the shell: already running" bash -c "! m upgrade --latest >/tmp/$PREFIX/busy 2>&1 && grep 'already running' /tmp/$PREFIX/busy"
   check "the helper restarting does not stop the update" bash -c "
     box systemctl restart metrial-helper && upd_panel_up >/dev/null && box systemctl is-active metrial-update"
   check "kill the update's unit" box systemctl kill --signal=KILL metrial-update.service
-  check "a run whose unit vanished becomes failed" bash -c "upd_wait 0.6.0 failed && upd_run | grep 'without reporting' | head -c 200"
+  check "a run whose unit vanished becomes failed" bash -c "upd_wait 0.7.0 failed && upd_run | grep 'without reporting' | head -c 200"
   check "action log: that failure too, with the admin" bash -c \
     "wait_for 30 upd_logged system.upgrade admin@e2e.test 'error.*without reporting'"
 
