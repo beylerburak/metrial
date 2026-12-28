@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import {
   fetchSiteGit,
@@ -14,10 +14,13 @@ export function useSiteGit(domainId: number) {
   })
 }
 
-/** The sites of a subscription that have a repository. */
-export function useSubscriptionGit(subscriptionId: number) {
-  return useQuery({
+export const subscriptionGitQuery = (subscriptionId: number) =>
+  queryOptions({
     queryKey: subscriptionGitQueryKey(subscriptionId),
     queryFn: () => fetchSubscriptionGit(subscriptionId),
   })
+
+/** The sites of a subscription that have a repository. */
+export function useSubscriptionGit(subscriptionId: number) {
+  return useQuery(subscriptionGitQuery(subscriptionId))
 }

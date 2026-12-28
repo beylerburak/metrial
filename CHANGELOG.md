@@ -55,6 +55,11 @@ who run a server.
 
 ### Fixed
 
+- Opening a tab of a project or subscription no longer blinks: its data is loaded ahead, and the grey
+  placeholder shows only when something really takes time. Tabs that don't fit are in a **More**
+  menu instead of a row that scrolls sideways.
+- The panel opens faster on a slow connection: its scripts and styles are sent compressed, about a
+  third of the size.
 - The button that shows a typed password has a name in Turkish too.
 
 ## [0.1.2] - 2026-12-27

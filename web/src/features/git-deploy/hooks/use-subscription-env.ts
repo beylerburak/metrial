@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { actionsQueryKey } from "@/features/activity"
@@ -12,11 +17,14 @@ import {
 import { gitDeployMessages } from "../messages"
 import type { EnvInput } from "../types"
 
-export function useSubscriptionEnv(subscriptionId: number) {
-  return useQuery({
+export const subscriptionEnvQuery = (subscriptionId: number) =>
+  queryOptions({
     queryKey: subscriptionEnvQueryKey(subscriptionId),
     queryFn: () => fetchSubscriptionEnv(subscriptionId),
   })
+
+export function useSubscriptionEnv(subscriptionId: number) {
+  return useQuery(subscriptionEnvQuery(subscriptionId))
 }
 
 /** Replaces the shared variables; node apps that use them are restarted by the server. */

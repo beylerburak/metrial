@@ -269,6 +269,29 @@
   inset: 0;
   border-radius: inherit;
 }
+/*
+ * Room for the page's scrollbar even when a page is short: switching between a long and a short
+ * tab must not move everything sideways. An open dialog locks scrolling and would make up for a
+ * scrollbar that is not going away.
+ */
+html {
+  scrollbar-gutter: stable;
+}
+html body[data-scroll-locked] {
+  --removed-body-scroll-bar-size: 0px !important;
+  margin-right: 0 !important;
+}
+@keyframes skeleton-wait {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+@utility animate-skeleton {
+  animation:
+    200ms skeleton-wait,
+    pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

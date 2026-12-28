@@ -1,5 +1,5 @@
 export { StacksSection } from "./components/stacks-section"
 export { stacksMessages } from "./messages"
 export { StackPeek } from "./components/stack-peek"
-export { useStackMutations, useStacks } from "./hooks/use-stacks"
+export { stacksQuery, useStackMutations, useStacks } from "./hooks/use-stacks"
 export type { Stack } from "./types"

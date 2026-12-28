@@ -10,7 +10,12 @@ export { AppStateBadge } from "./components/badges"
 export { EnvEditor, toEnv, toRows, type EnvRow } from "./components/env-editor"
 export { ErrorLog } from "./components/container-fields"
 export { AppLogsPeek } from "./components/app-logs-peek"
-export { useAppMutations, useApps, useProcessMutations } from "./hooks/use-apps"
+export {
+  appsQuery,
+  useAppMutations,
+  useApps,
+  useProcessMutations,
+} from "./hooks/use-apps"
 export { formatMemory, stateKey, stateTone } from "./lib/format"
 export { appsMessages } from "./messages"
 export type { App, AppStatus, EnvVar, Runtime } from "./types"

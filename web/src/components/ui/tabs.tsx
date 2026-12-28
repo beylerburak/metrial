@@ -36,14 +36,14 @@ type TabsVariant =
   "underlined" | "line" | "pill" | "muted-pill" | "secondary-pill" | "default"
 
 const pill =
-  "no-scrollbar items-center justify-start overflow-x-auto overflow-y-hidden rounded-[10px] h-9 p-1 w-fit max-w-full"
+  "no-scrollbar items-center justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-[10px] h-9 p-1 w-fit max-w-full"
 
 const tabsListVariants = cva("group/tabs-list inline-flex text-secondary", {
   variants: {
     variant: {
       underlined:
-        "no-scrollbar h-11 w-full gap-1.5 overflow-x-auto overflow-y-hidden pt-0.5 shadow-[inset_0_-1px_0_var(--border)]",
-      line: "no-scrollbar h-11 w-full gap-1.5 overflow-x-auto overflow-y-hidden pt-0.5 shadow-[inset_0_-1px_0_var(--border)]",
+        "no-scrollbar h-11 w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain pt-0.5 shadow-[inset_0_-1px_0_var(--border)]",
+      line: "no-scrollbar h-11 w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain pt-0.5 shadow-[inset_0_-1px_0_var(--border)]",
       pill: cn(pill, "border border-border"),
       "muted-pill": cn(pill, "bg-gray-75"),
       default: cn(pill, "bg-gray-75"),
@@ -99,7 +99,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "group/tab relative whitespace-nowrap focus-ring ring-offset-background transition-all disabled:pointer-events-none disabled:opacity-50",
+        "group/tab relative whitespace-nowrap focus-ring ring-offset-background transition-colors disabled:pointer-events-none disabled:opacity-50",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
         // underlined (page tabs)
         "group-data-[variant=underlined]/tabs-list:inline-flex group-data-[variant=underlined]/tabs-list:shrink-0 group-data-[variant=underlined]/tabs-list:items-center group-data-[variant=underlined]/tabs-list:justify-center group-data-[variant=underlined]/tabs-list:border-b-[1.5px] group-data-[variant=underlined]/tabs-list:border-transparent group-data-[variant=underlined]/tabs-list:px-0 group-data-[variant=underlined]/tabs-list:py-1 group-data-[variant=underlined]/tabs-list:text-sm group-data-[variant=underlined]/tabs-list:font-medium group-data-[variant=underlined]/tabs-list:hover:text-foreground group-data-[variant=underlined]/tabs-list:data-[state=active]:border-gray-alpha-800 group-data-[variant=underlined]/tabs-list:data-[state=active]:text-foreground group-data-[variant=underlined]/tabs-list:lg:pb-2.5",

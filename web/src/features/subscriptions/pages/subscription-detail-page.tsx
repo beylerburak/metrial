@@ -38,6 +38,7 @@ import { SubscriptionMeta } from "../components/subscription-meta"
 import { SubscriptionStatusBadge } from "../components/subscription-status-badge"
 import { TermNotice } from "../components/term-notice"
 import { VisitSiteButton } from "../components/visit-site-button"
+import { usePrefetchTabs } from "../hooks/use-prefetch-tabs"
 import { useSubscription } from "../hooks/use-subscription"
 import { isOwn, resolveTab, tabsOf } from "../lib/record-tabs"
 import { subscriptionsMessages } from "../messages"
@@ -48,6 +49,7 @@ export function SubscriptionDetailPage() {
   const query = useSubscription(Number(id) || 0)
   const t = useMessages(subscriptionsMessages)
   const subscription = query.data
+  usePrefetchTabs(subscription?.id)
   const isOperator = useIsOperator()
   const readOnly = useTrustedReadOnly(subscription?.container_tier_effective)
   const [search, setSearch] = useSearchParams()

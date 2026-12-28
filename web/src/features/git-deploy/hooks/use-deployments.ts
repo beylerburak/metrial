@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import {
   fetchRecentDeployments,
@@ -28,11 +28,16 @@ export function useSiteDeployments(domainId: number) {
   })
 }
 
+export const subscriptionDeploymentsQuery = (subscriptionId: number) =>
+  queryOptions({
+    queryKey: subscriptionDeploymentsQueryKey(subscriptionId),
+    queryFn: () => fetchSubscriptionDeployments(subscriptionId),
+  })
+
 /** Latest deployments across the sites of a subscription; same polling. */
 export function useSubscriptionDeployments(subscriptionId: number) {
   return useQuery({
-    queryKey: subscriptionDeploymentsQueryKey(subscriptionId),
-    queryFn: () => fetchSubscriptionDeployments(subscriptionId),
+    ...subscriptionDeploymentsQuery(subscriptionId),
     refetchInterval: (query) => poll(query.state.data),
   })
 }

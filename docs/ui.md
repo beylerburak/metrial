@@ -184,6 +184,8 @@ Status in tables: `sm` badges with a hue variant.
 ### Tabs
 
 A bar wider than its place scrolls sideways (never the page) and opens with the active tab in view.
+The project and subscription page never scrolls its tabs: what does not fit is in a **More** menu at the
+end of the row, and the open tab is always in the row (`hooks/use-fitting-items.ts`).
 
 `TabsList variant`:
 

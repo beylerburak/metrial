@@ -239,6 +239,7 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     detail: {
       title: w.Project,
       tabs: {
+        more: "More",
         deployments: "Deployments",
         services: "Services",
         env: "Environment Variables",
@@ -600,6 +601,7 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     detail: {
       title: w.Proje,
       tabs: {
+        more: "Daha Fazla",
         deployments: "Yayınlar",
         services: "Servisler",
         env: "Ortam Değişkenleri",

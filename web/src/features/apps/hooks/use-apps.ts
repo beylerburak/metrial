@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { actionsQueryKey } from "@/features/activity"
@@ -21,11 +26,14 @@ import {
 import { appsMessages } from "../messages"
 import type { ProcessChange, RuntimeChange } from "../types"
 
-export function useApps(subscriptionId: number) {
-  return useQuery({
+export const appsQuery = (subscriptionId: number) =>
+  queryOptions({
     queryKey: appsQueryKey(subscriptionId),
     queryFn: () => fetchApps(subscriptionId),
   })
+
+export function useApps(subscriptionId: number) {
+  return useQuery(appsQuery(subscriptionId))
 }
 
 /** Journal tail of the site's app, or of one of its processes when `process` is set. */

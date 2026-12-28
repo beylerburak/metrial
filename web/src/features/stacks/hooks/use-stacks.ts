@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { actionsQueryKey } from "@/features/activity"
@@ -26,11 +31,14 @@ import type {
   StackVerb,
 } from "../types"
 
-export function useStacks(subscriptionId: number) {
-  return useQuery({
+export const stacksQuery = (subscriptionId: number) =>
+  queryOptions({
     queryKey: stacksQueryKey(subscriptionId),
     queryFn: () => fetchStacks(subscriptionId),
   })
+
+export function useStacks(subscriptionId: number) {
+  return useQuery(stacksQuery(subscriptionId))
 }
 
 export function useStackLogs(
