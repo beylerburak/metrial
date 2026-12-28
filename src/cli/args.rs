@@ -5,6 +5,7 @@ const SWITCHES: &[&str] = &[
     "json",
     "yes",
     "no-php",
+    "admin-only",
     "password-stdin",
     "unread",
     "invite",

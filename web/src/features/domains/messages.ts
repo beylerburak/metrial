@@ -43,6 +43,27 @@ export const domainsMessages = defineRecordMessages((w) => ({
       alias: "Alias",
       redirect: "Redirect",
     },
+    privateDns: {
+      provider: "DNS provider",
+      description:
+        "Create DNS-only records pointing to the server’s Tailscale addresses.",
+      choose: "Choose a DNS provider",
+      noProvider:
+        "Configure a Cloudflare DNS provider to create address records here.",
+      create: "Create DNS Records",
+      replaceTitle: "Replace conflicting DNS records?",
+      replaceDescription:
+        "Confirm to remove the conflicting records and create the DNS-only records shown below.",
+      existing: "Conflicting records",
+      desired: "Desired records",
+      replace: "Replace Records",
+      proxied: "proxied",
+      applied: "DNS records are set.",
+      incomplete: (type: string, name: string, value: string) =>
+        `The provider did not confirm the change to ${type} ${name} → ${value}. Check the provider before trying again.`,
+      created: (count: number) => `Records created: ${count}`,
+      removed: (count: number) => `Records removed: ${count}`,
+    },
     tailscale: {
       title: "Tailscale",
       network: "Network",
@@ -53,11 +74,15 @@ export const domainsMessages = defineRecordMessages((w) => ({
       states: {
         connected: "Connected",
         signed_out: "Signed out. Run tailscale up on the server and sign in.",
-        disconnected: "Disconnected. Run tailscale up on the server to connect.",
-        not_installed: "Install Tailscale on the server, then run tailscale up.",
-        unavailable: "Connection unavailable. Check that tailscaled is running on the server.",
+        disconnected:
+          "Disconnected. Run tailscale up on the server to connect.",
+        not_installed:
+          "Tailscale is not installed. Install it on the server, then run tailscale up.",
+        unavailable:
+          "Connection unavailable. Check that tailscaled is running on the server.",
       },
-      access: "Devices allowed to reach this server can open private domains. Limit people or devices in Tailscale’s access controls.",
+      access:
+        "Devices allowed to reach this server can open private domains. Limit people or devices in Tailscale’s access controls.",
     },
     privacy: {
       title: "Access",
@@ -376,6 +401,27 @@ export const domainsMessages = defineRecordMessages((w) => ({
       alias: "Takma Ad",
       redirect: "Yönlendirme",
     },
+    privateDns: {
+      provider: "DNS sağlayıcısı",
+      description:
+        "Sunucunun Tailscale adreslerine yönlenen, proxy’siz DNS kayıtları oluşturun.",
+      choose: "DNS sağlayıcısı seçin",
+      noProvider:
+        "Buradan adres kaydı oluşturmak için bir Cloudflare DNS sağlayıcısı yapılandırın.",
+      create: "DNS Kayıtlarını Oluştur",
+      replaceTitle: "Çakışan DNS kayıtları değiştirilsin mi?",
+      replaceDescription:
+        "Onaylarsanız çakışan kayıtlar silinir ve aşağıdaki proxy’siz kayıtlar oluşturulur.",
+      existing: "Çakışan kayıtlar",
+      desired: "Hedef kayıtlar",
+      replace: "Kayıtları Değiştir",
+      proxied: "proxy etkin",
+      applied: "DNS kayıtları ayarlandı.",
+      incomplete: (type: string, name: string, value: string) =>
+        `Sağlayıcı ${type} ${name} → ${value} kaydındaki değişikliği doğrulamadı. Tekrar denemeden önce sağlayıcıyı kontrol edin.`,
+      created: (count: number) => `Oluşturulan kayıt: ${count}`,
+      removed: (count: number) => `Silinen kayıt: ${count}`,
+    },
     tailscale: {
       title: "Tailscale",
       network: "Ağ",
@@ -385,12 +431,17 @@ export const domainsMessages = defineRecordMessages((w) => ({
       loading: "Bağlantı kontrol ediliyor…",
       states: {
         connected: "Bağlı",
-        signed_out: "Oturum kapalı. Sunucuda tailscale up komutunu çalıştırıp giriş yapın.",
-        disconnected: "Bağlı değil. Bağlanmak için sunucuda tailscale up komutunu çalıştırın.",
-        not_installed: "Tailscale kurulu değil. Sunucuya kurup tailscale up komutunu çalıştırın.",
-        unavailable: "Bağlantı durumu okunamadı. Sunucuda tailscaled hizmetini kontrol edin.",
+        signed_out:
+          "Oturum kapalı. Sunucuda tailscale up komutunu çalıştırıp giriş yapın.",
+        disconnected:
+          "Bağlı değil. Bağlanmak için sunucuda tailscale up komutunu çalıştırın.",
+        not_installed:
+          "Tailscale kurulu değil. Sunucuya kurup tailscale up komutunu çalıştırın.",
+        unavailable:
+          "Bağlantı durumu okunamadı. Sunucuda tailscaled hizmetini kontrol edin.",
       },
-      access: "Bu sunucuya erişim izni olan cihazlar özel alan adlarını açabilir. Kişileri veya cihazları Tailscale erişim kurallarından sınırlayın.",
+      access:
+        "Bu sunucuya erişim izni olan cihazlar özel alan adlarını açabilir. Kişileri veya cihazları Tailscale erişim kurallarından sınırlayın.",
     },
     privacy: {
       title: "Erişim",

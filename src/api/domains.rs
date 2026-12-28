@@ -174,3 +174,14 @@ pub async fn certificates(
         crate::core::scoped::certificates(&core, &actor).await?,
     ))
 }
+
+pub async fn publish_private_dns(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(input): Json<domains::PrivateDnsInput>,
+) -> ApiResult<Json<domains::PublishResult>> {
+    Ok(Json(
+        domains::publish_private_dns(&core, &actor, id, input).await?,
+    ))
+}

@@ -107,6 +107,30 @@ async fn staff_tools_know_nothing_of_an_admin_only_project() {
         );
     }
 
+    for (name, args) in [
+        ("server_tailscale", json!({})),
+        (
+            "backup_plan_projects",
+            json!({"project": h.ids.subscription}),
+        ),
+        (
+            "backup_plan_project",
+            json!({"project": h.ids.subscription, "id": 1, "included": false}),
+        ),
+        (
+            "domain_private_dns",
+            json!({"domain": h.ids.domain, "provider_id": 1}),
+        ),
+    ] {
+        assert!(!staff_allowed(name));
+        let tool = all().into_iter().find(|tool| tool.name == name).unwrap();
+        assert!(
+            answer(core, &tool, args.as_object().unwrap().clone())
+                .await
+                .starts_with("Forbidden"),
+            "{name}"
+        );
+    }
     let (mut compared, mut unknown) = (0, 0);
     for tool in all().into_iter().filter(|t| staff_allowed(t.name)) {
         let rule = staff_rule(tool.name).unwrap();

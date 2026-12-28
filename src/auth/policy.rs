@@ -117,6 +117,8 @@ pub const CUSTOMER_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/domains/{id}/mail/dkim", Deny),
     ("*", "/domains/{id}/mail/webmail-cert", Deny),
     ("*", "/domains/{id}/mail/webmail-cert/issue", Deny),
+    // DNS provider writes must not inherit the domain-wide customer/staff rule.
+    ("*", "/domains/{id}/private-dns", Deny),
     ("GET", "/deployments/{id}", Deployment),
     ("POST", "/deployments/{id}/rollback", Deployment),
     ("*", "/databases/{id}", Database),

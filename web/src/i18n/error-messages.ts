@@ -243,6 +243,27 @@ export const errorCodeMessages = defineRecordMessages<
     trusted_confirm_required: `Confirm what stays in place before making the project trusted.`,
     admin_only_confirm_required: `Confirm what stays in place before hiding the project from staff.`,
     admin_only_customer: `An admin only project cannot be given to a customer: switch admin only off first.`,
+    backup_plan_panel_only: "This backup plan backs up only the panel.",
+    backup_plan_last_project: "This is the last project in the backup plan.",
+    private_dns_choose_provider:
+      "Choose a DNS provider that can create address records.",
+    private_dns_provider_unsupported:
+      "This DNS provider cannot create address records.",
+    private_dns_requires_private:
+      "Make the domain private before creating Tailscale DNS records.",
+    private_dns_timeout: "DNS record review timed out.",
+    private_dns_zone: withParams(
+      ["name"],
+      (p) => `No accessible Cloudflare zone for ${p.name}.`
+    ),
+    private_dns_list: withParams(
+      ["name"],
+      (p) => `Could not list DNS records for ${p.name}.`
+    ),
+    private_dns_many_records: withParams(
+      ["name"],
+      (p) => `Too many DNS records to review for ${p.name}.`
+    ),
     admin_only_platform_only: `Admin only is only for projects without a customer.`,
     // Setup wizard and panel settings.
     panel_certificate_failed: withParams(
@@ -562,6 +583,27 @@ export const errorCodeMessages = defineRecordMessages<
     trusted_confirm_required: `Projeyi güvenilir yapmadan önce yerinde kalanları onayla.`,
     admin_only_confirm_required: `Projeyi personelden gizlemeden önce yerinde kalanları onayla.`,
     admin_only_customer: `Yalnız yöneticiye açık bir proje müşteriye verilemez: önce bunu kapat.`,
+    backup_plan_panel_only: "Bu yedekleme planı yalnızca paneli yedekler.",
+    backup_plan_last_project: "Bu, yedekleme planındaki son proje.",
+    private_dns_choose_provider:
+      "Adres kaydı oluşturabilen bir DNS sağlayıcısı seçin.",
+    private_dns_provider_unsupported:
+      "Bu DNS sağlayıcısı adres kaydı oluşturamıyor.",
+    private_dns_requires_private:
+      "Tailscale DNS kaydı oluşturmadan önce alan adını özel yapın.",
+    private_dns_timeout: "DNS kayıtları kontrol edilirken zaman aşımı oldu.",
+    private_dns_zone: withParams(
+      ["name"],
+      (p) => `${p.name} için erişilebilir Cloudflare bölgesi bulunamadı.`
+    ),
+    private_dns_list: withParams(
+      ["name"],
+      (p) => `${p.name} için DNS kayıtları listelenemedi.`
+    ),
+    private_dns_many_records: withParams(
+      ["name"],
+      (p) => `${p.name} için incelenemeyecek kadar çok DNS kaydı var.`
+    ),
     admin_only_platform_only: `Yalnız yöneticiye açma yalnız müşterisiz projelerde olur.`,
     // Kurulum sihirbazı ve panel ayarları.
     panel_certificate_failed: withParams(

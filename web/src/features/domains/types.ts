@@ -165,3 +165,34 @@ export type ProbeResult = {
   hint: ProbeHint | null
   message: string | null
 }
+
+export type ExistingAddressRecord = {
+  name: string
+  type: "A" | "AAAA" | "CNAME"
+  content: string
+  proxied: boolean
+}
+
+export type PrivateDnsResult =
+  | {
+      status: "conflict"
+      existing: ExistingAddressRecord[]
+      desired: DnsRecord[]
+      confirmation: string
+    }
+  | ({
+      created: DnsRecord[]
+      unchanged: DnsRecord[]
+      removed: ExistingAddressRecord[]
+    } & (
+      | { status: "applied" }
+      | {
+          status: "incomplete"
+          failed: {
+            operation: "create" | "remove"
+            name: string
+            type: string
+            value: string
+          }
+        }
+    ))

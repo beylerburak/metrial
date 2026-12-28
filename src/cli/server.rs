@@ -45,18 +45,23 @@ pub async fn run(core: &Core, op: ServerOp, as_json: bool) -> CoreResult<()> {
             &server::tailscale_status(core, &crate::core::Actor::Cli).await?,
             |status| {
                 fields(&[
-                    ("Tailscale", status.state.summary().into()),
-                    ("tailnet", status.tailnet.clone().unwrap_or_default()),
-                    ("server", status.server.clone().unwrap_or_default()),
+                    ("Tailscale", status.message.into()),
+                    (
+                        "tailnet",
+                        status.identity.tailnet.clone().unwrap_or_default(),
+                    ),
+                    ("server", status.identity.server.clone().unwrap_or_default()),
                     (
                         "addresses",
                         status
+                            .identity
                             .addresses
                             .iter()
                             .map(ToString::to_string)
                             .collect::<Vec<_>>()
                             .join(", "),
                     ),
+                    ("access", status.access.into()),
                 ])
             },
         ),

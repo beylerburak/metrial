@@ -3,16 +3,26 @@
 
 pub mod attention;
 
-pub async fn tailscale_status(
-    core: &super::Core,
-    actor: &super::Actor,
-) -> super::CoreResult<crate::privsep::ops::tailscale::Status> {
+#[derive(serde::Serialize)]
+pub struct TailscaleStatus {
+    #[serde(flatten)]
+    pub identity: crate::privsep::ops::tailscale::Status,
+    pub message: &'static str,
+    pub access: &'static str,
+}
+
+pub async fn tailscale_status(core: &Core, actor: &super::Actor) -> CoreResult<TailscaleStatus> {
     super::access::require_admin(actor)?;
     let host = core.host();
-    tokio::task::spawn_blocking(move || host.tailscale_status())
+    let identity = tokio::task::spawn_blocking(move || host.tailscale_status())
         .await
-        .map_err(|_| super::CoreError::Internal("Tailscale status check failed".into()))?
-        .map_err(|_| super::CoreError::Internal("Tailscale helper unavailable".into()))
+        .map_err(|_| CoreError::Internal("Tailscale status check failed".into()))?
+        .map_err(|_| CoreError::Internal("Tailscale helper unavailable".into()))?;
+    Ok(TailscaleStatus {
+        message: identity.state.summary(),
+        identity,
+        access: "Devices allowed to reach this server can open private domains. Limit people or devices in Tailscale's access controls.",
+    })
 }
 
 mod overview;
@@ -24,7 +34,7 @@ pub use overview::{Overview, overview};
 pub use search::{SearchHit, SearchQuery, search, search_without};
 pub use version::version;
 
-use super::{Core, CoreResult, blocking};
+use super::{Core, CoreError, CoreResult, blocking};
 use crate::hosting::{health, php::installed_versions};
 
 pub use health::Health;

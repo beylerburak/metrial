@@ -299,10 +299,14 @@ impl Loaded {
 }
 
 pub(crate) async fn load(core: &Core, id: i64) -> CoreResult<Loaded> {
+    load_from(&mut *core.db.acquire().await?, id).await
+}
+
+pub(crate) async fn load_from(conn: &mut sqlx::PgConnection, id: i64) -> CoreResult<Loaded> {
     let (kind, config): (String, String) =
         sqlx::query_as("SELECT kind, config FROM dns_providers WHERE id = $1")
             .bind(id)
-            .fetch_optional(&core.db)
+            .fetch_optional(conn)
             .await?
             .ok_or_else(|| CoreError::not_found("dns provider"))?;
     if kind == "manual" {

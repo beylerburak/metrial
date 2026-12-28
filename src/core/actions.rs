@@ -205,12 +205,14 @@ async fn query(
                 subscription_id, result, error, detail, host(ip) AS ip
          FROM action_log WHERE true",
     );
+    if staff.is_some() || only.is_some() {
+        q.push(" AND NOT (detail @> '{\"admin_only_action\":true}'::jsonb)");
+    }
     if let Some(absent) = staff {
         // `backup.panel` (the snapshot itself) carries no subscription.
         q.push(" AND subscription_id IS DISTINCT FROM ")
             .push_bind(super::access::PANEL_SUBSCRIPTION)
-            .push(" AND action <> 'backup.panel'")
-            .push(" AND NOT (detail @> '{\"admin_only_action\":true}'::jsonb)");
+            .push(" AND action <> 'backup.panel'");
         if !absent.projects.is_empty() {
             q.push(" AND (subscription_id IS NULL OR NOT subscription_id = ANY(")
                 .push_bind(absent.projects.clone())

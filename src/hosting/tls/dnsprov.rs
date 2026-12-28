@@ -2,6 +2,9 @@
 //! Cloudflare implementation (API token scoped to Zone:DNS:Edit) and a test provider that
 //! writes to pebble-challtestsrv. Tokens are never logged or put in error messages.
 
+mod addresses;
+pub use addresses::PublishResult;
+
 use super::TlsError;
 use serde::Deserialize;
 use std::{future::Future, pin::Pin, time::Duration};
@@ -94,7 +97,13 @@ impl Cloudflare {
             let detail = envelope
                 .errors
                 .first()
-                .map(|e| format!("{} (code {})", e.message, e.code))
+                .map(|e| {
+                    format!(
+                        "{} (code {})",
+                        e.message.replace(&self.token, "[redacted]"),
+                        e.code
+                    )
+                })
                 .unwrap_or_else(|| format!("HTTP {status}"));
             return Err(dns_error(format!("Cloudflare: {detail}")));
         }
@@ -264,7 +273,7 @@ mod tests {
 
     /// A one-thread mock HTTP server: records `(request line, authorization, body)` and
     /// answers with the next canned JSON body.
-    async fn mock(
+    pub(super) async fn mock(
         answers: Vec<&'static str>,
     ) -> (String, Arc<Mutex<Vec<(String, String, String)>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

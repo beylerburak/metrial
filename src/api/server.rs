@@ -47,6 +47,6 @@ pub async fn search(
 pub async fn tailscale(
     State(core): State<Core>,
     axum::Extension(actor): axum::Extension<crate::core::Actor>,
-) -> ApiResult<Json<crate::privsep::ops::tailscale::Status>> {
+) -> ApiResult<Json<server::TailscaleStatus>> {
     Ok(Json(server::tailscale_status(&core, &actor).await?))
 }

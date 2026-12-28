@@ -1,3 +1,4 @@
+import { PrivateDns } from "./private-dns"
 import { TailscaleStatus } from "./tailscale-status"
 import {
   CloudIcon,
@@ -418,6 +419,9 @@ export function SslPeek({ domain, open, onOpenChange }: SslPeekProps) {
             onChange={(v) => (v ? privacy.mutate(true) : setPublishOpen(true))}
           />
           <TailscaleStatus />
+          {isAdmin && domain.tailnet_only ? (
+            <PrivateDns domain={domain} />
+          ) : null}
         </FormSection>
       )}
 

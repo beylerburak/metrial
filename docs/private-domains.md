@@ -18,7 +18,7 @@ public again asks for confirmation.
 ## Tailscale connection
 
 Administrators can see the connection state, tailnet name, server name and addresses in domain
-**Access**, **Add Domain** and **Settings › General › Network**. Devices allowed to reach the
+**Access**, **Add Domain** and **Settings › General**. Devices allowed to reach the
 server in this network can open private domains. Manage access to the server in Tailscale's
 access controls. If Tailscale is missing or signed out, install it or run `tailscale up` and sign in.
 
@@ -37,6 +37,31 @@ returns only the connection state and this server's identity. Address detection 
    --provider <name>`, or a wildcard): Let's Encrypt cannot reach the site over HTTP. Such a
    certificate puts the name into public certificate transparency logs, so the name itself should
    say nothing. A temporary self-signed certificate works too.
+
+## Publishing DNS records
+
+An administrator can choose a configured DNS provider in the private domain's **Access** section
+and select **Create DNS Records**. This explicit action creates the A and AAAA records for the
+live Tailscale interface addresses. It covers the domain, its enabled www name and its extra hosts.
+The provider must cover each name. Cloudflare records are DNS-only. Manual and TXT-only providers
+cannot do this. Use a token with DNS write permission for the zones.
+
+Existing matching DNS-only records are kept. If a name already has a different A, AAAA or CNAME,
+including a proxied record, the operation stops before making any changes. Review the records
+and confirm replacement. If the record set changes before confirmation, the panel asks for a fresh
+review. If a provider fails during the write, the result lists confirmed creates and removals and
+identifies the operation the provider did not confirm. Recheck DNS after a provider timeout.
+
+| Where | How |
+|---|---|
+| CLI | `metrial domain private-dns <domain> [--provider <id\|name>] [--confirm <review>]` |
+| API | `POST /api/domains/{id}/private-dns` with optional `provider_id` and `confirm` |
+| MCP | `domain_private_dns` with `domain` and optional `provider_id` and `confirm` |
+| Action log | `domain.private_dns` |
+
+An omitted provider uses the domain's saved DNS provider. A conflict result contains `existing`,
+`desired` and a `confirmation` value to pass as `confirm` after review. An `incomplete` result
+contains `created`, `unchanged`, `removed` and `failed`.
 
 ## How nginx does it
 

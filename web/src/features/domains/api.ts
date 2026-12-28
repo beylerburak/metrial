@@ -7,6 +7,7 @@ import type {
   DomainUpdate,
   NewDomain,
   ProbeResult,
+  PrivateDnsResult,
   SslOptions,
   IssueOptions,
   WildcardResult,
@@ -142,4 +143,15 @@ export function removeCertificate(domain: Domain): Promise<Domain> {
 
 export function fetchCertificates(): Promise<CertificateOverview[]> {
   return apiRequest<CertificateOverview[]>("/certificates")
+}
+
+export function publishPrivateDns(
+  id: number,
+  providerId: number,
+  confirm?: string
+) {
+  return apiRequest<PrivateDnsResult>(`/domains/${id}/private-dns`, {
+    method: "POST",
+    body: { provider_id: providerId, confirm },
+  })
 }

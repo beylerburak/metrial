@@ -74,6 +74,8 @@ struct Tailnet {
 #[serde(rename_all = "PascalCase")]
 struct Server {
     host_name: Option<String>,
+    #[serde(rename = "DNSName")]
+    dns_name: Option<String>,
 }
 
 fn identity(value: Option<String>) -> Option<String> {
@@ -94,7 +96,10 @@ fn parse(output: &[u8]) -> Option<Status> {
     Some(Status {
         state,
         tailnet: identity(info.current_tailnet.and_then(|t| t.name)),
-        server: identity(info.server.and_then(|s| s.host_name)),
+        server: info.server.and_then(|s| {
+            identity(s.dns_name.map(|n| n.trim_end_matches('.').to_owned()))
+                .or_else(|| identity(s.host_name))
+        }),
         addresses: info
             .addresses
             .unwrap_or_default()
@@ -105,8 +110,13 @@ fn parse(output: &[u8]) -> Option<Status> {
 }
 
 pub(super) fn read() -> Status {
-    let child = Command::new("/usr/bin/tailscale")
-        .args(["status", "--json"])
+    let mut command = Command::new("/usr/bin/tailscale");
+    command.args(["status", "--json"]);
+    read_command(command, TIMEOUT)
+}
+
+fn read_command(mut command: Command, timeout: Duration) -> Status {
+    let child = command
         .env_clear()
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -118,7 +128,7 @@ pub(super) fn read() -> Status {
         Err(_) => return Status::new(State::Unavailable),
     };
     let stdout = child.stdout.take().expect("piped stdout");
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let (send, receive) = mpsc::sync_channel(1);
     let reader = std::thread::Builder::new().spawn(move || {
         let mut bytes = Vec::new();
@@ -154,18 +164,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn probe_limits_runtime_and_output() {
+        let mut slow = Command::new("/bin/sleep");
+        slow.arg("30");
+        let start = Instant::now();
+        assert_eq!(
+            read_command(slow, Duration::from_millis(50)).state,
+            State::Unavailable
+        );
+        assert!(start.elapsed() < Duration::from_secs(5));
+
+        let mut large = Command::new("/usr/bin/head");
+        large.args(["-c", &(MAX_OUTPUT + 1).to_string(), "/dev/zero"]);
+        assert_eq!(read_command(large, TIMEOUT).state, State::Unavailable);
+    }
+
+    #[test]
     fn status_allowlists_only_the_local_identity() {
         let probe = br#"{
             "BackendState":"Running",
             "CurrentTailnet":{"Name":"owner@example.test","Other":"sensitive"},
-            "Self":{"HostName":"the-server","PublicKey":"sensitive"},
+            "Self":{"HostName":"the-server","DNSName":"the-server.example.test.","PublicKey":"sensitive"},
             "TailscaleIPs":["100.64.0.1","fd7a:115c:a1e0::1"],
             "AuthURL":"https://sensitive","Peer":{"sensitive":{"HostName":"sensitive"}}
         }"#;
         let status = parse(probe).unwrap();
         assert_eq!(status.state, State::Connected);
         assert_eq!(status.tailnet.as_deref(), Some("owner@example.test"));
-        assert_eq!(status.server.as_deref(), Some("the-server"));
+        assert_eq!(status.server.as_deref(), Some("the-server.example.test"));
         assert_eq!(status.addresses.len(), 2);
         assert!(
             !serde_json::to_string(&status)

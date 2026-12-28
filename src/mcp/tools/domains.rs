@@ -30,6 +30,10 @@ pub fn all() -> Vec<Tool> {
             .optional("redirect_code", integer("301 (default), 302, 307 or 308."))
             .optional("redirect_keep_path", boolean("Append the request path and query to the target (default false)."))
             .optional("tailnet_only", boolean("Private: serve it over Tailscale only (see domain_private).")),
+        Tool::new("domain_private_dns", Write, "Create DNS-only Tailscale address records for a private domain (admin only). Review a conflict response and pass its confirmation to replace the displayed records. An incomplete response lists each confirmed change.")
+            .param("domain", domain())
+            .optional("provider_id", integer("Stored DNS provider id; defaults to the domain's provider."))
+            .optional("confirm", string("Confirmation value from the conflict response.")),
         Tool::new("domain_private", Write, "Make a domain private (tailnet_only=true: served only over the server's Tailscale network; from the internet the server does not know the name) or public again (tailnet_only=false, which needs confirm=true). Domains serving the same files, and redirects to the name, change with it. Point the name's DNS at the server's Tailscale address; a Let's Encrypt certificate needs DNS-01 and puts the name into public certificate logs.")
             .param("domain", domain())
             .param("tailnet_only", boolean("true: private; false: public."))
@@ -189,6 +193,27 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
         "domain_show" => {
             let a: DomainArgs = parse(args)?;
             out(domains::get(core, dom(core, &a.domain).await?).await?)
+        }
+        "domain_private_dns" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct PrivateDnsArgs {
+                domain: Key,
+                provider_id: Option<i64>,
+                confirm: Option<String>,
+            }
+            let a: PrivateDnsArgs = parse(args)?;
+            let id = domains::resolve(core, &a.domain.text()).await?;
+            out(domains::publish_private_dns(
+                core,
+                actor,
+                id,
+                domains::PrivateDnsInput {
+                    provider_id: a.provider_id,
+                    confirm: a.confirm,
+                },
+            )
+            .await?)
         }
         "domain_private" => {
             let a: PrivateArgs = parse(args)?;

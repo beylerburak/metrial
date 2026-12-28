@@ -34,8 +34,8 @@ content: {files, databases, mail: false}}, {Y, ...}]`; "all except Z, and for W 
 
 Administrators can switch a project on or off in server plans on the project's **Backups** tab.
 This changes future plan runs and keeps existing backups and per-project file, database and mail
-settings. Panel-only plans and the final project of an only-list cannot be switched off from this
-screen. A disabled plan or an empty content selection can still include the project without
+settings. Panel-only plans cannot be changed here, and an only-list must keep at least one
+project. A disabled plan or an empty content selection can still include the project without
 producing new backups.
 
 - CLI: `metrial backup-plan projects <project>`, `metrial backup-plan project <plan> <project> on|off`

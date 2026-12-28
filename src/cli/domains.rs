@@ -25,6 +25,7 @@ pub enum DomainOp {
     Set(String, Option<bool>, Option<String>),
     /// `domain private <domain> on|off [--yes]`: serve it over Tailscale only.
     Private(String, bool),
+    PrivateDns(String, Option<String>, Option<String>),
     /// `domain hosts <domain> [--add a,b] [--remove a] [--clear]`; without flags it lists them.
     Hosts {
         domain: String,
@@ -128,6 +129,11 @@ fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
                 }
                 DomainOp::Set(key, www, access_log_query)
             }
+            ("domain", "private-dns") => DomainOp::PrivateDns(
+                a.required("domain")?,
+                a.value("provider")?,
+                a.value("confirm")?,
+            ),
             ("domain", "private") => {
                 let key = a.required("domain")?;
                 let on = match a.required("on|off")?.as_str() {
@@ -222,6 +228,62 @@ fn show<T: Serialize>(as_json: bool, value: &T, human: impl FnOnce(&T) -> String
     print!("{}", if as_json { json(value) } else { human(value) });
 }
 
+fn print_private_dns(result: &domains::PublishResult) {
+    use domains::PublishResult::*;
+    let (created, unchanged, removed) = match result {
+        Conflict {
+            existing,
+            desired,
+            confirmation,
+        } => {
+            println!("Conflicting DNS records:");
+            for r in existing {
+                println!(
+                    "  {} {} {}{}",
+                    r.name,
+                    r.kind,
+                    r.content,
+                    if r.proxied { " (proxied)" } else { "" }
+                );
+            }
+            println!("Desired DNS-only records:");
+            for r in desired {
+                println!("  {} {} {}", r.name, r.kind, r.value);
+            }
+            println!(
+                "Review these records, then repeat with --confirm {confirmation} to replace them."
+            );
+            return;
+        }
+        Applied {
+            created,
+            unchanged,
+            removed,
+        }
+        | Incomplete {
+            created,
+            unchanged,
+            removed,
+            ..
+        } => (created, unchanged, removed),
+    };
+    for r in removed {
+        println!("Removed {} {} {}", r.name, r.kind, r.content);
+    }
+    for r in unchanged {
+        println!("Already present {} {} {}", r.name, r.kind, r.value);
+    }
+    for r in created {
+        println!("Created {} {} {}", r.name, r.kind, r.value);
+    }
+    if let Incomplete { failed, .. } = result {
+        println!(
+            "The provider did not confirm the {} operation for {} {} {}. Check DNS before retrying.",
+            failed.operation, failed.name, failed.kind, failed.value
+        );
+    }
+}
+
 pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
     let actor = &Actor::Cli;
     match op {
@@ -262,6 +324,29 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
                 &domains::update(core, actor, input).await?,
                 domain_fields,
             );
+        }
+        DomainOp::PrivateDns(key, provider, confirm) => {
+            let id = domains::resolve(core, &key).await?;
+            let provider_id = match provider {
+                Some(key) => Some(crate::core::dns_providers::find(core, &key).await?.id),
+                None => None,
+            };
+            let result = domains::publish_private_dns(
+                core,
+                actor,
+                id,
+                domains::PrivateDnsInput {
+                    provider_id,
+                    confirm,
+                },
+            )
+            .await?;
+            if as_json {
+                print!("{}", json(&result));
+            } else {
+                print_private_dns(&result);
+            }
+            return Ok(matches!(result, domains::PublishResult::Applied { .. }));
         }
         DomainOp::Private(key, on) => {
             // Publishing names the domain exactly (--yes stands for typing it).

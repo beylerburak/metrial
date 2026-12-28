@@ -380,6 +380,13 @@ async fn project_switches_keep_content_and_serialize_per_plan() {
     assert!(!a.unwrap().included && !b.unwrap().included);
     let saved = get(core, plan).await.unwrap();
     assert_eq!(saved.subscriptions, "except");
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM backups WHERE id = $1)")
+            .bind(w.f.own.backup)
+            .fetch_one(&core.db)
+            .await
+            .unwrap()
+    );
     for expected in settings("all").selected {
         let actual = saved
             .selected

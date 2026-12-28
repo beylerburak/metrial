@@ -283,6 +283,10 @@ pub fn router() -> Router<AppState> {
                 .delete(domains::remove),
         )
         .route("/domains/{id}/dns", get(domains::dns))
+        .route(
+            "/domains/{id}/private-dns",
+            post(domains::publish_private_dns),
+        )
         .route("/domains/{id}/private", put(domains::set_private))
         .route(
             "/domains/{id}/ssl",

@@ -61,6 +61,41 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
         Some("challenge"),
     ),
     (
+        Exact("this backup plan backs up only the panel"),
+        "backup_plan_panel_only",
+        None,
+    ),
+    (
+        Exact("choose a DNS provider that can create address records"),
+        "private_dns_choose_provider",
+        None,
+    ),
+    (
+        Exact("this DNS provider cannot create address records"),
+        "private_dns_provider_unsupported",
+        None,
+    ),
+    (
+        Exact("DNS: DNS record review timed out"),
+        "private_dns_timeout",
+        None,
+    ),
+    (
+        Template("DNS: no accessible Cloudflare zone for {name}"),
+        "private_dns_zone",
+        None,
+    ),
+    (
+        Template("DNS: could not list DNS records for {name}"),
+        "private_dns_list",
+        None,
+    ),
+    (
+        Template("DNS: too many DNS records to review for {name}"),
+        "private_dns_many_records",
+        None,
+    ),
+    (
         Exact("admin only is only for platform-owned projects (no customer)"),
         "admin_only_platform_only",
         None,
@@ -662,6 +697,16 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
 
 /// The same for `Conflict` errors.
 const CONFLICT: &[(Match, &str, Option<&str>)] = &[
+    (
+        Exact("this is the last project in the backup plan"),
+        "backup_plan_last_project",
+        None,
+    ),
+    (
+        Exact("make the domain private before creating Tailscale DNS records"),
+        "private_dns_requires_private",
+        None,
+    ),
     // Private domains.
     (
         Exact("this server has no Tailscale address, so nothing could reach a private domain"),

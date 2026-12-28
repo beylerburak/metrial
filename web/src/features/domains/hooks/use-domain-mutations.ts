@@ -13,6 +13,7 @@ import {
   issueCertificate,
   issueWildcard,
   probeCertificate,
+  publishPrivateDns,
   selfSignedCertificate,
   setDomainPrivate,
   removeCertificate,
@@ -160,4 +161,21 @@ export function useSslMutations(domain: Domain) {
       onSuccess: done(t.ssl.removed),
     }),
   }
+}
+
+export function usePublishPrivateDns(domain: Domain) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      provider,
+      confirm,
+    }: {
+      provider: number
+      confirm?: string
+    }) => publishPrivateDns(domain.id, provider, confirm),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: actionsQueryKey })
+      void queryClient.invalidateQueries({ queryKey: dnsQueryKey(domain.id) })
+    },
+  })
 }

@@ -173,6 +173,7 @@ pub const USAGE: &str = "usage: metrial [serve]
                                                      www defaults to on only for example.com,
                                                      example.com.tr (not for app.example.com)
        metrial domain set <domain> --www on|off       also serve www.<domain> (re-renders the vhost)
+       metrial domain private-dns <domain> [--provider <id|name>] [--confirm <review>]
        metrial domain private <domain> on|off [--yes]
                           serve it over Tailscale only; from the internet the server does not
                           know the name. off publishes it again and needs --yes

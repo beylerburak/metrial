@@ -493,6 +493,28 @@ async fn staff_see_nothing_of_an_admin_only_project() {
         assert!(!h.leaks(answer).is_empty(), "admin, {uri}: {answer}");
         assert_ne!(answer, &admin_before[*uri], "admin, {uri}");
     }
+    // New admin surfaces refuse staff before reading the server or contacting a provider.
+    for (method, path) in [
+        (Method::GET, "/api/server/tailscale".into()),
+        (
+            Method::GET,
+            format!("/api/projects/{}/backup-plans", h.ids.subscription),
+        ),
+        (
+            Method::PUT,
+            format!("/api/projects/{}/backup-plans/1", h.ids.subscription),
+        ),
+        (
+            Method::POST,
+            format!("/api/domains/{}/private-dns", h.ids.domain),
+        ),
+    ] {
+        assert_eq!(
+            status(&app, &method, &path, Some(&w.staff)).await.0,
+            StatusCode::FORBIDDEN,
+            "{method} {path}"
+        );
+    }
     let (_, live) = status(&app, &Method::GET, "/api/server/status", Some(&w.staff)).await;
     assert_eq!(h.leaks(&live), Vec::<String>::new(), "{live}");
 
@@ -805,7 +827,9 @@ async fn creating_an_admin_only_project_is_hidden_at_insert_and_on_failure() {
     let app = app(core.clone(), None);
     let reads = ["/api/projects", "/api/actions", "/api/notifications"];
     let before = read_all(&app, &reads.map(str::to_owned), &w.staff).await;
-    let create = |cookie, body: &str| call_json(&app, Method::POST, "/api/projects", cookie, body);
+    let create = async |cookie: &str, body: &str| {
+        call_json(&app, Method::POST, "/api/projects", cookie, body).await
+    };
 
     for flag in ["true", "false"] {
         let body = format!(r#"{{"name":"Hidden draft","admin_only":{flag}}}"#);

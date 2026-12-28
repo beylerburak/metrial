@@ -7,7 +7,8 @@ import { apiRequest } from "@/lib/api-client"
 
 import { domainsMessages } from "../messages"
 
-type TailscaleState = "connected" | "signed_out" | "disconnected" | "not_installed" | "unavailable"
+type TailscaleState =
+  "connected" | "signed_out" | "disconnected" | "not_installed" | "unavailable"
 
 type Status = {
   state: TailscaleState
@@ -31,12 +32,29 @@ export function TailscaleStatus() {
       title={t.title}
       description={
         <div className="flex flex-col gap-1">
-          <p>{data ? t.states[data.state] : isError ? t.states.unavailable : t.loading}</p>
+          <p>
+            {data
+              ? t.states[data.state]
+              : isError
+                ? t.states.unavailable
+                : t.loading}
+          </p>
           {data?.state === "connected" ? (
             <dl className="flex flex-col">
-              <div><dt className="inline font-medium">{t.network} </dt><dd className="inline">{data.tailnet ?? t.unknown}</dd></div>
-              <div><dt className="inline font-medium">{t.server} </dt><dd className="inline">{data.server ?? t.unknown}</dd></div>
-              <div><dt className="inline font-medium">{t.addresses} </dt><dd className="inline">{data.addresses.join(", ") || t.unknown}</dd></div>
+              <div>
+                <dt className="inline font-medium">{t.network} </dt>
+                <dd className="inline">{data.tailnet ?? t.unknown}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">{t.server} </dt>
+                <dd className="inline">{data.server ?? t.unknown}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">{t.addresses} </dt>
+                <dd className="inline">
+                  {data.addresses.join(", ") || t.unknown}
+                </dd>
+              </div>
             </dl>
           ) : null}
           <p>{t.access}</p>
