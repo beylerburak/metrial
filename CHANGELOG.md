@@ -15,7 +15,7 @@ who run a server.
 - A switch at the top left: **My Projects** shows only your own sites, without customers and plans;
   **Manage** shows every project, customer and plan as before. A panel with customers opens in
   Manage, one without opens in My Projects, and your choice is remembered. Nothing on the server changes when you switch, and customers' logins look the same.
-- **Scoreboard**, the home of My Projects: how many projects are live, deploying, need attention or are
+- **Project Summary**, the home of My Projects: how many projects are live, deploying, need attention or are
   suspended (click a number to see which), the list and the latest deployments across them. The
   server's Overview is unchanged.
 - The latest deployments across all projects: `metrial deployment list` without a site, `GET

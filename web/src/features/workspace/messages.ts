@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n"
 export const workspaceMessages = defineMessages({
   en: {
     nav: {
-      scoreboard: "Scoreboard",
+      projectSummary: "Project Summary",
       overview: "Overview",
       subscriptions: "Projects",
       customers: "Customers",
@@ -159,7 +159,7 @@ export const workspaceMessages = defineMessages({
   },
   tr: {
     nav: {
-      scoreboard: "Skor Tablosu",
+      projectSummary: "Proje Özeti",
       overview: "Genel Bakış",
       subscriptions: "Projeler",
       customers: "Müşteriler",

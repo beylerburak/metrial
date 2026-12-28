@@ -6,7 +6,6 @@ import {
   LayoutGridIcon,
   ScrollTextIcon,
   SettingsIcon,
-  TrophyIcon,
   UserRoundIcon,
 } from "lucide-react"
 
@@ -16,7 +15,7 @@ import type { PanelView } from "@/features/panel-view"
 import type { QuickActionKey } from "./quick-actions"
 
 export type NavKey =
-  | "scoreboard"
+  | "projectSummary"
   | "overview"
   | "subscriptions"
   | "customers"
@@ -72,9 +71,9 @@ export const navigation: NavSection[] = [
     place: "main",
     items: [
       {
-        key: "scoreboard",
+        key: "projectSummary",
         path: "/projects",
-        icon: TrophyIcon,
+        icon: LayoutGridIcon,
         exact: true,
         view: "own",
         roles: OPERATORS,

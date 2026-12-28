@@ -14,20 +14,25 @@ export function projectState(p: ProjectRow): ProjectState | null {
   return p.attention && p.attention.warning > 0 ? "warning" : null
 }
 
-/** Where a project stands on the scoreboard; every project is in exactly one place. */
-export const STANDINGS = ["inPlay", "warmingUp", "booked", "bench"] as const
+/** The figure a project counts towards on the summary; every project is in exactly one. */
+export const PROJECT_GROUPS = [
+  "live",
+  "deploying",
+  "attention",
+  "suspended",
+] as const
 
-export type Standing = (typeof STANDINGS)[number]
+export type ProjectGroup = (typeof PROJECT_GROUPS)[number]
 
-export function standing(p: ProjectRow): Standing {
+export function projectGroup(p: ProjectRow): ProjectGroup {
   switch (projectState(p)) {
     case null:
-      return "inPlay"
+      return "live"
     case "deploying":
-      return "warmingUp"
+      return "deploying"
     case "suspended":
-      return "bench"
+      return "suspended"
     default:
-      return "booked"
+      return "attention"
   }
 }

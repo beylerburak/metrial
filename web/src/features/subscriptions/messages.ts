@@ -7,28 +7,22 @@ export const subscriptionsMessages = defineMessages({
     noCustomerHint: "Not tied to a customer",
     pageDescription:
       "Every site on this server, each with its own system user and limits.",
-    scoreboard: {
-      title: "Scoreboard",
-      description: "Where your projects stand and what went live last.",
-      standings: {
-        inPlay: "In Play",
-        warmingUp: "Warming Up",
-        booked: "Carded",
-        bench: "On the Bench",
+    summary: {
+      title: "Project Summary",
+      description: "How your projects are doing and what was deployed last.",
+      groups: {
+        live: "Live",
+        deploying: "Deploying",
+        attention: "Needs Attention",
+        suspended: "Suspended",
       },
-      hints: {
-        inPlay: "Live, nothing to do",
-        warmingUp: "Deploying right now",
-        booked: "Needs your attention",
-        bench: "Suspended",
-      },
-      lineup: "Lineup",
+      projects: "Projects",
       showAll: "Show All Projects",
-      latest: "Latest Plays",
-      latestDescription: "What was deployed last, across your projects.",
+      latest: "Latest Deployments",
+      latestDescription: "Across all your projects.",
     },
     own: {
-      emptyTitle: "Send your first project onto the field",
+      emptyTitle: "No projects yet",
       emptyDescription:
         "Create the first one with a domain. Connect a Git repository and every push goes live.",
       others: (n: number) =>
@@ -329,28 +323,22 @@ export const subscriptionsMessages = defineMessages({
     noCustomerHint: "Bir müşteriye bağlı değil",
     pageDescription:
       "Bu sunucudaki bütün siteler; her birinin kendi sistem kullanıcısı ve limitleri var.",
-    scoreboard: {
-      title: "Skor Tablosu",
-      description: "Projelerin ne durumda, en son ne yayına çıktı.",
-      standings: {
-        inPlay: "Sahada",
-        warmingUp: "Isınıyor",
-        booked: "Kart Gördü",
-        bench: "Kulübede",
+    summary: {
+      title: "Proje Özeti",
+      description: "Projelerinin durumu ve son yayınlar.",
+      groups: {
+        live: "Yayında",
+        deploying: "Yayınlanıyor",
+        attention: "Dikkat Gerekiyor",
+        suspended: "Askıda",
       },
-      hints: {
-        inPlay: "Yayında, her şey yolunda",
-        warmingUp: "Şu an yayınlanıyor",
-        booked: "Senden ilgi bekliyor",
-        bench: "Askıda",
-      },
-      lineup: "Kadro",
+      projects: "Projeler",
       showAll: "Tüm Projeleri Göster",
-      latest: "Son Hamleler",
-      latestDescription: "Projelerinde en son yayınlananlar.",
+      latest: "Son Yayınlar",
+      latestDescription: "Tüm projelerindeki yayınlar.",
     },
     own: {
-      emptyTitle: "İlk projeni sahaya çıkar",
+      emptyTitle: "Henüz proje yok",
       emptyDescription:
         "İlkini bir alan adıyla oluştur. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
       others: (n: number) => `Müşterilerinin ${n} projesi daha var.`,

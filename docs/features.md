@@ -28,7 +28,7 @@ and [architecture.md](architecture.md).
   they only filter what is shown ([ui.md](ui.md#information-architecture)).
 - Projects list: `GET /api/projects` rows also carry the main site's `git_url` and `git_branch`, its
   last `deployment_status` and `deployed_at`, and the `memory_mb` and `cpu_percent` that apply.
-- Scoreboard (home of My Projects): how many own projects are live, deploying, need attention or are
+- Project Summary (home of My Projects): how many own projects are live, deploying, need attention or are
   suspended, the list, and the latest deployments across them.
 - Latest 30 deployments across projects: `GET /api/deployments[?own=1]`, `metrial deployment list
   [--own]`, MCP `deployment_list` without `domain` and `project`. Everyone sees those of the projects

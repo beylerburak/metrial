@@ -1,3 +1,4 @@
+import { CircleAlertIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { DashboardBackdrop } from "@/components/shared/dashboard-tile"
@@ -7,60 +8,58 @@ import { cn } from "@/lib/utils"
 
 import {
   projectState,
-  standing,
-  STANDINGS,
-  type Standing,
+  projectGroup,
+  PROJECT_GROUPS,
+  type ProjectGroup,
 } from "../lib/project-state"
 import { subscriptionsMessages } from "../messages"
 import type { ProjectRow } from "../types"
 
-/** How many projects stand where. */
-export function countStandings(
+/** How many projects each figure counts. */
+export function countByStatus(
   projects: ProjectRow[]
-): Record<Standing, number> {
-  const counts = { inPlay: 0, warmingUp: 0, booked: 0, bench: 0 }
-  for (const project of projects) counts[standing(project)] += 1
+): Record<ProjectGroup, number> {
+  const counts = { live: 0, deploying: 0, attention: 0, suspended: 0 }
+  for (const project of projects) counts[projectGroup(project)] += 1
   return counts
 }
 
-type ScoreboardProps = {
+type ProjectTotalsProps = {
   projects: ProjectRow[]
   /** The tile that filters the list; null = all projects. */
-  selected: Standing | null
-  onSelect: (standing: Standing | null) => void
+  selected: ProjectGroup | null
+  onSelect: (group: ProjectGroup | null) => void
 }
 
-/**
- * Four big figures: where the projects stand. Each says in plain words what it counts and filters
- * the list below; pressed again it shows all of them.
- */
-export function Scoreboard({ projects, selected, onSelect }: ScoreboardProps) {
-  const { scoreboard: t } = useMessages(subscriptionsMessages)
-  const counts = countStandings(projects)
+/** How many projects are live, deploying, need attention or are suspended; a figure filters the list. */
+export function ProjectTotals({
+  projects,
+  selected,
+  onSelect,
+}: ProjectTotalsProps) {
+  const { summary: t } = useMessages(subscriptionsMessages)
+  const counts = countByStatus(projects)
   const red = projects.some((p) => {
     const state = projectState(p)
     return state === "critical" || state === "failed"
   })
-  const marks: Record<Standing, ReactNode> = {
-    inPlay: <span className="size-2 rounded-full bg-status-good" />,
-    warmingUp: <Spinner className="size-3.5 text-secondary" />,
-    // A referee's card: red as soon as one project is down or failed to deploy.
-    booked: (
-      <span
-        className={cn(
-          "h-3.5 w-2.5 rotate-12 rounded-[2px]",
-          red ? "bg-status-critical" : "bg-status-warning"
-        )}
+  const marks: Record<ProjectGroup, ReactNode> = {
+    live: <span className="size-2 rounded-full bg-status-good" />,
+    deploying: <Spinner className="size-3.5 text-secondary" />,
+    attention: (
+      <CircleAlertIcon
+        strokeWidth={1.75}
+        className={cn("size-4", red ? "text-error" : "text-status-warning")}
       />
     ),
-    bench: (
+    suspended: (
       <span className="size-2.5 rounded-full border border-dashed border-gray-alpha-700" />
     ),
   }
 
   return (
     <DashboardBackdrop className="grid grid-cols-2 @3xl/main:grid-cols-4">
-      {STANDINGS.map((key) => {
+      {PROJECT_GROUPS.map((key) => {
         const count = counts[key]
         const active = selected === key
         return (
@@ -78,7 +77,7 @@ export function Scoreboard({ projects, selected, onSelect }: ScoreboardProps) {
           >
             <span className="flex w-full items-center justify-between gap-2">
               <span className="truncate text-sm font-medium text-foreground">
-                {t.standings[key]}
+                {t.groups[key]}
               </span>
               <span aria-hidden className="center size-4 shrink-0">
                 {count > 0 ? marks[key] : null}
@@ -91,9 +90,6 @@ export function Scoreboard({ projects, selected, onSelect }: ScoreboardProps) {
               )}
             >
               {count}
-            </span>
-            <span className="mt-2 text-xs leading-4 text-secondary">
-              {t.hints[key]}
             </span>
           </button>
         )

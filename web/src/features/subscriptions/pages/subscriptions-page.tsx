@@ -7,14 +7,14 @@ import { CreateSubscriptionDialog } from "../components/create-subscription-dial
 import { SubscriptionsTable } from "../components/subscriptions-table"
 import { useSubscriptions } from "../hooks/use-subscriptions"
 import { subscriptionsMessages } from "../messages"
-import { ScoreboardPage } from "./scoreboard-page"
+import { ProjectSummaryPage } from "./project-summary-page"
 
-/** `/projects`: the scoreboard of the own projects, or the list of all in the manage view. */
+/** `/projects`: the summary of the own projects, or the list of all in the manage view. */
 export function SubscriptionsPage() {
   const isOperator = useIsOperator()
   const { view } = usePanelView()
 
-  if (isOperator && view === "own") return <ScoreboardPage />
+  if (isOperator && view === "own") return <ProjectSummaryPage />
   return <AllProjects isOperator={isOperator} />
 }
 

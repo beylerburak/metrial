@@ -10,7 +10,7 @@ import { workspaceMessages } from "../messages"
 /**
  * The nav item the current route belongs to (route handle `navKey`). A page under `/settings` that
  * only another role has in its sidebar (Logs: staff) belongs to Tools & Settings. The projects list
- * is the scoreboard in the own view; a project's page still belongs to Projects.
+ * is the project summary in the own view; a project's page still belongs to Projects.
  */
 export function useCurrentNavItem(): NavItem | undefined {
   const matches = useMatches()
@@ -23,7 +23,7 @@ export function useCurrentNavItem(): NavItem | undefined {
     if (navKey) {
       const items = navigation.flatMap((section) => section.items)
       if (navKey === "subscriptions" && isOperator && view === "own") {
-        const home = items.find((entry) => entry.key === "scoreboard")
+        const home = items.find((entry) => entry.key === "projectSummary")
         if (home?.path === path) return home
       }
       const item = items.find((entry) => entry.key === navKey)

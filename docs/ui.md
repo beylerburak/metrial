@@ -637,9 +637,7 @@ Rules for pages:
   veya, de/da, ki, mi. Turkish casing (i → İ).
 - **Sentences stay sentences:** descriptions, hints, placeholders, empty states, toasts, errors, and
   questions ("Delete example.com?"). Never use CSS `capitalize`: it changes domain names.
-- Metrial is a community project and may sound like one: the scoreboard borrows from sport. Such a
-  word always has a plain line next to it that says what it means, and stays on headings. States,
-  buttons, errors and anything about losing data are literal.
+- **Plain words:** a label says what the thing is. No metaphors and no themed names.
 
 ## Information architecture
 
@@ -648,7 +646,7 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
 
 - **Two views** (`features/panel-view`), switched like a workspace at the top left. *My Projects*:
   only projects without a customer, and no customers, plans or terms anywhere. *Manage*: customers,
-  plans and every project (own ones too). Switching goes to the view's home (the scoreboard, the
+  plans and every project (own ones too). Switching goes to the view's home (the project summary, the
   server's Overview), except on a settings page, which belongs to both. A view only filters what is shown: it is kept per
   user in the browser, never sent to the server, and both are always reachable. Whatever a view
   leaves out is named with a way to it ("Your customers have 2 more projects"), so nothing
@@ -657,12 +655,11 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
   on the project, not on the view.
 - **One word:** the unit is a "project" everywhere ("proje" in Turkish). "Subscription" stays only
   in the import, where it is the source panel's word, and in API field names.
-- **Sidebar (admin):** My Projects: Scoreboard · Overview · the projects, listed. Manage: Overview ·
+- **Sidebar (admin):** My Projects: Project Summary · Overview · the projects, listed. Manage: Overview ·
   Projects · Customers · Plans. At the bottom of both: Tools & Settings.
-- **Scoreboard** (`scoreboard-page.tsx`, `/projects` in My Projects): four big figures (In Play,
-  Warming Up, Carded, On the Bench), each project in exactly one; a figure filters the list
-  (`?standing=`). Then the Lineup (the project list) and Latest Plays (the last deployments across
-  projects). The server's Overview is a page of its own, the same in both views.
+- **Project Summary** (`project-summary-page.tsx`, `/projects` in My Projects): four figures (Live,
+  Deploying, Needs Attention, Suspended), each project in exactly one; a figure filters the list
+  (`?only=`). Then the projects and the latest deployments across them. The server's Overview is a page of its own, the same in both views.
   Customers keep their own short sidebar (their projects).
 - **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,

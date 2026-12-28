@@ -10,22 +10,26 @@ import { usePanelView } from "@/features/panel-view"
 import { useMessages } from "@/i18n"
 
 import { CreateOwnProject } from "../components/create-own-project"
-import { countStandings, Scoreboard } from "../components/scoreboard"
+import { countByStatus, ProjectTotals } from "../components/project-totals"
 import { SubscriptionsTable } from "../components/subscriptions-table"
 import { useSubscriptions } from "../hooks/use-subscriptions"
-import { standing, STANDINGS, type Standing } from "../lib/project-state"
+import {
+  projectGroup,
+  PROJECT_GROUPS,
+  type ProjectGroup,
+} from "../lib/project-state"
 import { subscriptionsMessages } from "../messages"
 
-const PARAM = "standing"
+const PARAM = "only"
 
 /**
- * The home of the own view: where the projects stand, the projects themselves and what was
+ * The home of the own view: how the projects are doing, the projects themselves and what was
  * deployed last across them. The server's own overview stays a page of its own.
  */
-export function ScoreboardPage() {
+export function ProjectSummaryPage() {
   const all = useSubscriptions()
   const t = useMessages(subscriptionsMessages)
-  const { scoreboard: s } = t
+  const { summary: s } = t
   const { setView } = usePanelView()
   const [search, setSearch] = useSearchParams()
 
@@ -36,11 +40,11 @@ export function ScoreboardPage() {
   const others = (all.data?.length ?? 0) - (own?.length ?? 0)
 
   // A tile that emptied meanwhile no longer filters.
-  const asked = STANDINGS.find((key) => key === search.get(PARAM)) ?? null
-  const selected = asked && own && countStandings(own)[asked] > 0 ? asked : null
-  const rows = selected ? own?.filter((p) => standing(p) === selected) : own
+  const asked = PROJECT_GROUPS.find((key) => key === search.get(PARAM)) ?? null
+  const selected = asked && own && countByStatus(own)[asked] > 0 ? asked : null
+  const rows = selected ? own?.filter((p) => projectGroup(p) === selected) : own
 
-  function select(next: Standing | null) {
+  function select(next: ProjectGroup | null) {
     setSearch(
       (current) => {
         const params = new URLSearchParams(current)
@@ -59,15 +63,15 @@ export function ScoreboardPage() {
       actions={<CreateOwnProject />}
     >
       {own && own.length > 0 ? (
-        <Scoreboard projects={own} selected={selected} onSelect={select} />
+        <ProjectTotals projects={own} selected={selected} onSelect={select} />
       ) : null}
       <section className="flex min-w-0 flex-col gap-3">
         <SectionHeader
-          title={s.lineup}
+          title={s.projects}
           actions={
             selected ? (
               <Button variant="outline" size="sm" onClick={() => select(null)}>
-                {s.standings[selected]}
+                {s.groups[selected]}
                 <XIcon aria-hidden />
                 <span className="sr-only">{s.showAll}</span>
               </Button>
