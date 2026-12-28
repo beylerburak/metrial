@@ -127,10 +127,7 @@ pub(crate) fn check(input: &NewDomain) -> CoreResult<Checked> {
             (None, Some(url.to_string()), Some(code))
         }
         _ => {
-            if input.redirect_url.is_some()
-                || input.redirect_code.is_some()
-                || input.redirect_keep_path.is_some()
-            {
+            if input.redirect_url.is_some() || input.redirect_code.is_some() || keep_path {
                 return Err(CoreError::invalid("only redirects take a redirect URL"));
             }
             let docroot = match (kind, docroot) {
@@ -448,6 +445,18 @@ mod tests {
         r.redirect_url = Some("https://example.com/".into());
         let r = check(&r).unwrap();
         assert_eq!((r.docroot, r.redirect_code), (None, Some(301)));
+    }
+
+    /// A backup names every field of the domain, "keep the path: no" of a plain one too.
+    #[test]
+    fn keep_path_off_is_no_redirect_option() {
+        for kind in ["domain", "subdomain", "alias"] {
+            let mut d = input("shop.example.com", kind);
+            d.redirect_keep_path = Some(false);
+            assert!(!check(&d).unwrap().redirect_keep_path, "{kind}");
+            d.redirect_keep_path = Some(true);
+            assert!(check(&d).is_err(), "{kind}");
+        }
     }
 
     #[test]

@@ -27,6 +27,14 @@ restore_file() {
 }
 export -f restore_db restore_file
 
+BK_SITE=whole-$SITE
+# bk_domains SITE: its domains as `name kind target`, sorted.
+bk_domains() {
+  json_get "$(m domain list "$1" --json)" \
+    "'\n'.join(sorted('%s %s %s %s %s' % (x['name'], x['kind'], x['redirect_url'], x['redirect_code'], x['redirect_keep_path']) for x in d))"
+}
+export -f bk_domains
+
 # break_state: overwrite the page and delete the rows, so a restore has something to repair.
 break_state() {
   echo CORRUPT | m files put "$SITE" - httpdocs/index.html >/dev/null
@@ -67,6 +75,32 @@ step_backups() {
     check "restore the PostgreSQL database from the local backup" bash -c \
       "restore_db $local_id postgres:$PG_DB >/dev/null && pg_sql 'SELECT note FROM orders WHERE id = 1'"
   fi
+
+  # A whole restore: extra domains removed since come back with their settings and cron jobs; a
+  # clone next to the original takes what is free (the alias stays with the original).
+  local whole
+  m subscription create "$BK_SITE" --json >/dev/null 2>&1 || m subscription create "$BK_SITE" --plan e2e >/dev/null
+  echo "whole restore" | m files put "$BK_SITE" - httpdocs/index.html >/dev/null
+  m domain add "$BK_SITE" "shop.$BK_SITE" --kind subdomain >/dev/null
+  m domain add "$BK_SITE" "alias-$BK_SITE" --kind alias >/dev/null
+  m domain add "$BK_SITE" "go-$BK_SITE" --kind redirect --to https://example.com/ --code 302 --keep-path on >/dev/null
+  m app set "$BK_SITE" --url-mode clean_urls >/dev/null
+  m cron add "$BK_SITE" --schedule "7 3 * * *" --command "echo nightly" >/dev/null
+  bk_domains "$BK_SITE" >"$E2E_TMP/bk-domains"
+  whole=$(json_get "$(m backup create "$BK_SITE" --mode archive --json)" "d['id']")
+  for name in shop alias go; do
+    m domain remove "$name$([ $name = shop ] && echo . || echo -)$BK_SITE" --yes >/dev/null
+  done
+  m app set "$BK_SITE" --url-mode files >/dev/null
+  check "restore a whole backup whose extra domains were removed" m backup restore "$whole" "$BK_SITE" --yes --mode full
+  check "... the domains, the redirect, the URL mode and the cron job are back" bash -c "
+    diff '$E2E_TMP/bk-domains' <(bk_domains $BK_SITE) && [ \$(wc -l < '$E2E_TMP/bk-domains') = 4 ] &&
+    m app show $BK_SITE --json | grep -qE '\"url_mode\": ?\"clean_urls\"' && m cron list $BK_SITE | grep -q 'echo nightly' && echo same"
+  check "clone it next to the original" m backup restore "$whole" "$BK_SITE" --yes --mode full --clone-domain "copy-$BK_SITE"
+  check "... with the page and the subdomain; the alias stays with the original" bash -c "
+    curl -fsS -H 'Host: copy-$BK_SITE' http://$BOX_IP/ | grep -q 'whole restore' &&
+    bk_domains copy-$BK_SITE | grep -q '^shop.copy-$BK_SITE subdomain' && ! bk_domains copy-$BK_SITE | grep -q alias &&
+    diff '$E2E_TMP/bk-domains' <(bk_domains $BK_SITE) && echo cloned"
 
   # S3 target.
   local started

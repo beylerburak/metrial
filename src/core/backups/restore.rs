@@ -226,6 +226,8 @@ pub(super) async fn panel(
             .await?;
     let nests = !private_name::is_private(&main) && !private_name::is_private(&source_main);
     let mut mapped = std::collections::BTreeMap::new();
+    // Domains of the backup that another project has now (a copy next to the original).
+    let mut elsewhere = std::collections::BTreeSet::new();
     for d in domains_in {
         let name = text(d, "name")?;
         let kind = text(d, "kind")?;
@@ -246,12 +248,12 @@ pub(super) async fn panel(
         let id = if let Some(current) = current {
             current.domain.id
         } else {
-            domains::add_existing(
+            let added = domains::add_existing(
                 core,
                 actor,
                 domains::NewDomain {
                     subscription_id: site.id,
-                    name: destination,
+                    name: destination.clone(),
                     kind: Some(kind),
                     docroot: decode(d["docroot"].clone())?,
                     www: Some(decode(d["www"].clone())?),
@@ -260,9 +262,16 @@ pub(super) async fn panel(
                     redirect_keep_path: decode(d["redirect_keep_path"].clone())?,
                 },
             )
-            .await?
-            .domain
-            .id
+            .await;
+            match added {
+                Ok(added) => added.domain.id,
+                Err(CoreError::Conflict(e)) if in_use(&e) => {
+                    eprintln!("restore: domain {destination} not restored: {e}");
+                    elsewhere.insert(decode::<i64>(d["id"].clone())?);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            }
         };
         domains::configure(
             core,
@@ -324,6 +333,9 @@ pub(super) async fn panel(
     }
     for r in array(m, "runtimes")? {
         let old = decode::<i64>(r["domain_id"].clone())?;
+        if elsewhere.contains(&old) {
+            continue;
+        }
         let id = *mapped
             .get(&old)
             .ok_or_else(|| CoreError::invalid("runtime domain missing"))?;
@@ -386,6 +398,9 @@ pub(super) async fn panel(
     // Extra processes of node sites (absent in backups made before them).
     for p in m["processes"].as_array().into_iter().flatten() {
         let old = decode::<i64>(p["domain_id"].clone())?;
+        if elsewhere.contains(&old) {
+            continue;
+        }
         let id = *mapped
             .get(&old)
             .ok_or_else(|| CoreError::invalid("process domain missing"))?;
@@ -416,9 +431,15 @@ pub(super) async fn panel(
             .await?;
     for g in array(m, "git")? {
         let domain_id = match g.get("domain_id") {
-            Some(old) => *mapped
-                .get(&decode::<i64>(old.clone())?)
-                .ok_or_else(|| CoreError::invalid("git domain missing"))?,
+            Some(old) => {
+                let old = decode::<i64>(old.clone())?;
+                if elsewhere.contains(&old) {
+                    continue;
+                }
+                *mapped
+                    .get(&old)
+                    .ok_or_else(|| CoreError::invalid("git domain missing"))?
+            }
             None => main_domain,
         };
         git::connect(
@@ -477,9 +498,25 @@ pub(super) async fn panel(
     Ok(())
 }
 
+/// The conflict of a name another project has, unlike the plan's domain limit.
+fn in_use(conflict: &str) -> bool {
+    [
+        "this domain is already in use",
+        "this name is under a domain of another project",
+    ]
+    .contains(&conflict)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_taken_name_is_skipped() {
+        assert!(in_use("this domain is already in use"));
+        assert!(!in_use(
+            "the plan allows 3 domain(s) including the main domain"
+        ));
+    }
     #[test]
     fn rejects_unknown_manifest_versions_before_restore() {
         let mut value = json!({"format_version":1,"subscription":{},"domains":[],"php":[],"cron":[],"databases":[],"git":[],"runtimes":[],"certificates":[]});

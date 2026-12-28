@@ -59,6 +59,9 @@ who run a server.
 
 ### Fixed
 
+- Restoring a whole backup works again when one of its extra domains was removed since; it stopped
+  with "only redirects take a redirect URL". Cloning a site with extra domains works too: a domain
+  the original still has stays there and the rest is restored.
 - Opening a tab of a project or subscription no longer blinks: its data is loaded ahead, and the grey
   placeholder shows only when something really takes time. Tabs that don't fit are in a **More**
   menu instead of a row that scrolls sideways.
