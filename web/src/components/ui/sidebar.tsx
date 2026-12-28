@@ -388,10 +388,15 @@ function SidebarNav({ className, ...props }: React.ComponentProps<"ul">) {
 /** One group: optional small title (takes no room on the rail), then its rows (4px apart). */
 function SidebarNavGroup({
   title,
+  action,
   className,
   children,
   ...props
-}: React.ComponentProps<"li"> & { title?: React.ReactNode }) {
+}: Omit<React.ComponentProps<"li">, "title"> & {
+  title?: React.ReactNode
+  /** Small control at the title's right end; gone on the rail with the title. */
+  action?: React.ReactNode
+}) {
   return (
     <li
       data-slot="sidebar-nav-group"
@@ -400,10 +405,15 @@ function SidebarNavGroup({
       {...props}
     >
       {title ? (
-        <div className="hstack h-0 items-center justify-between overflow-hidden transition-[height,margin] duration-150 group-aria-expanded/sidebar:mb-1.5 group-aria-expanded/sidebar:h-5">
+        <div className="hstack h-0 w-[calc(var(--app-sidebar-width)-1.5625rem)] items-center justify-between overflow-hidden transition-[height,margin] duration-150 group-aria-expanded/sidebar:mb-1.5 group-aria-expanded/sidebar:h-5.5">
           <h2 className="ml-1.5 text-sm font-medium whitespace-nowrap text-secondary opacity-0 transition-opacity duration-150 group-aria-expanded/sidebar:opacity-100">
             {title}
           </h2>
+          {action ? (
+            <div className="invisible mr-1 opacity-0 transition-opacity duration-150 group-aria-expanded/sidebar:visible group-aria-expanded/sidebar:opacity-100">
+              {action}
+            </div>
+          ) : null}
         </div>
       ) : null}
       <ul className="stack cursor-default gap-1">{children}</ul>

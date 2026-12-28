@@ -24,7 +24,7 @@ and [architecture.md](architecture.md).
   see these. Admins give a project to a customer and take it back (edit peek / "Change owner", `project update --customer none`, MCP
   `customer: null`); the move is an owner change in the action log. The Plesk importer maps
   admin-owned projects to no customer.
-- Two views in the panel, *My projects* and *Customers*, switched at the top left of the sidebar;
+- Two views in the panel, *My projects* and *Everything*, switched at the top left of the sidebar;
   they only filter what is shown ([ui.md](ui.md#information-architecture)).
 - Projects list: `GET /api/projects` rows also carry the main site's `git_url` and `git_branch`, its
   last `deployment_status` and `deployed_at`, and the `memory_mb` and `cpu_percent` that apply.

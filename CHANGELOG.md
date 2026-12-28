@@ -12,10 +12,12 @@ who run a server.
 
 ### Added
 
-- **My projects** and **Customers** views, switched at the top left of the sidebar. My projects
-  shows only your own sites, without customers and plans. Customers shows every project as before.
-  A panel with customers opens in Customers, one without opens in My projects, and your choice is
-  remembered. Nothing on the server changes when you switch, and customers' logins look the same.
+- A switch at the top left: **My projects** shows only your own sites, without customers and plans;
+  **Everything** shows every project, customer and plan as before. A panel with customers opens in
+  Everything, one without opens in My projects, and your choice is remembered. Nothing on the server changes when you switch, and customers' logins look the same.
+- Projects are in the sidebar, each with its live state: deploying, last deployment failed, needs
+  attention or suspended. Going from one project to another keeps the open tab. With many projects
+  the sidebar shows the ones you opened last.
 - My projects lists each site's repository and branch, its last deployment and its limits. A new
   project there takes only a domain and, if you like, a Git repository.
 - Your own sites no longer need a plan: choose "No plan" in the panel or leave `--plan` out of

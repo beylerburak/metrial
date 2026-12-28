@@ -283,13 +283,24 @@ After a panel upgrade an open tab reloads itself on its next page change (`lib/u
 - Bottom (`px-3 pt-1 pb-3`): the account row (initials in the icon box, name as label,
   `aria-haspopup="menu"`); its menu opens upward (theme, language, password, two-factor, sessions,
   sign out).
-- Above it, for admins: **Star on GitHub** (`star-row.tsx`, a nav row with the `GithubMark` and an × on
-  hover). It goes away for good, per browser, once opened or closed; the Help menu and Updates keep
-  the link. No star count: the panel never contacts GitHub for it.
+- Above it, for admins: the **star card** (`star-row.tsx`, `star-constellation.tsx`): Metrial's M as a
+  constellation that misses one star. Under the pointer the last line draws itself and the star
+  lights up; opening GitHub completes it, and back on the tab it says thanks and goes away for good
+  (per browser), as it does when closed. A plain star on the rail. The Help menu and Updates keep the
+  link. No star count: the panel never contacts GitHub for it.
 - No record counts next to items.
-- **View switcher** (`view-switcher.tsx`, admins and staff): a nav row with a hairline ring under the
-  logo, `ChevronsUpDown` on its right; only its icon on the rail. The menu names each view, says in
-  one line what it shows and counts it. See Information architecture.
+- **View switcher** (`view-switcher.tsx`, admins and staff): a two-segment switch with a sliding
+  thumb under the logo; upright with icons only on the rail. Two choices never go in a menu. A
+  tooltip says what each view shows (not on phones). See Information architecture.
+- **Projects** (`project-nav.tsx`, `use-sidebar-projects.ts`): the projects themselves, under a
+  group title with a `+`. Each row has a tinted `SiteMark` (so the rail stays readable) and at most
+  one state icon: spinner while deploying, `error` for a failed deployment or a critical item,
+  `status-warning` for a warning; suspended ones get the dashed mark. Hover swaps the state for a ↗ to
+  the site. At most 8 rows, those opened last, always in name order so nothing jumps; "Project list"
+  leads to all. Moving between projects keeps `?tab=`. The list polls every 3 s while something
+  deploys, else every minute.
+- Server settings (staff: logs, activity) sit in the footer above the account row, so the list above
+  them can grow.
 - Customers get their own short list (Projects, Activity); see Information architecture.
 
 ### Header
@@ -623,16 +634,16 @@ Everything about one site lives on its project; server-wide things live
 in Tools & Settings; the sidebar holds only the few places an admin goes every day.
 
 - **Two views** (`features/panel-view`), switched like a workspace at the top left. *My projects*:
-  only projects without a customer, and no customers, plans or terms anywhere. *Customers*: every
+  only projects without a customer, and no customers, plans or terms anywhere. *Everything*: every
   project (own ones too), customers and plans. A view only filters what is shown: it is kept per
   user in the browser, never sent to the server, and both are always reachable. Whatever a view
-  leaves out is named with a way to it ("2 more projects are in the Customers view"), so nothing
-  looks lost. Without a choice the panel opens in Customers when there are customers, else in My
-  projects. `/customers` and `/plans` always show the Customers view. A project's own page depends
+  leaves out is named with a way to it ("Your customers have 2 more projects"), so nothing
+  looks lost. Without a choice the panel opens in Everything when there are customers, else in My
+  projects. `/customers` and `/plans` always show Everything. A project's own page depends
   on the project, not on the view.
 - **One word:** the unit is a "project" everywhere ("proje" in Turkish). "Subscription" stays only
   in the import, where it is the source panel's word, and in API field names.
-- **Sidebar (admin):** Overview · Projects (Customers view: also Customers, Plans) · Server: Tools & Settings.
+- **Sidebar (admin):** Overview (Everything: also Customers, Plans) · Projects, listed · at the bottom Tools & Settings.
   Customers keep their own short sidebar (their projects).
 - **Project page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,

@@ -23,7 +23,11 @@ export type NavKey =
   | "logs"
   | "activity"
 
-export type NavGroupKey = "server"
+/**
+ * Where a run of items goes: `main` at the top, `projects` is drawn as the projects themselves
+ * (`ProjectNav`), `footer` stays at the bottom however long the list of projects gets.
+ */
+export type NavPlace = "main" | "projects" | "footer"
 
 export type NavItem = {
   key: NavKey
@@ -46,8 +50,7 @@ export type NavItem = {
   view?: PanelView
 }
 
-/** A run of nav items; with a `group` it gets a small title above it. */
-export type NavSection = { group?: NavGroupKey; items: NavItem[] }
+export type NavSection = { place: NavPlace; items: NavItem[] }
 
 /** Route handle that ties a page to its nav entry (used for the document title). */
 export type PageHandle = { navKey: NavKey }
@@ -55,22 +58,15 @@ export type PageHandle = { navKey: NavKey }
 const OPERATORS: Role[] = ["admin", "staff"]
 
 /**
- * The sidebar holds only the few places an admin goes every day (docs/ui.md, "Information
- * architecture"): everything about one site lives on its project, everything server-wide
- * behind Tools & Settings.
+ * The sidebar holds the few places an admin goes every day and the projects themselves
+ * (docs/ui.md, "Information architecture"): everything about one site lives on its project,
+ * everything server-wide behind Tools & Settings.
  */
 export const navigation: NavSection[] = [
   {
-    items: [{ key: "overview", path: "/", icon: HouseIcon, roles: OPERATORS }],
-  },
-  {
+    place: "main",
     items: [
-      {
-        key: "subscriptions",
-        path: "/projects",
-        icon: LayoutGridIcon,
-        create: "newSubscription",
-      },
+      { key: "overview", path: "/", icon: HouseIcon, roles: OPERATORS },
       {
         key: "customers",
         path: "/customers",
@@ -90,17 +86,11 @@ export const navigation: NavSection[] = [
     ],
   },
   {
-    group: "server",
-    items: [
-      {
-        key: "settings",
-        path: "/settings",
-        icon: SettingsIcon,
-        roles: ["admin"],
-      },
-    ],
+    place: "projects",
+    items: [{ key: "subscriptions", path: "/projects", icon: LayoutGridIcon }],
   },
   {
+    place: "footer",
     items: [
       {
         key: "logs",
@@ -113,6 +103,12 @@ export const navigation: NavSection[] = [
         path: "/activity",
         icon: HistoryIcon,
         roles: ["staff", "customer"],
+      },
+      {
+        key: "settings",
+        path: "/settings",
+        icon: SettingsIcon,
+        roles: ["admin"],
       },
     ],
   },

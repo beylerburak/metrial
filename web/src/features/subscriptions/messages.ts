@@ -14,9 +14,9 @@ export const subscriptionsMessages = defineMessages({
         "Create the first one with a domain. Connect a Git repository and every push goes live.",
       others: (n: number) =>
         n === 1
-          ? "1 more project is in the Customers view."
-          : `${n} more projects are in the Customers view.`,
-      showOthers: "Switch to Customers",
+          ? "Your customers have 1 more project."
+          : `Your customers have ${n} more projects.`,
+      showOthers: "Show everything",
       search: "Search by domain, repository, tag or system user",
       gitSection: {
         title: "Git",
@@ -315,8 +315,8 @@ export const subscriptionsMessages = defineMessages({
         "Kendi sitelerin; her birinin kendi dosyaları, veritabanları, postası ve limitleri var.",
       emptyDescription:
         "İlkini bir alan adıyla oluştur. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
-      others: (n: number) => `${n} proje daha Müşteriler görünümünde.`,
-      showOthers: "Müşteriler'e geç",
+      others: (n: number) => `Müşterilerinin ${n} projesi daha var.`,
+      showOthers: "Tümünü göster",
       search: "Alan adı, depo, etiket ya da sistem kullanıcısı ara",
       gitSection: {
         title: "Git",

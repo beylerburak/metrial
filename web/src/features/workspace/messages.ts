@@ -11,16 +11,24 @@ export const workspaceMessages = defineMessages({
       activity: "Activity",
       logs: "Logs",
     },
-    groups: { server: "Server" },
+    projectNav: {
+      all: "Project list",
+      visit: (domain: string) => `Open ${domain}`,
+      states: {
+        deploying: "Deploying now",
+        failed: "Last deployment failed",
+        critical: "Needs attention: critical",
+        warning: "Needs attention",
+        suspended: "Suspended",
+      },
+    },
     views: {
       label: "View",
-      names: { own: "My projects", customers: "Customers" },
+      names: { own: "My projects", customers: "Everything" },
       descriptions: {
         own: "Only your own projects",
         customers: "All projects, customers and plans",
       },
-      projects: (n: number) => (n === 1 ? "1 project" : `${n} projects`),
-      customers: (n: number) => (n === 1 ? "1 customer" : `${n} customers`),
     },
     sidebar: {
       title: "Navigation",
@@ -29,6 +37,10 @@ export const workspaceMessages = defineMessages({
     },
     project: {
       star: "Star on GitHub",
+      starMissing: "One star is missing",
+      starHint: "Light it on GitHub",
+      starThanks: "Constellation complete",
+      starThanksHint: "Thank you!",
       hideStar: "Hide “Star on GitHub”",
       report: "Report a problem",
     },
@@ -154,16 +166,24 @@ export const workspaceMessages = defineMessages({
       activity: "Etkinlik",
       logs: "Loglar",
     },
-    groups: { server: "Sunucu" },
+    projectNav: {
+      all: "Proje listesi",
+      visit: (domain: string) => `${domain} sitesini aç`,
+      states: {
+        deploying: "Şu an yayınlanıyor",
+        failed: "Son yayın başarısız",
+        critical: "Dikkat gerekiyor: kritik",
+        warning: "Dikkat gerekiyor",
+        suspended: "Askıda",
+      },
+    },
     views: {
       label: "Görünüm",
-      names: { own: "Projelerim", customers: "Müşteriler" },
+      names: { own: "Projelerim", customers: "Tümü" },
       descriptions: {
         own: "Yalnız kendi projelerin",
         customers: "Tüm projeler, müşteriler ve paketler",
       },
-      projects: (n: number) => `${n} proje`,
-      customers: (n: number) => `${n} müşteri`,
     },
     sidebar: {
       title: "Gezinme",
@@ -172,6 +192,10 @@ export const workspaceMessages = defineMessages({
     },
     project: {
       star: "GitHub'da yıldız ver",
+      starMissing: "Bir yıldız eksik",
+      starHint: "GitHub'da sen yak",
+      starThanks: "Takımyıldız tamam",
+      starThanksHint: "Teşekkürler!",
       hideStar: "“GitHub'da yıldız ver” satırını gizle",
       report: "Sorun bildir",
     },

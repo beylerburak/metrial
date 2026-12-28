@@ -164,7 +164,9 @@ export function SubscriptionsTable({
       hideable: false,
       cell: (s) => (
         <PrimaryCell
-          media={<SiteMark domain={s.domain} dimmed={s.status !== "active"} />}
+          media={
+            <SiteMark domain={s.domain} dimmed={s.status !== "active"} tinted />
+          }
           title={s.domain}
           subtitle={
             own ? repository(s) : hideCustomer ? undefined : ownerName(s)

@@ -21,6 +21,7 @@ import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
 import type { NavItem, NavSection } from "../config/navigation"
 import { quickActions } from "../config/quick-actions"
 import { workspaceMessages } from "../messages"
+import { ProjectNav } from "./project-nav"
 
 function isActive(itemPath: string, pathname: string) {
   const path = stripLocale(pathname)
@@ -110,21 +111,38 @@ function NavEntry({ item }: { item: NavItem }) {
   )
 }
 
+/** The scrolling part of the sidebar: the main places, then the projects. */
 export function NavMain({ sections }: { sections: NavSection[] }) {
-  const { groups, sidebar } = useMessages(workspaceMessages)
+  const { sidebar } = useMessages(workspaceMessages)
 
   return (
     <SidebarNav aria-label={sidebar.title}>
-      {sections.map((section) => (
-        <SidebarNavGroup
-          key={section.group ?? section.items[0].key}
-          title={section.group ? groups[section.group] : undefined}
-        >
-          {section.items.map((item) => (
-            <NavEntry key={item.key} item={item} />
-          ))}
-        </SidebarNavGroup>
-      ))}
+      {sections.map((section) =>
+        section.place === "projects" ? (
+          <ProjectNav key="projects" />
+        ) : section.place === "main" ? (
+          <SidebarNavGroup key="main">
+            {section.items.map((item) => (
+              <NavEntry key={item.key} item={item} />
+            ))}
+          </SidebarNavGroup>
+        ) : null
+      )}
     </SidebarNav>
+  )
+}
+
+/** The places that stay at the bottom of the sidebar. */
+export function NavFooter({ sections }: { sections: NavSection[] }) {
+  const items = sections
+    .filter((section) => section.place === "footer")
+    .flatMap((section) => section.items)
+  if (items.length === 0) return null
+  return (
+    <ul className="mb-1 stack gap-1">
+      {items.map((item) => (
+        <NavEntry key={item.key} item={item} />
+      ))}
+    </ul>
   )
 }

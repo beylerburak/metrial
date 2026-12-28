@@ -36,6 +36,8 @@ export const gitQueryKeys = [
   ["site-deployments"],
   ["subscription-git"],
   ["subscription-deployments"],
+  // The projects list and the sidebar show the last deployment.
+  ["subscriptions"],
 ] as const
 
 /** The site's repository, or `null` when none is connected. */

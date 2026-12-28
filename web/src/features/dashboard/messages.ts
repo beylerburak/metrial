@@ -83,8 +83,8 @@ export const dashboardMessages = defineMessages({
         customers: {
           title: "Hosting for customers?",
           description:
-            "Switch to the Customers view for customers and plans. You can change it any time at the top left.",
-          action: "Switch to Customers",
+            "Switch to Everything at the top left: customers and plans appear. You can switch back any time.",
+          action: "Show customers and plans",
         },
       },
       skip: "Skip to dashboard",
@@ -224,8 +224,8 @@ export const dashboardMessages = defineMessages({
         customers: {
           title: "Müşterilere de hizmet verecek misin?",
           description:
-            "Müşteriler ve paketler için Müşteriler görünümüne geç. İstediğin zaman sol üstten değiştirebilirsin.",
-          action: "Müşteriler'e geç",
+            "Sol üstten Tümü'ne geçince müşteriler ve paketler gelir. İstediğin zaman geri dönersin.",
+          action: "Müşterileri ve paketleri göster",
         },
       },
       skip: "Panoya geç",

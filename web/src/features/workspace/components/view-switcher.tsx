@@ -1,23 +1,13 @@
-import {
-  CheckIcon,
-  ChevronsUpDownIcon,
-  LayersIcon,
-  UsersRoundIcon,
-} from "lucide-react"
+import { LayersIcon, UserRoundIcon } from "lucide-react"
 import { useLocation, useNavigate } from "react-router"
 
+import { useSidebar } from "@/components/ui/sidebar"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  SidebarNavRow,
-  sidebarNavLinkClass,
-  useSidebar,
-} from "@/components/ui/sidebar"
-import { useCustomers } from "@/features/customers"
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   isCustomersPath,
   usePanelView,
@@ -27,16 +17,17 @@ import { useSubscriptions } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { cn } from "@/lib/utils"
 
+import { useOpenProjectId } from "../hooks/use-sidebar-projects"
 import { workspaceMessages } from "../messages"
 
 const VIEWS = [
-  { value: "own", icon: LayersIcon },
-  { value: "customers", icon: UsersRoundIcon },
+  { value: "own", icon: UserRoundIcon },
+  { value: "customers", icon: LayersIcon },
 ] as const satisfies { value: PanelView; icon: unknown }[]
 
 /**
- * Switches the panel between the own projects and the customers, like a workspace switcher, on
- * the row under the logo. It only changes what is shown; nothing moves or changes on the server.
+ * Two segments under the logo with a sliding thumb: the own projects, or everything with
+ * customers and plans. On the rail the same switch stands upright. It only changes what is shown.
  */
 export function ViewSwitcher() {
   const { views: t } = useMessages(workspaceMessages)
@@ -44,86 +35,74 @@ export function ViewSwitcher() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const localize = useLocalizedPath()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { state, isMobile } = useSidebar()
+  const openId = useOpenProjectId()
   const projects = useSubscriptions().data
-  const customers = useCustomers().data
-  const current = VIEWS.find((v) => v.value === view) ?? VIEWS[0]
-
-  const counts: Record<PanelView, string | null> = {
-    own: projects
-      ? t.projects(projects.filter((p) => p.customer_id === null).length)
-      : null,
-    customers:
-      projects && customers
-        ? `${t.customers(customers.length)} · ${t.projects(projects.length)}`
-        : null,
-  }
+  const rail = state === "collapsed" && !isMobile
 
   function choose(next: PanelView) {
     setView(next)
-    // The open page does not exist in the own view.
-    if (next === "own" && isCustomersPath(pathname)) {
-      void navigate(localize("/projects"))
-    }
-    if (isMobile) setOpenMobile(false)
+    // The open page belongs to the other view only.
+    const foreign =
+      isCustomersPath(pathname) ||
+      projects?.some((p) => p.id === openId && p.customer_id !== null)
+    if (next === "own" && foreign) void navigate(localize("/projects"))
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`${t.label}: ${t.names[view]}`}
+    <ToggleGroup
+      type="single"
+      // Any non-zero spacing: 0 is the joined-button layout with its own radii.
+      spacing={1}
+      orientation={rail ? "vertical" : "horizontal"}
+      aria-label={t.label}
+      value={view}
+      // Radix reports "" when the active segment is clicked again.
+      onValueChange={(next) => next && choose(next as PanelView)}
+      className={cn(
+        "@container relative flex w-[calc(var(--app-sidebar-width)-1.5625rem)]! gap-0 rounded-[10px] bg-gray-alpha-100 p-0.5",
+        rail ? "flex-col" : "h-8 flex-row"
+      )}
+    >
+      <span
+        aria-hidden
         className={cn(
-          sidebarNavLinkClass,
-          "rounded-[10px] text-left ring-1 ring-gray-alpha-150 ring-inset hover:bg-gray-alpha-100 data-[state=open]:bg-gray-alpha-100"
+          "absolute top-0.5 left-0.5 rounded-lg bg-background shadow-natural-xs ring-1 ring-gray-alpha-150 transition-transform duration-200 ease-out motion-reduce:transition-none",
+          rail ? "size-7" : "h-7 w-[calc(50%-2px)]",
+          view === "customers" &&
+            (rail ? "translate-y-full" : "translate-x-full")
         )}
-      >
-        <SidebarNavRow
-          icon={
-            <current.icon
-              aria-hidden
-              size={18}
-              strokeWidth={1.5}
-              className="shrink-0 text-foreground"
-            />
-          }
-          label={<span className="text-foreground">{t.names[view]}</span>}
-        />
-        <ChevronsUpDownIcon
-          aria-hidden
-          strokeWidth={1.5}
-          className="pointer-events-none absolute top-2 right-2 size-4 text-subtle opacity-0 transition-opacity duration-150 group-aria-expanded/sidebar:opacity-100"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={6}
-        className="w-72 rounded-xl p-1"
-      >
-        {VIEWS.map(({ value, icon: Icon }) => (
-          <DropdownMenuItem
-            key={value}
-            className="items-start gap-2.5 rounded-lg px-3 py-2"
-            aria-current={value === view ? "true" : undefined}
-            onSelect={() => choose(value)}
-          >
-            <Icon className="mt-0.5" strokeWidth={1.5} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-medium">{t.names[value]}</span>
-              <span className="text-[13px] leading-[18px] text-secondary">
-                {t.descriptions[value]}
-              </span>
-              {counts[value] ? (
-                <span className="text-[13px] leading-[18px] text-subtle tabular-nums">
-                  {counts[value]}
-                </span>
-              ) : null}
+      />
+      {VIEWS.map(({ value, icon: Icon }) => (
+        // The phone sheet focuses the switch on open, which would pop the hint up.
+        <Tooltip key={value} open={isMobile ? false : undefined}>
+          <TooltipTrigger asChild>
+            {/* The span keeps the tooltip's data-state off the toggle, which styles its own. */}
+            <span
+              className={cn("relative flex", rail ? "size-7" : "h-7 flex-1")}
+            >
+              <ToggleGroupItem
+                value={value}
+                aria-label={t.names[value]}
+                className="h-full w-full min-w-0 gap-1.5 rounded-lg border-0 bg-transparent! px-1.5 text-xm font-medium text-secondary shadow-none focus-ring transition-colors hover:text-foreground data-[state=on]:text-foreground"
+              >
+                <Icon
+                  aria-hidden
+                  strokeWidth={1.5}
+                  className={cn("size-4", !rail && "hidden @[12.5rem]:block")}
+                />
+                {rail ? null : (
+                  <span className="truncate">{t.names[value]}</span>
+                )}
+              </ToggleGroupItem>
             </span>
-            {value === view ? (
-              <CheckIcon className="mt-0.5 text-muted-foreground" />
-            ) : null}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          </TooltipTrigger>
+          <TooltipContent side={rail ? "right" : "bottom"}>
+            {rail ? `${t.names[value]}: ` : ""}
+            {t.descriptions[value]}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </ToggleGroup>
   )
 }

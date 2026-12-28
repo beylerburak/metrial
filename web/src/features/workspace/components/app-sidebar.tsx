@@ -10,14 +10,15 @@ import { useMessages } from "@/i18n"
 
 import { navigationFor } from "../config/navigation"
 import { workspaceMessages } from "../messages"
-import { NavMain } from "./nav-main"
+import { NavFooter, NavMain } from "./nav-main"
 import { StarRow } from "./star-row"
 import { UserMenu } from "./user-menu"
 import { ViewSwitcher } from "./view-switcher"
 import { WorkspaceBrand } from "./workspace-brand"
 
 /**
- * App sidebar: logo row, view switcher (admins and staff), grouped nav, account row at the bottom (the platform
+ * App sidebar: logo row, view switcher (admins and staff), the nav with the
+ * projects, and at the bottom what stays put: server settings and the account row (the platform
  * switcher slot).
  */
 export function AppSidebar() {
@@ -26,6 +27,8 @@ export function AppSidebar() {
   const isAdmin = useIsAdmin()
   const isOperator = useIsOperator()
   const { view } = usePanelView()
+
+  const sections = navigationFor(role, view)
 
   return (
     <Sidebar
@@ -42,11 +45,12 @@ export function AppSidebar() {
         </div>
       ) : null}
       <SidebarContent>
-        <NavMain sections={navigationFor(role, view)} />
+        <NavMain sections={sections} />
       </SidebarContent>
       <SidebarFooter>
         <div className="relative z-20 w-full">
           {isAdmin ? <StarRow /> : null}
+          <NavFooter sections={sections} />
           <UserMenu />
         </div>
       </SidebarFooter>
