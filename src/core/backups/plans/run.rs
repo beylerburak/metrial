@@ -335,6 +335,26 @@ async fn item_done(core: &Core, item: i64, result: &CoreResult<Backup>) {
     };
 }
 
+/// How the per-subscription backup lock refuses a second operation.
+const BUSY: &str = "a backup operation is active";
+
+/// Waits (up to 720 polls, an hour at 5 s) while another backup operation has the project: a
+/// panel that was just restored starts its own due backups and restore tests, and recovering must
+/// not leave a project out because of them. Still busy after that: the restore says so.
+pub(super) async fn wait_until_free(
+    core: &Core,
+    subscription_id: i64,
+    poll: std::time::Duration,
+) -> CoreResult<()> {
+    for _ in 0..720 {
+        match super::super::lock(core, subscription_id).await {
+            Err(CoreError::Conflict(_)) => tokio::time::sleep(poll).await,
+            other => return other.map(drop),
+        }
+    }
+    Ok(())
+}
+
 /// A per-subscription backup lock held by another run (a customer's own schedule, a manual
 /// backup, a restore test): waited for, up to about an hour.
 async fn with_lock_retry<F, Fut>(mut f: F) -> CoreResult<Backup>
@@ -345,9 +365,7 @@ where
     let mut tries = 0;
     loop {
         match f().await {
-            Err(CoreError::Conflict(m))
-                if m.starts_with("a backup operation is active") && tries < 120 =>
-            {
+            Err(CoreError::Conflict(m)) if m.starts_with(BUSY) && tries < 120 => {
                 tries += 1;
                 tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             }
@@ -579,23 +597,31 @@ pub async fn recover(
                 .await
                 .map(|s| s.label().to_string())
                 .unwrap_or(label);
-            let r = super::super::restore(
-                core,
-                actor,
-                Restore {
-                    id: backup_id,
-                    subscription_id,
-                    path: None,
-                    safety_snapshot: false,
-                    confirm: domain.clone(),
-                    mode: Some("full".into()),
-                    database: None,
-                    mailbox: None,
-                    clone_domain: None,
-                    passwords: Default::default(),
-                },
-            )
-            .await;
+            let mut tries = 0;
+            let r = loop {
+                wait_until_free(core, subscription_id, std::time::Duration::from_secs(5)).await?;
+                match super::super::restore(
+                    core,
+                    actor,
+                    Restore {
+                        id: backup_id,
+                        subscription_id,
+                        path: None,
+                        safety_snapshot: false,
+                        confirm: domain.clone(),
+                        mode: Some("full".into()),
+                        database: None,
+                        mailbox: None,
+                        clone_domain: None,
+                        passwords: Default::default(),
+                    },
+                )
+                .await {
+                    // Another operation took the project in between.
+                    Err(CoreError::Conflict(m)) if m.starts_with(BUSY) && tries < 5 => tries += 1,
+                    other => break other,
+                }
+            };
             items.push(RecoveredItem {
                 subscription_id,
                 domain,

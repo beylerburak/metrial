@@ -298,3 +298,28 @@ fn starts_within_covers_the_quiet_window_before_a_run() {
     off.enabled = false;
     assert!(!starts_within(&off, at(1, 0), two_hours));
 }
+
+/// With a database (`METRIAL_TEST_DATABASE_URL`, a throwaway one).
+#[tokio::test]
+async fn recovery_waits_for_a_busy_project() {
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
+        return;
+    };
+    let db = sqlx::PgPool::connect(&url).await.unwrap();
+    let cfg = crate::hosting::HostingConfig::dev();
+    let core = Core::new(db, std::sync::Arc::new(cfg));
+    let (id, poll) = (2_000_000_001, std::time::Duration::from_millis(20));
+    // Free: at once.
+    run::wait_until_free(&core, id, poll).await.unwrap();
+
+    let held = crate::core::backups::lock(&core, id).await.unwrap();
+    let waiting = run::wait_until_free(&core, id, poll);
+    tokio::pin!(waiting);
+    let early = tokio::time::timeout(std::time::Duration::from_millis(300), &mut waiting).await;
+    assert!(early.is_err(), "went on while the project was busy");
+    drop(held);
+    tokio::time::timeout(std::time::Duration::from_secs(10), waiting)
+        .await
+        .expect("still waiting after the project was free")
+        .unwrap();
+}

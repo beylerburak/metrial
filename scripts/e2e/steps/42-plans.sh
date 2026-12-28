@@ -248,7 +248,7 @@ plans_disaster_recovery() {
   check "second box: the old admin logs in with the old password" bash -c \
     "box2 curl -fsS -H 'Content-Type: application/json' -X POST http://127.0.0.1:8080/api/auth/login -d @/root/login.json | head -c 80"
   check "backup-plan recover restores the site's files, databases and mail" bash -c \
-    "m2 backup-plan recover 'E2E nightly' --yes 2>&1 | tee /dev/stderr | grep -q 'restored'"
+    "m2 backup-plan recover 'E2E nightly' --yes 2>&1 | tee /dev/stderr | grep -qE '^ *$SITE .*restored'"
   check "second box: the site serves the restored page" bash -c \
     "box2 curl -fsS -H 'Host: $SITE' http://127.0.0.1/ | grep -q 'plans page' && echo served"
   check "second box: the mailbox has its messages (owned by vmail)" bash -c \

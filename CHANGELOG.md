@@ -22,6 +22,9 @@ who run a server.
 
 - The button of a section, like Add Domain, stays at the right of a long description instead of
   dropping below it. On phones it still goes below.
+- `metrial backup-plan recover` waits for a project that another backup operation is working on. On a
+  freshly restored panel, a backup or restore test that was due could start first, and the project
+  was then left out of the recovery.
 
 ## [0.2.0] - 2026-12-28
 
