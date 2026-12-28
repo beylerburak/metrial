@@ -91,3 +91,13 @@ export type Plan = PlanInput & {
   created_at: string
   updated_at: string
 }
+
+export type ProjectPlanMembership = {
+  id: number
+  name: string
+  enabled: boolean
+  included: boolean
+  has_content: boolean
+  panel_only: boolean
+  last_project: boolean
+}

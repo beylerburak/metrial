@@ -18,7 +18,7 @@ import type {
   SubscriptionOption,
 } from "./types"
 import type { Drill, DrillOverview } from "./drill-types"
-import type { Plan, PlanInput, Run, RunDetail } from "./plan-types"
+import type { Plan, PlanInput, ProjectPlanMembership, Run, RunDetail } from "./plan-types"
 export const listBackups = (id?: number) =>
   apiRequest<Backup[]>(`/backups${id ? `?subscription_id=${id}` : ""}`)
 export const getQuota = (subscriptionId: number) =>
@@ -131,3 +131,12 @@ export const getPlanRun = (runId: number) =>
 /** Just what the pickers need; the full record lives in the subscriptions feature. */
 export const listSubscriptionOptions = () =>
   apiRequest<SubscriptionOption[]>("/projects")
+
+export const listProjectPlans = (project: number) =>
+  apiRequest<ProjectPlanMembership[]>(`/projects/${project}/backup-plans`)
+
+export const setProjectPlan = (project: number, plan: number, included: boolean) =>
+  apiRequest<ProjectPlanMembership>(`/projects/${project}/backup-plans/${plan}`, {
+    method: "PUT",
+    body: { included },
+  })

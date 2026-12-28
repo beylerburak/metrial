@@ -7,6 +7,8 @@ import {
   getPlanRun,
   listPlanRuns,
   listPlans,
+  listProjectPlans,
+  setProjectPlan,
   removePlan,
   runPlan,
   setPlanEnabled,
@@ -94,5 +96,21 @@ export function useRunPlan() {
       await refresh()
       await client.invalidateQueries({ queryKey: ["backups"] })
     },
+  })
+}
+
+export function useProjectPlans(project: number) {
+  return useQuery({
+    queryKey: [...plansQueryKey, "project", project],
+    queryFn: () => listProjectPlans(project),
+  })
+}
+
+export function useSetProjectPlan(project: number) {
+  const refresh = useRefreshPlans()
+  return useMutation({
+    mutationFn: ({ plan, included }: { plan: number; included: boolean }) =>
+      setProjectPlan(project, plan, included),
+    onSettled: refresh,
   })
 }

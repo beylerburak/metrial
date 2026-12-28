@@ -323,3 +323,99 @@ async fn recovery_waits_for_a_busy_project() {
         .expect("still waiting after the project was free")
         .unwrap();
 }
+
+#[tokio::test]
+async fn project_switches_keep_content_and_serialize_per_plan() {
+    use crate::auth::admin_only_tests::{Scratch, world};
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
+        return;
+    };
+    let scratch = Scratch::new(&url).await;
+    let w = world(&scratch.url).await;
+    let core = &w.f.core;
+    let first = w.f.own.subscription;
+    let second = w.f.other.subscription;
+    let owner = &Actor::Cli;
+    let staff = Actor::Staff {
+        id: w.staff_id,
+        email: "staff@example.test".into(),
+    };
+    let settings = |subscriptions: &str| {
+        let mut p = input();
+        p.subscriptions = subscriptions.into();
+        p.selected = vec![
+            PlanSubscription {
+                subscription_id: first,
+                domain: String::new(),
+                listed: true,
+                content: Content {
+                    mail: false,
+                    ..Default::default()
+                },
+            },
+            PlanSubscription {
+                subscription_id: second,
+                domain: String::new(),
+                listed: true,
+                content: Content {
+                    databases: false,
+                    ..Default::default()
+                },
+            },
+        ];
+        p
+    };
+
+    let plan = create(core, owner, settings("all")).await.unwrap().id;
+    assert!(project_plans(core, &staff, first).await.is_err());
+    assert!(set_project(core, &staff, first, plan, false).await.is_err());
+    set_project(core, owner, first, plan, false).await.unwrap();
+    // The other's dormant list flag did not take it out.
+    assert!(project_plans(core, owner, second).await.unwrap()[0].included);
+    set_project(core, owner, first, plan, true).await.unwrap();
+    let (a, b) = tokio::join!(
+        set_project(core, owner, first, plan, false),
+        set_project(core, owner, second, plan, false),
+    );
+    assert!(!a.unwrap().included && !b.unwrap().included);
+    let saved = get(core, plan).await.unwrap();
+    assert_eq!(saved.subscriptions, "except");
+    for expected in settings("all").selected {
+        let actual = saved
+            .selected
+            .iter()
+            .find(|s| s.subscription_id == expected.subscription_id)
+            .unwrap();
+        assert!(actual.listed);
+        assert_eq!(actual.content, expected.content);
+    }
+
+    update(core, owner, plan, settings("only")).await.unwrap();
+    let (a, b) = tokio::join!(
+        set_project(core, owner, first, plan, false),
+        set_project(core, owner, second, plan, false),
+    );
+    assert_ne!(a.is_ok(), b.is_ok(), "{a:?} {b:?}");
+    let saved = get(core, plan).await.unwrap();
+    assert_eq!(saved.subscriptions, "only");
+    assert_eq!(saved.selected.iter().filter(|s| s.listed).count(), 1);
+    assert_eq!(saved.selected.len(), 2);
+    let switched_off = if a.is_ok() { first } else { second };
+    assert!(
+        set_project(core, owner, switched_off, plan, true)
+            .await
+            .unwrap()
+            .included
+    );
+
+    update(core, owner, plan, settings("none")).await.unwrap();
+    for included in [false, true] {
+        assert!(
+            set_project(core, owner, first, plan, included)
+                .await
+                .is_err()
+        );
+    }
+    core.db.close().await;
+    scratch.remove().await;
+}

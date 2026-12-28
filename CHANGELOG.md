@@ -12,6 +12,7 @@ who run a server.
 
 ### Added
 
+- Include or exclude a project from server backup plans on its **Backups** tab. Existing backups and content settings stay.
 - Choose **Admin only** when creating a project so it is hidden from staff as soon as it exists.
 
 ## [0.3.1] - 2026-12-28

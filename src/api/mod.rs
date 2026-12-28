@@ -160,6 +160,14 @@ pub fn router() -> Router<AppState> {
                 .put(backup_plans::update)
                 .delete(backup_plans::remove),
         )
+        .route(
+            "/projects/{id}/backup-plans",
+            get(backup_plans::project_plans),
+        )
+        .route(
+            "/projects/{id}/backup-plans/{plan}",
+            put(backup_plans::set_project),
+        )
         .route("/backup-plans/{id}/enabled", put(backup_plans::set_enabled))
         .route("/backup-plans/{id}/run", post(backup_plans::run))
         .route("/backup-plans/{id}/runs", get(backup_plans::runs))

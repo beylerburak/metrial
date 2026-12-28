@@ -40,6 +40,8 @@ pub struct PlanFlags {
 pub enum PlanOp {
     List,
     Show(String),
+    Projects(String),
+    Project(String, String, bool),
     Add(Box<PlanFlags>),
     Update(String, Box<PlanFlags>),
     Remove(String),
@@ -114,6 +116,16 @@ pub fn parse(verb: &str, a: &mut Args) -> Result<PlanOp, String> {
     Ok(match verb {
         "list" => PlanOp::List,
         "show" => PlanOp::Show(a.required("plan")?),
+        "projects" => PlanOp::Projects(a.required("project")?),
+        "project" => PlanOp::Project(
+            a.required("plan")?,
+            a.required("project")?,
+            match a.required("on or off")?.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err("backup-plan project takes on or off".into()),
+            },
+        ),
         "add" => PlanOp::Add(Box::new(flags(a)?)),
         "update" => {
             let p = a.required("plan")?;
@@ -378,12 +390,45 @@ fn run_table(d: &plans::RunDetail) -> String {
     out
 }
 
+fn membership_table(rows: &[plans::Membership]) -> String {
+    let mut table = super::output::Table::new(&["ID", "PLAN", "MEMBERSHIP", "PLAN STATE"]);
+    for row in rows {
+        let membership = match row {
+            r if r.panel_only => "panel only",
+            r if r.last_project => "included (last project)",
+            r if r.included && !r.has_content => "included (no content selected)",
+            r if r.included => "included",
+            _ => "excluded",
+        };
+        table.row(vec![
+            row.id.to_string(),
+            row.name.clone(),
+            membership.into(),
+            if row.enabled { "enabled" } else { "disabled" }.into(),
+        ]);
+    }
+    table.render()
+}
+
 pub async fn run(core: &Core, op: PlanOp, as_json: bool) -> CoreResult<bool> {
     let actor = &Actor::Cli;
     match op {
         PlanOp::List => {
             let rows = plans::list(core).await?;
             show(as_json, &rows, |r| plan_table(r));
+        }
+        PlanOp::Projects(key) => {
+            let id = projects::resolve(core, &key).await?;
+            let rows = plans::project_plans(core, actor, id).await?;
+            show(as_json, &rows, |rows| membership_table(rows));
+        }
+        PlanOp::Project(plan, project, included) => {
+            let id = projects::resolve(core, &project).await?;
+            let plan = plans::find(core, &plan).await?;
+            let row = plans::set_project(core, actor, id, plan, included).await?;
+            show(as_json, &row, |row| {
+                membership_table(std::slice::from_ref(row))
+            });
         }
         PlanOp::Show(key) => {
             let p = plans::get(core, plans::find(core, &key).await?).await?;

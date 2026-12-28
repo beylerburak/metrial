@@ -39,6 +39,8 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial backup list|create|restore|download|remove|drill|drills [--all [--status failed|untested|passed]]|schedule|targets|quota|recovery-key|prune (see docs/backups.md)
        metrial backup-destination list|show|add|update|remove|test|connect-google (see docs/backup-destinations.md)
        metrial backup-repo snapshots|extract <repository folder> --password-file <file> [--output <new folder>]
+       metrial backup-plan projects <project>
+       metrial backup-plan project <plan> <project> on|off
        metrial backup-plan list|show|add|update|remove|enable|disable|run|runs|run-show|recover (see docs/backup-plans.md)
        metrial restore-panel <metrial-panel repository folder> --password-file <file> --yes   (disaster recovery, root)
        metrial security overview [--json]

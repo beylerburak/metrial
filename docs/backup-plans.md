@@ -30,6 +30,19 @@ Examples: "all projects, but no mail for X and Y" = `projects: all`, `selected: 
 content: {files, databases, mail: false}}, {Y, ...}]`; "all except Z, and for W no mail" =
 `projects: except`, `selected: [{Z, listed: true}, {W, content: {..., mail: false}}]`.
 
+## Project membership
+
+Administrators can switch a project on or off in server plans on the project's **Backups** tab.
+This changes future plan runs and keeps existing backups and per-project file, database and mail
+settings. Panel-only plans and the final project of an only-list cannot be switched off from this
+screen. A disabled plan or an empty content selection can still include the project without
+producing new backups.
+
+- CLI: `metrial backup-plan projects <project>`, `metrial backup-plan project <plan> <project> on|off`
+- API: `GET /api/projects/{id}/backup-plans`, `PUT /api/projects/{id}/backup-plans/{plan}` with `{"included":true}`
+- MCP: `backup_plan_projects`, `backup_plan_project` (project, plan id as `id`, `included`)
+- Action log: `backup_plan.project`
+
 ## Runs
 
 A run (`backup_plan_runs`, items in `backup_plan_run_items`) makes one backup per selected

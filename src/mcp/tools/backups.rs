@@ -22,6 +22,8 @@ pub fn all() -> Vec<Tool> {
     Tool::new("backup_destination_remove",Kind::Destructive,"Remove a backup destination (files stored there stay; refused while a schedule uses it).").param("id",integer("Destination id")),
     Tool::new("backup_destination_test",Kind::Write,"Check that a destination is reachable (and the Google account still connected).").param("id",integer("Destination id")),
     Tool::new("backup_destination_connect_google",Kind::Write,"Start connecting a Google Drive account: returns the consent URL a person opens in a browser; the destination is created when Google redirects back. Admin tokens only: customers connect in the panel.").optional("name",string("Name")).optional("folder",string("Drive folder (default metrial-backups)")).optional("customer_access",boolean("Customers may use it (admin)")).optional("destination_id",integer("Reconnect this destination")),
+    Tool::new("backup_plan_projects",Kind::Read,"List server backup plan membership for a project (admin only).").param("project",project()),
+    Tool::new("backup_plan_project",Kind::Write,"Include or exclude a project in a server backup plan. Existing backups and content settings are kept (admin only).").param("project",project()).param("id",integer("Plan id")).param("included",boolean("Include the project")),
     Tool::new("backup_plan_list",Kind::Read,"List server backup plans (admin): schedule, destination, content, last and next run."),
     Tool::new("backup_plan_show",Kind::Read,"One server backup plan with its project choices.").param("id",integer("Plan id")),
     Tool::new("backup_plan_create",Kind::Write,"Create a server backup plan: {name, enabled, destination_id (null = local storage; admin destinations only), frequency: hours|times|daily|weekly|monthly, every_hours (1,2,3,4,6,8,12,24; from `hour`), times [\"HH:MM\"], hour, minute, weekday 1-7, day_of_month 1-28 (UTC), mode incremental|archive, keep_last, keep_daily, keep_weekly, keep_monthly, include_panel (the panel itself: database, /etc/metrial, certificates), projects all|except|only|none, content {files, databases, mail}, excludes, concurrency 1-4, selected [{subscription_id, listed, content}] (the except/only list and per-subscription content)}.").param("settings",json!({"type":"object"})),
@@ -222,6 +224,28 @@ pub async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> Co
             crate::core::access::backup(core, actor, a.id).await?;
             let b = backups::get(core, a.id).await?;
             out(json!({"url":format!("/api/backups/{}/download",b.id)}))
+        }
+        "backup_plan_projects" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct ProjectArgs {
+                project: Key,
+            }
+            let a: ProjectArgs = parse(args)?;
+            let id = sub(core, &a.project).await?;
+            out(plans::project_plans(core, actor, id).await?)
+        }
+        "backup_plan_project" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct MembershipArgs {
+                project: Key,
+                id: i64,
+                included: bool,
+            }
+            let a: MembershipArgs = parse(args)?;
+            let project = sub(core, &a.project).await?;
+            out(plans::set_project(core, actor, project, a.id, a.included).await?)
         }
         "backup_plan_list" => {
             let _: Empty = parse(args)?;

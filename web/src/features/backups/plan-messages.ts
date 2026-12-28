@@ -6,6 +6,18 @@ const plural = (n: number, one: string, many: string) =>
 /** Server backup plans (Tools & Settings › Backups): list, peek and run history. */
 export const planMessages = defineMessages({
   en: {
+    membership: {
+      title: "Server backup plans",
+      description: "Choose which plans include this project. Excluding it keeps existing backups.",
+      empty: "There are no server backup plans.",
+      panelOnly: "This plan backs up only the panel.",
+      lastProject: "Included. The plan must keep at least one selected project.",
+      noContent: "Included, with no content selected for this project.",
+      included: "Included",
+      excluded: "Excluded",
+      disabled: "Plan paused",
+      switchLabel: (name: string) => `Include this project in ${name}`,
+    },
     section: {
       title: "Backup Plans",
       description:
@@ -181,6 +193,18 @@ export const planMessages = defineMessages({
     },
   },
   tr: {
+    membership: {
+      title: "Sunucu yedekleme planları",
+      description: "Bu projenin hangi planlara dahil olacağını seçin. Plandan çıkarmak mevcut yedekleri silmez.",
+      empty: "Sunucu yedekleme planı bulunmuyor.",
+      panelOnly: "Bu plan yalnızca paneli yedekler.",
+      lastProject: "Dahil. Planda en az bir seçili proje kalmalı.",
+      noContent: "Dahil. Bu proje için yedeklenecek içerik seçilmemiş.",
+      included: "Dahil",
+      excluded: "Hariç",
+      disabled: "Plan duraklatıldı",
+      switchLabel: (name: string) => `Bu projeyi ${name} planına dahil et`,
+    },
     section: {
       title: "Yedekleme Planları",
       description:

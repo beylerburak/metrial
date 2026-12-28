@@ -105,3 +105,28 @@ pub async fn recover(
     }
     Ok(Json(plans::recover(&core, &actor, id, input.run_id).await?))
 }
+
+pub async fn project_plans(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(project): Path<i64>,
+) -> ApiResult<Json<Vec<plans::Membership>>> {
+    Ok(Json(plans::project_plans(&core, &actor, project).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectMembership {
+    included: bool,
+}
+
+pub async fn set_project(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path((project, plan)): Path<(i64, i64)>,
+    Json(input): Json<ProjectMembership>,
+) -> ApiResult<Json<plans::Membership>> {
+    Ok(Json(
+        plans::set_project(&core, &actor, project, plan, input.included).await?,
+    ))
+}

@@ -6,7 +6,7 @@ import { Callout } from "@/components/shared/callout"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { SectionHeader } from "@/components/shared/section-card"
 import { Button } from "@/components/ui/button"
-import { useIsOperator } from "@/features/auth"
+import { useIsAdmin, useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
 import { siteName } from "@/lib/project-name"
@@ -24,6 +24,7 @@ import { BackupsTable } from "./backups-table"
 import { CreateBackupAction } from "./create-backup-action"
 import { DestinationsSection } from "./destinations-section"
 import { RecoveryKeyDialog } from "./recovery-key-dialog"
+import { ProjectPlans } from "./project-plans"
 import { QuotaUsage } from "./quota-usage"
 import { RestorePeek } from "./restore-peek"
 import { RestoreTestSection } from "./restore-test-section"
@@ -41,6 +42,7 @@ export function BackupsSection({
   const drills = useDrills(subscriptionId)
   const remove = useRemoveBackup()
   const isOperator = useIsOperator()
+  const isAdmin = useIsAdmin()
   const recovery = useRecoveryKey()
   const [keyFor, setKeyFor] = useState<Backup | null>(null)
   const [recoveryKey, setRecoveryKey] = useState<RecoveryKey | null>(null)
@@ -53,6 +55,7 @@ export function BackupsSection({
 
   return (
     <>
+      {subscriptionId && isAdmin ? <ProjectPlans project={subscriptionId} /> : null}
       <section className="flex min-w-0 flex-col gap-3">
         {/* The top-level page has the create button in its own header. */}
         <SectionHeader
