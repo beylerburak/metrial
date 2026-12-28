@@ -293,9 +293,9 @@ step_tiers() {
   tar -C "$E2E_TMP/probe" -cf - Dockerfile | tx_put "$TX_SITE" probe img
   docker cp "$E2E_TMP/probe.yaml" "$BOX:/root/probe.yaml" >/dev/null
   check "standard subscription: devices/SYS_ADMIN refused, naming the tier" bash -c \
-    "out=\$(m stack check $TS_SITE --file /root/probe.yaml --name probe 2>&1); [ \$? = 2 ] && echo \"\$out\" | grep -q 'needs the extended container tier (this subscription: standard' && echo \"\$out\" | tail -n1"
+    "out=\$(m stack check $TS_SITE --file /root/probe.yaml --name probe 2>&1); [ \$? = 2 ] && echo \"\$out\" | grep -q 'needs the extended container tier (this project: standard' && echo \"\$out\" | tail -n1"
   check "extended: stack check lists the probe at tier extended" bash -c \
-    "m stack check $TX_SITE --file /root/probe.yaml --name probe | grep -E '^tier: extended \\(subscription: extended\\)'"
+    "m stack check $TX_SITE --file /root/probe.yaml --name probe | grep -E '^tier: extended \\(project: extended\\)'"
   check "extended: stack create probe (build + start)" bash -c \
     "m stack create $TX_SITE probe --file /root/probe.yaml | grep -E '^stack'"
   local pid_
