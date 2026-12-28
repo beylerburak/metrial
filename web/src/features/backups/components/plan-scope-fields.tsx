@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { useMessages } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 import { useSubscriptionOptions } from "../hooks/use-backups"
 import {
@@ -129,7 +130,7 @@ function SubscriptionList({
   listed,
   onToggle,
 }: {
-  options: { id: number; domain: string }[]
+  options: { id: number; name?: string | null; domain: string }[]
   listed: Set<number>
   onToggle: (id: number, listed: boolean) => void
 }) {
@@ -137,7 +138,7 @@ function SubscriptionList({
   const [filter, setFilter] = useState("")
   const needle = filter.trim().toLowerCase()
   const shown = needle
-    ? options.filter((o) => o.domain.toLowerCase().includes(needle))
+    ? options.filter((o) => projectName(o).toLowerCase().includes(needle))
     : options
 
   if (options.length === 0) {
@@ -164,7 +165,7 @@ function SubscriptionList({
         {shown.map((o) => (
           <CheckboxOption
             key={o.id}
-            title={o.domain}
+            title={projectName(o)}
             checked={listed.has(o.id)}
             onCheckedChange={(v) => onToggle(o.id, v)}
           />

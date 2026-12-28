@@ -164,7 +164,12 @@ function useHealthItems(
 
   return [
     ...(hasTerm ? [{ label: summary.term, value: term }] : []),
-    { label: t.certificate, value: certificate },
+    subscription.address
+      ? { label: t.certificate, value: certificate }
+      : {
+          label: messages.form.domain,
+          value: <Value tone="muted">{messages.own.noDomain}</Value>,
+        },
     {
       label: t.backup,
       // A project may have no Backups tab: this is the way there.
@@ -179,7 +184,7 @@ function useHealthItems(
         lastBackup
       ),
     },
-    { label: t.uptime, value: uptimeValue },
+    ...(subscription.address ? [{ label: t.uptime, value: uptimeValue }] : []),
     { label: t.disk, value: diskValue, className: "sm:flex-[1.6]" },
     ...(showsFeature(subscription, "php")
       ? [

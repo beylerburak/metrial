@@ -40,6 +40,7 @@ impl Nginx {
 
 fn conf(name: &str, docroot: &str) -> DomainConf {
     DomainConf {
+        key: None,
         name: name.into(),
         main: "a.test".into(),
         sys_user: "m1".into(),

@@ -409,6 +409,7 @@ fn sites_interleave_by_time_across_their_rotated_files() {
         main: "b.test".into(),
         user: "m1".into(),
         site: "b.test".into(),
+        key: "b.test".into(),
         kind: Kind::Access,
     });
     let filter = Filter::default();

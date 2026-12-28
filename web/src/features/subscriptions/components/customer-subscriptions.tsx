@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { DiskUsageMeter } from "@/features/files"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
+import { projectName } from "@/lib/project-name"
 
 import { expiringInDays } from "../lib/status"
 import { subscriptionsMessages } from "../messages"
@@ -81,7 +82,7 @@ function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
           className="size-4 shrink-0 text-secondary"
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-          {s.domain}
+          {projectName(s)}
         </span>
         <ChevronRightIcon
           strokeWidth={1.5}

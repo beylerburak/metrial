@@ -2,6 +2,7 @@
 //! their TLS certificates. Every domain has its own nginx vhost; served domains share the
 //! subscription's PHP pool and Linux user. Suspend/resume/remove follow the subscription.
 
+pub(crate) mod address;
 mod challenge;
 pub mod coverage;
 mod dns;
@@ -41,6 +42,7 @@ use super::{Core, CoreError, CoreResult, as_id, blocking};
 use crate::hosting::{
     HostingConfig,
     domains::{AccessLogQuery, DomainConf, Target},
+    private_name::is_private,
     tls::{CertificateInfo, StoredCertificate},
 };
 
@@ -49,6 +51,10 @@ pub struct Domain {
     pub id: i64,
     pub subscription_id: i64,
     pub name: String,
+    /// What it is named after on the server when that is not `name`: a project whose address was
+    /// added later keeps the units, releases and logs it had (see [`address`]).
+    #[serde(skip)]
+    pub site_key: Option<String>,
     /// `main`, `domain`, `subdomain`, `alias` or `redirect`.
     pub kind: String,
     /// Relative to the subscription home; `null` for redirects.
@@ -76,6 +82,27 @@ pub struct Domain {
     /// orange cloud): the DNS records cannot show this server, and Let's Encrypt goes through
     /// Cloudflare (see `probe`).
     pub behind_cloudflare: bool,
+}
+
+impl Domain {
+    pub(crate) fn key(&self) -> &str {
+        self.site_key.as_deref().unwrap_or(&self.name)
+    }
+
+    /// The main site of a project that has no address yet.
+    pub(crate) fn is_private(&self) -> bool {
+        is_private(&self.name)
+    }
+}
+
+/// Certificates, DNS and checks from outside need a public name.
+pub(crate) fn require_public(d: &Domain) -> CoreResult<()> {
+    if d.is_private() {
+        return Err(CoreError::conflict(
+            "the project has no domain yet; add one first",
+        ));
+    }
+    Ok(())
 }
 
 /// Advisory lock serializing every change of the names domains answer on (extra host names).
@@ -125,6 +152,8 @@ pub struct DomainView {
     pub certificate: Option<Certificate>,
     /// Absolute document root as configured; `null` for redirects.
     pub docroot_path: Option<String>,
+    /// `true`: the main site of a project without a domain; `name` never resolves.
+    pub private: bool,
     pub dns_records: Vec<DnsRecord>,
     /// Name of the DNS provider used for wildcard certificates (`null` = manual).
     pub dns_provider: Option<String>,
@@ -136,6 +165,8 @@ pub struct DomainView {
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct Owner {
     pub id: i64,
+    /// `None`: one of the platform owner's own projects.
+    pub customer_id: Option<i64>,
     pub domain: String,
     pub sys_user: String,
     pub status: String,
@@ -146,7 +177,7 @@ pub(crate) struct Owner {
 pub(crate) async fn lock_owner(conn: &mut PgConnection, id: i64) -> CoreResult<Owner> {
     super::projects::lock_row(conn, id).await?;
     sqlx::query_as::<_, Owner>(
-        "SELECT s.id, s.domain, s.sys_user, s.status, s.php_enabled, p.max_domains
+        "SELECT s.id, s.customer_id, s.domain, s.sys_user, s.status, s.php_enabled, p.max_domains
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )
@@ -213,7 +244,11 @@ fn view(
     });
     DomainView {
         dns_records: {
-            let mut records = required_records(&d.name, d.www, addrs);
+            let mut records = if d.is_private() {
+                Vec::new()
+            } else {
+                required_records(&d.name, d.www, addrs)
+            };
             for h in &d.hosts {
                 records.extend(required_records(h, false, addrs));
             }
@@ -231,6 +266,7 @@ fn view(
         dns_challenge: Vec::new(),
         docroot_path,
         certificate: cert,
+        private: d.is_private(),
         domain: d,
     }
 }
@@ -338,6 +374,7 @@ fn conf(owner: &Owner, d: &Domain, cert: Option<&Certificate>) -> DomainConf {
     };
     DomainConf {
         name: d.name.clone(),
+        key: d.site_key.clone(),
         main: owner.domain.clone(),
         sys_user: owner.sys_user.clone(),
         target,
@@ -509,7 +546,7 @@ pub(crate) async fn teardown(
         let extra: Vec<String> = domains
             .iter()
             .filter(|d| d.kind != "main")
-            .map(|d| d.name.clone())
+            .map(|d| d.key().to_string())
             .collect();
         hosting.site_vhosts_remove(&extra)?;
         for name in domains.iter().map(|d| &d.name).chain(&webmail_stores) {

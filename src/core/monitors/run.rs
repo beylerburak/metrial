@@ -96,7 +96,7 @@ pub(super) async fn evaluate_at(core: &Core, now: DateTime<Utc>) -> CoreResult<S
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT m.id, m.subscription_id, m.metric, m.threshold, m.duration_minutes, m.state,
-                m.firing_since, m.pending_since, s.domain,
+                m.firing_since, m.pending_since, COALESCE(s.name, s.domain) AS domain,
                 p.cpu_percent, p.memory_mb, p.disk_mb, s.disk_used_bytes, s.disk_checked_at
          FROM monitors m
          JOIN subscriptions s ON s.id = m.subscription_id

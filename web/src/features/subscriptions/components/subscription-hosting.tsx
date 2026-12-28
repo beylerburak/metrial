@@ -20,12 +20,13 @@ export function SubscriptionHosting({
 }: {
   subscription: SubscriptionDetail
 }) {
-  const { hosting, summary } = useMessages(subscriptionsMessages).detail
+  const { detail, own } = useMessages(subscriptionsMessages)
+  const { hosting, summary } = detail
   const { formatDate, formatDay } = useFormatters()
   const files = useMessages(filesMessages)
   const localize = useLocalizedPath()
   const recordPath = useRecordPath()
-  const url = useSiteUrl(subscription.id, subscription.domain)
+  const url = useSiteUrl(subscription.id, subscription.address)
 
   return (
     <MetadataSection
@@ -33,7 +34,7 @@ export function SubscriptionHosting({
       items={[
         {
           label: hosting.webAddress,
-          value: (
+          value: url ? (
             <a
               href={url}
               target="_blank"
@@ -46,6 +47,8 @@ export function SubscriptionHosting({
                 className="size-3.5 shrink-0"
               />
             </a>
+          ) : (
+            own.noDomain
           ),
         },
         {

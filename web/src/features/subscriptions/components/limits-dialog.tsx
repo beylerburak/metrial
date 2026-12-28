@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/input-group"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { projectName } from "@/lib/project-name"
 
 import { useSubscription } from "../hooks/use-subscription"
 import { useUpdateLimits } from "../hooks/use-update-limits"
@@ -64,7 +65,7 @@ function Dialog({
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`${t.title} · ${project.domain}`}
+      title={`${t.title} · ${projectName(project)}`}
       description={hasPlan ? t.dialogHintPlan : t.dialogHint}
       submitLabel={t.submit}
       isPending={mutation.isPending}

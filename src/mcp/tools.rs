@@ -239,19 +239,21 @@ fn core_tools() -> Vec<Tool> {
         Tool::new("project_show", Read, "Show one project with its plan limits and document root.")
             .param("project", project()),
         Tool::new("project_create", Write, "Open a project: creates the system user, site folders, nginx vhost and (optionally) PHP-FPM pool.")
-            .param("domain", string("Main domain, e.g. example.com."))
+            .optional("name", string("What the platform owner's own project goes by, e.g. Bungoo. Its domain is then optional."))
+            .optional("domain", string("Main domain, e.g. example.com. Needed for a customer's project and without a name; a named project can get it later with domain_add."))
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email. Omit (or null) for the platform owner's own project." }))
             .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (project_limits)."))
             .optional("php_enabled", boolean("Enable PHP (default true)."))
             .optional("starts_at", date("First day of the term (default today)."))
             .optional("ends_at", date("Last day of the term (default: no end)."))
             .optional("features", json!({ "type": "array", "items": { "type": "string" }, "description": "Optional parts the owner's own project shows (see project_features); default: all. For a container app give [] and php_enabled false." })),
-        Tool::new("project_update", Write, "Change a project's plan, owner (a customer, or null for the platform owner) or term (renew/extend). Only given fields change. Extending an expired project serves it again; an end date in the past expires it at once.")
+        Tool::new("project_update", Write, "Change a project's plan, owner (a customer, or null for the platform owner) name or term (renew/extend). Only given fields change. Extending an expired project serves it again; an end date in the past expires it at once.")
             .param("project", project())
             .optional("plan", json!({ "type": ["integer", "string", "null"], "description": "Plan id or name; null takes it off its plan (only without a customer)." }))
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email to move it to; null moves it to the platform owner (no customer)." }))
             .optional("starts_at", date("First day of the term."))
-            .optional("ends_at", json!({ "type": ["string", "null"], "format": "date", "description": "Last day of the term (YYYY-MM-DD); null removes the end." })),
+            .optional("ends_at", json!({ "type": ["string", "null"], "format": "date", "description": "Last day of the term (YYYY-MM-DD); null removes the end." }))
+            .optional("name", json!({ "type": ["string", "null"], "description": "What the platform owner's own project goes by; null: its domain." })),
         Tool::new("project_container_tier", Write, "Set a project's container tier (admins only): standard, extended, trusted or plan (follow the plan). On a trusted project only admins write. trusted (rootful Podman, unconfined seccomp/AppArmor, any capability, host devices) is refused for a project that has a customer, and needs METRIAL_CONTAINERS_TRUSTED=1 on the server to take effect. Lowering is refused while a stack or container of the project needs more.")
             .param("project", project())
             .param("tier", string("standard, extended, trusted or plan."))
@@ -443,6 +445,9 @@ struct CustomerUpdateArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateSubArgs {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
     domain: String,
     #[serde(default)]
     customer: Option<Key>,
@@ -468,6 +473,9 @@ struct UpdateSubArgs {
     starts_at: Option<chrono::NaiveDate>,
     #[serde(default, deserialize_with = "some")]
     ends_at: Option<Option<chrono::NaiveDate>>,
+    /// `null`: it goes by its domain.
+    #[serde(default, deserialize_with = "some")]
+    name: Option<Option<String>>,
 }
 
 #[derive(Deserialize)]
@@ -682,6 +690,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                     Some(k) => Some(plans::find(core, &k.text()).await?.id),
                     None => None,
                 },
+                name: a.name,
                 domain: a.domain,
                 php_enabled: a.php_enabled,
                 starts_at: a.starts_at,
@@ -706,6 +715,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                 },
                 starts_at: a.starts_at,
                 ends_at: a.ends_at,
+                name: a.name,
             };
             out(projects::update(core, actor, id, changes).await?)
         }

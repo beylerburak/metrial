@@ -28,6 +28,7 @@ import {
 } from "@/features/databases"
 import { useStackMutations, useStacks } from "@/features/stacks"
 import { useMessages } from "@/i18n"
+import { hasAddress } from "@/lib/project-name"
 
 import type { T } from "../lib/describe"
 import type { MapNode } from "../types"
@@ -298,7 +299,7 @@ export function NodeActions({
   const secure = node.https === "letsencrypt" || node.https === "custom"
   return (
     <div className="flex flex-wrap gap-2">
-      {node.kind === "domain" && (
+      {node.kind === "domain" && hasAddress(node.name) && (
         <LinkButton href={`${secure ? "https" : "http"}://${node.name}`}>
           {t.inspector.visit}
         </LinkButton>

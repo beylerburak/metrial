@@ -94,6 +94,12 @@ export function SubscriptionActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {plain ? (
+            <DropdownMenuItem onSelect={() => onEdit()}>
+              <PencilIcon />
+              {detail.edit}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onSelect={() => onEdit()}>
             <ArrowLeftRightIcon />
             {plain ? detail.giveToCustomer : detail.changeOwner}

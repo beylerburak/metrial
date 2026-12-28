@@ -7,6 +7,7 @@ use super::{Domain, DomainView, apply_confs, conf, domain_row, get, lock_owner, 
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry, blocking};
 use crate::hosting::{
     domains::{self as host, redirect_host, valid_docroot},
+    private_name::is_private,
     valid_domain,
 };
 
@@ -37,6 +38,22 @@ pub struct NewDomain {
     pub redirect_keep_path: Option<bool>,
 }
 
+impl NewDomain {
+    /// `name` with every default.
+    pub(crate) fn plain(subscription_id: i64, name: &str) -> Self {
+        Self {
+            subscription_id,
+            name: name.into(),
+            kind: None,
+            docroot: None,
+            www: None,
+            redirect_url: None,
+            redirect_code: None,
+            redirect_keep_path: None,
+        }
+    }
+}
+
 /// A validated new domain row.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Checked {
@@ -52,7 +69,7 @@ pub(crate) struct Checked {
 /// Pure validation of the input (no DB).
 pub(crate) fn check(input: &NewDomain) -> CoreResult<Checked> {
     let name = normalize(&input.name);
-    if !valid_domain(&name) {
+    if !valid_domain(&name) || is_private(&name) {
         return Err(CoreError::invalid("invalid domain name"));
     }
     let kind = match input.kind.as_deref().map(str::trim).unwrap_or("domain") {
@@ -146,9 +163,9 @@ pub(crate) fn check(input: &NewDomain) -> CoreResult<Checked> {
     })
 }
 
-/// Checks against existing domains of all subscriptions: plan limit, subdomain parent, names
+/// Checks against existing domains of all subscriptions: subdomain parent, names
 /// under someone else's domain and `www.` overlaps.
-async fn check_existing(
+pub(super) async fn check_existing(
     conn: &mut PgConnection,
     owner: &super::Owner,
     new: &Checked,
@@ -215,6 +232,10 @@ async fn check_existing(
             "a subdomain must be under the main domain or an additional domain of this project",
         ));
     }
+    Ok(())
+}
+
+async fn check_limit(conn: &mut PgConnection, owner: &super::Owner) -> CoreResult<()> {
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM domains WHERE subscription_id = $1")
         .bind(owner.id)
         .fetch_one(&mut *conn)
@@ -226,7 +247,8 @@ async fn check_existing(
     )
 }
 
-/// Adds a domain: validates, checks the plan limit and uniqueness, creates its folders (as the
+/// Adds a domain. The first one of a project without a domain becomes the address of the site it
+/// already has. Validates, checks the plan limit and uniqueness, creates its folders (as the
 /// subscription user) and vhost. The row is only committed once nginx accepted the config.
 pub async fn add(core: &Core, actor: &Actor, input: NewDomain) -> CoreResult<DomainView> {
     add_with_reservation(
@@ -279,6 +301,17 @@ async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreR
         .await?;
     let owner = lock_owner(&mut tx, input.subscription_id).await?;
     check_existing(&mut tx, &owner, &new).await?;
+    // The first domain of a project without one is the address of its site, not a second site.
+    if new.kind == "domain"
+        && input.docroot.is_none()
+        && let Some(id) = super::address::missing(&mut tx, owner.id).await?
+    {
+        super::address::set(core, &mut tx, &owner, id, &new.name, new.www).await?;
+        tx.commit().await?;
+        crate::core::mail::refresh_senders(core).await;
+        return get(core, id).await;
+    }
+    check_limit(&mut tx, &owner).await?;
     let row: Domain = sqlx::query_as(
         "INSERT INTO domains (subscription_id, name, kind, docroot, www, redirect_url, redirect_code,
                               redirect_keep_path)
@@ -315,7 +348,8 @@ pub struct RemoveDomain {
 }
 
 /// Removes a domain's vhost and certificates. Its files stay in the subscription home.
-/// The main domain goes only with the subscription.
+/// The main domain goes only with the subscription, except for a project that goes by a name:
+/// its site stays and has no address until another domain is added.
 pub async fn remove(core: &Core, actor: &Actor, input: RemoveDomain) -> CoreResult<Domain> {
     crate::core::access::domain(core, actor, input.id).await?;
     let mut log = Entry::new("domain.remove");
@@ -330,14 +364,20 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveDomain) -> CoreResult
     let d = domain_row(&mut tx, input.id).await?;
     log.label(&d.name);
     log.set_subscription(d.subscription_id);
-    lock_owner(&mut tx, d.subscription_id).await?;
+    let owner = lock_owner(&mut tx, d.subscription_id).await?;
     if input.confirm != d.name {
         return Err(CoreError::invalid("confirmation does not match the domain"));
     }
     if d.kind == "main" {
-        return Err(CoreError::invalid(
-            "the main domain is removed together with its project",
-        ));
+        if d.is_private() || !is_private(&owner.domain) || owner.customer_id.is_some() {
+            return Err(CoreError::invalid(
+                "the main domain is removed together with its project",
+            ));
+        }
+        super::address::clear(core, &mut tx, &owner, &d).await?;
+        tx.commit().await?;
+        crate::core::mail::refresh_senders(core).await;
+        return Ok(d);
     }
     // The stack's pod holds the route's port until it is recreated: unexpose first.
     if let Some(stack) = crate::core::stacks::routed(&mut tx, d.id).await? {
@@ -348,7 +388,7 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveDomain) -> CoreResult
     }
     crate::core::mail::teardown_domain(core, &mut tx, d.id).await?;
     crate::core::git::forget_site(core, &mut tx, d.id).await?;
-    crate::core::apps::remove_domain(core, &mut tx, d.id, &d.name).await?;
+    crate::core::apps::remove_domain(core, &mut tx, d.id, d.key()).await?;
     let webmail_stores = super::webmail_cert::stores_of(&mut tx, &[d.id]).await?;
     sqlx::query("DELETE FROM domains WHERE id = $1")
         .bind(d.id)

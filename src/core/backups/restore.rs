@@ -1,6 +1,7 @@
 //! Restore the typed panel state through existing validated core operations.
 use super::*;
 use crate::core::{apps, cron, databases, domains, git, php};
+use crate::hosting::private_name;
 use serde::de::DeserializeOwned;
 pub(super) fn validate_manifest(m: &Value) -> CoreResult<()> {
     if m["format_version"] != 1
@@ -188,6 +189,7 @@ pub(super) async fn panel(
             customer_id: Some(decode(source["customer_id"].clone())?),
             starts_at: Some(decode(source["starts_at"].clone())?),
             ends_at: Some(decode(source["ends_at"].clone())?),
+            name: None,
         },
     )
     .await?;
@@ -209,15 +211,31 @@ pub(super) async fn panel(
         },
     )
     .await?;
-    let source_domain = text(source, "domain")?;
+    let domains_in = array(m, "domains")?;
+    let is_main = |d: &Value| d["kind"] == "main";
+    // The main sites belong together whatever they are called now. Names under the source's
+    // main domain move under the destination's, unless that has no domain.
+    let source_main = match domains_in.iter().find(|d| is_main(d)) {
+        Some(d) => text(d, "name")?,
+        None => text(source, "domain")?,
+    };
+    let main: String =
+        sqlx::query_scalar("SELECT name FROM domains WHERE subscription_id = $1 AND kind = 'main'")
+            .bind(site.id)
+            .fetch_one(&core.db)
+            .await?;
+    let nests = !private_name::is_private(&main) && !private_name::is_private(&source_main);
     let mut mapped = std::collections::BTreeMap::new();
-    for d in array(m, "domains")? {
+    for d in domains_in {
         let name = text(d, "name")?;
         let kind = text(d, "kind")?;
-        let destination = if name == source_domain {
-            site.domain.clone()
-        } else if let Some(prefix) = name.strip_suffix(&format!(".{source_domain}")) {
-            format!("{prefix}.{}", site.domain)
+        let destination = if name == source_main {
+            main.clone()
+        } else if let Some(prefix) = name
+            .strip_suffix(&format!(".{source_main}"))
+            .filter(|_| nests)
+        {
+            format!("{prefix}.{main}")
         } else {
             name
         };

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { AppStateBadge, appsMessages, useApps } from "@/features/apps"
 import { TierNeedBadge } from "@/features/container-tiers"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useStacks } from "../hooks/use-stacks"
 import { countStates } from "../lib"
@@ -108,7 +109,7 @@ export function StacksSection({ subscriptionId }: { subscriptionId: number }) {
               strokeWidth={1.5}
             />
             <span className="truncate">
-              {s.routes.map((r) => r.domain).join(", ")}
+              {s.routes.map((r) => siteName(r.domain)).join(", ")}
             </span>
           </span>
         ) : (
@@ -172,7 +173,9 @@ export function StacksSection({ subscriptionId }: { subscriptionId: number }) {
           getRowId={(s) => s.id}
           rowLabel={(s) => s.name}
           onRowClick={(s) => setOpenId(s.id)}
-          search={(s) => `${s.name} ${s.routes.map((r) => r.domain).join(" ")}`}
+          search={(s) =>
+            `${s.name} ${s.routes.map((r) => siteName(r.domain)).join(" ")}`
+          }
           searchPlaceholder={t.search}
           pageSize={0}
           empty={{

@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { projectName } from "@/lib/project-name"
 
 import { useRestoreBackup, useSubscriptionOptions } from "../hooks/use-backups"
 import { backupsMessages } from "../messages"
@@ -191,7 +192,7 @@ export function RestorePeek({ backup, onClose, onRestored }: Props) {
             placeholder={p.subscriptionPlaceholder}
             options={(subscriptions.data ?? []).map((s) => ({
               value: String(s.id),
-              label: s.domain,
+              label: projectName(s),
             }))}
           />
         </Field>

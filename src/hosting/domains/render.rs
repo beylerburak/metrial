@@ -22,7 +22,7 @@ pub fn render(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<String> {
         Err(e) => Err(e),
     };
     let paths = paths.or_else(|_| dirs::unchecked(cfg, conf))?;
-    crate::hosting::observability::prepare_logs(cfg, &conf.main, &conf.name, &conf.sys_user)?;
+    crate::hosting::observability::prepare_logs(cfg, &conf.main, conf.key(), &conf.sys_user)?;
     crate::hosting::observability::rotation(cfg, &conf.main, &conf.sys_user)?;
     if conf.access_log_query == super::AccessLogQuery::Strip {
         nginx::ensure_log_format(&nginx::log_format_path(cfg))?;

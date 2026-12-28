@@ -392,24 +392,24 @@ async fn configure(core: &Core, log: &mut Entry, mut change: RuntimeChange) -> C
     // without losing the settings); here only its units are written and checked.
     let mut build = None;
     if next.is_node() {
-        let spec = spec(&owner, &d.name, &next)?;
+        let spec = spec(&owner, &d.key, &next)?;
         install(core, &owner, spec, next.running && owner.active()).await?;
         // Extra processes share the site's environment: rewrite and restart them with it.
         let procs = processes::load(&mut tx, d.id).await?;
-        processes::install_all(core, &owner, &d.name, &next, &procs).await?;
+        processes::install_all(core, &owner, &d.key, &next, &procs).await?;
     } else if next.is_container() {
         let c = containers.or(stored).unwrap_or_default();
-        let wire = container::spec(&owner, &d.name, &d.docroot_dir(), &next, &c)?;
+        let wire = container::spec(&owner, &d.key, &d.docroot_dir(), &next, &c)?;
         if current.is_node() {
             // Process rows stay (and come back with node); their units go.
-            super::remove_domain(core, &mut tx, d.id, &d.name).await?;
+            super::remove_domain(core, &mut tx, d.id, &d.key).await?;
         }
         container::install(core, &owner, wire.clone(), false, false).await?;
         if next.running && owner.active() {
             build = Some(wire);
         }
     } else if current.is_app() {
-        super::remove_domain(core, &mut tx, d.id, &d.name).await?;
+        super::remove_domain(core, &mut tx, d.id, &d.key).await?;
     }
     // Re-render the vhosts (sees this transaction's runtime row).
     domains::sync(core, &mut tx, owner.id, &owner.status).await?;
@@ -444,26 +444,26 @@ async fn control(core: &Core, log: &mut Entry, domain_id: i64, verb: Verb) -> Co
     let hosting = core.host();
     match verb {
         Verb::Stop => {
-            let (user, name) = (owner.sys_user.clone(), d.name.clone());
+            let (user, name) = (owner.sys_user.clone(), d.key.clone());
             blocking("stopping the app failed", move || {
                 hosting.app_running(&user, &name, None, false)
             })
             .await?;
             if s.is_node() {
                 let names = procs.iter().map(|p| p.name.clone()).collect();
-                processes::halt_all(core, &owner.sys_user, &d.name, names, false).await?;
+                processes::halt_all(core, &owner.sys_user, &d.key, names, false).await?;
             }
         }
         Verb::Start | Verb::Restart if s.is_container() => {
             // Rebuild (or pull) first: the old container keeps serving until the build is done.
             let c = container::load(&mut tx, d.id).await?.unwrap_or_default();
-            let wire = container::spec(&owner, &d.name, &d.docroot_dir(), &s, &c)?;
+            let wire = container::spec(&owner, &d.key, &d.docroot_dir(), &s, &c)?;
             tx.commit().await?;
             return container::install(core, &owner, wire, true, true).await;
         }
         Verb::Start | Verb::Restart => {
             // Units may be missing (restored database, manual cleanup): rewrite them first.
-            let spec = spec(&owner, &d.name, &s)?;
+            let spec = spec(&owner, &d.key, &s)?;
             slice::ensure(core, &owner).await?;
             let restart = verb == Verb::Restart;
             blocking("starting the app failed", move || {
@@ -473,7 +473,7 @@ async fn control(core: &Core, log: &mut Entry, domain_id: i64, verb: Verb) -> Co
             })
             .await?;
             // The site's processes start (restart) with it; stopped ones stay stopped.
-            processes::install_all(core, &owner, &d.name, &s, &procs).await?;
+            processes::install_all(core, &owner, &d.key, &s, &procs).await?;
         }
     }
     tx.commit().await?;

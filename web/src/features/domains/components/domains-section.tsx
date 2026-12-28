@@ -37,6 +37,7 @@ import { SiteGitSection, gitDeployMessages } from "@/features/git-deploy"
 import { ProtectionForm, securityMessages } from "@/features/security"
 import { useMessages } from "@/i18n"
 import { hasRoom } from "@/lib/limits"
+import { siteName } from "@/lib/project-name"
 
 import { useDomainError } from "../hooks/use-domain-error"
 import { useRemoveDomain } from "../hooks/use-domain-mutations"
@@ -53,6 +54,8 @@ import { SslPeek } from "./ssl-peek"
 type DomainsSectionProps = {
   subscriptionId: number
   maxDomains: number
+  /** Its main domain can be taken off: the project then has none (a project created by name). */
+  mainRemovable: boolean
   /** Subscription home, e.g. /var/www/vhosts/example.com. */
   home: string
   /** A suspended subscription can't start apps. */
@@ -79,6 +82,7 @@ function sslState(d: Domain): string {
 export function DomainsSection({
   subscriptionId,
   maxDomains,
+  mainRemovable,
   home,
   suspended,
 }: DomainsSectionProps) {
@@ -107,6 +111,7 @@ export function DomainsSection({
   const close = () => setPanel(null)
   const used = query.data?.length ?? 0
   const domains = query.data ?? []
+  const first = domains.some((d) => d.private)
   const current = panel ? domains.find((d) => d.id === panel.id) : undefined
   const currentApp = panel ? runtimes.byDomain.get(panel.id) : undefined
   const c = t.columns
@@ -121,7 +126,7 @@ export function DomainsSection({
       cell: (d) => (
         <PrimaryCell
           icon={d.kind === "redirect" ? CornerUpRightIcon : GlobeIcon}
-          title={d.www ? `${d.name} · www` : d.name}
+          title={d.private ? l.noDomain : d.www ? `${d.name} · www` : d.name}
           subtitle={
             d.redirect_url
               ? `${d.redirect_code} → ${d.redirect_url}${d.redirect_keep_path ? " +path" : ""}`
@@ -164,33 +169,39 @@ export function DomainsSection({
       header: c.dns,
       width: "max-content",
       hideBelow: "lg",
-      cell: (d) => (
-        <button
-          type="button"
-          className="rounded-full focus-ring outline-none"
-          onClick={() => open({ kind: "dns", id: d.id })}
-        >
-          <LiveDnsBadge domainId={d.id} />
-        </button>
-      ),
+      cell: (d) =>
+        d.private ? (
+          <MutedCell>—</MutedCell>
+        ) : (
+          <button
+            type="button"
+            className="rounded-full focus-ring outline-none"
+            onClick={() => open({ kind: "dns", id: d.id })}
+          >
+            <LiveDnsBadge domainId={d.id} />
+          </button>
+        ),
     },
     {
       id: "ssl",
       header: c.ssl,
       width: "max-content",
       hideBelow: "sm",
-      cell: (d) => (
-        <button
-          type="button"
-          className="rounded-full focus-ring outline-none"
-          onClick={() => open({ kind: "ssl", id: d.id })}
-        >
-          <SslBadge
-            certificate={d.certificate}
-            behindCloudflare={d.behind_cloudflare}
-          />
-        </button>
-      ),
+      cell: (d) =>
+        d.private ? (
+          <MutedCell>—</MutedCell>
+        ) : (
+          <button
+            type="button"
+            className="rounded-full focus-ring outline-none"
+            onClick={() => open({ kind: "ssl", id: d.id })}
+          >
+            <SslBadge
+              certificate={d.certificate}
+              behindCloudflare={d.behind_cloudflare}
+            />
+          </button>
+        ),
       sortValue: (d) => d.certificate?.expires_at,
     },
   ]
@@ -237,14 +248,16 @@ export function DomainsSection({
     <>
       <SectionCard
         title={t.title}
-        description={`${t.description} ${t.usage(used, maxDomains)}`}
+        description={`${t.description} ${t.usage(first ? used - 1 : used, maxDomains)}`}
         as="div"
         bare
         actions={
           <AddDomainPeek
             subscriptionId={subscriptionId}
             home={home}
-            disabled={!hasRoom(maxDomains, used)}
+            // The first domain takes the place of the one without an address.
+            disabled={!first && !hasRoom(maxDomains, used)}
+            first={first}
           />
         }
       >
@@ -255,14 +268,20 @@ export function DomainsSection({
           columns={columns}
           filters={filters}
           getRowId={(d) => d.id}
-          rowLabel={(d) => d.name}
+          rowLabel={(d) => (d.private ? l.noDomain : d.name)}
           onRowClick={(d) =>
             open({
-              kind: runtimes.byDomain.has(d.id) ? "runtime" : "ssl",
+              kind: runtimes.byDomain.has(d.id)
+                ? "runtime"
+                : d.private
+                  ? "git"
+                  : "ssl",
               id: d.id,
             })
           }
-          search={(d) => `${d.name} ${d.docroot ?? ""} ${d.redirect_url ?? ""}`}
+          search={(d) =>
+            `${siteName(d.name)} ${d.docroot ?? ""} ${d.redirect_url ?? ""}`
+          }
           searchPlaceholder={l.search}
           pageSize={0}
           empty={{
@@ -275,6 +294,7 @@ export function DomainsSection({
             return (
               <RowActions
                 domain={d}
+                removable={d.kind !== "main" || (mainRemovable && !d.private)}
                 runtime={
                   app
                     ? runtimeActions(app, (kind) => open({ kind, id: d.id }))
@@ -293,7 +313,7 @@ export function DomainsSection({
             onOpenChange={(next) => (next ? null : close())}
             icon={ShieldCheckIcon}
             title={security.protection}
-            description={current.name}
+            description={siteName(current.name)}
           >
             <ProtectionForm domainId={current.id} />
           </DomainPeek>
@@ -302,7 +322,7 @@ export function DomainsSection({
             onOpenChange={(next) => (next ? null : close())}
             icon={GitBranchIcon}
             title={git.title}
-            description={current.name}
+            description={siteName(current.name)}
           >
             {panel?.kind === "git" ? (
               <SiteGitSection domainId={current.id} suspended={suspended} />
@@ -344,51 +364,59 @@ export function DomainsSection({
 
 function RowActions({
   domain,
+  removable,
   runtime,
   onOpen,
 }: {
   domain: Domain
+  removable: boolean
   runtime: RowAction[]
   onOpen: (panel: Panel) => void
 }) {
   const security = useMessages(securityMessages)
   const gitMessages = useMessages(gitDeployMessages)
-  const { actions } = useMessages(domainsMessages)
+  const { actions, list } = useMessages(domainsMessages)
   const scheme = domain.certificate ? "https" : "http"
 
   return (
     <>
-      <RowQuickAction
-        label={actions.open}
-        icon={ExternalLinkIcon}
-        onClick={() =>
-          window.open(`${scheme}://${domain.name}/`, "_blank", "noreferrer")
-        }
-      />
+      {domain.private ? null : (
+        <RowQuickAction
+          label={actions.open}
+          icon={ExternalLinkIcon}
+          onClick={() =>
+            window.open(`${scheme}://${domain.name}/`, "_blank", "noreferrer")
+          }
+        />
+      )}
       <RowActionsMenu
-        label={`${actions.more}: ${domain.name}`}
+        label={`${actions.more}: ${domain.private ? list.noDomain : domain.name}`}
         actions={[
           ...runtime,
-          {
-            label: actions.ssl,
-            icon: ShieldCheckIcon,
-            onSelect: () => onOpen({ kind: "ssl", id: domain.id }),
-          },
-          {
-            label: actions.dns,
-            icon: NetworkIcon,
-            onSelect: () => onOpen({ kind: "dns", id: domain.id }),
-          },
-          {
-            label: actions.open,
-            icon: ExternalLinkIcon,
-            onSelect: () =>
-              window.open(
-                `${scheme}://${domain.name}/`,
-                "_blank",
-                "noreferrer"
-              ),
-          },
+          ...(domain.private
+            ? []
+            : [
+                {
+                  label: actions.ssl,
+                  icon: ShieldCheckIcon,
+                  onSelect: () => onOpen({ kind: "ssl", id: domain.id }),
+                },
+                {
+                  label: actions.dns,
+                  icon: NetworkIcon,
+                  onSelect: () => onOpen({ kind: "dns", id: domain.id }),
+                },
+                {
+                  label: actions.open,
+                  icon: ExternalLinkIcon,
+                  onSelect: () =>
+                    window.open(
+                      `${scheme}://${domain.name}/`,
+                      "_blank",
+                      "noreferrer"
+                    ),
+                },
+              ]),
           ...(domain.kind !== "redirect"
             ? [
                 {
@@ -403,7 +431,7 @@ function RowActions({
             icon: ShieldEllipsisIcon,
             onSelect: () => onOpen({ kind: "protect", id: domain.id }),
           },
-          ...(domain.kind !== "main"
+          ...(removable
             ? [
                 {
                   label: actions.remove,
@@ -443,8 +471,10 @@ function RemoveDomainDialog({
         }
       }}
       title={r.title}
-      description={r.description}
-      consequences={r.consequences}
+      description={domain.kind === "main" ? r.mainDescription : r.description}
+      consequences={
+        domain.kind === "main" ? r.mainConsequences : r.consequences
+      }
       confirmValue={domain.name}
       confirmLabel={r.confirm(domain.name)}
       submitLabel={r.submit}

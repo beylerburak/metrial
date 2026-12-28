@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { useMessages } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 import {
   CONTENT_KEYS,
@@ -18,6 +19,7 @@ import {
 } from "../lib/plan-draft"
 import { backupsMessages } from "../messages"
 import { planMessages } from "../plan-messages"
+import type { SubscriptionOption } from "../types"
 
 /**
  * Per-subscription content overrides ("no mail for X"), stored in the plan's `selected` entries
@@ -30,7 +32,7 @@ export function PlanExceptionsField({
 }: {
   draft: PlanDraft
   set: SetDraft
-  options: { id: number; domain: string }[]
+  options: SubscriptionOption[]
 }) {
   const p = useMessages(planMessages).peek
   const labels = useMessages(backupsMessages).contentLabels
@@ -39,8 +41,10 @@ export function PlanExceptionsField({
       .filter((s) => !isFull(s.content))
       .map((s) => s.subscription_id)
   )
-  const domain = (id: number) =>
-    options.find((o) => o.id === id)?.domain ?? `#${id}`
+  const domain = (id: number) => {
+    const option = options.find((o) => o.id === id)
+    return option ? projectName(option) : `#${id}`
+  }
   const available = options.filter((o) => !ids.includes(o.id))
   const contentOf = (id: number) =>
     draft.selected.find((s) => s.subscription_id === id)?.content ?? FULL
@@ -122,7 +126,7 @@ export function PlanExceptionsField({
           placeholder={p.addException}
           options={available.map((o) => ({
             value: String(o.id),
-            label: o.domain,
+            label: projectName(o),
           }))}
           icon={<PlusIcon className="text-secondary" strokeWidth={1.5} />}
         />

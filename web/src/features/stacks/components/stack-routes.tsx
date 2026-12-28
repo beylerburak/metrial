@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ErrorLog } from "@/features/apps"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useStackMutations } from "../hooks/use-stacks"
 import { useStackError } from "../lib"
@@ -35,7 +36,11 @@ export function StackRoutes({ stack }: { stack: Stack }) {
       cell: (x) => (
         <PrimaryCell
           icon={GlobeIcon}
-          title={x.path === "/" ? x.domain : `${x.domain}${x.path}`}
+          title={
+            x.path === "/"
+              ? siteName(x.domain)
+              : `${siteName(x.domain)}${x.path}`
+          }
           subtitle={x.upstream}
         />
       ),
@@ -112,7 +117,9 @@ export function StackRoutes({ stack }: { stack: Stack }) {
               variant="ghost"
               size="icon"
               aria-label={r.remove(
-                x.path === "/" ? x.domain : `${x.domain}${x.path}`
+                x.path === "/"
+                  ? siteName(x.domain)
+                  : `${siteName(x.domain)}${x.path}`
               )}
               disabled={unexpose.isPending}
               onClick={() =>

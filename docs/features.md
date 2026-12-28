@@ -149,6 +149,10 @@ attention items (`src/core/server/attention.rs`).
 
 ## Domains
 
+- An own project goes by a name and needs no domain: `project create --name "My App"`, the New
+  Project panel, `POST /api/projects` with `name`, MCP `project_create`. The first domain added becomes
+  the address of the site it already runs; removing it leaves the site running without one. A
+  customer's subscription always has a domain ([hosting-model.md](hosting-model.md#names-and-domains)).
 - A project has one main domain; add more domains, subdomains, aliases and redirects
   under it (limit: plan `max_domains`, the main domain included; 0 = unlimited).
 - Each domain gets a document root inside the project home.

@@ -22,7 +22,7 @@ type OwnerProps = Props & {
   customerId?: number
 }
 
-/** The main domain of a new project or subscription. */
+/** The main domain of a new subscription. */
 export function DomainField() {
   const f = useMessages(subscriptionsMessages).form
   return (
@@ -36,6 +36,37 @@ export function DomainField() {
         autoFocus
       />
       <FieldDescription>{f.domainHint}</FieldDescription>
+    </Field>
+  )
+}
+
+/** What an own project is called. */
+export function ProjectNameField({
+  value,
+  hint,
+  required,
+  autoFocus,
+}: {
+  value?: string
+  hint?: string
+  required?: boolean
+  autoFocus?: boolean
+}) {
+  const o = useMessages(subscriptionsMessages).own
+  return (
+    <Field>
+      <FieldLabel htmlFor="name">{o.name}</FieldLabel>
+      <Input
+        id="name"
+        name="name"
+        defaultValue={value}
+        placeholder={o.namePlaceholder}
+        maxLength={60}
+        autoComplete="off"
+        required={required}
+        autoFocus={autoFocus}
+      />
+      {hint ? <FieldDescription>{hint}</FieldDescription> : null}
     </Field>
   )
 }

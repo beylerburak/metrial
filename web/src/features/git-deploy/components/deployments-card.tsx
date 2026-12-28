@@ -23,6 +23,7 @@ import {
 import { SectionHeader } from "@/components/shared/section-card"
 import { Badge } from "@/components/ui/badge"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { formatDuration, shortSha } from "../lib/deployment"
 import { gitDeployMessages } from "../messages"
@@ -92,7 +93,7 @@ export function DeploymentsCard({
               : d.commit_message?.split("\n")[0] || t.noCommit
           }
           subtitle={[
-            showSite ? d.domain : null,
+            showSite ? siteName(d.domain) : null,
             `#${d.id}`,
             d.commit_sha ? shortSha(d.commit_sha) : null,
           ]
@@ -177,8 +178,9 @@ export function DeploymentsCard({
             id: "site",
             label: t.columns.site,
             pinned: true,
-            options: (rows: Deployment[]) => optionsFrom(rows, (d) => d.domain),
-            value: (d: Deployment) => d.domain,
+            options: (rows: Deployment[]) =>
+              optionsFrom(rows, (d) => siteName(d.domain)),
+            value: (d: Deployment) => siteName(d.domain),
           },
         ]
       : []),
@@ -218,7 +220,7 @@ export function DeploymentsCard({
         rowLabel={(d) => t.open(d.id)}
         onRowClick={(d) => onOpen(d.id)}
         search={(d) =>
-          `${d.id} ${d.domain} ${d.commit_sha ?? ""} ${d.commit_message ?? ""}`
+          `${d.id} ${siteName(d.domain)} ${d.commit_sha ?? ""} ${d.commit_message ?? ""}`
         }
         searchPlaceholder={t.search}
         defaultSort={{ id: "started", desc: true }}

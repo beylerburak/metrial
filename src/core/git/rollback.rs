@@ -120,7 +120,7 @@ async fn start(
     let spec = ActivateSpec {
         domain: site.main,
         sys_user: site.sys_user,
-        site: site.name,
+        site: site.key,
         docroot,
         release: target,
         shared_paths,

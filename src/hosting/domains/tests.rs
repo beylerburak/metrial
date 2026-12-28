@@ -33,6 +33,7 @@ impl Drop for Env {
 
 fn conf(name: &str, target: Target) -> DomainConf {
     DomainConf {
+        key: None,
         name: name.into(),
         main: "example.com".into(),
         sys_user: "m1".into(),

@@ -9,6 +9,7 @@ import { TrustedNotice, useTrustedReadOnly } from "@/features/auth"
 import { useRecordPath } from "@/features/subscriptions"
 import { useLocalizedPath, useMessages } from "@/i18n"
 import { usePageCrumb } from "@/lib/page-crumb"
+import { projectName } from "@/lib/project-name"
 
 import { DiscardDialog } from "../components/dialogs/discard-dialog"
 import { FileEditor } from "../components/file-editor"
@@ -38,7 +39,9 @@ export function SubscriptionFilesPage() {
   const readOnly = useTrustedReadOnly(header.data?.container_tier_effective)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<null | (() => void)>(null)
-  usePageCrumb(header.data ? `${header.data.domain} · ${t.title}` : t.title)
+  usePageCrumb(
+    header.data ? `${projectName(header.data)} · ${t.title}` : t.title
+  )
 
   const setQuery = useCallback(
     (change: Record<string, string | null>, replace = false) => {
@@ -132,7 +135,7 @@ export function SubscriptionFilesPage() {
           to={localize(recordPath(subscriptionId))}
           className={`text-sm ${inlineLinkClass}`}
         >
-          {header.data?.domain ?? "…"}
+          {header.data ? projectName(header.data) : "…"}
         </Link>
       </div>
       {readOnly ? <TrustedNotice /> : null}

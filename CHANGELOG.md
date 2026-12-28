@@ -31,7 +31,11 @@ who run a server.
 - A new project asks what you are publishing, a container app, a Node.js app or static site, or a PHP
   site, and opens at the next step for it. PHP is on only for a PHP site.
 - The list in My Projects shows each site's repository and branch, its last deployment and its limits. A new
-  project there needs only a domain and, if you like, a Git repository.
+  project there needs only a name.
+- Your own projects go by a name and need no domain. Add one when you want to open the project to
+  visitors: the running site gets that address, nothing moves or restarts. You can also remove it
+  again (`metrial project create --name "My App"`, the API and MCP). Existing projects keep going by
+  their domain until you give them a name.
 - Your own sites no longer need a plan: choose "No Plan" in the panel or leave `--plan` out of
   `metrial project create`. They start without limits.
 - Resource limits on a project's Overview: memory, CPU and disk next to what it uses now.

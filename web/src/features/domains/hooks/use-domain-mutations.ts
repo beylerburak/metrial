@@ -29,10 +29,17 @@ import type {
   SslOptions,
 } from "../types"
 
-/** Refreshes the domain list, the certificate overview and the activity log. */
+/**
+ * Refreshes the domain list, the certificate overview and the activity log; everything when the
+ * main domain changed, because sites, builds and lists are shown by its name.
+ */
 function useRefresh(subscriptionId: number) {
   const queryClient = useQueryClient()
-  return () => {
+  return (changed?: Domain) => {
+    if (changed?.kind === "main") {
+      void queryClient.invalidateQueries()
+      return
+    }
     for (const queryKey of [
       domainsQueryKey(subscriptionId),
       certificatesQueryKey,
@@ -49,7 +56,7 @@ export function useAddDomain(subscriptionId: number) {
   return useMutation({
     mutationFn: (domain: NewDomain) => addDomain(subscriptionId, domain),
     onSuccess: (domain) => {
-      refresh()
+      refresh(domain)
       toast.success(t.form.added(domain.name))
     },
   })
@@ -60,8 +67,8 @@ export function useRemoveDomain(subscriptionId: number) {
   const t = useMessages(domainsMessages)
   return useMutation({
     mutationFn: (domain: Domain) => removeDomain(domain),
-    onSuccess: () => {
-      refresh()
+    onSuccess: (_, domain) => {
+      refresh(domain)
       toast.success(t.removeDialog.removed)
     },
   })
@@ -100,7 +107,7 @@ export function useSslMutations(domain: Domain) {
     /** No toast: the result is shown in the SSL peek. */
     probe: useMutation({
       mutationFn: () => probeCertificate(domain.id),
-      onSettled: refresh,
+      onSettled: () => refresh(),
     }),
     selfSigned: useMutation({
       mutationFn: () => selfSignedCertificate(domain.id),

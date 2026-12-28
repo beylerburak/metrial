@@ -3,6 +3,7 @@ import { toast } from "sonner"
 
 import { actionsQueryKey } from "@/features/activity"
 import { useMessages } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 import { changeSubscriptionStatus, subscriptionsQueryKey } from "../api"
 import { subscriptionsMessages } from "../messages"
@@ -27,8 +28,8 @@ export function useSubscriptionStatus() {
       void queryClient.invalidateQueries({ queryKey: actionsQueryKey })
       toast.success(
         action === "suspend"
-          ? detail.suspended(subscription.domain)
-          : detail.resumed(subscription.domain)
+          ? detail.suspended(projectName(subscription))
+          : detail.resumed(projectName(subscription))
       )
     },
   })

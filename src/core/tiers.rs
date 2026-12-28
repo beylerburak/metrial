@@ -83,10 +83,11 @@ pub(crate) async fn refuse_below(
     if over.is_empty() {
         return Ok(());
     }
-    let domain: String = sqlx::query_scalar("SELECT domain FROM subscriptions WHERE id = $1")
-        .bind(subscription_id)
-        .fetch_one(&mut *conn)
-        .await?;
+    let domain: String =
+        sqlx::query_scalar("SELECT COALESCE(name, domain) FROM subscriptions WHERE id = $1")
+            .bind(subscription_id)
+            .fetch_one(&mut *conn)
+            .await?;
     Err(CoreError::conflict(format!(
         "{domain} runs what needs more than the {ceiling} container tier: {}; change or remove it first",
         over.join(", ")
@@ -156,7 +157,7 @@ async fn apply(
     projects::lock_row(&mut tx, id).await?;
     let (domain, customer, own, plan): (String, Option<i64>, Option<String>, String) =
         sqlx::query_as(
-            "SELECT s.domain, s.customer_id, s.container_tier, p.container_tier
+            "SELECT COALESCE(s.name, s.domain), s.customer_id, s.container_tier, p.container_tier
              FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
              WHERE s.id = $1 FOR UPDATE OF s",
         )

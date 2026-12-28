@@ -500,7 +500,7 @@ async fn terms(
     out: &mut Vec<Attention>,
 ) -> CoreResult<()> {
     let rows: Vec<(i64, String, String, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT id, domain, status, ends_at FROM subscriptions
+        "SELECT id, COALESCE(name, domain), status, ends_at FROM subscriptions
          WHERE ((status = 'active' AND ends_at IS NOT NULL AND ends_at <= $1)
             OR (status = 'suspended' AND suspend_reason = 'expired'))
            AND ($2::bigint[] IS NULL OR id = ANY($2))
@@ -579,7 +579,7 @@ async fn certificates(
 async fn deployments(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, i64, String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT id, subscription_id, domain, finished_at FROM (
-             SELECT DISTINCT ON (d.subscription_id) d.id, d.subscription_id, s.domain,
+             SELECT DISTINCT ON (d.subscription_id) d.id, d.subscription_id, COALESCE(s.name, s.domain) AS domain,
                     d.status, d.finished_at
              FROM deployments d JOIN subscriptions s ON s.id = d.subscription_id
              WHERE ($1::bigint[] IS NULL OR s.id = ANY($1))
@@ -608,7 +608,7 @@ async fn deployments(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> Co
 async fn backups(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT subscription_id, domain, finished_at FROM (
-             SELECT DISTINCT ON (b.subscription_id) b.subscription_id, s.domain,
+             SELECT DISTINCT ON (b.subscription_id) b.subscription_id, COALESCE(s.name, s.domain) AS domain,
                     b.status, b.finished_at
              FROM backups b JOIN subscriptions s ON s.id = b.subscription_id
              WHERE b.status IN ('failed', 'succeeded')
@@ -634,7 +634,7 @@ async fn backups(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreRe
 /// Projects suspended by hand: the site is offline until someone resumes it.
 async fn suspended(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, domain FROM subscriptions
+        "SELECT id, COALESCE(name, domain) FROM subscriptions
          WHERE status = 'suspended' AND suspend_reason IS DISTINCT FROM 'expired'
            AND ($1::bigint[] IS NULL OR id = ANY($1))
          ORDER BY id",
@@ -655,7 +655,7 @@ async fn provisioning(core: &Core, out: &mut Vec<Attention>) -> CoreResult<()> {
         "SELECT n.id, n.created_at, n.label, n.detail->>'error' FROM notifications n
          WHERE n.kind = $1 AND n.read_at IS NULL
            AND n.created_at > now() - make_interval(days => $2)
-           AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.domain = n.label)
+           AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.domain = n.label OR s.name = n.label)
          ORDER BY n.id DESC LIMIT 20",
     )
     .bind(notifications::PROVISION_FAILED)
@@ -681,7 +681,7 @@ type StaleRow = (i64, String, DateTime<Utc>, Option<DateTime<Utc>>);
 /// Active subscriptions near or over the plan's disk limit, from the cached measurement.
 async fn disk(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<DiskRow> = sqlx::query_as(
-        "SELECT s.id, s.domain, s.disk_used_bytes, p.disk_mb, s.disk_checked_at
+        "SELECT s.id, COALESCE(s.name, s.domain), s.disk_used_bytes, p.disk_mb, s.disk_checked_at
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
          WHERE s.status = 'active' AND p.disk_mb > 0 AND s.disk_used_bytes IS NOT NULL
            AND ($1::bigint[] IS NULL OR s.id = ANY($1))
@@ -713,7 +713,7 @@ type UptimeRow = (
 /// Domains of active subscriptions with an enabled uptime check whose latest result is down.
 async fn uptime(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<UptimeRow> = sqlx::query_as(
-        "SELECT d.id, d.name, d.subscription_id, s.domain, u.enabled, u.up, u.checked_at
+        "SELECT d.id, d.name, d.subscription_id, COALESCE(s.name, s.domain), u.enabled, u.up, u.checked_at
          FROM uptime_checks u
          JOIN domains d ON d.id = u.domain_id
          JOIN subscriptions s ON s.id = d.subscription_id
@@ -755,7 +755,7 @@ async fn backups_stale(
     out: &mut Vec<Attention>,
 ) -> CoreResult<()> {
     let rows: Vec<StaleRow> = sqlx::query_as(
-        "SELECT s.id, s.domain, s.created_at,
+        "SELECT s.id, COALESCE(s.name, s.domain), s.created_at,
                 (SELECT max(coalesce(b.finished_at, b.created_at)) FROM backups b
                  WHERE b.subscription_id = s.id AND b.status = 'succeeded') AS last_success
          FROM subscriptions s
@@ -801,7 +801,7 @@ async fn restore_tests(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> 
         return Ok(());
     }
     let active: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, domain FROM subscriptions
+        "SELECT id, COALESCE(name, domain) FROM subscriptions
          WHERE status = 'active' AND ($1::bigint[] IS NULL OR id = ANY($1))
          ORDER BY id",
     )
@@ -848,7 +848,7 @@ type DnsRow = (
 /// they do not point at this server. Reads the stored state: no lookup happens here.
 async fn dns(core: &Core, scope: &Scope, out: &mut Vec<Attention>) -> CoreResult<()> {
     let rows: Vec<DnsRow> = sqlx::query_as(
-        "SELECT d.id, d.name, d.subscription_id, s.domain, d.dns_state, d.dns_checked_at
+        "SELECT d.id, d.name, d.subscription_id, COALESCE(s.name, s.domain), d.dns_state, d.dns_checked_at
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
          WHERE d.kind <> 'redirect' AND s.status = 'active'
            AND d.dns_state IN ('partial', 'mismatch')

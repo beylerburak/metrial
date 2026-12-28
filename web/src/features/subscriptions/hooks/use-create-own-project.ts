@@ -5,6 +5,7 @@ import { fetchDomains } from "@/features/domains"
 import { saveSiteGit } from "@/features/git-deploy"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { projectName } from "@/lib/project-name"
 
 import { createSubscription } from "../api"
 import { subscriptionsMessages } from "../messages"
@@ -28,6 +29,7 @@ export function useCreateOwnProject() {
 
   return useMutation({
     mutationFn: async ({
+      name,
       domain,
       kind,
       git,
@@ -35,6 +37,7 @@ export function useCreateOwnProject() {
       const project = await createSubscription({
         customer_id: null,
         plan_id: null,
+        name,
         domain,
         php_enabled: kind === "php",
         features: kind === "php" ? ["php", "databases"] : [],
@@ -52,7 +55,7 @@ export function useCreateOwnProject() {
     },
     onSuccess: ({ project }) => {
       void queryClient.invalidateQueries()
-      toast.success(t.created(project.domain))
+      toast.success(t.created(projectName(project)))
     },
   })
 }

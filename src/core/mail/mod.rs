@@ -408,7 +408,7 @@ fn mail_host(
 /// The domains of a subscription with their mail settings.
 pub async fn domains_of(core: &Core, subscription_id: i64) -> CoreResult<Vec<MailDomain>> {
     let mut conn = core.db.acquire().await?;
-    let rows = sqlx::query_as::<_, DomainRow>(
+    let rows = sqlx::query_as::<_, DomainRow>(concat!(
         "SELECT d.id AS domain_id, d.subscription_id, d.name, d.kind, md.enabled, md.catch_all,
                 md.dkim_selector, md.created_at,
                 (SELECT count(*) FROM mailboxes m WHERE m.domain_id = d.id) AS mailboxes,
@@ -418,8 +418,11 @@ pub async fn domains_of(core: &Core, subscription_id: i64) -> CoreResult<Vec<Mai
          FROM domains d LEFT JOIN mail_domains md ON md.domain_id = d.id
          LEFT JOIN mail_remote_domains r ON r.name = d.name
          LEFT JOIN mail_sources ms ON ms.id = r.source_id
-         WHERE d.subscription_id = $1 ORDER BY d.kind <> 'main', d.name",
-    )
+         WHERE d.subscription_id = $1 AND ",
+        crate::is_public_sql!("d.name"),
+        "
+         ORDER BY d.kind <> 'main', d.name"
+    ))
     .bind(subscription_id)
     .fetch_all(&mut *conn)
     .await?;
@@ -553,6 +556,11 @@ async fn lock_target(conn: &mut PgConnection, domain_id: i64) -> CoreResult<Targ
     .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(|| CoreError::not_found("domain"))?;
+    if crate::hosting::private_name::is_private(&t.name) {
+        return Err(CoreError::conflict(
+            "the project has no domain yet; add one first",
+        ));
+    }
     lock_mail(conn).await?;
     Ok(t)
 }

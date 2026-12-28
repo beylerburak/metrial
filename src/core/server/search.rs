@@ -62,12 +62,15 @@ pub async fn search(core: &Core, query: &SearchQuery) -> CoreResult<Vec<SearchHi
     let pattern = like_pattern(&text);
     let prefix = format!("{}%", &pattern[1..pattern.len() - 1]);
     Ok(sqlx::query_as::<_, SearchHit>(
-        "(SELECT 'subscription' AS kind, s.id, s.domain AS label, c.name AS detail,
+        "(SELECT 'subscription' AS kind, s.id, COALESCE(s.name, s.domain) AS label, c.name AS detail,
                  s.id AS subscription_id, 0 AS grp,
-                 (lower(translate(s.domain, $4, $5)) LIKE $2) AS prefix
+                 (lower(translate(COALESCE(s.name, s.domain), $4, $5)) LIKE $2) AS prefix
           FROM subscriptions s LEFT JOIN customers c ON c.id = s.customer_id
-          WHERE lower(translate(s.domain, $4, $5)) LIKE $1 OR lower(translate(s.sys_user, $4, $5)) LIKE $1
-          ORDER BY prefix DESC, s.domain LIMIT $3)
+          WHERE lower(translate(COALESCE(s.name, s.domain), $4, $5)) LIKE $1
+             OR EXISTS (SELECT 1 FROM domains m WHERE m.subscription_id = s.id AND m.kind = 'main'
+                          AND lower(m.name) LIKE $1)
+             OR lower(translate(s.sys_user, $4, $5)) LIKE $1
+          ORDER BY prefix DESC, COALESCE(s.name, s.domain) LIMIT $3)
          UNION ALL
          (SELECT 'customer', c.id, c.name, c.email, NULL, 1,
                  (lower(translate(c.name, $4, $5)) LIKE $2 OR lower(translate(c.email, $4, $5)) LIKE $2)
@@ -76,7 +79,7 @@ pub async fn search(core: &Core, query: &SearchQuery) -> CoreResult<Vec<SearchHi
              OR lower(translate(coalesce(c.company, ''), $4, $5)) LIKE $1
           ORDER BY 7 DESC, c.name LIMIT $3)
          UNION ALL
-         (SELECT 'domain', d.id, d.name, s.domain, d.subscription_id, 2,
+         (SELECT 'domain', d.id, d.name, COALESCE(s.name, s.domain), d.subscription_id, 2,
                  (lower(translate(d.name, $4, $5)) LIKE $2)
           FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
           WHERE d.kind <> 'main' AND lower(translate(d.name, $4, $5)) LIKE $1

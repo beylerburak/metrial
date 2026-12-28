@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { commonMessages, useMessages } from "@/i18n"
 import { readString } from "@/lib/form-data"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { siteName } from "@/lib/project-name"
 
 import { useAppMutations } from "../hooks/use-apps"
 import { formatMemory, formatUptime } from "../lib/format"
@@ -140,7 +141,7 @@ export function AppPeek({ app, home, open, onOpenChange }: AppPeekProps) {
         open={open}
         onOpenChange={onOpenChange}
         icon={BoxIcon}
-        title={p.title(app.domain)}
+        title={p.title(siteName(app.domain))}
         submitLabel={common.save}
         isPending={set.isPending}
         error={null}

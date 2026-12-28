@@ -13,6 +13,7 @@ import { EnvEditor, toEnv, toRows, type EnvRow } from "@/features/apps"
 import type { EnvVar } from "@/features/apps"
 import { useDomains } from "@/features/domains"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { stacksMessages } from "../messages"
 import type { Stack, StackSource, StackSourceInput } from "../types"
@@ -130,7 +131,7 @@ export function SourceFields({
                 placeholder={f.sitePlaceholder}
                 options={sites.map((d) => ({
                   value: String(d.id),
-                  label: d.name,
+                  label: siteName(d.name),
                 }))}
               />
               <FieldDescription>{f.siteHint}</FieldDescription>

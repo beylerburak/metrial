@@ -107,7 +107,7 @@ pub(super) async fn collect(core: &Core, domain: i64) -> CoreResult<()> {
     if !locked {
         return Ok(());
     }
-    let (main, name, user): (String,String,String) = sqlx::query_as("SELECT s.domain,d.name,s.sys_user FROM domains d JOIN subscriptions s ON s.id=d.subscription_id WHERE d.id=$1").bind(domain).fetch_one(&mut *tx).await?;
+    let (main, name, user): (String,String,String) = sqlx::query_as("SELECT s.domain,COALESCE(d.site_key,d.name),s.sys_user FROM domains d JOIN subscriptions s ON s.id=d.subscription_id WHERE d.id=$1").bind(domain).fetch_one(&mut *tx).await?;
     let old: Option<(String, i64)> =
         sqlx::query_as("SELECT inode,position FROM traffic_offsets WHERE domain_id=$1")
             .bind(domain)

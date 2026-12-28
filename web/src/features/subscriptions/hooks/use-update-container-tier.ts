@@ -1,5 +1,6 @@
 import { useMessages } from "@/i18n"
 import { useRecordMutation } from "@/lib/use-record-mutation"
+import { projectName } from "@/lib/project-name"
 
 import { updateSubscriptionContainerTier } from "../api"
 import { subscriptionsMessages } from "../messages"
@@ -20,6 +21,6 @@ export function useUpdateContainerTier() {
       confirm: boolean
     }) => updateSubscriptionContainerTier(id, tier, confirm),
     invalidate: [[]],
-    successMessage: (subscription) => t.saved(subscription.domain),
+    successMessage: (subscription) => t.saved(projectName(subscription)),
   })
 }

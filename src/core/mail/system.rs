@@ -187,7 +187,7 @@ pub(crate) async fn php_sender(
     }
     let main: Option<String> = sqlx::query_scalar(
         "SELECT d.name FROM subscriptions s
-         JOIN domains d ON d.subscription_id = s.id AND lower(d.name) = lower(s.domain)
+         JOIN domains d ON d.subscription_id = s.id AND d.kind = 'main'
          JOIN mail_domains md ON md.domain_id = d.id AND md.enabled
          WHERE s.id = $1
            AND NOT EXISTS (SELECT 1 FROM mail_remote_domains r

@@ -189,34 +189,38 @@ async fn save(
                 if app.is_node() {
                     let procs = processes::load(&mut tx, d.id).await?;
                     let mut units = vec![UnitChange {
-                        next: spec(&owner, &d.name, &app)?,
-                        previous: spec(&owner, &d.name, &previous).ok(),
+                        next: spec(&owner, &d.key, &app)?,
+                        previous: spec(&owner, &d.key, &previous).ok(),
                         run: owner.active() && app.running,
                     }];
                     for p in &procs {
                         units.push(UnitChange {
-                            next: processes::spec(&owner, &d.name, &app, p)?,
-                            previous: processes::spec(&owner, &d.name, &previous, p).ok(),
+                            next: processes::spec(&owner, &d.key, &app, p)?,
+                            previous: processes::spec(&owner, &d.key, &previous, p).ok(),
                             run: processes::should_run(&owner, &app, p),
                         });
                     }
                     install_units(core, &owner, units).await?;
                 } else {
                     let c = container::load(&mut tx, d.id).await?.unwrap_or_default();
-                    let wire = container::spec(&owner, &d.name, &d.docroot_dir(), &app, &c)?;
+                    let wire = container::spec(&owner, &d.key, &d.docroot_dir(), &app, &c)?;
                     let run = owner.active() && app.running;
                     if let Err(error) = container::install(core, &owner, wire, false, run).await {
                         if matches!(error, CoreError::Conflict(_)) {
                             return Err(error);
                         }
-                        let restored =
-                            match container::spec(&owner, &d.name, &d.docroot_dir(), &previous, &c)
-                            {
-                                Ok(wire) => container::install(core, &owner, wire, false, run)
-                                    .await
-                                    .is_ok(),
-                                Err(_) => false,
-                            };
+                        let restored = match container::spec(
+                            &owner,
+                            &d.key,
+                            &d.docroot_dir(),
+                            &previous,
+                            &c,
+                        ) {
+                            Ok(wire) => container::install(core, &owner, wire, false, run)
+                                .await
+                                .is_ok(),
+                            Err(_) => false,
+                        };
                         return Err(install_error(restored));
                     }
                 }
@@ -234,9 +238,9 @@ async fn save(
             log.detail("process", &p.name);
             let next = edit.apply(&p.env);
             if next != p.env {
-                let previous = processes::spec(&owner, &d.name, &app, &p).ok();
+                let previous = processes::spec(&owner, &d.key, &app, &p).ok();
                 p.env = next;
-                let unit = processes::spec(&owner, &d.name, &app, &p)?;
+                let unit = processes::spec(&owner, &d.key, &app, &p)?;
                 sqlx::query("UPDATE site_processes SET env = $2, updated_at = now() WHERE id = $1")
                     .bind(p.id)
                     .bind(seal_env(&p.env)?)

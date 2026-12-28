@@ -48,6 +48,7 @@ impl Fixture {
                 main: (*site).into(),
                 user: "m1".into(),
                 site: (*site).into(),
+                key: (*site).into(),
                 kind: *kind,
             });
         }

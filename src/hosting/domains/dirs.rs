@@ -48,7 +48,7 @@ pub fn resolve(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     let docroot = docroot_rel(conf)
         .map(|rel| checked(&home, &rel))
         .transpose()?;
-    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, &conf.name)?;
+    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, conf.key())?;
     Ok(Paths {
         home,
         docroot,
@@ -61,7 +61,7 @@ pub fn resolve(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
 pub fn unchecked(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<Paths> {
     let home = home(cfg, conf)?;
     let docroot = docroot_rel(conf).map(|rel| home.join(rel));
-    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, &conf.name)?;
+    let logs = crate::hosting::observability::sitelogs::domain_dir(cfg, &conf.main, conf.key())?;
     Ok(Paths {
         home,
         docroot,

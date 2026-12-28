@@ -66,7 +66,8 @@ impl Entry {
 
     /// Human-readable name of the target (domain, plan name, email, ...).
     pub fn label(&mut self, label: impl Into<String>) {
-        self.target_label = Some(label.into());
+        let label = label.into();
+        self.target_label = Some(crate::hosting::private_name::shown(&label).into());
     }
 
     pub fn set_subscription(&mut self, id: i64) {

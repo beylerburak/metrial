@@ -593,6 +593,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 projects::NewProject {
                     customer_id: restore::decode(source["customer_id"].clone())?,
                     plan_id: restore::decode(source["plan_id"].clone())?,
+                    name: None,
                     domain: domain.clone(),
                     php_enabled: Some(restore::decode(source["php_enabled"].clone())?),
                     starts_at: None,
@@ -606,7 +607,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
             input.subscription_id
         };
         let site = files::site(core, sub).await?;
-        if input.confirm != site.domain {
+        if !projects::find(core, sub).await?.is_called(&input.confirm) {
             return Err(CoreError::invalid(
                 "confirmation must match the destination domain",
             ));

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select"
 import { useDomains } from "@/features/domains"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useStackMutations } from "../hooks/use-stacks"
 import { useStackError } from "../lib"
@@ -107,7 +108,7 @@ export function ExposeDialog({ stack, open, onOpenChange }: ExposeDialogProps) {
           placeholder={r.domainPlaceholder}
           options={options.map((d) => ({
             value: String(d.id),
-            label: d.name,
+            label: siteName(d.name),
             hint: routed.has(d.id) ? r.replaces : undefined,
           }))}
         />

@@ -294,9 +294,9 @@ macro_rules! select_plans {
 
 async fn hydrate(core: &Core, r: Row) -> CoreResult<Plan> {
     let selected: Vec<(i64, String, bool, bool, bool, bool)> = sqlx::query_as(
-        "SELECT ps.subscription_id, s.domain, ps.listed, ps.include_files, ps.include_databases, ps.include_mail
+        "SELECT ps.subscription_id, COALESCE(s.name, s.domain) AS domain, ps.listed, ps.include_files, ps.include_databases, ps.include_mail
          FROM backup_plan_subscriptions ps JOIN subscriptions s ON s.id = ps.subscription_id
-         WHERE ps.plan_id = $1 ORDER BY s.domain",
+         WHERE ps.plan_id = $1 ORDER BY COALESCE(s.name, s.domain)",
     )
     .bind(r.id)
     .fetch_all(&core.db)

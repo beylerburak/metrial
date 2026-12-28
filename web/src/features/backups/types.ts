@@ -77,7 +77,11 @@ export type Schedule = {
   excludes: string[]
 }
 
-export type SubscriptionOption = { id: number; domain: string }
+export type SubscriptionOption = {
+  id: number
+  name: string | null
+  domain: string
+}
 
 export type Restored = {
   backup_id: number

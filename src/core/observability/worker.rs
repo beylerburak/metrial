@@ -71,7 +71,7 @@ async fn sample(core: &Core, traffic: bool) -> CoreResult<()> {
 /// reload). Nothing runs again once everything is current, so a restart reloads nothing.
 async fn initialize(core: &Core) -> CoreResult<()> {
     let owners: Vec<(i64, String, String, Vec<String>)> =
-        sqlx::query_as("SELECT s.id,s.domain,s.sys_user,array_agg(d.name) FROM subscriptions s JOIN domains d ON d.subscription_id=s.id GROUP BY s.id")
+        sqlx::query_as("SELECT s.id,s.domain,s.sys_user,array_agg(COALESCE(d.site_key,d.name)) FROM subscriptions s JOIN domains d ON d.subscription_id=s.id GROUP BY s.id")
             .fetch_all(&core.db)
             .await?;
     let host = core.host();

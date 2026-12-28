@@ -26,6 +26,7 @@ import {
   stateTone,
   type appsMessages,
 } from "@/features/apps"
+import { hasAddress, siteName } from "@/lib/project-name"
 
 import type { siteMapMessages } from "../messages"
 import type { MapNode, SiteMap } from "../types"
@@ -56,6 +57,9 @@ function certStatus(node: MapNode, t: T): { status: Status; muted?: boolean } {
       status: { tone: "warning", icon: CirclePauseIcon, label: t.suspended },
       muted: true,
     }
+  }
+  if (!hasAddress(node.name)) {
+    return { status: { tone: "neutral", icon: UnlinkIcon, label: t.noDomain } }
   }
   switch (node.https) {
     case "letsencrypt":
@@ -160,7 +164,7 @@ export function describeNode(
       const cert = certStatus(node, t)
       const logo = node.runtime === "php" || node.runtime === "static"
       return {
-        title: node.name,
+        title: siteName(node.name),
         icon: logo ? (
           <TechLogo
             tech={node.tech ?? (node.runtime === "php" ? "php" : "static")}
@@ -234,7 +238,7 @@ export function describeNode(
       return {
         title: t.mail,
         icon: lucide(MailIcon),
-        subtitle: domain?.name ?? node.name,
+        subtitle: siteName(domain?.name ?? node.name),
         status: {
           tone: "neutral",
           icon: InboxIcon,

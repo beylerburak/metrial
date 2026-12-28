@@ -686,8 +686,12 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
   Backups) as they are added with **Add Feature** at the end of the row. A feature in use can't be hidden,
   and a link to a hidden one (`?tab=backups`) shows its tab while it is open. Both rows come from
   `lib/record-tabs.ts`.
-- **New project** asks one thing besides the domain, what it publishes (container app, Node.js app or
-  static site, PHP site), and opens at the next step for it. No list of features to accept or refuse.
+- **New project** asks for a name and what it publishes (container app, Node.js app or
+  static site, PHP site); domain and repository are optional. It opens at the next step for it. No list
+  of features to accept or refuse.
+- **A project without a domain** shows "Add Domain" where "Visit Site" is, and "No Domain Yet" in its
+  Domains tab. The private name is never shown: `projectName()` and `siteName()` in
+  `lib/project-name.ts`.
 - **No global duplicates of per-site tools:** there is no top-level SSL certificates, Backups,
   Databases or Mail page. What an admin needs across all sites (certificates expiring or failing to
   renew, failed backups, suspended projects) shows up in Overview → Needs attention.

@@ -9,6 +9,7 @@ import {
 import { RowActionsMenu } from "@/components/shared/row-actions-menu"
 import { SectionCard } from "@/components/shared/section-card"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useApps } from "../hooks/use-apps"
 import { appsMessages } from "../messages"
@@ -48,8 +49,8 @@ export function SitesSection({
       header: t.sites.site,
       width: "minmax(12rem,2fr)",
       hideable: false,
-      cell: (a) => <PrimaryCell icon={GlobeIcon} title={a.domain} />,
-      sortValue: (a) => a.domain,
+      cell: (a) => <PrimaryCell icon={GlobeIcon} title={siteName(a.domain)} />,
+      sortValue: (a) => siteName(a.domain),
     },
     {
       id: "runtime",
@@ -74,14 +75,14 @@ export function SitesSection({
           query={query}
           columns={columns}
           getRowId={(a) => a.domain_id}
-          rowLabel={(a) => a.domain}
+          rowLabel={(a) => siteName(a.domain)}
           onRowClick={(a) => open(a, "runtime")}
-          search={(a) => a.domain}
+          search={(a) => siteName(a.domain)}
           pageSize={0}
           empty={{ icon: <GlobeIcon />, title: t.empty }}
           rowActions={(a) => (
             <RowActionsMenu
-              label={`${t.actions.more}: ${a.domain}`}
+              label={`${t.actions.more}: ${siteName(a.domain)}`}
               actions={actions(a, (kind) => open(a, kind))}
             />
           )}

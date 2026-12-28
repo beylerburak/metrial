@@ -7,6 +7,9 @@ pub mod features;
 pub mod health;
 mod lifecycle;
 pub mod limits;
+mod naming;
+#[cfg(test)]
+mod naming_tests;
 mod summary;
 mod tags;
 pub mod term;
@@ -30,7 +33,7 @@ use super::{
     notifications::{self, NewNotification},
     today,
 };
-use crate::hosting::{SiteSpec, valid_domain};
+use crate::hosting::{SiteSpec, private_name, valid_domain};
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct Project {
@@ -41,7 +44,13 @@ pub struct Project {
     /// `None`: a project without a plan (only the platform owner's own).
     pub plan_id: Option<i64>,
     pub plan_name: Option<String>,
+    /// What a project of the platform owner goes by; `None`: its domain.
+    pub name: Option<String>,
+    /// Names the home folder and never changes. For a project opened with a name it is private
+    /// (`<slug>.metrial.internal`): show `name`, and link to `address`.
     pub domain: String,
+    /// The public domain of its main site; `None` while it has none.
+    pub address: Option<String>,
     pub sys_user: String,
     pub php_enabled: bool,
     pub status: String,
@@ -78,6 +87,11 @@ pub struct NewProject {
     /// Needed for a customer's; without it the limits are the subscription's own.
     #[serde(default)]
     pub plan_id: Option<i64>,
+    /// Only for the platform owner's own: what the project goes by. The domain is then optional.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Empty: no domain yet (needs a name).
+    #[serde(default)]
     pub domain: String,
     /// Default: on.
     pub php_enabled: Option<bool>,
@@ -124,13 +138,20 @@ pub struct ProjectDetail {
 
 macro_rules! select {
     () => {
-        "SELECT s.id, s.customer_id, c.name AS customer_name, s.plan_id, p.plan_name,
-                s.domain, s.sys_user, s.php_enabled, s.status, s.created_at,
+        concat!(
+            "SELECT s.id, s.customer_id, c.name AS customer_name, s.plan_id, p.plan_name,
+                s.name, s.domain,
+                (SELECT d.name FROM domains d WHERE d.subscription_id = s.id AND d.kind = 'main'
+                    AND ",
+            crate::is_public_sql!("d.name"),
+            ") AS address,
+                s.sys_user, s.php_enabled, s.status, s.created_at,
                 s.starts_at, s.ends_at, s.suspend_reason, s.tags, s.container_tier,
                 COALESCE(s.container_tier, p.container_tier) AS container_tier_effective
          FROM subscriptions s
          LEFT JOIN customers c ON c.id = s.customer_id
          JOIN effective_limits p ON p.subscription_id = s.id"
+        )
     };
 }
 
@@ -162,28 +183,34 @@ pub async fn find(core: &Core, id: i64) -> CoreResult<Project> {
         .ok_or_else(|| CoreError::not_found("subscription"))
 }
 
-/// Locks the subscription's row for the rest of the transaction and returns its domain. Take the
+/// Locks the subscription's row for the rest of the transaction and returns what it goes by. Take the
 /// lock first and read `effective_limits` in a later statement: a query that locks and reads the
 /// view at once would keep limits from before a change it waited for.
 pub(crate) async fn lock_row(conn: &mut PgConnection, id: i64) -> CoreResult<String> {
-    sqlx::query_scalar("SELECT domain FROM subscriptions WHERE id = $1 FOR UPDATE")
+    sqlx::query_scalar("SELECT COALESCE(name, domain) FROM subscriptions WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(conn)
         .await?
         .ok_or_else(|| CoreError::not_found("subscription"))
 }
 
-/// The id of the subscription named by `key`: an id or a domain.
+/// The id of the subscription named by `key`: an id, a domain, or a project's name.
 pub async fn resolve(core: &Core, key: &str) -> CoreResult<i64> {
     if let Some(id) = as_id(key) {
         return Ok(id);
     }
     let domain = key.trim().trim_end_matches('.').to_lowercase();
-    sqlx::query_scalar("SELECT id FROM subscriptions WHERE domain = $1")
-        .bind(domain)
-        .fetch_optional(&core.db)
-        .await?
-        .ok_or_else(|| CoreError::not_found("subscription"))
+    sqlx::query_scalar(
+        "SELECT s.id FROM subscriptions s
+         LEFT JOIN domains d ON d.subscription_id = s.id AND d.kind = 'main'
+         WHERE s.domain = $1 OR d.name = $1 OR lower(s.name) = lower($2)
+         ORDER BY s.domain <> $1, d.name <> $1 LIMIT 1",
+    )
+    .bind(domain)
+    .bind(key.split_whitespace().collect::<Vec<_>>().join(" "))
+    .fetch_optional(&core.db)
+    .await?
+    .ok_or_else(|| CoreError::not_found("subscription"))
 }
 
 pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
@@ -248,7 +275,12 @@ async fn create_with_reservation(
     crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
     let domain = input.domain.trim().trim_end_matches('.').to_lowercase();
-    log.label(&domain);
+    let name = input.name.as_deref().map(str::trim).unwrap_or_default();
+    let label = if name.is_empty() { &domain } else { name }.to_string();
+    log.label(&label);
+    if !name.is_empty() && !domain.is_empty() {
+        log.detail("domain", &domain);
+    }
     match input.customer_id {
         Some(c) => log.detail("customer_id", c),
         None => log.detail("owner", "platform"),
@@ -260,7 +292,7 @@ async fn create_with_reservation(
     if let Some(end) = input.ends_at {
         log.detail("ends_at", end);
     }
-    let result = open(core, input, domain.clone(), check_reservation).await;
+    let result = open(core, input, domain, check_reservation).await;
     match &result {
         Ok(s) => {
             log.set_target("subscription", s.id);
@@ -274,7 +306,7 @@ async fn create_with_reservation(
             let n = NewNotification {
                 kind: notifications::PROVISION_FAILED,
                 subscription_id: None,
-                label: domain,
+                label,
                 detail: serde_json::json!({ "error": e }),
                 dedupe_key: None,
             };
@@ -291,11 +323,29 @@ async fn open(
     domain: String,
     check_reservation: bool,
 ) -> CoreResult<Project> {
-    if !valid_domain(&domain) {
+    let name = match s.name.as_deref().filter(|n| !n.trim().is_empty()) {
+        Some(_) if s.customer_id.is_some() => {
+            return Err(CoreError::invalid(
+                "a customer's project goes by its domain, not a name",
+            ));
+        }
+        Some(n) => Some(naming::normalize(n)?),
+        None => None,
+    };
+    if domain.is_empty() && name.is_none() {
+        return Err(CoreError::invalid(if s.customer_id.is_some() {
+            "a customer's project needs a domain"
+        } else {
+            "a project needs a name or a domain"
+        }));
+    }
+    if !domain.is_empty() && (!valid_domain(&domain) || private_name::is_private(&domain)) {
         return Err(CoreError::invalid("invalid domain"));
     }
-    let www = crate::hosting::apex::default_www(&domain);
-    super::domains::reservation::check_domain(core, &domain, www, check_reservation).await?;
+    if name.is_none() {
+        let www = crate::hosting::apex::default_www(&domain);
+        super::domains::reservation::check_domain(core, &domain, www, check_reservation).await?;
+    }
     let php_enabled = s.php_enabled.unwrap_or(true);
     let starts_at = s.starts_at.unwrap_or_else(today);
     term::validate(starts_at, s.ends_at)?;
@@ -313,12 +363,21 @@ async fn open(
     if let Some(c) = s.customer_id {
         super::customers::lock_existing(&mut tx, c).await?;
     }
+    // A named project keeps a private name on the server; its domain, if any, is its address.
+    let (domain, address) = match &name {
+        Some(n) => {
+            naming::check_free(&mut tx, n, 0).await?;
+            let private = naming::private(&mut tx, n).await?;
+            (private, Some(domain).filter(|d| !d.is_empty()))
+        }
+        None => (domain, None),
+    };
     // The id is taken from the sequence first so the user name (`m<id>`) is set by the insert itself.
     let id: i64 = sqlx::query_scalar(
         "WITH n AS (SELECT nextval(pg_get_serial_sequence('subscriptions', 'id')) AS id)
          INSERT INTO subscriptions
-             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at, features)
-         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6, $7 FROM n RETURNING id",
+             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at, features, name)
+         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6, $7, $8 FROM n RETURNING id",
     )
     .bind(s.customer_id)
     .bind(s.plan_id)
@@ -327,6 +386,7 @@ async fn open(
     .bind(starts_at)
     .bind(s.ends_at)
     .bind(features)
+    .bind(&name)
     .fetch_one(&mut *tx)
     .await?;
     if s.plan_id.is_none() {
@@ -334,11 +394,18 @@ async fn open(
         let version = super::plans::newest_php(core)?;
         limits::set_base_php(&mut tx, id, &version).await?;
     }
-    let row = sqlx::query_as::<_, Project>(concat!(select!(), " WHERE s.id = $1"))
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let www = name.is_none() && crate::hosting::apex::default_www(&domain);
     super::domains::insert_main(&mut tx, id, &domain, www).await?;
+    let address = match address {
+        Some(a) => {
+            // Checked before anything is created on the server.
+            let owner = super::domains::lock_owner(&mut tx, id).await?;
+            let new = super::domains::address::check(core, &mut tx, &owner, &a, check_reservation)
+                .await?;
+            Some((owner, new))
+        }
+        None => None,
+    };
     let php_version: String =
         sqlx::query_scalar("SELECT php_version FROM effective_limits WHERE subscription_id = $1")
             .bind(id)
@@ -347,7 +414,7 @@ async fn open(
 
     let site = SiteSpec {
         domain,
-        sys_user: row.sys_user.clone(),
+        sys_user: format!("m{id}"),
         php_version: php_enabled.then_some(php_version),
     };
     // `provision` undoes its own failures. Later failures (SSH setup, commit) leave the user,
@@ -361,23 +428,27 @@ async fn open(
         host.access_password(&site.sys_user, None)
     })
     .await;
-    let opened = match provisioned {
-        Ok(()) => match super::shell_access::sync(core, &mut tx, id).await {
-            Ok(()) => tx.commit().await.map_err(CoreError::from),
-            Err(e) => Err(e),
-        },
-        Err(e) => Err(e),
-    };
-    if let Err(e) = opened {
-        if fresh {
-            let host = core.host();
-            let _ = blocking("cleanup failed", move || {
-                let _ = host.access_remove(&undo.1);
-                host.site_remove(&undo.0, &undo.1)
-            })
-            .await;
+    let opened = async {
+        provisioned?;
+        if let Some((owner, new)) = &address {
+            super::domains::address::open(core, &mut tx, owner, new).await?;
         }
-        return Err(e);
+        super::shell_access::sync(core, &mut tx, id).await?;
+        let row = sqlx::query_as::<_, Project>(concat!(select!(), " WHERE s.id = $1"))
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(row)
     }
-    Ok(row)
+    .await;
+    if opened.is_err() && fresh {
+        let host = core.host();
+        let _ = blocking("cleanup failed", move || {
+            let _ = host.access_remove(&undo.1);
+            host.site_remove(&undo.0, &undo.1)
+        })
+        .await;
+    }
+    opened
 }

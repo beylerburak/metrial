@@ -33,6 +33,7 @@ import {
   type ProjectState,
 } from "@/features/subscriptions"
 import { stripLocale, useLocalizedPath, useMessages } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 import { useSidebarProjects } from "../hooks/use-sidebar-projects"
 import { workspaceMessages } from "../messages"
@@ -161,7 +162,7 @@ function ProjectEntry({
         active={active}
         icon={
           <SiteMark
-            domain={p.domain}
+            domain={projectName(p)}
             dimmed={p.status !== "active"}
             tinted
             className="size-5 rounded-md text-[0.6875rem] font-semibold"
@@ -169,7 +170,7 @@ function ProjectEntry({
         }
         label={
           <span className={state ? "block truncate pr-5" : undefined}>
-            {p.domain}
+            {projectName(p)}
           </span>
         }
       />
@@ -189,18 +190,20 @@ function ProjectEntry({
   return (
     <SidebarNavItem
       control={
-        <SidebarHoverControl asChild className="[@media(hover:none)]:hidden">
-          <a
-            // The web server sends it on to https once there is a certificate.
-            href={`http://${p.domain}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t.visit(p.domain)}
-            title={t.visit(p.domain)}
-          >
-            <ArrowUpRightIcon aria-hidden strokeWidth={1.5} />
-          </a>
-        </SidebarHoverControl>
+        p.address ? (
+          <SidebarHoverControl asChild className="[@media(hover:none)]:hidden">
+            <a
+              // The web server sends it on to https once there is a certificate.
+              href={`http://${p.address}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t.visit(p.address)}
+              title={t.visit(p.address)}
+            >
+              <ArrowUpRightIcon aria-hidden strokeWidth={1.5} />
+            </a>
+          </SidebarHoverControl>
+        ) : undefined
       }
     >
       {sidebar === "collapsed" && !isMobile ? (
@@ -208,7 +211,7 @@ function ProjectEntry({
           <TooltipTrigger asChild>{link}</TooltipTrigger>
           <TooltipContent side="right">
             <span className="flex flex-col">
-              {p.domain}
+              {projectName(p)}
               {state ? (
                 <span className="opacity-70">{t.states[state]}</span>
               ) : null}

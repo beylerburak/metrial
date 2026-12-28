@@ -43,7 +43,7 @@ pub async fn check_expiry(core: &Core, actor: &Actor) -> CoreResult<ExpiryReport
     let mut report = ExpiryReport::default();
     let warn_until = today + chrono::Duration::days(term::EXPIRY_WARNING_DAYS);
     let due = sqlx::query_as::<_, Due>(
-        "SELECT id, domain, ends_at FROM subscriptions
+        "SELECT id, COALESCE(name, domain) AS domain, ends_at FROM subscriptions
          WHERE status = 'active' AND ends_at IS NOT NULL AND ends_at <= $1 ORDER BY id",
     )
     .bind(warn_until)

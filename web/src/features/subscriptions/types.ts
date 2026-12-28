@@ -16,7 +16,12 @@ export type Subscription = {
   /** Null = no plan: the limits are the project's own. */
   plan_id: number | null
   plan_name: string | null
+  /** What an own project goes by; null = its domain. */
+  name: string | null
+  /** Names the home folder and never changes; a named project's is private. Show `projectName`. */
   domain: string
+  /** The public domain of the main site; null while it has none. */
+  address: string | null
   sys_user: string
   php_enabled: boolean
   status: SubscriptionStatus
@@ -73,6 +78,8 @@ export type ProjectFeature = {
 
 /** What the own view's create form collects. */
 export type OwnProjectInput = {
+  name: string
+  /** Empty = added later. */
   domain: string
   kind: ProjectKind
   git: { url: string; branch?: string } | null
@@ -85,6 +92,8 @@ export type NewSubscription = Pick<
   Subscription,
   "customer_id" | "plan_id" | "domain"
 > & {
+  /** Only for an own project; its domain may then be empty. */
+  name?: string
   php_enabled?: boolean
   starts_at?: string
   ends_at?: string | null
@@ -94,7 +103,10 @@ export type NewSubscription = Pick<
 
 /** `PATCH /projects/:id`; `ends_at: null` removes the end date. */
 export type SubscriptionChanges = Partial<
-  Pick<Subscription, "customer_id" | "plan_id" | "starts_at" | "ends_at">
+  Pick<
+    Subscription,
+    "name" | "customer_id" | "plan_id" | "starts_at" | "ends_at"
+  >
 >
 
 /** The limits that apply (own, else the plan's); `0` = unlimited. */

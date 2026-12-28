@@ -20,6 +20,7 @@ use crate::{
 
 #[derive(sqlx::FromRow)]
 struct Target {
+    label: String,
     domain: String,
     sys_user: String,
     php_enabled: bool,
@@ -43,7 +44,7 @@ impl Target {
 async fn lock(tx: &mut Transaction<'_, Postgres>, id: i64) -> CoreResult<Target> {
     super::lock_row(tx, id).await?;
     sqlx::query_as::<_, Target>(
-        "SELECT s.domain, s.sys_user, s.php_enabled, s.status,
+        "SELECT COALESCE(s.name, s.domain) AS label, s.domain, s.sys_user, s.php_enabled, s.status,
                 COALESCE(sp.version, p.php_version) AS php_version, sp.settings AS php_settings,
                 s.ends_at
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
@@ -99,7 +100,7 @@ pub(super) async fn expire(core: &Core, actor: &Actor, id: i64) -> CoreResult<Pr
         let n = NewNotification {
             kind: notifications::EXPIRED,
             subscription_id: Some(s.id),
-            label: s.domain.clone(),
+            label: s.label().to_string(),
             detail: serde_json::json!({ "ends_at": end }),
             // Once per subscription and end date.
             dedupe_key: Some(format!("expired:{}:{end}", s.id)),
@@ -124,7 +125,7 @@ async fn change_status(
     };
     let mut tx = core.db.begin().await?;
     let target = lock(&mut tx, id).await?;
-    log.label(&target.domain);
+    log.label(&target.label);
     let changed = target.status != status;
     log.detail("changed", changed);
     let expired = term::is_expired(target.ends_at, today());
@@ -223,7 +224,7 @@ pub(crate) fn switch_php(
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RemoveProject {
     pub id: i64,
-    /// Must equal the subscription's domain.
+    /// Must equal the project's name or domain.
     pub confirm: String,
 }
 
@@ -241,9 +242,11 @@ async fn delete(core: &Core, log: &mut Entry, input: RemoveProject) -> CoreResul
     let removed = find(core, id).await?;
     let mut tx = core.db.begin().await?;
     let target = lock(&mut tx, id).await?;
-    log.label(&target.domain);
-    if input.confirm != target.domain {
-        return Err(CoreError::invalid("confirmation does not match the domain"));
+    log.label(&target.label);
+    if !removed.is_called(&input.confirm) {
+        return Err(CoreError::invalid(
+            "confirmation does not match the project's name or domain",
+        ));
     }
     if git::has_active_deployment(&mut tx, id).await? {
         return Err(CoreError::conflict(

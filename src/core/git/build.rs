@@ -229,7 +229,7 @@ pub async fn detect(core: &Core, domain_id: i64) -> CoreResult<Detection> {
         docroot: site.docroot()?,
         domain: site.main,
         sys_user: site.sys_user,
-        site: site.name,
+        site: site.key,
         key: g.key_name,
         url: g.url,
         branch: g.branch,

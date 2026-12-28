@@ -80,7 +80,7 @@ pub async fn push(core: &Core, n: NewNotification) -> bool {
     )
     .bind(n.kind)
     .bind(n.subscription_id)
-    .bind(&n.label)
+    .bind(crate::hosting::private_name::shown(&n.label))
     .bind(&n.detail)
     .bind(&n.dedupe_key)
     .fetch_optional(&core.db)

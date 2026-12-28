@@ -3,6 +3,7 @@ import { LayersIcon } from "lucide-react"
 import { DetailPeek } from "@/components/shared/detail-peek"
 import { Callout } from "@/components/shared/callout"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { appsMessages } from "../messages"
 import type { App } from "../types"
@@ -24,7 +25,7 @@ export function StackNote({
       open={open}
       onOpenChange={onOpenChange}
       icon={LayersIcon}
-      title={t.peek.title(app.domain)}
+      title={t.peek.title(siteName(app.domain))}
       description={t.stackNote.description}
     >
       <Callout icon={LayersIcon} lead={t.stackNote.lead(app.stack.stack)}>

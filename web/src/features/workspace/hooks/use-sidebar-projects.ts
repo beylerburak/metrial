@@ -4,6 +4,7 @@ import { useLocation } from "react-router"
 import { useIsOperator } from "@/features/auth"
 import { useSubscriptions } from "@/features/subscriptions"
 import { stripLocale, useLocale } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 /** Rows the sidebar shows at most; the rest is one click away on the list page. */
 const MAX_ROWS = 8
@@ -57,7 +58,7 @@ export function useSidebarProjects() {
   const { projects, hidden } = useMemo(() => {
     const byName = (query.data ?? [])
       .filter((p) => !isOperator || p.customer_id === null)
-      .sort((a, b) => a.domain.localeCompare(b.domain, locale))
+      .sort((a, b) => projectName(a).localeCompare(projectName(b), locale))
     if (byName.length <= MAX_ROWS) return { projects: byName, hidden: 0 }
     const rank = new Map(opened.map((id, index) => [id, index]))
     const shown = new Set(

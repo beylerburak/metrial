@@ -78,11 +78,13 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial project map <id|domain>             how the site is wired: domains, apps, databases
        metrial project limits <id|domain> [--disk <MB>] [--cpu <percent>] [--memory <MB>]
                            [--tasks <n>]        own limits; 0 = unlimited, default = the plan's
-       metrial project create <domain> [--plan <id|name>] [--customer <id|email>] [--no-php]
+       metrial project create [<domain>] [--name <name>] [--plan <id|name>] [--customer <id|email>] [--no-php]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
-                                   without --customer it is the platform owner's own
+                                   without --customer it is the platform owner's own;
+                                   it can go by a name and get its domain later (domain add)
        metrial project update <id|domain> [--plan <id|name|none>] [--customer <id|email|none>]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]
+                                   [--name <name|none>]   none: it goes by its domain
                                    --customer none moves it to the platform owner
        metrial project check-expiry              suspend expired, warn expiring now
        metrial project suspend|resume <id|domain>
@@ -479,7 +481,10 @@ pub enum Op {
     ProjectShow(String),
     ProjectMap(String),
     ProjectCreate {
-        domain: String,
+        /// What the platform owner's own project goes by.
+        name: Option<String>,
+        /// `None`: added later (needs a name).
+        domain: Option<String>,
         /// `None`: the platform owner's own.
         customer: Option<String>,
         /// `None`: no plan (only without a customer).
@@ -497,6 +502,8 @@ pub enum Op {
         starts_at: Option<NaiveDate>,
         /// `Some(None)` removes the end date.
         ends_at: Option<Option<NaiveDate>>,
+        /// `Some(None)`: it goes by its domain.
+        name: Option<Option<String>>,
     },
     /// Without changes: shows the limits.
     ProjectLimits {
@@ -732,15 +739,22 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         ("project", "health") => Op::ProjectHealth(a.required("project")?),
         ("project", "show") => Op::ProjectShow(a.required("project")?),
         ("project", "map") => Op::ProjectMap(a.required("project")?),
-        ("project", "create") => Op::ProjectCreate {
-            domain: a.required("domain")?,
-            customer: a.value("customer")?,
-            plan: a.value("plan")?,
-            php_enabled: !a.switch("no-php")?,
-            starts_at: date(a, "starts")?,
-            ends_at: date(a, "ends")?,
-            features: a.value("features")?.as_deref().map(list),
-        },
+        ("project", "create") => {
+            let name = a.value("name")?;
+            Op::ProjectCreate {
+                domain: match name {
+                    Some(_) => a.next(),
+                    None => Some(a.required("domain (or --name <name>)")?),
+                },
+                name,
+                customer: a.value("customer")?,
+                plan: a.value("plan")?,
+                php_enabled: !a.switch("no-php")?,
+                starts_at: date(a, "starts")?,
+                ends_at: date(a, "ends")?,
+                features: a.value("features")?.as_deref().map(list),
+            }
+        }
         ("project", "update") => {
             let subscription = a.required("project")?;
             let ends_at = match a.value("ends")?.as_deref() {
@@ -754,6 +768,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
                 customer: a.value("customer")?.map(|c| (c != "none").then_some(c)),
                 starts_at: date(a, "starts")?,
                 ends_at,
+                name: a.value("name")?.map(|n| (n != "none").then_some(n)),
             };
             if matches!(
                 &op,
@@ -762,6 +777,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
                     customer: None,
                     starts_at: None,
                     ends_at: None,
+                    name: None,
                     ..
                 }
             ) {
@@ -1043,7 +1059,8 @@ mod tests {
         assert_eq!(
             op("project create a.test --customer x@y.z --plan Basic --no-php").0,
             Op::ProjectCreate {
-                domain: "a.test".into(),
+                name: None,
+                domain: Some("a.test".into()),
                 customer: Some("x@y.z".into()),
                 plan: Some("Basic".into()),
                 php_enabled: false,
@@ -1052,6 +1069,21 @@ mod tests {
                 features: None,
             }
         );
+        for (line, want) in [
+            ("project create --name Bungoo", None),
+            ("project create b.test --name Bungoo", Some("b.test")),
+        ] {
+            let (Op::ProjectCreate { name, domain, .. }, _) = op(line) else {
+                panic!()
+            };
+            assert_eq!(name.as_deref(), Some("Bungoo"));
+            assert_eq!(domain.as_deref(), want);
+        }
+        assert!(parse_line("project create").is_err(), "a name or a domain");
+        let (Op::ProjectUpdate { name, .. }, _) = op("project update 3 --name none") else {
+            panic!()
+        };
+        assert_eq!(name, Some(None));
         let (Op::ProjectCreate { customer, .. }, _) = op("project create a.test --plan Basic")
         else {
             panic!()
@@ -1120,6 +1152,7 @@ mod tests {
                 customer: None,
                 starts_at: None,
                 ends_at: Some(None),
+                name: None,
             }
         );
         let (Op::ProjectUpdate { ends_at, .. }, _) = op("project update 3 --ends 2027-02-01")

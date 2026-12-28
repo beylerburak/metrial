@@ -25,6 +25,8 @@ pub struct Source {
     pub main: String,
     pub user: String,
     pub site: String,
+    /// What its log folder is named after.
+    pub key: String,
     pub kind: Kind,
 }
 

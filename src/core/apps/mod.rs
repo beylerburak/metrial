@@ -99,6 +99,8 @@ struct Site {
     id: i64,
     subscription_id: i64,
     name: String,
+    /// What its units are named after (the name, unless the address was added later).
+    key: String,
     kind: String,
     docroot: Option<String>,
     php_enabled: bool,
@@ -316,7 +318,8 @@ fn mask(env: &[EnvVar]) -> Vec<EnvVar> {
 
 macro_rules! site {
     () => {
-        "SELECT d.id, d.subscription_id, d.name, d.kind, d.docroot, s.php_enabled, s.sys_user,
+        "SELECT d.id, d.subscription_id, d.name, COALESCE(d.site_key, d.name) AS key, d.kind,
+                d.docroot, s.php_enabled, s.sys_user,
                 CASE WHEN s.customer_id IS NOT NULL
                           AND COALESCE(s.container_tier, p.container_tier) = 'trusted'
                      THEN 'standard'
@@ -397,11 +400,11 @@ async fn views(
     let mut units = Vec::new();
     for (d, s, _, procs) in &items {
         if s.is_app() {
-            units.push((d.sys_user.clone(), d.name.clone(), None));
+            units.push((d.sys_user.clone(), d.key.clone(), None));
         }
         // Extra processes run only under node.
         if s.is_node() {
-            let (user, domain) = (&d.sys_user, &d.name);
+            let (user, domain) = (&d.sys_user, &d.key);
             units.extend(
                 procs
                     .iter()
@@ -416,7 +419,7 @@ async fn views(
             let status = if s.is_app() { live.next() } else { None };
             let processes = procs
                 .iter()
-                .map(|p| p.view(&d.name, if s.is_node() { live.next() } else { None }))
+                .map(|p| p.view(&d.key, if s.is_node() { live.next() } else { None }))
                 .collect();
             AppView {
                 stack: routes.remove(&d.id),
@@ -514,7 +517,7 @@ pub async fn logs(core: &Core, domain_id: i64, lines: Option<usize>) -> CoreResu
     let d = site(&mut conn, domain_id).await?;
     let (s, _) = settings(&mut conn, &d).await?;
     drop(conn);
-    let (hosting, name, user) = (core.host(), d.name.clone(), d.sys_user.clone());
+    let (hosting, name, user) = (core.host(), d.key.clone(), d.sys_user.clone());
     let n = lines.unwrap_or(200).clamp(1, 1000);
     let is_container = s.is_container();
     let lines = blocking("reading the app log failed", move || {
@@ -572,7 +575,7 @@ async fn install(core: &Core, owner: &Owner, spec: AppSpecWire, run: bool) -> Co
     .await
 }
 
-/// Node runtimes of a subscription: (domain, settings, processes).
+/// Node runtimes of a subscription: (site key, settings, processes).
 async fn node_apps(
     conn: &mut PgConnection,
     subscription_id: i64,
@@ -592,7 +595,7 @@ async fn node_apps(
             Option<i32>,
         ),
     >(
-        "SELECT d.id, d.name, r.env, r.command, r.workdir, r.port, r.static_fallback,
+        "SELECT d.id, COALESCE(d.site_key, d.name), r.env, r.command, r.workdir, r.port, r.static_fallback,
                 r.restart_on_deploy, r.running, r.memory_mb
          FROM site_runtimes r JOIN domains d ON d.id = r.domain_id
          WHERE d.subscription_id = $1 AND r.runtime = 'node' ORDER BY d.id",
@@ -772,7 +775,7 @@ pub(crate) async fn sync(
         let domains: Vec<String> = apps
             .iter()
             .map(|(d, _, _)| d.clone())
-            .chain(containers.iter().map(|(d, _, _)| d.name.clone()))
+            .chain(containers.iter().map(|(d, _, _)| d.key.clone()))
             .collect();
         let procs = process_units(&apps);
         let user = owner.sys_user.clone();
@@ -799,7 +802,7 @@ pub(crate) async fn sync(
         return Ok(());
     }
     for (d, s, c) in &containers {
-        let wire = container::spec(&owner, &d.name, &d.docroot_dir(), s, c)?;
+        let wire = container::spec(&owner, &d.key, &d.docroot_dir(), s, c)?;
         container::install(core, &owner, wire, false, s.running).await?;
     }
     Ok(())
@@ -818,7 +821,7 @@ pub(crate) async fn teardown(
         container_apps(conn, subscription_id)
             .await?
             .into_iter()
-            .map(|(d, _, _)| d.name),
+            .map(|(d, _, _)| d.key),
     );
     let user: Option<String> =
         sqlx::query_scalar("SELECT sys_user FROM subscriptions WHERE id = $1")
@@ -848,7 +851,7 @@ pub(crate) async fn teardown(
 }
 
 /// Removes the app service and the process units of a domain that is being deleted (no-op
-/// without them). Call before its rows are deleted.
+/// without them). `name` is the site's key. Call before its rows are deleted.
 pub(crate) async fn remove_domain(
     core: &Core,
     conn: &mut PgConnection,

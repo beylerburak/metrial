@@ -1,5 +1,6 @@
 import { useMessages, useRecordTerm } from "@/i18n"
 import { useRecordMutation } from "@/lib/use-record-mutation"
+import { projectName } from "@/lib/project-name"
 
 import { updateSubscription } from "../api"
 import { subscriptionsMessages } from "../messages"
@@ -21,9 +22,9 @@ export function useUpdateSubscription() {
     // A new owner can turn a project into a subscription or back: it moves to the other view.
     successMessage: (s) =>
       termOfRecord(s) === open
-        ? t.updated(s.domain)
+        ? t.updated(projectName(s))
         : s.customer_id === null
-          ? t.moved.toProject(s.domain)
-          : t.moved.toSubscription(s.domain, s.customer_name ?? ""),
+          ? t.moved.toProject(projectName(s))
+          : t.moved.toSubscription(projectName(s), s.customer_name ?? ""),
   })
 }

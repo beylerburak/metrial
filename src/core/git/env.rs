@@ -194,7 +194,7 @@ async fn save_shared(
     let id = input.subscription_id;
     let mut tx = core.db.begin().await?;
     let row: Option<(String, String, Value)> = sqlx::query_as(
-        "SELECT domain, status, shared_env FROM subscriptions WHERE id = $1 FOR UPDATE",
+        "SELECT COALESCE(name, domain), status, shared_env FROM subscriptions WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)

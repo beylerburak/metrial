@@ -138,7 +138,7 @@ export function LogsPage() {
     () =>
       [
         ...new Set([
-          ...(subscriptions.data ?? []).map((s) => s.domain),
+          ...(subscriptions.data ?? []).flatMap((s) => s.address ?? []),
           ...lines.map((l) => l.site),
         ]),
       ].sort(),

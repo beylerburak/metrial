@@ -1,6 +1,7 @@
 import type { DataViewFilter } from "@/components/shared/data-view"
 import { useSubscriptions } from "@/features/subscriptions"
 import { useMessages } from "@/i18n"
+import { projectName } from "@/lib/project-name"
 
 import { ACTION_GROUPS } from "../lib"
 import { activityMessages } from "../messages"
@@ -25,7 +26,7 @@ export function useActivityFilters(): DataViewFilter<ActionEntry>[] {
       pinned: true,
       options: (subscriptions ?? []).map((s) => ({
         value: String(s.id),
-        label: s.domain,
+        label: projectName(s),
       })),
     },
     {

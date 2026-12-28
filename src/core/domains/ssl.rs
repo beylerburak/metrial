@@ -197,6 +197,7 @@ async fn obtain_with(
     let d = view.domain;
     log.label(&d.name);
     log.set_subscription(d.subscription_id);
+    super::require_public(&d)?;
     log.detail("directory", &core.hosting.acme_directory_url);
     // A wildcard certificate renews through DNS-01 with the domain's provider.
     if view.certificate.is_some_and(|c| c.wildcard) {
@@ -489,7 +490,7 @@ pub struct CertificateOverview {
 pub async fn list_certificates(core: &Core) -> CoreResult<Vec<CertificateOverview>> {
     Ok(sqlx::query_as::<_, CertificateOverview>(
         "SELECT c.domain_id, d.name AS domain, d.kind, d.subscription_id,
-                s.domain AS subscription_domain, c.source, c.issuer, c.names, c.expires_at,
+                COALESCE(s.name, s.domain) AS subscription_domain, c.source, c.issuer, c.names, c.expires_at,
                 c.auto_renew, c.issued_at, c.last_renewal_at, c.last_renewal_error,
                 c.wildcard
          FROM certificates c

@@ -18,7 +18,7 @@ pub fn all() -> Vec<Tool> {
     vec![
         Tool::new("domain_list", Read, "List the domains of a project (main, additional domains, subdomains, aliases, redirects) with docroot, certificate and the DNS records to set.")
             .param("project", super::project()),
-        Tool::new("domain_add", Write, "Add a domain to a project (counts against the plan's max_domains). Creates its docroot inside the project home and its own nginx vhost sharing the project's PHP pool.")
+        Tool::new("domain_add", Write, "Add a domain to a project (counts against the plan's max_domains). Creates its docroot inside the project home and its own nginx vhost sharing the project's PHP pool. For a project without a domain the first one (kind domain, no docroot) becomes the address of the site it already has: nothing is redeployed.")
             .param("project", super::project())
             .param("name", string("Domain name, e.g. shop.example.com."))
             .optional("kind", string("domain (default), subdomain (under a domain of this project), alias (serves the main httpdocs) or redirect."))
@@ -38,7 +38,7 @@ pub fn all() -> Vec<Tool> {
             .param("hosts", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list of extra host names, e.g. [\"katalog.example.com\"]; [] clears." })),
         Tool::new("domain_dns", Read, "Resolve the domain (and www) now and compare with the server's public addresses.")
             .param("domain", domain()),
-        Tool::new("domain_remove", Destructive, "Remove an additional domain: its vhost and certificates. Files stay in the project home. The main domain cannot be removed.")
+        Tool::new("domain_remove", Destructive, "Remove an additional domain: its vhost and certificates. Files stay in the project home. The main domain cannot be removed, except from a project that goes by a name: its site stays, without an address.")
             .param("domain", domain()),
         Tool::new("ssl_list", Read, "List all certificates, soonest expiry first, with renewal status."),
         Tool::new("ssl_issue", Write, "Issue a Let's Encrypt certificate for the domain (and www when served) via HTTP-01 and serve it. DNS must already point to the server. With wildcard=true it orders `*.domain` + `domain` through DNS-01: an automatic DNS provider (Cloudflare) publishes the TXT records and the certificate is issued; without one the TXT records are returned (status pending) and ssl_verify finishes the order.")

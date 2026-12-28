@@ -41,6 +41,8 @@ export type Domain = {
   id: number
   subscription_id: number
   name: string
+  /** The placeholder name of a project without a domain: no address, DNS or certificate. */
+  private: boolean
   kind: DomainKind
   /** Relative to the subscription home; `null` for redirects. */
   docroot: string | null

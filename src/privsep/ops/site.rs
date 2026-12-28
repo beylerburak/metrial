@@ -346,7 +346,7 @@ fn vhosts_apply(cfg: &HostingConfig, sites: Vec<VhostSpec>) -> Result<(), Fault>
     let mut checked = Vec::with_capacity(sites.len());
     for site in sites {
         let conf = check_conf(cfg, site.conf)?;
-        if !seen.insert(conf.name.clone()) {
+        if !seen.insert(conf.key().to_string()) {
             return Err(Fault::refused("domain (twice in one request)", &conf.name));
         }
         site.protection.validate().map_err(refuse)?;
@@ -361,7 +361,7 @@ fn vhosts_apply(cfg: &HostingConfig, sites: Vec<VhostSpec>) -> Result<(), Fault>
         .iter()
         .map(|(conf, protection, auth, blocks, rewrites)| {
             render_one(cfg, conf, protection, auth.as_ref(), blocks, rewrites)
-                .map(|text| (conf.name.clone(), text))
+                .map(|text| (conf.key().to_string(), text))
         })
         .collect::<io::Result<Vec<_>>>()?;
     domains::apply(cfg, &rendered)?;
@@ -561,6 +561,7 @@ mod tests {
 
     fn conf(name: &str, user: &str) -> DomainConf {
         DomainConf {
+            key: None,
             name: name.into(),
             main: "a.test".into(),
             sys_user: user.into(),

@@ -6,6 +6,7 @@ import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useAppLogs } from "../hooks/use-apps"
 import { appsMessages } from "../messages"
@@ -36,7 +37,9 @@ export function AppLogsPeek({
       onOpenChange={onOpenChange}
       icon={ScrollTextIcon}
       title={
-        process ? l.processTitle(process, app.domain) : l.title(app.domain)
+        process
+          ? l.processTitle(process, siteName(app.domain))
+          : l.title(siteName(app.domain))
       }
       description={process ? l.processDescription : l.description}
       actions={

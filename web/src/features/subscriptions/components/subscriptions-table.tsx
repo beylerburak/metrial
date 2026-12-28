@@ -41,6 +41,7 @@ import { RECORD_PATHS } from "@/features/panel-view"
 import { commonMessages, useLocalizedPath, useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { projectName } from "@/lib/project-name"
 
 import { termOfRecord } from "../hooks/use-record-path"
 import { useSubscriptionStatus } from "../hooks/use-change-subscription-status"
@@ -124,7 +125,7 @@ export function SubscriptionsTable({
       return own.map((item) => {
         const text =
           attentionText.kinds[item.kind]?.(item) ?? attentionText.other
-        return item.label !== s.domain ? `${text} (${item.label})` : text
+        return item.label !== projectName(s) ? `${text} (${item.label})` : text
       })
     }
     const a = s.attention
@@ -154,21 +155,25 @@ export function SubscriptionsTable({
   const columns: DataViewColumn<ProjectRow>[] = [
     {
       id: "domain",
-      header: c.domain,
+      header: own ? c.project : c.domain,
       width: "minmax(12rem,2fr)",
       hideable: false,
       cell: (s) => (
         <PrimaryCell
           media={
-            <SiteMark domain={s.domain} dimmed={s.status !== "active"} tinted />
+            <SiteMark
+              domain={projectName(s)}
+              dimmed={s.status !== "active"}
+              tinted
+            />
           }
-          title={s.domain}
+          title={projectName(s)}
           subtitle={
             own ? repository(s) : hideCustomer ? undefined : s.customer_name
           }
         />
       ),
-      sortValue: (s) => s.domain,
+      sortValue: (s) => projectName(s),
     },
     ...(hideCustomer || own
       ? []
@@ -446,10 +451,11 @@ export function SubscriptionsTable({
         toolbar={toolbar}
         getRowId={(s) => s.id}
         rowHref={(s) => localize(`${RECORD_PATHS[termOfRecord(s)]}/${s.id}`)}
-        rowLabel={(s) => s.domain}
+        rowLabel={(s) => projectName(s)}
         search={(s) =>
           [
-            s.domain,
+            projectName(s),
+            s.address,
             own ? s.git_url : s.customer_name,
             own ? null : s.plan_name,
             s.sys_user,
@@ -498,7 +504,7 @@ export function SubscriptionsTable({
                       onClick={primary.open}
                     />
                     <RowActionsMenu
-                      label={t.actionsFor(s.domain)}
+                      label={t.actionsFor(projectName(s))}
                       actions={[
                         {
                           label: primary.label,

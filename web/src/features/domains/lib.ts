@@ -15,3 +15,9 @@ export function certificateState(
   if (left < 30 * DAY) return "soon"
   return "valid"
 }
+
+/** `?add=1` on the Domains tab opens its "Add Domain" panel. */
+export const ADD_PARAM = "add"
+
+/** The way to it from anywhere on the project's page. */
+export const ADD_DOMAIN_SEARCH = `?tab=domains&${ADD_PARAM}=1`

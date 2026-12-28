@@ -43,6 +43,10 @@ pub enum Target {
 #[serde(deny_unknown_fields)]
 pub struct DomainConf {
     pub name: String,
+    /// Names the vhost file and the log folder when that is not `name` (a project whose address
+    /// was added later keeps what it was created with).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The subscription's main domain (names the home and the PHP pool).
     pub main: String,
     pub sys_user: String,
@@ -197,8 +201,13 @@ pub fn check_hosts(name: &str, www: bool, hosts: &[String]) -> io::Result<()> {
 }
 
 impl DomainConf {
+    /// What the site's vhost file and log folder are named after.
+    pub fn key(&self) -> &str {
+        self.key.as_deref().unwrap_or(&self.name)
+    }
+
     pub fn is_main(&self) -> bool {
-        self.name == self.main
+        self.key() == self.main
     }
 
     fn options(&self) -> TlsOptions {
@@ -212,7 +221,7 @@ impl DomainConf {
     }
 
     pub fn validate(&self) -> io::Result<()> {
-        for name in [&self.name, &self.main] {
+        for name in [self.name.as_str(), &self.main, self.key()] {
             if !super::valid_domain(name) {
                 return Err(invalid("domain", name));
             }

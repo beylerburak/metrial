@@ -484,7 +484,7 @@ async fn drop_site(core: &Core, log: &mut Entry, input: DisconnectSite) -> CoreR
         core.host(),
         site.main.clone(),
         site.sys_user.clone(),
-        site.name.clone(),
+        site.key.clone(),
     );
     blocking("git hosting change failed", move || {
         host.git_remove_site(&main, &user, &name)?;
@@ -513,7 +513,7 @@ pub(crate) async fn forget_site(
         return Err(CoreError::conflict("a deployment of the domain is running"));
     }
     let site: (String, String, String) = sqlx::query_as(
-        "SELECT d.name, s.domain, s.sys_user FROM domains d
+        "SELECT COALESCE(d.site_key, d.name), s.domain, s.sys_user FROM domains d
          JOIN subscriptions s ON s.id = d.subscription_id WHERE d.id = $1",
     )
     .bind(domain_id)

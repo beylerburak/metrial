@@ -25,6 +25,7 @@ mod nginx;
 pub mod panel;
 pub mod php;
 mod php_site;
+pub mod private_name;
 pub mod runtime;
 pub(crate) mod safe;
 pub mod security;

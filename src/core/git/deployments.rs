@@ -239,7 +239,7 @@ async fn start(
         limits: job.map(|(cap, _)| git::BuildLimits { memory_mb: cap }),
         domain: site.main,
         sys_user: site.sys_user,
-        site: site.name,
+        site: site.key,
         docroot,
         key: g.key_name,
         url: g.url,

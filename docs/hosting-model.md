@@ -33,6 +33,24 @@ Rules that follow from this:
    the customer can read but not change ([observability.md](observability.md#where-the-files-are),
    [privilege-separation.md](privilege-separation.md#root-never-opens-a-path-a-customer-can-influence)).
 
+## Names and domains
+
+A customer's subscription goes by its domain. An own project can go by a name (`subscriptions.name`) and
+have no domain. On the server everything is still named after something domain-shaped, so three
+things are kept apart:
+
+| | Example | Changes? |
+|---|---|---|
+| Name, what people read | `Bungoo` | any time |
+| Private name (`subscriptions.domain`): home folder, PHP pool | `bungoo.metrial.internal` | never; `.internal` never resolves |
+| Address: the name of the main row in `domains` | `bungoo.com`, or the private name while there is none | when a domain is added or removed |
+
+`domains.site_key` keeps what the site's units, releases, logs and vhost file are named after once its
+address differs from it, so adding a domain moves nothing and restarts nothing (`src/core/domains/address.rs`).
+It is empty for every site whose files are named after its domain, which is every site from before projects had names.
+While the address is private there is no DNS check, certificate, uptime check or mail. A project is
+given to a customer only with a domain, and goes by that domain from then on.
+
 ## Projects and limits
 
 One engine, two concepts: a record without a customer is a **project**, one with a customer is that

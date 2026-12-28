@@ -9,7 +9,7 @@ use super::{
     term,
 };
 use crate::core::{Actor, Core, CoreError, CoreResult, actions::Entry, blocking, php, some, today};
-use crate::hosting::SiteSpec;
+use crate::hosting::{SiteSpec, private_name};
 
 /// Fields to change; absent fields stay as they are.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
@@ -26,6 +26,10 @@ pub struct ProjectChanges {
     /// `null` removes the end date.
     #[serde(default, deserialize_with = "some")]
     pub ends_at: Option<Option<NaiveDate>>,
+    /// What the platform owner's own project goes by; `null`: its domain (when it has one of
+    /// its own).
+    #[serde(default, deserialize_with = "some")]
+    pub name: Option<Option<String>>,
 }
 
 impl ProjectChanges {
@@ -36,7 +40,10 @@ impl ProjectChanges {
 
 #[derive(sqlx::FromRow)]
 struct Current {
+    name: Option<String>,
     domain: String,
+    /// The domain row its main site has now.
+    main: String,
     sys_user: String,
     php_enabled: bool,
     status: String,
@@ -85,10 +92,12 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
     let mut tx = core.db.begin().await?;
     super::lock_row(&mut tx, id).await?;
     let cur = sqlx::query_as::<_, Current>(
-        "SELECT s.domain, s.sys_user, s.php_enabled, s.status, s.suspend_reason, s.plan_id,
+        "SELECT s.name, s.domain, d.name AS main,
+                s.sys_user, s.php_enabled, s.status, s.suspend_reason, s.plan_id,
                 s.customer_id, s.starts_at, s.ends_at, p.php_version,
                 sp.version AS php_override, sp.settings AS php_settings, s.container_tier
          FROM subscriptions s JOIN effective_limits p ON p.subscription_id = s.id
+         JOIN domains d ON d.subscription_id = s.id AND d.kind = 'main'
          LEFT JOIN subscription_php sp ON sp.subscription_id = s.id
          WHERE s.id = $1 FOR UPDATE OF s",
     )
@@ -96,13 +105,44 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| CoreError::not_found("subscription"))?;
-    log.label(&cur.domain);
+    log.label(cur.name.as_ref().unwrap_or(&cur.domain));
 
     let starts_at = c.starts_at.unwrap_or(cur.starts_at);
     let ends_at = c.ends_at.unwrap_or(cur.ends_at);
     term::validate(starts_at, ends_at)?;
     let plan_id = c.plan_id.unwrap_or(cur.plan_id);
     let customer_id = c.customer_id.unwrap_or(cur.customer_id);
+
+    let name = match &c.name {
+        None => cur.name.clone(),
+        Some(_) if customer_id.is_some() => {
+            return Err(CoreError::invalid(
+                "a customer's project goes by its domain, not a name",
+            ));
+        }
+        Some(new) => match new.as_deref().filter(|n| !n.trim().is_empty()) {
+            Some(n) => {
+                let n = super::naming::normalize(n)?;
+                super::naming::check_free(&mut tx, &n, id).await?;
+                Some(n)
+            }
+            None if private_name::is_private(&cur.domain) => {
+                return Err(CoreError::invalid("this project needs a name"));
+            }
+            None => None,
+        },
+    };
+    // Given to a customer, it goes by its domain from now on.
+    let name = if customer_id.is_some() && cur.customer_id.is_none() {
+        if private_name::is_private(&cur.main) {
+            return Err(CoreError::conflict(
+                "a customer's project needs a domain; add one first",
+            ));
+        }
+        private_name::is_private(&cur.domain).then(|| cur.main.clone())
+    } else {
+        name
+    };
 
     if customer_id.is_some() && plan_id.is_none() {
         return Err(CoreError::invalid("a customer's project needs a plan"));
@@ -140,6 +180,7 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
     }
 
     for (key, from, to) in [
+        ("name", cur.name.clone(), name.clone()),
         (
             "plan_id",
             cur.plan_id.map(|p| p.to_string()),
@@ -211,7 +252,7 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
     }
     sqlx::query(
         "UPDATE subscriptions
-         SET plan_id = $2, customer_id = $3, starts_at = $4, ends_at = $5,
+         SET plan_id = $2, customer_id = $3, starts_at = $4, ends_at = $5, name = $7,
              status = CASE WHEN $6 THEN 'active' ELSE status END,
              suspend_reason = CASE WHEN $6 THEN NULL ELSE suspend_reason END
          WHERE id = $1",
@@ -222,6 +263,7 @@ async fn apply(core: &Core, log: &mut Entry, id: i64, c: ProjectChanges) -> Core
     .bind(starts_at)
     .bind(ends_at)
     .bind(renewed)
+    .bind(&name)
     .execute(&mut *tx)
     .await?;
     if renewed || php_switched {

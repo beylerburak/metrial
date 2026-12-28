@@ -145,7 +145,11 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 let s = &d.subscription;
                 fields(&[
                     ("id", s.id.to_string()),
-                    ("domain", s.domain.clone()),
+                    ("name", s.label().to_string()),
+                    (
+                        "domain",
+                        s.address.clone().unwrap_or_else(|| "none yet".into()),
+                    ),
                     ("status", s.status.clone()),
                     ("customer", owner(s)),
                     ("plan", plan_label(s)),
@@ -173,6 +177,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             });
         }
         Op::ProjectCreate {
+            name,
             domain,
             customer,
             plan,
@@ -190,7 +195,8 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                     Some(key) => Some(plans::find(core, &key).await?.id),
                     None => None,
                 },
-                domain,
+                name,
+                domain: domain.unwrap_or_default(),
                 php_enabled: Some(php_enabled),
                 starts_at,
                 ends_at,
@@ -205,9 +211,11 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             customer,
             starts_at,
             ends_at,
+            name,
         } => {
             let id = projects::resolve(core, &subscription).await?;
             let changes = ProjectChanges {
+                name,
                 plan_id: match plan {
                     Some(key) => Some(plan_or_none(core, &key).await?),
                     None => None,
@@ -267,7 +275,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             // `--yes` is the confirmation; the core still wants the domain.
             let confirm = projects::find(core, id).await?.domain;
             let s = projects::remove(core, actor, RemoveProject { id, confirm }).await?;
-            show(as_json, &s, |s| format!("removed {}\n", s.domain));
+            show(as_json, &s, |s| format!("removed {}\n", s.label()));
         }
         Op::ProjectTier {
             subscription,
@@ -287,7 +295,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                     .collect();
                 format!(
                     "{}: container tier {}{}\n{remaining}",
-                    s.domain,
+                    s.label(),
                     s.container_tier_effective,
                     if s.container_tier.is_none() {
                         " (plan)"
@@ -507,7 +515,7 @@ fn owner(s: &Project) -> String {
 fn subscription_rows_table(rows: &[projects::ProjectRow]) -> String {
     let mut t = Table::new(&[
         "ID",
-        "DOMAIN",
+        "PROJECT",
         "STATUS",
         "CUSTOMER",
         "PLAN",
@@ -527,7 +535,7 @@ fn subscription_rows_table(rows: &[projects::ProjectRow]) -> String {
         };
         t.row(vec![
             s.id.to_string(),
-            s.domain.clone(),
+            s.label().to_string(),
             status(s),
             s.customer_name.clone().unwrap_or_else(|| PLATFORM.into()),
             s.plan_name.clone().unwrap_or_else(|| "-".into()),
@@ -562,6 +570,9 @@ fn health_text(key: &str, h: &projects::health::Health) -> String {
         _ => h.status.clone(),
     };
     let certificate = match (h.certificate.state, h.certificate.days_left) {
+        _ if crate::hosting::private_name::is_private(&h.certificate.domain) => {
+            "no domain yet".into()
+        }
         ("none", _) => format!("none ({})", h.certificate.domain),
         (state, Some(d)) => format!("{state}, {d} day(s) left ({})", h.certificate.domain),
         (state, None) => format!("{state} ({})", h.certificate.domain),
@@ -609,12 +620,12 @@ fn health_text(key: &str, h: &projects::health::Health) -> String {
 
 fn subscription_table(subs: &[Project]) -> String {
     let mut t = Table::new(&[
-        "ID", "DOMAIN", "STATUS", "CUSTOMER", "PLAN", "USER", "PHP", "ENDS",
+        "ID", "PROJECT", "STATUS", "CUSTOMER", "PLAN", "USER", "PHP", "ENDS",
     ]);
     for s in subs {
         t.row(vec![
             s.id.to_string(),
-            s.domain.clone(),
+            s.label().to_string(),
             status(s),
             s.customer_name.clone().unwrap_or_else(|| PLATFORM.into()),
             s.plan_name.clone().unwrap_or_else(|| "-".into()),

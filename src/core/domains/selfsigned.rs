@@ -101,6 +101,7 @@ async fn self_signed_with_request(
         let v = get(core, id).await?;
         log.label(&v.domain.name);
         log.set_subscription(v.domain.subscription_id);
+        super::require_public(&v.domain)?;
         if v.domain.kind == "redirect" {
             return Err(CoreError::invalid("a redirect has no certificate"));
         }

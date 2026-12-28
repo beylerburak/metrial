@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Spinner } from "@/components/ui/spinner"
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
+import { siteName } from "@/lib/project-name"
 
 import { useBuilds } from "../hooks/use-builds"
 import { buildsMessages } from "../messages"
@@ -33,13 +34,13 @@ export function BuildQueueCard() {
       cell: (b) => (
         <PrimaryCell
           icon={HammerIcon}
-          title={b.domain}
+          title={siteName(b.domain)}
           subtitle={
             b.deployment_id !== null ? `#${b.deployment_id}` : undefined
           }
         />
       ),
-      sortValue: (b) => b.domain,
+      sortValue: (b) => siteName(b.domain),
     },
     {
       id: "kind",
@@ -129,8 +130,8 @@ export function BuildQueueCard() {
         }}
         columns={columns}
         getRowId={(b) => b.id}
-        rowLabel={(b) => b.domain}
-        search={(b) => b.domain}
+        rowLabel={(b) => siteName(b.domain)}
+        search={(b) => siteName(b.domain)}
         searchPlaceholder={t.search}
         pageSize={0}
         empty={{

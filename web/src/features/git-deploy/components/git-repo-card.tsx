@@ -18,6 +18,7 @@ import {
 import { BuildMemoryRow } from "@/features/builds"
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
+import { siteName } from "@/lib/project-name"
 
 import { gitDeployMessages } from "../messages"
 import type { SiteGit } from "../types"
@@ -50,7 +51,7 @@ export function GitRepoCard({ git, busy, suspended }: GitRepoCardProps) {
     <section className="flex min-w-0 flex-col gap-3">
       <SectionHeader
         title={t.title}
-        description={git.domain}
+        description={siteName(git.domain)}
         actions={
           <>
             <DeployButton
@@ -185,7 +186,7 @@ export function GitRepoCard({ git, busy, suspended }: GitRepoCardProps) {
       />
       <DisconnectRepositoryDialog
         domainId={git.domain_id}
-        domain={git.domain}
+        domain={siteName(git.domain)}
         open={disconnectOpen}
         onOpenChange={setDisconnectOpen}
       />

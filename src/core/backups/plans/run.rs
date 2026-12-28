@@ -252,7 +252,7 @@ async fn work(core: &Core, plan_id: i64, run_id: i64) -> CoreResult<()> {
     let plan = get(core, plan_id).await?;
     let dest = check_destination(core, plan.destination_id).await?;
     let subs: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, domain FROM subscriptions ORDER BY id")
+        sqlx::query_as("SELECT id, COALESCE(name, domain) FROM subscriptions ORDER BY id")
             .fetch_all(&core.db)
             .await?;
     let targets = targets(&plan, &subs);
@@ -577,7 +577,7 @@ pub async fn recover(
         for (subscription_id, label, backup_id) in rows {
             let domain = projects::find(core, subscription_id)
                 .await
-                .map(|s| s.domain)
+                .map(|s| s.label().to_string())
                 .unwrap_or(label);
             let r = super::super::restore(
                 core,

@@ -38,7 +38,7 @@ pub async fn logs(core: &Core, actor: &Actor, domain: i64, query: LogQuery) -> C
     Ok(Logs { lines })
 }
 async fn identity(core: &Core, domain: i64) -> CoreResult<(String, String, String)> {
-    sqlx::query_as("SELECT s.domain,d.name,s.sys_user FROM domains d JOIN subscriptions s ON s.id=d.subscription_id WHERE d.id=$1").bind(domain).fetch_optional(&core.db).await?.ok_or_else(||CoreError::not_found("domain"))
+    sqlx::query_as("SELECT s.domain,COALESCE(d.site_key,d.name),s.sys_user FROM domains d JOIN subscriptions s ON s.id=d.subscription_id WHERE d.id=$1").bind(domain).fetch_optional(&core.db).await?.ok_or_else(||CoreError::not_found("domain"))
 }
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Resource {

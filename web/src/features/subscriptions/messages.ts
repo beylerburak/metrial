@@ -23,19 +23,32 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     own: {
       emptyTitle: "No projects yet",
       emptyDescription:
-        "Create the first one with a domain. Connect a Git repository and every push goes live.",
+        "Give the first one a name. Connect a Git repository and every push goes live.",
       others: (n: number) =>
         n === 1
           ? "Your customers have 1 subscription."
           : `Your customers have ${n} subscriptions.`,
       showOthers: "Show Subscriptions",
-      search: "Search by domain, repository, tag or system user",
+      search: "Search by name, domain, repository, tag or system user",
       gitSection: {
         title: "Git",
         description:
           "Optional. Metrial deploys the site from this repository; you can also connect it later.",
       },
-      domainHint: "The address the project is published at.",
+      name: "Name",
+      namePlaceholder: "My App",
+      nameOptional: (domain: string) => `Empty: it is called ${domain}.`,
+      nameSection: {
+        title: "Project Name",
+        description: "What you see in the panel. You can change it any time.",
+      },
+      domainSection: {
+        description:
+          "Optional. The project also runs without one; add it when you want to open it to visitors.",
+      },
+      duplicate: "Another project already has this name or domain.",
+      noDomain: "No domain yet",
+      addDomain: "Add Domain",
       gitUrl: "Repository",
       gitUrlHint:
         "For a private repository you get a deploy key to add once the project exists.",
@@ -217,6 +230,7 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
           ? "1 day left"
           : `${days} days left`,
     columns: {
+      project: "Project",
       domain: "Domain",
       customer: "Customer",
       plan: "Plan",
@@ -393,16 +407,29 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     own: {
       emptyTitle: "Henüz proje yok",
       emptyDescription:
-        "İlkini bir alan adıyla oluştur. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
+        "İlkine bir ad ver. Git deposu bağlarsan her gönderdiğin değişiklik yayına çıkar.",
       others: (n: number) => `Müşterilerinin ${n} aboneliği var.`,
       showOthers: "Abonelikleri Göster",
-      search: "Alan adı, depo, etiket ya da sistem kullanıcısı ara",
+      search: "Ad, alan adı, depo, etiket ya da sistem kullanıcısı ara",
       gitSection: {
         title: "Git",
         description:
           "İsteğe bağlı. Metrial siteyi bu depodan yayınlar; sonradan da bağlayabilirsin.",
       },
-      domainHint: "Projenin yayınlanacağı adres.",
+      name: "Ad",
+      namePlaceholder: "Uygulamam",
+      nameOptional: (domain: string) => `Boş bırakırsan adı ${domain} olur.`,
+      nameSection: {
+        title: "Proje Adı",
+        description: "Panelde gördüğün ad. İstediğin zaman değiştirebilirsin.",
+      },
+      domainSection: {
+        description:
+          "İsteğe bağlı. Proje alan adı olmadan da çalışır; ziyaretçilere açmak istediğinde eklersin.",
+      },
+      duplicate: "Bu ad ya da alan adı başka bir projede kullanılıyor.",
+      noDomain: "Henüz alan adı yok",
+      addDomain: "Alan Adı Ekle",
       gitUrl: "Depo",
       gitUrlHint:
         "Özel depolar için proje oluşunca depoya ekleyeceğin bir dağıtım anahtarı verilir.",
@@ -579,6 +606,7 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     endsIn: (days: number) =>
       days === 0 ? "bugün bitiyor" : `${days} gün kaldı`,
     columns: {
+      project: "Proje",
       domain: "Alan Adı",
       customer: "Müşteri",
       plan: "Paket",

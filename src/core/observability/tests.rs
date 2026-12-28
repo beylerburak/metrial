@@ -68,6 +68,7 @@ async fn real_nginx_incremental_stats_and_scope() {
         projects::NewProject {
             customer_id: Some(customer.id),
             plan_id: Some(plan.id),
+            name: None,
             domain: domain.clone(),
             php_enabled: Some(false),
             starts_at: None,

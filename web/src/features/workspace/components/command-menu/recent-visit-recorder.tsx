@@ -5,6 +5,7 @@ import { stripLocale } from "@/i18n"
 import { useIsOperator } from "@/features/auth"
 import { useCustomers } from "@/features/customers"
 import { useSubscriptions } from "@/features/subscriptions"
+import { projectName } from "@/lib/project-name"
 
 import {
   rememberRecentItem,
@@ -34,7 +35,7 @@ function SubscriptionVisit({ id }: { id: number }) {
       ? {
           kind: "subscription",
           id,
-          label: sub.domain,
+          label: projectName(sub),
           // Projects without a customer have none to show.
           detail: sub.customer_name,
         }

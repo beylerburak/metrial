@@ -77,10 +77,11 @@ pub struct DrillOverview {
 /// untested, then passed, each by domain. Admin and staff.
 pub async fn drill_overview(core: &Core, actor: &Actor) -> CoreResult<Vec<DrillOverview>> {
     access::require_operator(actor)?;
-    let active: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id, domain FROM subscriptions WHERE status = 'active' ORDER BY id")
-            .fetch_all(&core.db)
-            .await?;
+    let active: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, COALESCE(name, domain) FROM subscriptions WHERE status = 'active' ORDER BY id",
+    )
+    .fetch_all(&core.db)
+    .await?;
     let ids: Vec<i64> = active.iter().map(|(id, _)| *id).collect();
     let statuses: HashMap<i64, DrillStatus> = drill_status(core, Some(&ids))
         .await?

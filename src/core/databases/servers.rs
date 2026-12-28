@@ -202,7 +202,7 @@ pub struct ServerStatus {
 /// The customer databases of an engine, by name.
 async fn customer_databases(core: &Core, engine: Engine) -> CoreResult<Vec<ServerDatabase>> {
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT d.name, d.subscription_id, s.domain
+        "SELECT d.name, d.subscription_id, COALESCE(s.name, s.domain)
          FROM databases d JOIN subscriptions s ON s.id = d.subscription_id
          WHERE d.engine = $1 ORDER BY d.name",
     )

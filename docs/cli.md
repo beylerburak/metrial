@@ -220,6 +220,7 @@ metrial customer update <id|email> [--name ..] [--email ..] [--phone ..] [--comp
 metrial project list [--attention] | show <sub> | suspend <sub> | resume <sub> | remove <sub> --yes
 metrial project map <sub> [--json]   # how the site is wired: domains, routes, apps/processes/services, databases, mail, cron (read-only)
 metrial project health <sub> [--json]   # is it OK?: status, certificate, last backup, uptime, disk, PHP, what needs attention
+metrial project create --name <name> [<domain>] [--no-php] [--features a,b]   # an own project, called by its name; the domain can come later (`domain add`)
 metrial project create <domain> --plan <id|name> [--customer <id|email>] [--no-php] [--features a,b] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]   # no --customer: the platform owner's own
 metrial project update <sub> [--plan ..] [--customer <id|email|none>] [--starts YYYY-MM-DD] [--ends YYYY-MM-DD|none]   # none: move to the platform
 metrial project check-expiry          # what the server's expiry job does every 5 minutes
@@ -358,7 +359,7 @@ metrial dns-provider update <id|name> [--name ..] [--token-stdin] | test <id|nam
 metrial ssl set <domain> [--force-https on|off] [--hsts on|off] [--http3 on|off] [--auto-renew on|off]
 ```
 
-A project has its main domain plus additional **domains**, **subdomains** (under the main or an additional domain of the same project), **aliases** (serve the main `httpdocs`) and **redirects** (301/302/307/308 to an `http(s)://` URL; with `keep_path` the request path and query are appended, `old.com/a?x=1` -> `<target>/a?x=1`, and the target then has no `?query`/`#fragment`). All of them count against the plan's `max_domains` (the main domain included). Names are unique across all projects, a name under another project's domain is refused, and `www.<name>` (on by default except for subdomains) may not overlap another domain.
+A project has its main domain plus additional **domains**, **subdomains** (under the main or an additional domain of the same project), **aliases** (serve the main `httpdocs`) and **redirects** (301/302/307/308 to an `http(s)://` URL; with `keep_path` the request path and query are appended, `old.com/a?x=1` -> `<target>/a?x=1`, and the target then has no `?query`/`#fragment`). The first domain added to a project without one becomes its main domain: the site it already runs keeps its app, releases and logs and gets that address. All of them count against the plan's `max_domains` (the main domain included). Names are unique across all projects, a name under another project's domain is refused, and `www.<name>` (on by default except for subdomains) may not overlap another domain.
 
 - Every domain gets its own vhost `<nginx-sites>/<name>.conf`. Served domains share the
   project's PHP-FPM pool and Linux user. Docroots are relative to `<vhosts>/<main>` and
@@ -383,7 +384,7 @@ A project has its main domain plus additional **domains**, **subdomains** (under
 |---|---|
 | `GET /api/projects/:id/domains` | Domains with certificate, absolute docroot and DNS records to set. |
 | `POST /api/projects/:id/domains` | `{name, kind?, docroot?, www?, redirect_url?, redirect_code?, redirect_keep_path?}`; `201`. `409` for duplicates or the plan limit. |
-| `GET /api/domains/:id`, `DELETE /api/domains/:id` | One domain; delete with `{"confirm": "<name>"}` (not the main domain). |
+| `GET /api/domains/:id`, `DELETE /api/domains/:id` | One domain; delete with `{"confirm": "<name>"}`. The main domain goes only with the project, except on an own project created by name: that one then has no domain (`private: true`), its site keeps running, and the certificates, mailboxes and uptime check of the name are removed. |
 | `GET /api/domains/:id/dns` | Live DNS check. |
 | `POST /api/domains/:id/ssl/letsencrypt` | Issue (or renew) a Let's Encrypt certificate; ACME errors answer `400` with the reason. Behind Cloudflare a failed reachability probe answers `400` before Let's Encrypt is asked. |
 | `POST /api/domains/:id/ssl/probe` | HTTP-01 reachability probe through the public names: `{reachable, behind_cloudflare, checks, hint, message}`. |
@@ -541,7 +542,7 @@ names under `app.env_set` / `app.env_unset` or `git.build_env_set` / `git.build_
 
 ## Hosting
 
-Each project is one Linux user (`m<project id>`, stored as `sys_user`) that owns its site. Static files are always served; PHP is an optional per-project handler (`php_enabled`; version and settings per project, see [PHP](#php), defaulting to the plan's `php_version`). Opening a project creates `<vhosts>/<domain>/{httpdocs,logs}` with a placeholder `index.html`, writes `<nginx-sites>/<domain>.conf` and, with PHP on, a dedicated PHP-FPM pool `metrial-<domain>` listening on `/run/php/metrial-<domain>-<version>.sock` (versioned, so a version switch can run both pools side by side). The project row is only committed when this succeeds; on failure the user, pool file, nginx config and new folders created by that call are removed again. Without PHP, `.php` requests answer 403 (source is never served).
+Each project is one Linux user (`m<project id>`, stored as `sys_user`) that owns its site. Static files are always served; PHP is an optional per-project handler (`php_enabled`; version and settings per project, see [PHP](#php), defaulting to the plan's `php_version`). An own project created by name uses a private name, `<slug>.metrial.internal`, wherever `<domain>` stands here; it never resolves and never changes, also when a domain is added or changed (`src/core/domains/address.rs`). Opening a project creates `<vhosts>/<domain>/{httpdocs,logs}` with a placeholder `index.html`, writes `<nginx-sites>/<domain>.conf` and, with PHP on, a dedicated PHP-FPM pool `metrial-<domain>` listening on `/run/php/metrial-<domain>-<version>.sock` (versioned, so a version switch can run both pools side by side). The project row is only committed when this succeeds; on failure the user, pool file, nginx config and new folders created by that call are removed again. Without PHP, `.php` requests answer 403 (source is never served).
 
 | Env | Dev default | Server |
 |---|---|---|

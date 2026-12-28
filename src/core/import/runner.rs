@@ -520,6 +520,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
         projects::NewProject {
             customer_id,
             plan_id: Some(plan_id),
+            name: None,
             domain: ctx.plan.key.clone(),
             php_enabled: Some(ctx.plan.php_version.is_some()),
             starts_at: None,

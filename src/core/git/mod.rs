@@ -34,6 +34,8 @@ use super::{CoreError, CoreResult};
 struct Site {
     /// The domain being deployed.
     name: String,
+    /// What its releases and units are named after (the name, unless the address was added later).
+    key: String,
     /// Relative to the home; `None` for redirects.
     docroot: Option<String>,
     subscription_id: i64,
@@ -56,7 +58,7 @@ impl Site {
 /// disconnect, deploy and rollback requests of one subscription never interleave.
 async fn lock_site(tx: &mut Transaction<'_, Postgres>, domain_id: i64) -> CoreResult<Site> {
     let site = sqlx::query_as::<_, Site>(
-        "SELECT d.name, d.docroot, s.id AS subscription_id,
+        "SELECT d.name, COALESCE(d.site_key, d.name) AS key, d.docroot, s.id AS subscription_id,
                 s.domain AS main, s.sys_user, s.status
          FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
          WHERE d.id = $1 FOR UPDATE OF s",

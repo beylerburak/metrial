@@ -20,13 +20,21 @@ function readEntity(form: FormData, name: string): number | null {
  */
 export function toSubscriptionChanges(
   form: FormData
-): Required<SubscriptionChanges> {
+): Required<Omit<SubscriptionChanges, "name">> {
   return {
     customer_id: readEntity(form, "customer_id"),
     plan_id: readEntity(form, "plan_id"),
     starts_at: readString(form, "starts_at"),
     ends_at: readString(form, "ends_at") || null,
   }
+}
+
+/** The edit form: an own project's name comes along (empty = it goes by its domain). */
+export function toEditedSubscription(form: FormData): SubscriptionChanges {
+  const changes = toSubscriptionChanges(form)
+  return changes.customer_id === null && form.has("name")
+    ? { ...changes, name: readString(form, "name") || null }
+    : changes
 }
 
 export function toNewSubscription(form: FormData): NewSubscription {
@@ -41,6 +49,7 @@ export function toNewSubscription(form: FormData): NewSubscription {
 export function toOwnProject(form: FormData): OwnProjectInput {
   const url = readString(form, "git_url")
   return {
+    name: readString(form, "name"),
     domain: readString(form, "domain"),
     kind: readString(form, "kind") as ProjectKind,
     git: url

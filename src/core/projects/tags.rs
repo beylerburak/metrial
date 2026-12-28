@@ -49,12 +49,13 @@ pub async fn set_tags(
     let result = async {
         let tags = normalize_tags(tags)?;
         log.detail("tags", &tags);
-        let domain: Option<String> =
-            sqlx::query_scalar("UPDATE subscriptions SET tags = $2 WHERE id = $1 RETURNING domain")
-                .bind(id)
-                .bind(&tags)
-                .fetch_optional(&core.db)
-                .await?;
+        let domain: Option<String> = sqlx::query_scalar(
+            "UPDATE subscriptions SET tags = $2 WHERE id = $1 RETURNING COALESCE(name, domain)",
+        )
+        .bind(id)
+        .bind(&tags)
+        .fetch_optional(&core.db)
+        .await?;
         log.label(domain.ok_or_else(|| CoreError::not_found("subscription"))?);
         find(core, id).await
     }

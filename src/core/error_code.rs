@@ -180,6 +180,31 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
         Some("redirect_url"),
     ),
     (
+        Exact("this project needs a name"),
+        "project_name_required",
+        Some("name"),
+    ),
+    (
+        Exact("a project name needs a letter and has no < > \" or \\"),
+        "project_name_invalid",
+        Some("name"),
+    ),
+    (
+        Exact("a project name has at most 60 characters"),
+        "project_name_invalid",
+        Some("name"),
+    ),
+    (
+        Exact("a customer's project needs a domain"),
+        "customer_needs_domain",
+        Some("domain"),
+    ),
+    (
+        Exact("a customer's project goes by its domain, not a name"),
+        "customer_project_name",
+        Some("name"),
+    ),
+    (
         Exact("the main domain is removed together with its project"),
         "main_domain_remove",
         None,
@@ -295,6 +320,11 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
     ),
     (
         Exact("confirmation does not match the domain"),
+        "confirm_mismatch",
+        Some("confirm"),
+    ),
+    (
+        Exact("confirmation does not match the project's name or domain"),
         "confirm_mismatch",
         Some("confirm"),
     ),
@@ -698,6 +728,21 @@ const CONFLICT: &[(Match, &str, Option<&str>)] = &[
         Some("name"),
     ),
     (
+        Exact("another project has this name"),
+        "project_name_taken",
+        Some("name"),
+    ),
+    (
+        Exact("a customer's project needs a domain; add one first"),
+        "customer_needs_domain",
+        Some("customer_id"),
+    ),
+    (
+        Exact("the project has no domain yet; add one first"),
+        "project_without_domain",
+        None,
+    ),
+    (
         Exact("this name is under a domain of another project"),
         "domain_of_other_subscription",
         Some("name"),
@@ -1018,6 +1063,47 @@ mod tests {
 
     #[test]
     fn known_messages_get_their_code_and_field() {
+        assert_eq!(
+            code(CoreError::conflict("another project has this name")),
+            ("project_name_taken".into(), Some("name"), None)
+        );
+        for (msg, want) in [
+            ("this project needs a name", "project_name_required"),
+            (
+                "a project name needs a letter and has no < > \" or \\",
+                "project_name_invalid",
+            ),
+            (
+                "a project name has at most 60 characters",
+                "project_name_invalid",
+            ),
+            (
+                "a customer's project needs a domain",
+                "customer_needs_domain",
+            ),
+            (
+                "a customer's project goes by its domain, not a name",
+                "customer_project_name",
+            ),
+            (
+                "confirmation does not match the project's name or domain",
+                "confirm_mismatch",
+            ),
+        ] {
+            assert_eq!(code(CoreError::invalid(msg)).0, want, "{msg}");
+        }
+        for (msg, want) in [
+            (
+                "a customer's project needs a domain; add one first",
+                "customer_needs_domain",
+            ),
+            (
+                "the project has no domain yet; add one first",
+                "project_without_domain",
+            ),
+        ] {
+            assert_eq!(code(CoreError::conflict(msg)).0, want, "{msg}");
+        }
         assert_eq!(
             code(CoreError::invalid("invalid email")),
             ("invalid_email".into(), Some("email"), None)

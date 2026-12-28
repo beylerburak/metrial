@@ -291,7 +291,7 @@ struct FiringRow {
 /// subscriptions are left out (their monitors are not evaluated, so their state is frozen).
 pub async fn firing(core: &Core, subscriptions: Option<&[i64]>) -> CoreResult<Vec<Firing>> {
     let rows: Vec<FiringRow> = sqlx::query_as(
-        "SELECT m.subscription_id, s.domain, m.metric, m.threshold, m.duration_minutes,
+        "SELECT m.subscription_id, COALESCE(s.name, s.domain) AS domain, m.metric, m.threshold, m.duration_minutes,
                 m.last_value, m.firing_since
          FROM monitors m JOIN subscriptions s ON s.id = m.subscription_id
          WHERE m.enabled AND m.state = 'firing' AND m.firing_since IS NOT NULL

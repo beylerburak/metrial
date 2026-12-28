@@ -27,6 +27,7 @@ import {
 import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useFormatters } from "@/lib/use-formatters"
+import { siteName } from "@/lib/project-name"
 
 import { drillMessages } from "../drill-messages"
 import type { Drill } from "../drill-types"
@@ -129,7 +130,9 @@ export function BackupsTable({
         <PrimaryCell
           icon={ArchiveIcon}
           title={formatDateTime(b.created_at)}
-          subtitle={hideDomain ? t.mode[b.mode ?? "archive"] : b.domain}
+          subtitle={
+            hideDomain ? t.mode[b.mode ?? "archive"] : siteName(b.domain)
+          }
         />
       ),
     },
@@ -142,8 +145,8 @@ export function BackupsTable({
             width: "minmax(8rem,1fr)",
             hideBelow: "md" as const,
             defaultHidden: true,
-            sortValue: (b: Backup) => b.domain,
-            cell: (b: Backup) => <MutedCell>{b.domain}</MutedCell>,
+            sortValue: (b: Backup) => siteName(b.domain),
+            cell: (b: Backup) => <MutedCell>{siteName(b.domain)}</MutedCell>,
           },
         ]),
     {
@@ -243,8 +246,9 @@ export function BackupsTable({
             id: "domain",
             label: t.columns.domain,
             pinned: true,
-            options: (rows: Backup[]) => optionsFrom(rows, (b) => b.domain),
-            value: (b: Backup) => b.domain,
+            options: (rows: Backup[]) =>
+              optionsFrom(rows, (b) => siteName(b.domain)),
+            value: (b: Backup) => siteName(b.domain),
           },
         ]),
     {
@@ -279,8 +283,10 @@ export function BackupsTable({
       columns={columns}
       filters={filters}
       getRowId={(b) => b.id}
-      rowLabel={(b) => `${b.domain} ${formatDateTime(b.created_at)}`}
-      search={(b) => `${b.domain} ${destinationName(b, t.localStorage)}`}
+      rowLabel={(b) => `${siteName(b.domain)} ${formatDateTime(b.created_at)}`}
+      search={(b) =>
+        `${siteName(b.domain)} ${destinationName(b, t.localStorage)}`
+      }
       searchPlaceholder={t.search}
       defaultSort={{ id: "date", desc: true }}
       empty={{
@@ -298,7 +304,7 @@ export function BackupsTable({
             onClick={() => onRestore(b)}
           />
           <RowActionsMenu
-            label={t.actionsFor(b.domain, b.id)}
+            label={t.actionsFor(siteName(b.domain), b.id)}
             actions={[
               {
                 label: t.download,

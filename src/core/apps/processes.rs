@@ -484,11 +484,12 @@ async fn set_process(core: &Core, log: &mut Entry, mut change: ProcessChange) ->
             )));
         }
         // `<domain>-<name>` must not also be another site's unit.
-        let clash: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM domains WHERE name = $1)")
-                .bind(format!("{}-{}", d.name, change.name))
-                .fetch_one(&mut *tx)
-                .await?;
+        let clash: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM domains WHERE name = $1 OR site_key = $1)",
+        )
+        .bind(format!("{}-{}", d.key, change.name))
+        .fetch_one(&mut *tx)
+        .await?;
         if clash {
             return Err(CoreError::conflict(
                 "the process name clashes with another domain's app",
@@ -510,7 +511,7 @@ async fn set_process(core: &Core, log: &mut Entry, mut change: ProcessChange) ->
     log.detail("port", next.port);
     log.detail("routes", next.routes.len());
     next.id = save(&mut tx, d.id, &next).await?;
-    let spec = spec(&owner, &d.name, &site, &next)?;
+    let spec = spec(&owner, &d.key, &site, &next)?;
     install(core, &owner, spec, should_run(&owner, &site, &next)).await?;
     domains::sync(core, &mut tx, owner.id, &owner.status).await?;
     tx.commit().await?;
@@ -551,7 +552,7 @@ async fn remove_process(
         .bind(p.id)
         .execute(&mut *tx)
         .await?;
-    halt_all(core, &owner.sys_user, &d.name, vec![p.name.clone()], true).await?;
+    halt_all(core, &owner.sys_user, &d.key, vec![p.name.clone()], true).await?;
     domains::sync(core, &mut tx, owner.id, &owner.status).await?;
     tx.commit().await?;
     Ok(())
@@ -591,10 +592,10 @@ async fn control(
         .execute(&mut *tx)
         .await?;
     if verb == Verb::Stop {
-        halt_all(core, &owner.sys_user, &d.name, vec![p.name.clone()], false).await?;
+        halt_all(core, &owner.sys_user, &d.key, vec![p.name.clone()], false).await?;
     } else {
         // Units may be missing (restored database, manual cleanup): rewrite them first.
-        let spec = spec(&owner, &d.name, &site, &p)?;
+        let spec = spec(&owner, &d.key, &site, &p)?;
         crate::core::slice::ensure(core, &owner).await?;
         let (hosting, restart) = (core.host(), verb == Verb::Restart);
         blocking("starting the process failed", move || {
@@ -683,7 +684,7 @@ pub async fn process_logs(
     let procs = load(&mut conn, d.id).await?;
     drop(conn);
     let name = find(&procs, name)?.name.clone();
-    let (hosting, domain, user) = (core.host(), d.name.clone(), d.sys_user.clone());
+    let (hosting, domain, user) = (core.host(), d.key.clone(), d.sys_user.clone());
     let n = lines.unwrap_or(200).clamp(1, 1000);
     let lines = blocking("reading the process log failed", move || {
         hosting.app_logs(&user, &domain, Some(&name), n)

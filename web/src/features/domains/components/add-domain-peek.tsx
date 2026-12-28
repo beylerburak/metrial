@@ -1,5 +1,6 @@
 import { GlobeIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 
 import { FormSection } from "@/components/shared/form-section"
 import { SidePeekForm } from "@/components/shared/side-peek"
@@ -20,6 +21,7 @@ import { readString } from "@/lib/form-data"
 import { defaultWww } from "../apex"
 import { useAddDomain } from "../hooks/use-domain-mutations"
 import { useDomainError } from "../hooks/use-domain-error"
+import { ADD_PARAM } from "../lib"
 import { domainsMessages } from "../messages"
 import type { NewDomain, RedirectCode } from "../types"
 
@@ -49,13 +51,16 @@ type AddDomainPeekProps = {
   /** Subscription home shown in the docroot hint. */
   home: string
   disabled: boolean
+  /** The project has no domain yet: this one becomes its address. */
+  first: boolean
 }
 
-/** "Add domain" button and its side peek form. */
+/** "Add domain" button and its side peek form; `?add=1` opens it. */
 export function AddDomainPeek({
   subscriptionId,
   home,
   disabled,
+  first,
 }: AddDomainPeekProps) {
   const t = useMessages(domainsMessages)
   const f = t.form
@@ -65,6 +70,26 @@ export function AddDomainPeek({
   const [name, setName] = useState("")
   // `null` until the user flips the switch: follows the apex rule of the typed name.
   const [wwwChoice, setWwwChoice] = useState<boolean | null>(null)
+  const [params, setParams] = useSearchParams()
+  const requested = params.get(ADD_PARAM) === "1"
+  const [open, setOpen] = useState(requested)
+  const [seen, setSeen] = useState(requested)
+  if (requested !== seen) {
+    setSeen(requested)
+    if (requested) setOpen(true)
+  }
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (next || !requested) return
+    setParams(
+      (current) => {
+        const rest = new URLSearchParams(current)
+        rest.delete(ADD_PARAM)
+        return rest
+      },
+      { replace: true }
+    )
+  }
   const www = wwwChoice ?? defaultWww(name, kind)
 
   if (disabled) {
@@ -78,6 +103,8 @@ export function AddDomainPeek({
 
   return (
     <SidePeekForm
+      open={open}
+      onOpenChange={handleOpenChange}
       icon={GlobeIcon}
       trigger={
         <Button>
@@ -103,7 +130,7 @@ export function AddDomainPeek({
     >
       <FormSection
         title={f.nameSection.title}
-        description={f.nameSection.description}
+        description={first ? f.firstHint : f.nameSection.description}
       >
         <Field>
           <FieldLabel htmlFor="domain-name">{f.name}</FieldLabel>
@@ -119,22 +146,24 @@ export function AddDomainPeek({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <Field>
-          <FieldLabel htmlFor="domain-kind">{f.kind}</FieldLabel>
-          <Select value={kind} onValueChange={(v) => setKind(v as Kind)}>
-            <SelectTrigger id="domain-kind">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KINDS.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {t.kinds[k]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldDescription>{f.kindHints[kind]}</FieldDescription>
-        </Field>
+        {first ? null : (
+          <Field>
+            <FieldLabel htmlFor="domain-kind">{f.kind}</FieldLabel>
+            <Select value={kind} onValueChange={(v) => setKind(v as Kind)}>
+              <SelectTrigger id="domain-kind">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {t.kinds[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription>{f.kindHints[kind]}</FieldDescription>
+          </Field>
+        )}
         <Field
           orientation="horizontal"
           className="items-center justify-between gap-6"
@@ -150,67 +179,73 @@ export function AddDomainPeek({
           />
         </Field>
       </FormSection>
-      <FormSection
-        title={f.targetSection.title}
-        description={f.targetSection.description}
-      >
-        {kind === "redirect" ? (
-          <>
+      {first ? null : (
+        <FormSection
+          title={f.targetSection.title}
+          description={f.targetSection.description}
+        >
+          {kind === "redirect" ? (
+            <>
+              <Field>
+                <FieldLabel htmlFor="domain-redirect">
+                  {f.redirectUrl}
+                </FieldLabel>
+                <Input
+                  id="domain-redirect"
+                  name="redirect_url"
+                  type="url"
+                  placeholder={f.redirectUrlPlaceholder}
+
+                  autoComplete="off"
+                  spellCheck={false}
+                  required
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="domain-code">{f.redirectCode}</FieldLabel>
+                <Select name="redirect_code" defaultValue="301">
+                  <SelectTrigger id="domain-code">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="301">{f.permanent}</SelectItem>
+                    <SelectItem value="302">{f.temporary}</SelectItem>
+                    <SelectItem value="307">{f.temporaryKeep}</SelectItem>
+                    <SelectItem value="308">{f.permanentKeep}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field
+                orientation="horizontal"
+                className="items-center justify-between gap-6"
+              >
+                <div className="flex flex-col gap-1">
+                  <FieldLabel htmlFor="domain-keep-path">
+                    {f.keepPath}
+                  </FieldLabel>
+                  <FieldDescription>{f.keepPathHint}</FieldDescription>
+                </div>
+                <Switch id="domain-keep-path" name="redirect_keep_path" />
+              </Field>
+            </>
+          ) : kind === "alias" ? (
+            <p className="text-sm text-secondary">{f.aliasDocroot}</p>
+          ) : (
             <Field>
-              <FieldLabel htmlFor="domain-redirect">{f.redirectUrl}</FieldLabel>
+              <FieldLabel htmlFor="domain-docroot">{f.docroot}</FieldLabel>
               <Input
-                id="domain-redirect"
-                name="redirect_url"
-                type="url"
-                placeholder={f.redirectUrlPlaceholder}
+                id="domain-docroot"
+                name="docroot"
 
                 autoComplete="off"
+                autoCapitalize="off"
                 spellCheck={false}
-                required
               />
+              <FieldDescription>{f.docrootHint(home)}</FieldDescription>
             </Field>
-            <Field>
-              <FieldLabel htmlFor="domain-code">{f.redirectCode}</FieldLabel>
-              <Select name="redirect_code" defaultValue="301">
-                <SelectTrigger id="domain-code">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="301">{f.permanent}</SelectItem>
-                  <SelectItem value="302">{f.temporary}</SelectItem>
-                  <SelectItem value="307">{f.temporaryKeep}</SelectItem>
-                  <SelectItem value="308">{f.permanentKeep}</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field
-              orientation="horizontal"
-              className="items-center justify-between gap-6"
-            >
-              <div className="flex flex-col gap-1">
-                <FieldLabel htmlFor="domain-keep-path">{f.keepPath}</FieldLabel>
-                <FieldDescription>{f.keepPathHint}</FieldDescription>
-              </div>
-              <Switch id="domain-keep-path" name="redirect_keep_path" />
-            </Field>
-          </>
-        ) : kind === "alias" ? (
-          <p className="text-sm text-secondary">{f.aliasDocroot}</p>
-        ) : (
-          <Field>
-            <FieldLabel htmlFor="domain-docroot">{f.docroot}</FieldLabel>
-            <Input
-              id="domain-docroot"
-              name="docroot"
-
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-            />
-            <FieldDescription>{f.docrootHint(home)}</FieldDescription>
-          </Field>
-        )}
-      </FormSection>
+          )}
+        </FormSection>
+      )}
     </SidePeekForm>
   )
 }

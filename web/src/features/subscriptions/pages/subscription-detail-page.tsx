@@ -24,6 +24,7 @@ import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
 import { usePlainHotkey } from "@/hooks/use-plain-hotkey"
 import { useMessages } from "@/i18n"
+import { hasAddress, projectName } from "@/lib/project-name"
 
 import { AddFeature } from "../components/add-feature"
 import { Deployments } from "../components/deployments"
@@ -75,8 +76,8 @@ export function SubscriptionDetailPage() {
 
   return (
     <Page
-      title={subscription ? subscription.domain : t.detail.title}
-      crumb={subscription?.domain ?? t.detail.title}
+      title={subscription ? projectName(subscription) : t.detail.title}
+      crumb={subscription ? projectName(subscription) : t.detail.title}
       badges={
         subscription ? (
           <SubscriptionStatusBadge subscription={subscription} />
@@ -169,6 +170,7 @@ export function SubscriptionDetailPage() {
                     <DomainsSection
                       subscriptionId={subscription.id}
                       maxDomains={subscription.plan.max_domains}
+                      mainRemovable={own && !hasAddress(subscription.domain)}
                       home={home}
                       suspended={suspended}
                     />

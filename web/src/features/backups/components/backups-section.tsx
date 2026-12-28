@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { useIsOperator } from "@/features/auth"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { siteName } from "@/lib/project-name"
 
 import {
   useBackupQuota,
@@ -153,7 +154,7 @@ export function BackupsSection({
         <ConfirmDialog
           open={!!removing}
           onOpenChange={(open) => !open && setRemoving(null)}
-          title={t.removeDialog.title(removing?.domain ?? "")}
+          title={t.removeDialog.title(siteName(removing?.domain ?? ""))}
           description={t.removeDialog.description}
           submitLabel={
             remove.error ? t.removeDialog.force : t.removeDialog.submit

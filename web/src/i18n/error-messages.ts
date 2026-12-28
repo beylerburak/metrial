@@ -111,6 +111,16 @@ export const errorCodeMessages = defineRecordMessages<
     out_of_range: "A value is out of range.",
     already_exists: "This already exists.",
     domain_in_use: "This domain is already in use.",
+    project_name_taken: "Another project already has this name.",
+    project_name_required:
+      "This project was created by name, so the name can't be empty.",
+    project_name_invalid:
+      'A project name has at least one letter, at most 60 characters and no < > " or \\.',
+    customer_needs_domain:
+      "A customer's subscription needs a domain. Add one to the project first.",
+    customer_project_name:
+      "A customer's subscription goes by its domain, not by a name.",
+    project_without_domain: `This ${w.project} has no domain yet. Add one first.`,
     domain_of_other_subscription: `This name is under a domain of another ${w.project}.`,
     domain_limit: (n) =>
       `The plan allows ${n} domain(s) including the main domain.`,
@@ -372,6 +382,15 @@ export const errorCodeMessages = defineRecordMessages<
     out_of_range: "Bir değer aralık dışında.",
     already_exists: "Bu zaten var.",
     domain_in_use: "Bu alan adı zaten kullanılıyor.",
+    project_name_taken: "Bu ad başka bir projede kullanılıyor.",
+    project_name_required: "Bu proje bir adla açıldı, adı boş bırakılamaz.",
+    project_name_invalid:
+      'Proje adında en az bir harf olmalı; en çok 60 karakter olabilir ve < > " \\ içeremez.',
+    customer_needs_domain:
+      "Müşteri aboneliğinin bir alan adı olmalı. Önce projeye alan adı ekle.",
+    customer_project_name:
+      "Müşteri aboneliği adıyla değil, alan adıyla anılır.",
+    project_without_domain: `Bu ${w.projenin} henüz alan adı yok. Önce bir tane ekle.`,
     domain_of_other_subscription: `Bu ad başka bir ${w.projenin} alan adının altında.`,
     domain_limit: (n) =>
       `Paket ana alan adı dahil ${n} alan adına izin veriyor.`,

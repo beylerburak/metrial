@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsOperator } from "@/features/auth"
 import { useDomains } from "@/features/domains"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { alertsMessages } from "../alerts-messages"
 import { observabilityMessages } from "../messages"
@@ -54,7 +55,7 @@ export function Observability({ subscriptionId }: { subscriptionId: number }) {
         placeholder={t.domain}
         options={(domains.data ?? []).map((d) => ({
           value: String(d.id),
-          label: d.name,
+          label: siteName(d.name),
         }))}
         pinned={withAll ? { value: ALL, label: t.all } : undefined}
       />

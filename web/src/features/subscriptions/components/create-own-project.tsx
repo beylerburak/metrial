@@ -17,7 +17,7 @@ import {
 import { toOwnProject } from "../lib/subscription-form"
 import { subscriptionsMessages } from "../messages"
 import type { ProjectKind } from "../types"
-import { DomainField } from "./subscription-form-fields"
+import { ProjectNameField } from "./subscription-form-fields"
 
 /** Where a new project opens: at the next thing to do for what it publishes. */
 function nextStep({ kind, gitDomainId }: CreatedProject): string {
@@ -27,7 +27,7 @@ function nextStep({ kind, gitDomainId }: CreatedProject): string {
   return kind === "web" ? "?tab=deploy" : ""
 }
 
-/** "New project" of the own view: what it publishes, its domain and, optionally, a repository. */
+/** "New project" of the own view: its name, what it publishes and, optionally, a domain and a repository. */
 export function CreateOwnProject() {
   const t = useMessages(subscriptionsMessages)
   const { own: o, form: f } = t
@@ -52,8 +52,14 @@ export function CreateOwnProject() {
       triggerLabel={t.add}
       title={f.title}
       submitLabel={f.submit}
-      duplicateMessage={f.duplicate}
+      duplicateMessage={o.duplicate}
     >
+      <FormSection
+        title={o.nameSection.title}
+        description={o.nameSection.description}
+      >
+        <ProjectNameField required autoFocus />
+      </FormSection>
       <section className="flex flex-col gap-3">
         <SectionHeader
           title={o.kind.title}
@@ -72,8 +78,22 @@ export function CreateOwnProject() {
           ]}
         />
       </section>
-      <FormSection title={f.domainSection.title} description={o.domainHint}>
-        <DomainField />
+      <FormSection
+        title={f.domainSection.title}
+        description={o.domainSection.description}
+      >
+        <Field>
+          <FieldLabel htmlFor="domain">{f.domain}</FieldLabel>
+          <Input
+            id="domain"
+            name="domain"
+            placeholder={f.domainPlaceholder}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <FieldDescription>{f.domainHint}</FieldDescription>
+        </Field>
       </FormSection>
       <FormSection
         title={o.gitSection.title}

@@ -207,6 +207,7 @@ mod tests {
         let new = |domain: String, customer_id, plan_id| projects::NewProject {
             customer_id,
             plan_id,
+            name: None,
             domain,
             php_enabled: Some(false),
             starts_at: None,

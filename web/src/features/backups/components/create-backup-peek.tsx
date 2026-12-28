@@ -15,6 +15,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { useMessages } from "@/i18n"
 import { useErrorMessage } from "@/lib/use-error-message"
+import { projectName } from "@/lib/project-name"
 
 import { getSchedule } from "../api"
 import { useCreateBackup, useSubscriptionOptions } from "../hooks/use-backups"
@@ -111,7 +112,7 @@ export function CreateBackupPeek({
             placeholder={p.subscriptionPlaceholder}
             options={(subscriptions.data ?? []).map((s) => ({
               value: String(s.id),
-              label: s.domain,
+              label: projectName(s),
             }))}
           />
         </Field>

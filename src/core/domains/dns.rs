@@ -148,6 +148,15 @@ fn overall(records: &[RecordCheck], behind_cloudflare: bool) -> &'static str {
 /// Resolves the domain (and `www.`) now and compares with the server's addresses.
 pub async fn check_dns(core: &Core, id: i64) -> CoreResult<DnsCheck> {
     let d = get(core, id).await?.domain;
+    if d.is_private() {
+        return Ok(DnsCheck {
+            domain: d.name,
+            status: "unconfigured",
+            behind_cloudflare: false,
+            records: Vec::new(),
+            lookups: Vec::new(),
+        });
+    }
     let mut names = vec![d.name.clone()];
     if d.www {
         names.push(format!("www.{}", d.name));

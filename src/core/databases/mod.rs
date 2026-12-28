@@ -85,7 +85,7 @@ impl Row {
 
 macro_rules! select {
     () => {
-        "SELECT d.id, d.subscription_id, s.domain, s.sys_user, d.engine, d.name, d.db_user,
+        "SELECT d.id, d.subscription_id, COALESCE(s.name, s.domain) AS domain, s.sys_user, d.engine, d.name, d.db_user,
                 d.connection_limit, d.created_at
          FROM databases d JOIN subscriptions s ON s.id = d.subscription_id"
     };
@@ -157,7 +157,7 @@ async fn with_sizes(core: &Core, rows: Vec<Row>) -> CoreResult<Vec<Database>> {
 pub async fn list(core: &Core, subscription_id: Option<i64>) -> CoreResult<Vec<Database>> {
     let rows = sqlx::query_as::<_, Row>(concat!(
         select!(),
-        " WHERE ($1::BIGINT IS NULL OR d.subscription_id = $1) ORDER BY s.domain, d.name"
+        " WHERE ($1::BIGINT IS NULL OR d.subscription_id = $1) ORDER BY COALESCE(s.name, s.domain), d.name"
     ))
     .bind(subscription_id)
     .fetch_all(&core.db)

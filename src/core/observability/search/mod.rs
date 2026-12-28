@@ -136,8 +136,8 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
         }
     };
 
-    let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
-        "SELECT s.id,s.domain,s.sys_user,d.name FROM domains d \
+    let rows: Vec<(i64, String, String, String, String)> = sqlx::query_as(
+        "SELECT s.id,s.domain,s.sys_user,d.name,COALESCE(d.site_key,d.name) FROM domains d \
          JOIN subscriptions s ON s.id=d.subscription_id ORDER BY d.name",
     )
     .fetch_all(&core.db)
@@ -145,7 +145,7 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
     // Log lines of a trusted subscription are its output: not for staff.
     let hidden = access::hidden_subscriptions(core, actor).await?;
     let mut sources = Vec::new();
-    for (subscription_id, main, user, site) in rows {
+    for (subscription_id, main, user, site, key) in rows {
         if hidden.contains(&subscription_id) || !filter.site_matches(&site) {
             continue;
         }
@@ -157,6 +157,7 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
                     main: main.clone(),
                     user: user.clone(),
                     site: site.clone(),
+                    key: key.clone(),
                     kind,
                 });
             }
@@ -182,11 +183,11 @@ pub async fn search(core: &Core, actor: &Actor, input: SearchInput) -> CoreResul
             &plan,
             &chrono::Local,
             |s, inode, end| {
-                host.logs_chunk(&s.main, &s.site, &s.user, s.kind.as_str(), inode, end)
+                host.logs_chunk(&s.main, &s.key, &s.user, s.kind.as_str(), inode, end)
                     .map_err(std::io::Error::from)
             },
             |s, generation| {
-                host.logs_rotated(&s.main, &s.site, &s.user, s.kind.as_str(), generation)
+                host.logs_rotated(&s.main, &s.key, &s.user, s.kind.as_str(), generation)
                     .map_err(std::io::Error::from)
             },
         )

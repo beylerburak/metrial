@@ -50,6 +50,7 @@ pub async fn configure(
     let result=async {
    access::domain(core,actor,id).await?;
    let domain=super::super::domains::get(core,id).await?;log.set_subscription(domain.domain.subscription_id);log.label(&domain.domain.name);
+   super::super::domains::require_public(&domain.domain)?;
    if !(100..=599).contains(&input.expected_status)||!(100..=30000).contains(&input.timeout_ms) {return Err(CoreError::invalid("invalid uptime status or timeout"));}
    sqlx::query("INSERT INTO uptime_checks(domain_id,enabled,https,expected_status,timeout_ms) VALUES($1,$2,$3,$4,$5) ON CONFLICT(domain_id) DO UPDATE SET enabled=excluded.enabled,https=excluded.https,expected_status=excluded.expected_status,timeout_ms=excluded.timeout_ms").bind(id).bind(input.enabled).bind(input.https).bind(input.expected_status).bind(input.timeout_ms).execute(&core.db).await?;
    uptime(core,actor,id).await

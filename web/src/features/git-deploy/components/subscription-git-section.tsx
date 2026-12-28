@@ -15,6 +15,7 @@ import {
 import { SectionCard } from "@/components/shared/section-card"
 import { Button } from "@/components/ui/button"
 import { useMessages } from "@/i18n"
+import { siteName } from "@/lib/project-name"
 
 import { useDeploymentToasts } from "../hooks/use-deployment-toasts"
 import { useSubscriptionDeployments } from "../hooks/use-deployments"
@@ -68,9 +69,13 @@ export function SubscriptionGitSection({
       width: "minmax(12rem,2fr)",
       hideable: false,
       cell: (g) => (
-        <PrimaryCell icon={GitBranchIcon} title={g.domain} subtitle={g.url} />
+        <PrimaryCell
+          icon={GitBranchIcon}
+          title={siteName(g.domain)}
+          subtitle={g.url}
+        />
       ),
-      sortValue: (g) => g.domain,
+      sortValue: (g) => siteName(g.domain),
     },
     {
       id: "branch",
@@ -118,9 +123,11 @@ export function SubscriptionGitSection({
           query={sites}
           columns={columns}
           getRowId={(g) => g.domain_id}
-          rowLabel={(g) => g.domain}
+          rowLabel={(g) => siteName(g.domain)}
           onRowClick={(g) => onOpenSite(g.domain_id)}
-          search={(g) => `${g.domain} ${g.url} ${g.branch} ${g.subdir}`}
+          search={(g) =>
+            `${siteName(g.domain)} ${g.url} ${g.branch} ${g.subdir}`
+          }
           defaultSort={{ id: "site", desc: false }}
           pageSize={0}
           empty={{
@@ -150,7 +157,7 @@ export function SubscriptionGitSection({
                 <DeployButton
                   variant="outline"
                   size="sm"
-                  aria-label={t.overview.deployFor(g.domain)}
+                  aria-label={t.overview.deployFor(siteName(g.domain))}
                   domainId={g.domain_id}
                   busy={busyDomains.has(g.domain_id)}
                   suspended={suspended}
@@ -161,7 +168,7 @@ export function SubscriptionGitSection({
                   onClick={() => onOpenSite(g.domain_id)}
                 />
                 <RowActionsMenu
-                  label={t.overview.deployFor(g.domain)}
+                  label={t.overview.deployFor(siteName(g.domain))}
                   actions={actions}
                 />
               </>
