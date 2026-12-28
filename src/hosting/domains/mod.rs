@@ -274,12 +274,32 @@ pub fn prepare(cfg: &HostingConfig, conf: &DomainConf) -> io::Result<()> {
 }
 
 /// Writes the rendered configs and, when `cfg.reload_nginx` is set, runs one `nginx -t` and
-/// reload for the whole batch. If the test fails every file is put back as it was.
+/// reload for the whole batch. If the test fails every file is put back as it was. When a public
+/// site becomes private it returns once nginx has stopped serving the public one.
 pub fn apply(cfg: &HostingConfig, confs: &[(String, String)]) -> io::Result<()> {
+    let closes = confs
+        .iter()
+        .any(|(name, conf)| closes(&cfg.nginx_sites, name, conf));
     apply_checked(cfg, confs, || {
-        exec::run("nginx", &["-t"]).and_then(|_| exec::run("nginx", &["-s", "reload"]))
+        exec::run("nginx", &["-t"])?;
+        if closes {
+            super::nginx::reload_and_wait()
+        } else {
+            exec::run("nginx", &["-s", "reload"])
+        }
     })
 }
+
+/// Whether `conf` makes the site `name` private while its file on disk is public (or unreadable).
+fn closes(sites: &std::path::Path, name: &str, conf: &str) -> bool {
+    super::valid_domain(name)
+        && super::tailnet::is_private_conf(conf)
+        && match fs::read(sites.join(format!("{name}.conf"))) {
+            Ok(old) => !old.starts_with(super::tailnet::PRIVATE_MARK.as_bytes()),
+            Err(e) => e.kind() != io::ErrorKind::NotFound,
+        }
+}
+
 fn apply_checked(
     cfg: &HostingConfig,
     confs: &[(String, String)],
@@ -384,6 +404,19 @@ mod tests;
 #[cfg(test)]
 mod security_rollback_tests {
     use super::*;
+    #[test]
+    fn only_a_public_site_made_private_closes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let private = super::super::tailnet::privatize("", Default::default());
+        let put = |text: &str| fs::write(tmp.path().join("a.test.conf"), text).unwrap();
+        assert!(!closes(tmp.path(), "a.test", &private));
+        put("server {}");
+        assert!(closes(tmp.path(), "a.test", &private));
+        assert!(!closes(tmp.path(), "a.test", "server {}"));
+        put(&private);
+        assert!(!closes(tmp.path(), "a.test", &private));
+        assert!(!closes(tmp.path(), "a.test", "server {}"));
+    }
     #[test]
     fn restores_entire_batch_on_validation_or_reload_failure() {
         let tmp = tempfile::tempdir().unwrap();

@@ -1,4 +1,8 @@
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use super::{
     HostingConfig,
@@ -593,6 +597,51 @@ pub fn apply(dir: &Path, domain: &str, conf: &str, reload: bool) -> io::Result<b
     Ok(previous.is_none())
 }
 
+/// How long [`reload_and_wait`] waits for the old workers.
+const RELOAD_WAIT: Duration = Duration::from_secs(10);
+
+/// `nginx -s reload`, then waits until no worker with the old configuration takes requests.
+/// The command itself returns at once, and until the old workers get the signal they answer as
+/// before: a site just made private would still be public to whoever asks in between. After
+/// [`RELOAD_WAIT`] it only says so, the reload itself went through.
+pub fn reload_and_wait() -> io::Result<()> {
+    let proc = Path::new("/proc");
+    let master = fs::read_to_string("/run/nginx.pid")
+        .ok()
+        .and_then(|pid| pid.trim().parse().ok());
+    let old = master.map(|pid| workers(proc, pid)).unwrap_or_default();
+    exec::run("nginx", &["-s", "reload"])?;
+    let end = Instant::now() + RELOAD_WAIT;
+    while old.iter().any(|pid| serving(proc, *pid)) {
+        if Instant::now() >= end {
+            eprintln!("nginx: old workers still serve {RELOAD_WAIT:?} after a reload");
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// The workers of the nginx `master` that take requests.
+fn workers(proc: &Path, master: u32) -> Vec<u32> {
+    fs::read_to_string(proc.join(format!("{master}/task/{master}/children")))
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|pid| pid.parse().ok())
+        .filter(|pid| serving(proc, *pid))
+        .collect()
+}
+
+/// Whether `pid` is a worker that takes requests: one told to stop renames itself to "worker
+/// process is shutting down" in the same step in which it closes its listening sockets and idle
+/// connections.
+fn serving(proc: &Path, pid: u32) -> bool {
+    fs::read(proc.join(format!("{pid}/cmdline"))).is_ok_and(|line| {
+        let line = String::from_utf8_lossy(&line);
+        line.contains("nginx: worker process") && !line.contains("shutting down")
+    })
+}
+
 /// The bytes of the file at `path`, `None` when there is none.
 fn read_existing(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(path) {
@@ -628,6 +677,25 @@ pub fn remove(dir: &Path, domain: &str, reload: bool) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_workers_that_take_requests_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let process = |pid: u32, title: &str| {
+            fs::create_dir_all(dir.path().join(pid.to_string())).unwrap();
+            fs::write(dir.path().join(format!("{pid}/cmdline")), title).unwrap();
+        };
+        fs::create_dir_all(dir.path().join("7/task/7")).unwrap();
+        // 14 is already gone.
+        fs::write(dir.path().join("7/task/7/children"), "11 12 13 14 ").unwrap();
+        process(11, "nginx: worker process\0");
+        process(12, "nginx: worker process is shutting down\0");
+        process(13, "nginx: cache manager process\0");
+        assert_eq!(workers(dir.path(), 7), [11]);
+        assert!(workers(dir.path(), 8).is_empty());
+        process(11, "nginx: worker process is shutting down\0");
+        assert!(!serving(dir.path(), 11));
+    }
 
     fn vhost(php_socket: Option<&str>) -> String {
         render(&Vhost {

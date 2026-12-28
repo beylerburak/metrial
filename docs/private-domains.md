@@ -57,6 +57,10 @@ and closes the app ports, as its command ends.
 Only interfaces named `tailscale*` count. A provider's NAT can give the uplink an address from the
 same `100.64.0.0/10` range.
 
+Making a site private returns once nginx has stopped serving the public version: a reload answers
+at once while the old workers go on for a moment, so metrial waits for them. What a visitor had
+already opened (a running download, a WebSocket) ends on its own.
+
 ## What follows the setting
 
 - Every name of the domain: `www.`, extra host names, its HTTP and HTTPS blocks, redirects,

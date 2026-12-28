@@ -245,6 +245,27 @@ never_public() {
 
 export -f on probe get
 
+# closes_at_once NAME: once the switch to private has returned, nothing put into the site is ever
+# public, not even from an nginx worker that has not stopped yet. Ends private.
+closes_at_once() {
+  local i rc=0
+  for i in $(seq 1 12); do
+    m domain private "$1" off --yes >/dev/null && echo open | m files put "$1" - httpdocs/late.html >/dev/null || return 1
+    rm -f "$E2E_TMP/pv-late"; touch "$E2E_TMP/pv-watch"
+    docker exec "$BOX" sh -c "rm -f /tmp/pv-stop; while [ ! -e /tmp/pv-stop ]; do curl -s -m 2 --resolve $1:80:$BOX_IP http://$1/late.html; done" >"$E2E_TMP/pv-late" 2>/dev/null &
+    sleep 0.3
+    # In the box and in one go: nothing may pass between the switch and the new content.
+    docker exec "$BOX" sh -c "metrial domain private $1 on >/dev/null && echo LATE > /var/www/vhosts/$1/httpdocs/late.html; sleep 0.3; touch /tmp/pv-stop"
+    wait $!
+    grep -q open "$E2E_TMP/pv-late" || { echo "round $i: the site was not public before"; return 1; }
+    ! grep -q LATE "$E2E_TMP/pv-late" || { echo "round $i: content written after the switch was public"; rc=1; break; }
+  done
+  rm -f "$E2E_TMP/pv-watch"
+  m files put "$1" - httpdocs/late.html </dev/null >/dev/null
+  [ $rc = 0 ] && echo "closed at once in $i rounds"
+  return $rc
+}
+
 pv_site() { # NAME MARKER: a platform project with a page
   m subscription create "$1" --plan e2e >/dev/null || return 1
   echo "$2" | m files put "$1" - httpdocs/index.html >/dev/null && echo "$1"
@@ -375,6 +396,11 @@ JS"
   check "public sites on the new addresses" same_answers all
   check "the neighbour routes the new addresses" neighbour_route
   check "... refused there too: no page, no certificate" no_neighbour "$PV_STATIC"
+
+  # ---- the switch is in force when it returns
+  check "a site to switch" pv_site late.test open
+  check "... closed the moment the switch returns" closes_at_once late.test
+  check "... removed again" m subscription remove late.test --yes
 
   # ---- backups
   out=$(m backup create "$PV_STATIC" --mode archive --json 2>&1)
