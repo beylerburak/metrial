@@ -3,6 +3,7 @@ import { readInt, readString } from "@/lib/form-data"
 import type {
   NewSubscription,
   OwnProjectInput,
+  ProjectKind,
   SubscriptionChanges,
 } from "../types"
 
@@ -41,7 +42,7 @@ export function toOwnProject(form: FormData): OwnProjectInput {
   const url = readString(form, "git_url")
   return {
     domain: readString(form, "domain"),
-    php_enabled: form.has("php_enabled"),
+    kind: readString(form, "kind") as ProjectKind,
     git: url
       ? { url, branch: readString(form, "git_branch") || undefined }
       : null,

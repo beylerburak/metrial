@@ -524,6 +524,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
             php_enabled: Some(ctx.plan.php_version.is_some()),
             starts_at: None,
             ends_at: ctx.plan.ends_at,
+            features: None,
         },
     )
     .await?;

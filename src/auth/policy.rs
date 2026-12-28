@@ -166,6 +166,7 @@ pub const STAFF_ROUTES: &[(&str, &str, Scope)] = &[
     ("POST", "/projects/{id}/resume", Project),
     ("PUT", "/projects/{id}/tags", Project),
     ("PUT", "/projects/{id}/container-tier", Project),
+    ("PUT", "/projects/{id}/features", Project),
     ("PUT", "/projects/{id}/limits", Project),
     // Mail on/off per domain. Removing mail and DKIM keys stay admin only.
     ("POST", "/domains/{id}/mail/disable", Domain),
@@ -609,6 +610,7 @@ pub(crate) mod tests {
             (Method::POST, "/projects/{id}/resume"),
             (Method::PUT, "/projects/{id}/tags"),
             (Method::PUT, "/projects/{id}/container-tier"),
+            (Method::PUT, "/projects/{id}/features"),
             (Method::PUT, "/projects/{id}/limits"),
             (Method::POST, "/domains/{id}/mail/enable"),
             (Method::POST, "/domains/{id}/mail/disable"),
@@ -706,6 +708,7 @@ pub(crate) mod tests {
             "POST /projects",
             "PATCH /projects/{id}",
             "PUT /projects/{id}/container-tier",
+            "PUT /projects/{id}/features",
             "PUT /projects/{id}/limits",
             "POST /projects/{id}/resume",
             "POST /projects/{id}/suspend",

@@ -597,6 +597,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                     php_enabled: Some(restore::decode(source["php_enabled"].clone())?),
                     starts_at: None,
                     ends_at: None,
+                    features: None,
                 },
             )
             .await?

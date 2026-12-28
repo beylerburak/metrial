@@ -35,14 +35,56 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
         description:
           "Optional. Metrial deploys the site from this repository; you can also connect it later.",
       },
+      domainHint: "The address the project is published at.",
       gitUrl: "Repository",
       gitUrlHint:
         "For a private repository you get a deploy key to add once the project exists.",
       gitBranch: "Branch",
       gitFailed: (reason: string) =>
         `The project was created, but its repository could not be connected: ${reason}`,
-      phpHint: "Runs .php files. Static files are always served.",
+      kind: {
+        title: "What Are You Publishing?",
+        description:
+          "The project opens with only what this needs. You can add the rest later.",
+        container: {
+          title: "Container App",
+          description: "Runs from a Dockerfile, an image or a compose file.",
+        },
+        web: {
+          title: "Node.js App or Static Site",
+          description: "Next.js, Vite, Astro and the like, or plain files.",
+        },
+        php: {
+          title: "PHP Site",
+          description: "WordPress, Laravel and the like. Starts with PHP on.",
+        },
+      },
       limits: "Limits",
+    },
+    features: {
+      add: "Add Feature",
+      hint: "Each one gets its own tab. Hiding a tab turns nothing off.",
+      inUse: "In use",
+      items: {
+        php: { name: "PHP", description: "Run .php files" },
+        databases: {
+          name: "Databases",
+          description: "MySQL and PostgreSQL databases on this server",
+        },
+        mail: {
+          name: "Mail",
+          description: "Mailboxes on the project's domains",
+        },
+        cron: { name: "Cron", description: "Commands that run on a schedule" },
+        terminal: {
+          name: "Terminal",
+          description: "SSH, SFTP and a web shell",
+        },
+        backups: {
+          name: "Backups",
+          description: "Take, restore and schedule backups",
+        },
+      },
     },
     limits: {
       title: "Resource Limits",
@@ -196,6 +238,11 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     },
     detail: {
       title: w.Project,
+      tabs: {
+        deployments: "Deployments",
+        services: "Services",
+        env: "Environment Variables",
+      },
       edit: "Edit",
       changeOwner: "Change owner…",
       giveToCustomer: "Give to a customer…",
@@ -354,15 +401,60 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
         description:
           "İsteğe bağlı. Metrial siteyi bu depodan yayınlar; sonradan da bağlayabilirsin.",
       },
+      domainHint: "Projenin yayınlanacağı adres.",
       gitUrl: "Depo",
       gitUrlHint:
         "Özel depolar için proje oluşunca depoya ekleyeceğin bir dağıtım anahtarı verilir.",
       gitBranch: "Dal",
       gitFailed: (reason: string) =>
         `Proje oluşturuldu ama depo bağlanamadı: ${reason}`,
-      phpHint:
-        ".php dosyalarını çalıştırır. Statik dosyalar her zaman sunulur.",
+      kind: {
+        title: "Ne Yayınlıyorsun?",
+        description:
+          "Proje yalnız buna gerekenlerle açılır. Kalanını sonradan ekleyebilirsin.",
+        container: {
+          title: "Konteyner Uygulaması",
+          description:
+            "Dockerfile, hazır imaj ya da compose dosyasıyla çalışır.",
+        },
+        web: {
+          title: "Node.js Uygulaması ya da Statik Site",
+          description: "Next.js, Vite, Astro ve benzerleri ya da düz dosyalar.",
+        },
+        php: {
+          title: "PHP Sitesi",
+          description: "WordPress, Laravel ve benzerleri. PHP açık başlar.",
+        },
+      },
       limits: "Limitler",
+    },
+    features: {
+      add: "Özellik Ekle",
+      hint: "Her biri kendi sekmesiyle gelir. Sekmeyi gizlemek hiçbir şeyi kapatmaz.",
+      inUse: "Kullanımda",
+      items: {
+        php: { name: "PHP", description: ".php dosyalarını çalıştırır" },
+        databases: {
+          name: "Veritabanları",
+          description: "Bu sunucuda MySQL ve PostgreSQL veritabanları",
+        },
+        mail: {
+          name: "E-posta",
+          description: "Projenin alan adlarında posta kutuları",
+        },
+        cron: {
+          name: "Cron",
+          description: "Belirli saatlerde çalışan komutlar",
+        },
+        terminal: {
+          name: "Terminal",
+          description: "SSH, SFTP ve tarayıcıda komut satırı",
+        },
+        backups: {
+          name: "Yedekler",
+          description: "Yedek al, geri yükle, takvime bağla",
+        },
+      },
     },
     limits: {
       title: "Kaynak Limitleri",
@@ -507,6 +599,11 @@ export const subscriptionsMessages = defineRecordMessages((w) => ({
     },
     detail: {
       title: w.Proje,
+      tabs: {
+        deployments: "Yayınlar",
+        services: "Servisler",
+        env: "Ortam Değişkenleri",
+      },
       edit: "Düzenle",
       changeOwner: "Sahibini değiştir…",
       giveToCustomer: "Müşteriye ver…",

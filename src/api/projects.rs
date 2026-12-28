@@ -93,6 +93,25 @@ pub async fn set_tags(
     ))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Features {
+    features: Vec<String>,
+}
+
+/// `PUT /projects/:id/features` `{features: [...]}`: the optional parts the platform owner's own
+/// project shows.
+pub async fn set_features(
+    State(core): State<Core>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<i64>,
+    Json(body): Json<Features>,
+) -> ApiResult<Json<ProjectDetail>> {
+    Ok(Json(
+        projects::features::set_features(&core, &actor, id, body.features).await?,
+    ))
+}
+
 /// `PUT /projects/:id/limits`: any of `disk_mb`, `cpu_percent`, `memory_mb`, `tasks_max`
 /// (`0` = unlimited, `null` = the plan's).
 pub async fn set_limits(

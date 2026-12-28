@@ -580,6 +580,11 @@ The whole row (checkbox, title, muted description) is
 one clickable `rounded-[10px] p-1 -m-1` target with `hover:bg-gray-alpha-100`; stack with
 `gap-4`.
 
+### Option cards (`option-cards.tsx`)
+
+Pick one of 2–4 options that each need a line of explanation: bordered cards (icon, title, muted
+description, radio at the end), the whole card clickable, the chosen one `border-foreground`.
+
 ### Forms
 
 - Fields stack label (`text-sm font-medium`), control, one-line hint (`text-sm
@@ -671,9 +676,16 @@ in Tools & Settings; the sidebar holds only the few places an admin goes every d
   Deploying, Needs Attention, Suspended), each project in exactly one; a figure filters the list
   (`?only=`). Then the projects and the latest deployments across them. The server's Overview is a page of its own, the same in both views.
   Customers keep their own short sidebar (their subscriptions).
-- **Project or subscription page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
+- **Subscription page** (the Plesk "Websites & Domains" of one site): tabs Overview, Domains (each
   domain's SSL is issued, renewed and uploaded here), PHP, Databases, Backups, Mail, Cron, Terminal,
   Monitoring. Files open the file manager page.
+- **Project page**: Overview, Deployments, Services (what each site runs, and the stacks), Environment
+  Variables, Domains and Monitoring, then the project's features (PHP, Databases, Mail, Cron, Terminal,
+  Backups) as they are added with **Add Feature** at the end of the row. A feature in use can't be hidden,
+  and a link to a hidden one (`?tab=backups`) shows its tab while it is open. Both rows come from
+  `lib/record-tabs.ts`.
+- **New project** asks one thing besides the domain, what it publishes (container app, Node.js app or
+  static site, PHP site), and opens at the next step for it. No list of features to accept or refuse.
 - **No global duplicates of per-site tools:** there is no top-level SSL certificates, Backups,
   Databases or Mail page. What an admin needs across all sites (certificates expiring or failing to
   renew, failed backups, suspended projects) shows up in Overview → Needs attention.

@@ -1,8 +1,11 @@
-import { LayersIcon } from "lucide-react"
+import { BoxIcon, CodeXmlIcon, GlobeIcon, LayersIcon } from "lucide-react"
+import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { CreateSidePeek } from "@/components/shared/create-side-peek"
 import { FormSection } from "@/components/shared/form-section"
+import { SectionHeader } from "@/components/shared/section-card"
+import { OptionCards } from "@/components/shared/option-cards"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useLocalizedPath, useMessages } from "@/i18n"
@@ -13,9 +16,18 @@ import {
 } from "../hooks/use-create-own-project"
 import { toOwnProject } from "../lib/subscription-form"
 import { subscriptionsMessages } from "../messages"
-import { DomainField, PhpField } from "./subscription-form-fields"
+import type { ProjectKind } from "../types"
+import { DomainField } from "./subscription-form-fields"
 
-/** "New project" of the own view: a domain and, optionally, the repository it deploys from. */
+/** Where a new project opens: at the next thing to do for what it publishes. */
+function nextStep({ kind, gitDomainId }: CreatedProject): string {
+  // The repository's deploy key comes first.
+  if (gitDomainId !== null) return `?tab=domains&git=${gitDomainId}`
+  if (kind === "container") return "?tab=services&new=stack"
+  return kind === "web" ? "?tab=deploy" : ""
+}
+
+/** "New project" of the own view: what it publishes, its domain and, optionally, a repository. */
 export function CreateOwnProject() {
   const t = useMessages(subscriptionsMessages)
   const { own: o, form: f } = t
@@ -23,9 +35,12 @@ export function CreateOwnProject() {
   const navigate = useNavigate()
   const localize = useLocalizedPath()
 
-  function open({ project, gitDomainId }: CreatedProject) {
-    const tab = gitDomainId === null ? "" : `?tab=domains&git=${gitDomainId}`
-    void navigate(localize(`/projects/${project.id}${tab}`))
+  const [kind, setKind] = useState<ProjectKind>("container")
+
+  function open(created: CreatedProject) {
+    void navigate(
+      localize(`/projects/${created.project.id}${nextStep(created)}`)
+    )
   }
 
   return (
@@ -39,10 +54,25 @@ export function CreateOwnProject() {
       submitLabel={f.submit}
       duplicateMessage={f.duplicate}
     >
-      <FormSection
-        title={f.domainSection.title}
-        description={f.domainSection.description}
-      >
+      <section className="flex flex-col gap-3">
+        <SectionHeader
+          title={o.kind.title}
+          description={o.kind.description}
+          as="h3"
+        />
+        <OptionCards
+          name="kind"
+          aria-label={o.kind.title}
+          value={kind}
+          onValueChange={setKind}
+          options={[
+            { value: "container", icon: BoxIcon, ...o.kind.container },
+            { value: "web", icon: GlobeIcon, ...o.kind.web },
+            { value: "php", icon: CodeXmlIcon, ...o.kind.php },
+          ]}
+        />
+      </section>
+      <FormSection title={f.domainSection.title} description={o.domainHint}>
         <DomainField />
       </FormSection>
       <FormSection
@@ -70,12 +100,6 @@ export function CreateOwnProject() {
             spellCheck={false}
           />
         </Field>
-      </FormSection>
-      <FormSection
-        title={f.hostingSection.title}
-        description={f.hostingSection.description}
-      >
-        <PhpField hint={o.phpHint} />
       </FormSection>
     </CreateSidePeek>
   )

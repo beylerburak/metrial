@@ -1,17 +1,5 @@
-import { Observability, observabilityMessages } from "@/features/observability"
-import { AccessSection, accessMessages } from "@/features/access"
-import {
-  ActivityIcon,
-  ArchiveIcon,
-  ClockIcon,
-  DatabaseIcon,
-  GitBranchIcon,
-  GlobeIcon,
-  LayoutDashboardIcon,
-  MailIcon,
-  CodeXmlIcon,
-  TerminalIcon,
-} from "lucide-react"
+import { Observability } from "@/features/observability"
+import { AccessSection } from "@/features/access"
 import { useState } from "react"
 import { useParams, useSearchParams } from "react-router"
 
@@ -21,33 +9,25 @@ import {
   useTrustedReadOnly,
 } from "@/features/auth"
 import { SubscriptionActivitySection } from "@/features/activity"
-import {
-  BackupsSection,
-  ScheduleForm,
-  backupsMessages,
-} from "@/features/backups"
-import { CronSection, cronMessages } from "@/features/cron"
-import { DomainsSection, domainsMessages } from "@/features/domains"
-import {
-  SubscriptionDatabasesSection,
-  databasesMessages,
-} from "@/features/databases"
-import {
-  SharedEnvCard,
-  SubscriptionGitSection,
-  gitDeployMessages,
-} from "@/features/git-deploy"
-import { MailSection, mailMessages } from "@/features/mail"
+import { BackupsSection, ScheduleForm } from "@/features/backups"
+import { SitesSection } from "@/features/apps"
+import { CronSection } from "@/features/cron"
+import { DomainsSection } from "@/features/domains"
+import { SubscriptionDatabasesSection } from "@/features/databases"
+import { SharedEnvCard } from "@/features/git-deploy"
+import { MailSection } from "@/features/mail"
 import { SiteMapSection } from "@/features/site-map"
 import { StacksSection } from "@/features/stacks"
-import { PhpSection, phpMessages } from "@/features/php"
+import { PhpSection } from "@/features/php"
 import { Page } from "@/components/shared/page"
 import { QueryBoundary } from "@/components/shared/query-boundary"
 import { Button } from "@/components/ui/button"
 import { usePlainHotkey } from "@/hooks/use-plain-hotkey"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMessages } from "@/i18n"
 
+import { AddFeature } from "../components/add-feature"
+import { Deployments } from "../components/deployments"
+import { RecordTabRow } from "../components/record-tab-row"
 import { SubscriptionContainerTier } from "../components/subscription-container-tier"
 import { EditSubscriptionPeek } from "../components/edit-subscription-peek"
 import { ProjectLimits } from "../components/project-limits"
@@ -59,20 +39,8 @@ import { SubscriptionStatusBadge } from "../components/subscription-status-badge
 import { TermNotice } from "../components/term-notice"
 import { VisitSiteButton } from "../components/visit-site-button"
 import { useSubscription } from "../hooks/use-subscription"
+import { isOwn, resolveTab, tabsOf } from "../lib/record-tabs"
 import { subscriptionsMessages } from "../messages"
-
-const TABS = [
-  "overview",
-  "domains",
-  "deploy",
-  "php",
-  "databases",
-  "backups",
-  "mail",
-  "cron",
-  "terminal",
-  "observability",
-] as const
 
 export function SubscriptionDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -82,30 +50,26 @@ export function SubscriptionDetailPage() {
   const subscription = query.data
   const isOperator = useIsOperator()
   const readOnly = useTrustedReadOnly(subscription?.container_tier_effective)
-  const { tabs } = useMessages(domainsMessages)
-  const obs = useMessages(observabilityMessages)
-  const access = useMessages(accessMessages)
-  const backups = useMessages(backupsMessages)
-  const cron = useMessages(cronMessages)
-  const mail = useMessages(mailMessages)
-  const php = useMessages(phpMessages)
-  const git = useMessages(gitDeployMessages)
-  const databases = useMessages(databasesMessages)
   const [search, setSearch] = useSearchParams()
+  const own = subscription !== undefined && isOwn(subscription)
   // Back from Google (`?oauth=`): the Backups tab completes the connection.
   const tab = search.has("oauth")
     ? "backups"
-    : (TABS.find((t) => t === search.get("tab")) ?? "overview")
+    : subscription
+      ? resolveTab(subscription, search)
+      : "overview"
+  const shownTabs = subscription ? tabsOf(subscription, tab) : []
   const [editing, setEditing] = useState(false)
   const openTab = (next: string) =>
     setSearch(next === "overview" ? {} : { tab: next }, { replace: true })
-  // `1`..`9` open the n-th tab; every tab is visible to every role that reaches this page.
+  const openGit = (domainId: number) =>
+    setSearch({ tab: "domains", git: String(domainId) }, { replace: true })
+  // `1`..`9` open the n-th tab of the row.
   usePlainHotkey(["1", "2", "3", "4", "5", "6", "7", "8", "9"], (event) => {
-    const next = TABS[Number(event.key) - 1]
+    const next = shownTabs[Number(event.key) - 1]
     if (!subscription || !next) return false
     openTab(next)
   })
-  const icon = { className: "size-[18px]", strokeWidth: 1.5 }
 
   return (
     <Page
@@ -136,50 +100,23 @@ export function SubscriptionDetailPage() {
       }
       tabs={
         subscription ? (
-          <Tabs value={tab} onValueChange={openTab}>
-            <TabsList variant="underlined">
-              <TabsTrigger value="overview">
-                <LayoutDashboardIcon {...icon} />
-                {tabs.overview}
-              </TabsTrigger>
-              <TabsTrigger value="domains">
-                <GlobeIcon {...icon} />
-                {tabs.domains}
-              </TabsTrigger>
-              <TabsTrigger value="deploy">
-                <GitBranchIcon {...icon} />
-                {git.tab}
-              </TabsTrigger>
-              <TabsTrigger value="php">
-                <CodeXmlIcon {...icon} />
-                {php.tab}
-              </TabsTrigger>
-              <TabsTrigger value="databases">
-                <DatabaseIcon {...icon} />
-                {databases.tab}
-              </TabsTrigger>
-              <TabsTrigger value="backups">
-                <ArchiveIcon {...icon} />
-                {backups.title}
-              </TabsTrigger>
-              <TabsTrigger value="mail">
-                <MailIcon {...icon} />
-                {mail.tab}
-              </TabsTrigger>
-              <TabsTrigger value="cron">
-                <ClockIcon {...icon} />
-                {cron.tab}
-              </TabsTrigger>
-              <TabsTrigger value="terminal">
-                <TerminalIcon {...icon} />
-                {access.tab}
-              </TabsTrigger>
-              <TabsTrigger value="observability">
-                <ActivityIcon {...icon} />
-                {obs.title}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <RecordTabRow
+            record={subscription}
+            tabs={shownTabs}
+            value={tab}
+            onValueChange={openTab}
+            trailing={
+              own && isOperator && !readOnly ? (
+                <AddFeature
+                  project={subscription}
+                  onAdded={openTab}
+                  onRemoved={(key) => {
+                    if (key === tab) openTab("overview")
+                  }}
+                />
+              ) : undefined
+            }
+          />
         ) : undefined
       }
     >
@@ -233,26 +170,38 @@ export function SubscriptionDetailPage() {
                       home={home}
                       suspended={suspended}
                     />
-                    <StacksSection subscriptionId={subscription.id} />
+                    {own ? null : (
+                      <StacksSection subscriptionId={subscription.id} />
+                    )}
                   </>
                 )
               case "deploy":
                 return (
                   <>
-                    <SubscriptionGitSection
-                      subscriptionId={subscription.id}
+                    <Deployments
+                      record={subscription}
                       suspended={suspended}
-                      onOpenSite={(domainId) =>
-                        setSearch(
-                          { tab: "domains", git: String(domainId) },
-                          { replace: true }
-                        )
-                      }
+                      onOpenSite={openGit}
                       onOpenDomains={() => openTab("domains")}
                     />
-                    <SharedEnvCard subscriptionId={subscription.id} />
+                    {own ? null : (
+                      <SharedEnvCard subscriptionId={subscription.id} />
+                    )}
                   </>
                 )
+              case "services":
+                return (
+                  <>
+                    <SitesSection
+                      subscriptionId={subscription.id}
+                      home={home}
+                      suspended={suspended}
+                    />
+                    <StacksSection subscriptionId={subscription.id} />
+                  </>
+                )
+              case "env":
+                return <SharedEnvCard subscriptionId={subscription.id} />
               case "php":
                 return (
                   <PhpSection

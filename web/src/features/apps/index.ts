@@ -5,6 +5,7 @@ export {
   useRuntimeActions,
   type RuntimePanel,
 } from "./components/domain-runtime"
+export { SitesSection } from "./components/sites-section"
 export { AppStateBadge } from "./components/badges"
 export { EnvEditor, toEnv, toRows, type EnvRow } from "./components/env-editor"
 export { ErrorLog } from "./components/container-fields"

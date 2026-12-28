@@ -72,6 +72,7 @@ async fn real_nginx_incremental_stats_and_scope() {
             php_enabled: Some(false),
             starts_at: None,
             ends_at: None,
+            features: None,
         },
     )
     .await

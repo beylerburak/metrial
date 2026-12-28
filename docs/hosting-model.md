@@ -60,6 +60,19 @@ container tier is `standard` and the PHP version is fixed when the project is cr
 Lock the row first (`projects::lock_row`), then read the view in the next statement: a single
 query that does both would keep the limits from before a change it waited for.
 
+### Features of a project
+
+A subscription is a whole hosting account; a project is often one app in its own containers, which
+needs no mail or cron. `subscriptions.features` lists the optional parts an own project shows: `php`,
+`databases`, `mail`, `cron`, `terminal`, `backups` (`src/core/projects/features.rs`).
+
+- `NULL` (never chosen: every project from before, and those created without `features`) shows all.
+- A feature in use always shows, chosen or not: PHP is on, a database, a domain with mail, a cron
+  job, an SSH key or password, or a backup schedule of its own exists.
+- A customer's subscription shows all; the choice waits in case the project comes back.
+- It only decides what the panel shows. Nothing on the server reads it, and every command, API call
+  and MCP tool works whatever it says.
+
 ## Shell access options
 
 | Option | What it gives | Cost |

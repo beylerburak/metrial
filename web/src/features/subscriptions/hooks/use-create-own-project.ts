@@ -8,12 +8,13 @@ import { useErrorMessage } from "@/lib/use-error-message"
 
 import { createSubscription } from "../api"
 import { subscriptionsMessages } from "../messages"
-import type { OwnProjectInput, Subscription } from "../types"
+import type { OwnProjectInput, ProjectKind, Subscription } from "../types"
 
 export type CreatedProject = {
   project: Subscription
   /** The site to open the repository panel of: its deploy key is needed next. */
   gitDomainId: number | null
+  kind: ProjectKind
 }
 
 /**
@@ -28,16 +29,17 @@ export function useCreateOwnProject() {
   return useMutation({
     mutationFn: async ({
       domain,
-      php_enabled,
+      kind,
       git,
     }: OwnProjectInput): Promise<CreatedProject> => {
       const project = await createSubscription({
         customer_id: null,
         plan_id: null,
         domain,
-        php_enabled,
+        php_enabled: kind === "php",
+        features: kind === "php" ? ["php", "databases"] : [],
       })
-      if (!git) return { project, gitDomainId: null }
+      if (!git) return { project, kind, gitDomainId: null }
       let gitDomainId: number | null = null
       try {
         const domains = await fetchDomains(project.id)
@@ -46,7 +48,7 @@ export function useCreateOwnProject() {
       } catch (error) {
         toast.error(t.own.gitFailed(errorMessage(error)))
       }
-      return { project, gitDomainId }
+      return { project, kind, gitDomainId }
     },
     onSuccess: ({ project }) => {
       void queryClient.invalidateQueries()

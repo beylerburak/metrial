@@ -4,6 +4,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 
 import {
   SummaryStrip,
@@ -18,7 +19,8 @@ import { cn } from "@/lib/utils"
 import { useSubscriptionHealth } from "../hooks/use-subscription-health"
 import { subscriptionsMessages } from "../messages"
 import { expiringInDays } from "../lib/status"
-import type { Subscription, SubscriptionHealth } from "../types"
+import { isOwn, showsFeature } from "../lib/record-tabs"
+import type { SubscriptionDetail, SubscriptionHealth } from "../types"
 
 type Tone = "ok" | "warning" | "critical" | "muted"
 
@@ -59,7 +61,7 @@ function diskTone(percent: number | null): Tone {
 }
 
 function useHealthItems(
-  subscription: Subscription,
+  subscription: SubscriptionDetail,
   health: SubscriptionHealth
 ): SummaryItem[] {
   const messages = useMessages(subscriptionsMessages)
@@ -163,17 +165,34 @@ function useHealthItems(
   return [
     ...(hasTerm ? [{ label: summary.term, value: term }] : []),
     { label: t.certificate, value: certificate },
-    { label: t.backup, value: lastBackup },
-    { label: t.uptime, value: uptimeValue },
-    { label: t.disk, value: diskValue, className: "sm:flex-[1.6]" },
     {
-      label: t.php,
-      value: health.php_version ? (
-        <Value>{health.php_version}</Value>
+      label: t.backup,
+      // A project may have no Backups tab: this is the way there.
+      value: isOwn(subscription) ? (
+        <Link
+          to="?tab=backups"
+          className="rounded-sm underline-offset-4 focus-ring hover:underline"
+        >
+          {lastBackup}
+        </Link>
       ) : (
-        <Value tone="muted">{t.phpOff}</Value>
+        lastBackup
       ),
     },
+    { label: t.uptime, value: uptimeValue },
+    { label: t.disk, value: diskValue, className: "sm:flex-[1.6]" },
+    ...(showsFeature(subscription, "php")
+      ? [
+          {
+            label: t.php,
+            value: health.php_version ? (
+              <Value>{health.php_version}</Value>
+            ) : (
+              <Value tone="muted">{t.phpOff}</Value>
+            ),
+          },
+        ]
+      : []),
   ]
 }
 
@@ -181,7 +200,7 @@ function Strip({
   subscription,
   health,
 }: {
-  subscription: Subscription
+  subscription: SubscriptionDetail
   health: SubscriptionHealth
 }) {
   const t = useMessages(subscriptionsMessages).detail.health
@@ -196,7 +215,7 @@ function Strip({
 export function SubscriptionHealthSection({
   subscription,
 }: {
-  subscription: Subscription
+  subscription: SubscriptionDetail
 }) {
   const query = useSubscriptionHealth(subscription.id)
   const health = query.data

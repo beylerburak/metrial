@@ -244,7 +244,8 @@ fn core_tools() -> Vec<Tool> {
             .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (project_limits)."))
             .optional("php_enabled", boolean("Enable PHP (default true)."))
             .optional("starts_at", date("First day of the term (default today)."))
-            .optional("ends_at", date("Last day of the term (default: no end).")),
+            .optional("ends_at", date("Last day of the term (default: no end)."))
+            .optional("features", json!({ "type": "array", "items": { "type": "string" }, "description": "Optional parts the owner's own project shows (see project_features); default: all. For a container app give [] and php_enabled false." })),
         Tool::new("project_update", Write, "Change a project's plan, owner (a customer, or null for the platform owner) or term (renew/extend). Only given fields change. Extending an expired project serves it again; an end date in the past expires it at once.")
             .param("project", project())
             .optional("plan", json!({ "type": ["integer", "string", "null"], "description": "Plan id or name; null takes it off its plan (only without a customer)." }))
@@ -450,6 +451,8 @@ struct CreateSubArgs {
     php_enabled: Option<bool>,
     starts_at: Option<chrono::NaiveDate>,
     ends_at: Option<chrono::NaiveDate>,
+    #[serde(default)]
+    features: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -683,6 +686,7 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
                 php_enabled: a.php_enabled,
                 starts_at: a.starts_at,
                 ends_at: a.ends_at,
+                features: a.features,
             };
             out(projects::create(core, actor, input).await?)
         }
@@ -788,7 +792,8 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         _ if name.starts_with("git_")
             || name.starts_with("deployment_")
             || name.starts_with("build_")
-            || name == "project_tag" =>
+            || name == "project_tag"
+            || name == "project_features" =>
         {
             git::dispatch(core, actor, name, args)
                 .await

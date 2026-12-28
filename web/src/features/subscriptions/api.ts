@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api-client"
 
 import type {
   ContainerTierChoice,
+  FeatureKey,
   NewSubscription,
   OwnLimits,
   ProjectRow,
@@ -79,6 +80,17 @@ export function updateSubscriptionTags(
   return apiRequest<Subscription>(`/projects/${id}/tags`, {
     method: "PUT",
     body: { tags },
+  })
+}
+
+/** Replaces the optional parts an own project shows. */
+export function updateFeatures(
+  id: number,
+  features: FeatureKey[]
+): Promise<SubscriptionDetail> {
+  return apiRequest<SubscriptionDetail>(`/projects/${id}/features`, {
+    method: "PUT",
+    body: { features },
   })
 }
 

@@ -57,10 +57,24 @@ export type OwnLimits = {
   tasks_max: number | null
 }
 
+/** What a new project publishes; decides what it starts with. */
+export type ProjectKind = "container" | "web" | "php"
+
+/** Optional parts of an own project; the server sends them in the order they show. */
+export type FeatureKey =
+  "php" | "databases" | "mail" | "cron" | "terminal" | "backups"
+
+export type ProjectFeature = {
+  key: FeatureKey
+  shown: boolean
+  /** In use: always shown. */
+  in_use: boolean
+}
+
 /** What the own view's create form collects. */
 export type OwnProjectInput = {
   domain: string
-  php_enabled: boolean
+  kind: ProjectKind
   git: { url: string; branch?: string } | null
 }
 
@@ -70,7 +84,13 @@ export type ContainerTierChoice = "plan" | "standard" | "extended" | "trusted"
 export type NewSubscription = Pick<
   Subscription,
   "customer_id" | "plan_id" | "domain"
-> & { php_enabled?: boolean; starts_at?: string; ends_at?: string | null }
+> & {
+  php_enabled?: boolean
+  starts_at?: string
+  ends_at?: string | null
+  /** Only for an own project; left out = all. */
+  features?: FeatureKey[]
+}
 
 /** `PATCH /projects/:id`; `ends_at: null` removes the end date. */
 export type SubscriptionChanges = Partial<
@@ -95,6 +115,7 @@ export type SubscriptionDetail = Subscription & {
   php_version: string
   /** Document root as configured on the server. */
   docroot: string
+  features: ProjectFeature[]
 }
 
 export type SubscriptionStatusAction = "suspend" | "resume"

@@ -22,6 +22,17 @@ const FORMS = {
   projeleri: "abonelikleri",
   projelerde: "aboneliklerde",
   projelerinde: "aboneliklerinde",
+  // Deploying: "yayın" in projects, the hosting panels' "dağıtım" in subscriptions.
+  yayın: "dağıtım",
+  yayını: "dağıtımı",
+  yayının: "dağıtımın",
+  yayınlar: "dağıtımlar",
+  yayınla: "dağıt",
+  yayınlanan: "dağıtılan",
+  yayınlandı: "dağıtıldı",
+  yayınlanmadı: "dağıtılmadı",
+  yayınlanmaz: "dağıtılmaz",
+  "yayına alır": "dağıtır",
 } as const
 
 type Form = keyof typeof FORMS

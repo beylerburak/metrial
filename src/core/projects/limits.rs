@@ -211,6 +211,7 @@ mod tests {
             php_enabled: Some(false),
             starts_at: None,
             ends_at: None,
+            features: None,
         };
         let customer = customers::create(
             &core,
@@ -274,6 +275,34 @@ mod tests {
             .unwrap();
         assert_eq!((d.plan.memory_mb, d.plan.cpu_percent), (512, 0));
 
+        // Never chosen: every feature shows. Chosen: those and the ones in use.
+        use projects::features::set_features;
+        let shown = |d: &projects::ProjectDetail| -> Vec<&'static str> {
+            d.features
+                .iter()
+                .filter(|f| f.shown)
+                .map(|f| f.key)
+                .collect()
+        };
+        assert_eq!(shown(&d).len(), 6);
+        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let d = set_features(&core, &actor, p.id, list(&["mail"]))
+            .await
+            .unwrap();
+        assert_eq!(shown(&d), ["mail"]);
+        sqlx::query("INSERT INTO cron_jobs (subscription_id, schedule, command) VALUES ($1, '@daily', 'true')")
+            .bind(p.id)
+            .execute(&db)
+            .await
+            .unwrap();
+        let d = set_features(&core, &actor, p.id, vec![]).await.unwrap();
+        assert_eq!(shown(&d), ["cron"], "in use always shows");
+        assert!(
+            set_features(&core, &actor, p.id, list(&["ftp"]))
+                .await
+                .is_err()
+        );
+
         // Given to a customer with a plan: the plan fills in, the own value stays.
         projects::update(
             &core,
@@ -286,6 +315,11 @@ mod tests {
         let d = get(&core, p.id).await.unwrap();
         assert_eq!((d.plan.memory_mb, d.plan.cpu_percent), (512, 100));
         assert_eq!(d.php_version, "8.2", "follows the plan's PHP version");
+        assert_eq!(shown(&d).len(), 6, "a customer's shows every feature");
+        assert!(
+            set_features(&core, &actor, p.id, vec![]).await.is_err(),
+            "nothing to choose on a customer's"
+        );
         let d = set_limits(&core, &actor, p.id, set(r#"{"memory_mb": null}"#))
             .await
             .unwrap();
@@ -304,6 +338,7 @@ mod tests {
         let d = get(&core, p.id).await.unwrap();
         assert_eq!((d.plan.memory_mb, d.plan.cpu_percent), (0, 0));
         assert_eq!(d.php_version, "8.2");
+        assert_eq!(shown(&d), ["cron"], "the choice comes back");
         assert_ne!(php, "", "a project always has a PHP version");
 
         let customer_actor = Actor::CustomerToken {

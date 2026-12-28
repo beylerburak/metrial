@@ -13,6 +13,13 @@ export const appsMessages = defineRecordMessages((w) => ({
       port: "Port",
       actions: "Actions",
     },
+    sites: {
+      title: "Sites",
+      description:
+        "What each domain runs: its files, a Node.js app, a container, or a service of a stack.",
+      site: "Site",
+      runs: "Runs",
+    },
     runtimes: {
       static: "Static",
       php: "PHP",
@@ -288,6 +295,13 @@ export const appsMessages = defineRecordMessages((w) => ({
       state: "Durum",
       port: "Port",
       actions: "İşlemler",
+    },
+    sites: {
+      title: "Siteler",
+      description:
+        "Her alan adının ne çalıştırdığı: kendi dosyaları, bir Node.js uygulaması, bir konteyner ya da bir stack'in servisi.",
+      site: "Site",
+      runs: "Çalışan",
     },
     runtimes: {
       static: "Statik",

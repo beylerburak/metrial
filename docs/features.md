@@ -17,6 +17,10 @@ and [architecture.md](architecture.md).
   `PUT /api/projects/:id/limits`, MCP `project_limits` (admins and staff) override single
   limits of the plan; `0` = unlimited, `default`/`null` = the plan's again. A project
   without a customer needs no plan at all ([hosting-model.md](hosting-model.md#projects-and-limits)).
+- Features of an own project: PHP, databases, mail, cron, terminal and backups have a tab only once
+  they are added or in use: `project features <sub> [--set a,b]`, `project create --features`,
+  `PUT /api/projects/:id/features`, MCP `project_features` (admins and staff). Shows and hides,
+  switches nothing on or off ([hosting-model.md](hosting-model.md#features-of-a-project)).
 - Project term (`starts_at`, `ends_at`), renew/extend, change plan and customer; an
   expiry job (startup + every 5 minutes) suspends expired projects.
 - A project's customer is optional: without one it is the operator's own ("No

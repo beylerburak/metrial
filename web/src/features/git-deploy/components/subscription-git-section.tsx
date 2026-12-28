@@ -35,6 +35,8 @@ type SubscriptionGitSectionProps = {
   onOpenSite: (domainId: number) => void
   /** Goes to the domains list when no site deploys from git yet. */
   onOpenDomains: () => void
+  /** Connects a repository right here instead (an own project's main site). */
+  onConnect?: () => void
 }
 
 /** Sites of a subscription that deploy from git, and the deployments across them. */
@@ -43,6 +45,7 @@ export function SubscriptionGitSection({
   suspended,
   onOpenSite,
   onOpenDomains,
+  onConnect,
 }: SubscriptionGitSectionProps) {
   const t = useMessages(gitDeployMessages)
   const sites = useSubscriptionGit(subscriptionId)
@@ -123,8 +126,12 @@ export function SubscriptionGitSection({
           empty={{
             icon: <GitBranchIcon />,
             title: t.overview.emptyTitle,
-            description: t.overview.emptyDescription,
-            action: (
+            description: onConnect
+              ? t.overview.connectDescription
+              : t.overview.emptyDescription,
+            action: onConnect ? (
+              <Button onClick={onConnect}>{t.overview.connect}</Button>
+            ) : (
               <Button variant="outline" onClick={onOpenDomains}>
                 {t.overview.openDomains}
               </Button>

@@ -179,6 +179,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             php_enabled,
             starts_at,
             ends_at,
+            features,
         } => {
             let input = NewProject {
                 customer_id: match customer {
@@ -193,6 +194,7 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
                 php_enabled: Some(php_enabled),
                 starts_at,
                 ends_at,
+                features,
             };
             let s = projects::create(core, actor, input).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
@@ -299,6 +301,26 @@ pub async fn run(core: &Core, op: Op, as_json: bool) -> CoreResult<bool> {
             let id = projects::resolve(core, &subscription).await?;
             let s = projects::set_tags(core, actor, id, tags).await?;
             show(as_json, &s, |s| subscription_table(std::slice::from_ref(s)));
+        }
+        Op::ProjectFeatures { subscription, set } => {
+            let id = projects::resolve(core, &subscription).await?;
+            let p = match set {
+                Some(list) => projects::features::set_features(core, actor, id, list).await?,
+                None => projects::get(core, id).await?,
+            };
+            show(as_json, &p.features, |features| {
+                features
+                    .iter()
+                    .map(|f| {
+                        let state = match (f.in_use, f.shown) {
+                            (true, _) => "in use",
+                            (false, true) => "shown",
+                            (false, false) => "hidden",
+                        };
+                        format!("{:<10} {state}\n", f.key)
+                    })
+                    .collect()
+            });
         }
         Op::Git(op) => return super::git::run(core, op, as_json).await,
         Op::Builds(op) => super::builds::run(core, op, as_json).await?,

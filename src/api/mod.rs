@@ -189,6 +189,7 @@ pub fn router() -> Router<AppState> {
         .route("/projects/{id}/suspend", post(projects::suspend))
         .route("/projects/{id}/resume", post(projects::resume))
         .route("/projects/{id}/tags", put(projects::set_tags))
+        .route("/projects/{id}/features", put(projects::set_features))
         .route("/projects/{id}/limits", put(projects::set_limits))
         .route(
             "/projects/{id}/container-tier",

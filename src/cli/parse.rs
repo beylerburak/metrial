@@ -88,6 +88,9 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial project suspend|resume <id|domain>
        metrial project remove <id|domain> --yes
        metrial project tag <id|domain> --tags <a,b>   groups for the list (\"\" clears)
+       metrial project features <id|domain> [--set <a,b>]   optional parts its page shows: php,
+                                   databases, mail, cron, terminal, backups (\"\" hides all
+                                   that are not in use; turns nothing on or off)
        metrial project container-tier <id|domain> <standard|extended|trusted|plan> [--yes]
                                    admins only; trusted only without a customer (and with
                                    METRIAL_CONTAINERS_TRUSTED=1 on the server). Without --yes,
@@ -484,6 +487,7 @@ pub enum Op {
         php_enabled: bool,
         starts_at: Option<NaiveDate>,
         ends_at: Option<NaiveDate>,
+        features: Option<Vec<String>>,
     },
     ProjectUpdate {
         subscription: String,
@@ -506,6 +510,11 @@ pub enum Op {
     ProjectTag {
         subscription: String,
         tags: Vec<String>,
+    },
+    /// Without `set`: shows them.
+    ProjectFeatures {
+        subscription: String,
+        set: Option<Vec<String>>,
     },
     ProjectTier {
         subscription: String,
@@ -620,6 +629,15 @@ fn parse_date(flag: &str, value: &str) -> Result<NaiveDate, String> {
         .map_err(|_| format!("--{flag} must be a date like 2026-12-31"))
 }
 
+/// A comma-separated list; empty entries are dropped.
+fn list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .collect()
+}
+
 fn date(a: &mut Args, flag: &str) -> Result<Option<NaiveDate>, String> {
     a.value(flag)?.map(|v| parse_date(flag, &v)).transpose()
 }
@@ -721,6 +739,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
             php_enabled: !a.switch("no-php")?,
             starts_at: date(a, "starts")?,
             ends_at: date(a, "ends")?,
+            features: a.value("features")?.as_deref().map(list),
         },
         ("project", "update") => {
             let subscription = a.required("project")?;
@@ -774,12 +793,11 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
         },
         ("project", "tag") => Op::ProjectTag {
             subscription: a.required("project")?,
-            tags: a
-                .required_value("tags")?
-                .split(',')
-                .map(|t| t.trim().to_string())
-                .filter(|t| !t.is_empty())
-                .collect(),
+            tags: list(&a.required_value("tags")?),
+        },
+        ("project", "features") => Op::ProjectFeatures {
+            subscription: a.required("project")?,
+            set: a.value("set")?.as_deref().map(list),
         },
         (noun @ ("git" | "deployment"), verb) => Op::Git(git::parse(noun, verb, a)?),
         ("build", verb) => Op::Builds(super::builds::parse(verb, a)?),
@@ -1031,6 +1049,7 @@ mod tests {
                 php_enabled: false,
                 starts_at: None,
                 ends_at: None,
+                features: None,
             }
         );
         let (Op::ProjectCreate { customer, .. }, _) = op("project create a.test --plan Basic")
@@ -1184,6 +1203,28 @@ mod tests {
             }
         );
         assert!(parse_line("project tag a.test").is_err());
+    }
+
+    #[test]
+    fn project_features() {
+        let set = |line: &[&str]| match parse_args(line) {
+            Op::ProjectFeatures { set, .. } => set,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(set(&["project", "features", "a.test"]), None, "shows them");
+        assert_eq!(
+            set(&["project", "features", "a.test", "--set", "mail, cron"]),
+            Some(vec!["mail".into(), "cron".into()])
+        );
+        assert_eq!(
+            set(&["project", "features", "a.test", "--set", ""]),
+            Some(vec![])
+        );
+        let (Op::ProjectCreate { features, .. }, _) = op("project create a.test --features mail")
+        else {
+            panic!()
+        };
+        assert_eq!(features, Some(vec!["mail".into()]));
     }
 
     #[test]

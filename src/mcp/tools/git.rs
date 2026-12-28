@@ -1,5 +1,5 @@
 //! MCP tools for per-site git deploy (`git_*`, `deployment_*`) and subscription groups
-//! (`project_tag`).
+//! (`project_tag`, `project_features`).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -82,6 +82,9 @@ pub fn all() -> Vec<Tool> {
         Tool::new("project_tag", Write, "Replace the tags (groups) of a project; the project list can group and filter by them. Letters, digits, - _ . ; lower-cased.")
             .param("project", super::project())
             .param("tags", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list; [] clears." })),
+        Tool::new("project_features", Write, "Choose which optional parts the page of the platform owner's own project shows: php, databases, mail, cron, terminal, backups. Only what the panel shows: nothing is switched on, stopped or deleted, and a feature in use always shows. A customer's subscription shows all of them and is refused. project_show lists the current state.")
+            .param("project", super::project())
+            .param("features", json!({ "type": "array", "items": { "type": "string" }, "description": "The complete list; [] leaves only the ones in use." })),
     ]
 }
 
@@ -174,6 +177,13 @@ struct TagArgs {
     tags: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FeatureArgs {
+    project: Key,
+    features: Vec<String>,
+}
+
 async fn dom(core: &Core, key: &Key) -> CoreResult<i64> {
     domains::resolve(core, &key.text()).await
 }
@@ -199,6 +209,7 @@ pub async fn dispatch(
         "deployment_list" => deployments(core, actor, args).await,
         "deployment_show" => deployment(core, actor, args).await,
         "project_tag" => tag(core, actor, args).await,
+        "project_features" => features(core, actor, args).await,
         "build_show" => build_show(core, args).await,
         "build_memory" => build_memory(core, actor, args).await,
         "build_queue" => build_queue(core, args).await,
@@ -345,6 +356,12 @@ async fn deployments(core: &Core, actor: &Actor, args: Value) -> CoreResult<Valu
 async fn deployment(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
     let a: IdArgs = parse(args)?;
     out(crate::core::conceal::view(core, actor, git::get_deployment(core, a.id).await?).await?)
+}
+
+async fn features(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {
+    let a: FeatureArgs = parse(args)?;
+    let id = sub(core, &a.project).await?;
+    out(projects::features::set_features(core, actor, id, a.features).await?)
 }
 
 async fn tag(core: &Core, actor: &Actor, args: Value) -> CoreResult<Value> {

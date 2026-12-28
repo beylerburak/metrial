@@ -23,8 +23,15 @@ who run a server.
 - In My Projects your projects are in the sidebar, each with its live state: deploying, last deployment failed, needs
   attention or suspended. Going from one project to another keeps the open tab. With many projects
   the sidebar shows the ones you opened last.
+- A project shows only what it needs: Overview, Deployments, Services, Environment Variables, Domains and
+  Monitoring. Mail, Cron, Databases, PHP, Terminal and Backups come with **Add Feature**, each with
+  its own tab, and one in use is never hidden. Projects you already have keep all their tabs until
+  you hide some; customers' subscriptions always show everything (`metrial project features`, the
+  API and MCP).
+- A new project asks what you are publishing, a container app, a Node.js app or static site, or a PHP
+  site, and opens at the next step for it. PHP is on only for a PHP site.
 - The list in My Projects shows each site's repository and branch, its last deployment and its limits. A new
-  project there takes only a domain and, if you like, a Git repository.
+  project there needs only a domain and, if you like, a Git repository.
 - Your own sites no longer need a plan: choose "No Plan" in the panel or leave `--plan` out of
   `metrial project create`. They start without limits.
 - Resource limits on a project's Overview: memory, CPU and disk next to what it uses now.

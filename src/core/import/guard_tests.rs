@@ -36,6 +36,7 @@ async fn imports_and_restores_cannot_take_the_servers_names() {
         php_enabled: None,
         starts_at: None,
         ends_at: None,
+        features: None,
     };
     refused(projects::create_for_recovery(&core, &Actor::Cli, subscription).await);
     let domain = domains::NewDomain {

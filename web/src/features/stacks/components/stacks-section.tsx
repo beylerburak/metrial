@@ -28,9 +28,17 @@ export function StacksSection({ subscriptionId }: { subscriptionId: number }) {
   const apps = useMessages(appsMessages)
   const query = useStacks(subscriptionId)
   const runtimes = useApps(subscriptionId)
-  const [creating, setCreating] = useState(false)
-  // `?stack=<id>` (from the site map) opens that stack's peek.
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
+  // `?new=stack` (a new container project) opens the create peek.
+  const [creating, setCreating] = useState(search.get("new") === "stack")
+  function changeCreating(next: boolean) {
+    setCreating(next)
+    if (next || !search.has("new")) return
+    const rest = new URLSearchParams(search)
+    rest.delete("new")
+    setSearch(rest, { replace: true })
+  }
+  // `?stack=<id>` opens that stack's peek.
   const [openId, setOpenId] = useState<number | null>(() => {
     const id = Number(search.get("stack"))
     return id > 0 ? id : null
@@ -177,8 +185,8 @@ export function StacksSection({ subscriptionId }: { subscriptionId: number }) {
       </SectionCard>
       <NewStackPeek
         subscriptionId={subscriptionId}
-        open={creating}
-        onOpenChange={setCreating}
+        open={creating && containersAvailable}
+        onOpenChange={changeCreating}
       />
       {current ? (
         <StackPeek

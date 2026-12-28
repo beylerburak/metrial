@@ -3,6 +3,7 @@
 //! and no customer actor ever reaches it.
 
 mod expiry;
+pub mod features;
 pub mod health;
 mod lifecycle;
 pub mod limits;
@@ -86,6 +87,9 @@ pub struct NewProject {
     /// Default: no end.
     #[serde(default)]
     pub ends_at: Option<NaiveDate>,
+    /// Optional parts the project shows ([`features`]); default: all. Ignored for a customer's.
+    #[serde(default)]
+    pub features: Option<Vec<String>>,
 }
 
 /// The limits that apply: the subscription's own, else the plan's, else unlimited (`0`).
@@ -114,6 +118,8 @@ pub struct ProjectDetail {
     pub php_version: String,
     /// Document root as configured (`<vhosts root>/<domain>/httpdocs`).
     pub docroot: String,
+    /// Optional parts of the project and whether they show.
+    pub features: Vec<features::Feature>,
 }
 
 macro_rules! select {
@@ -205,12 +211,14 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
         .join("httpdocs")
         .display()
         .to_string();
+    let features = features::of(core, id).await?;
     Ok(ProjectDetail {
         subscription,
         plan,
         own_limits,
         php_version,
         docroot,
+        features,
     })
 }
 
@@ -297,6 +305,10 @@ async fn open(
     if s.customer_id.is_some() && s.plan_id.is_none() {
         return Err(CoreError::invalid("a customer's project needs a plan"));
     }
+    let features = match (&s.features, s.customer_id) {
+        (Some(list), None) => Some(features::normalize(list)?),
+        _ => None,
+    };
     let mut tx = core.db.begin().await?;
     if let Some(c) = s.customer_id {
         super::customers::lock_existing(&mut tx, c).await?;
@@ -305,8 +317,8 @@ async fn open(
     let id: i64 = sqlx::query_scalar(
         "WITH n AS (SELECT nextval(pg_get_serial_sequence('subscriptions', 'id')) AS id)
          INSERT INTO subscriptions
-             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at)
-         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6 FROM n RETURNING id",
+             (id, customer_id, plan_id, domain, sys_user, php_enabled, starts_at, ends_at, features)
+         SELECT id, $1, $2, $3, 'm' || id, $4, $5, $6, $7 FROM n RETURNING id",
     )
     .bind(s.customer_id)
     .bind(s.plan_id)
@@ -314,6 +326,7 @@ async fn open(
     .bind(php_enabled)
     .bind(starts_at)
     .bind(s.ends_at)
+    .bind(features)
     .fetch_one(&mut *tx)
     .await?;
     if s.plan_id.is_none() {
