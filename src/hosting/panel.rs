@@ -512,7 +512,10 @@ pub fn apply(paths: &PanelPaths, p: &PanelHost) -> io::Result<bool> {
         return Err(e);
     }
     // The installer rewrites the catch-all before this: its Tailscale listen lines come back.
-    let listeners = tailnet::sync(&paths.sites)?;
+    let listeners = tailnet::sync(&paths.sites).inspect_err(|_| {
+        restore(&paths.vhost, &old_vhost);
+        restore(&paths.state, &old_state);
+    })?;
     if paths.reload && (changed || !listeners.is_empty()) {
         let tested =
             exec::run("nginx", &["-t"]).and_then(|_| exec::run("nginx", &["-s", "reload"]));
@@ -727,6 +730,39 @@ mod tests {
         ));
         assert!(!store.contains("[::]"));
         assert!(!store.contains("quic"));
+    }
+
+    #[test]
+    fn apply_puts_both_files_back_when_the_tailnet_sync_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let ps = paths(dir.path());
+        apply(&ps, &host()).unwrap();
+        let files = || {
+            (
+                fs::read_to_string(&ps.vhost).unwrap(),
+                fs::read_to_string(&ps.state).unwrap(),
+            )
+        };
+        let before = files();
+        // A private site whose guard file cannot be written.
+        fs::create_dir_all(&ps.sites).unwrap();
+        fs::write(ps.sites.join(".metrial-tailnet"), "100.64.0.1\n").unwrap();
+        let address = tailnet::Addresses {
+            ipv4: Some("100.64.0.1".parse().unwrap()),
+            ipv6: None,
+        };
+        fs::write(
+            ps.sites.join("priv.test.conf"),
+            tailnet::privatize("    listen 80;\n    server_name priv.test;\n", address),
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join("conf.d/metrial-tailnet.conf.tmp")).unwrap();
+        let changed = PanelHost {
+            host: "other.example.com".into(),
+            ..host()
+        };
+        assert!(apply(&ps, &changed).is_err());
+        assert_eq!(files(), before);
     }
 
     #[test]

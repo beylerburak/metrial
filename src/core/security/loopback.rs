@@ -8,7 +8,15 @@
 //! A failed sync never fails the change that triggered it: the previous table stays in force, the
 //! error is logged and `doctor` shows it (`network.loopback_isolation`).
 
-use std::{collections::BTreeMap, ops::RangeInclusive, sync::OnceLock, time::Duration};
+use std::{
+    collections::BTreeMap,
+    ops::RangeInclusive,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use tokio::sync::Notify;
 
@@ -31,9 +39,34 @@ fn wake() -> &'static Notify {
     WAKE.get_or_init(Notify::new)
 }
 
+/// A change asked for a sync that nothing in this process has made yet (command line).
+static PENDING: AtomicBool = AtomicBool::new(false);
+
 /// Asks for a sync soon. Cheap and non-blocking; call it after the change is committed.
 pub fn loopback_changed() {
+    PENDING.store(true, Ordering::Relaxed);
     wake().notify_one();
+}
+
+/// For the command line, which has no sync task: while a private domain exists, sync at the end
+/// of a command that changed something. Waiting for the panel's next backstop would leave a
+/// domain just made private reachable past nginx for minutes.
+pub async fn loopback_flush(core: &Core) {
+    if !core.hosting.system || !PENDING.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    let private =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM domains WHERE tailnet_only)")
+            .fetch_one(&core.db)
+            .await;
+    let result = match private {
+        Ok(true) => sync(core).await,
+        Ok(false) => Ok(()),
+        Err(e) => Err(e.into()),
+    };
+    if let Err(e) = result {
+        eprintln!("loopback isolation: {e}");
+    }
 }
 
 /// Starts the sync task (system mode only).

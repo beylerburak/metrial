@@ -49,6 +49,11 @@ Private blocks also refuse (`444`) every peer that is not in `100.64.0.0/10` or
 neighbour on the local network that routes the Tailscale address to the server. This looks at the
 real TCP peer (`$realip_remote_addr`), never at a header.
 
+Such a neighbour does not get as far as nginx: while a private domain exists, nft refuses web
+connections to a Tailscale address that did not arrive on the interface holding it (chain `outside`
+of `inet metrial_loopback`), so it sees no certificate either. The command line loads these rules,
+and closes the app ports, as its command ends.
+
 Only interfaces named `tailscale*` count. A provider's NAT can give the uplink an address from the
 same `100.64.0.0/10` range.
 
@@ -72,6 +77,9 @@ same `100.64.0.0/10` range.
 `metrial doctor` (`nginx.private`) fails when a private site exists on a server without a Tailscale
 address, and warns when a vhost listens on an old address or when other nginx files listen on
 port 80 or 443 (their blocks do not answer on the Tailscale address while a private domain exists).
+It also warns about files in the site folder that cannot be read as text: they are left as they
+are and never stop a change to another site. While one might be private, the tailnet listen lines
+and the guard file stay.
 
 ## What it cannot close
 

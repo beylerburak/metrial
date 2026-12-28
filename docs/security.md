@@ -292,7 +292,9 @@ table inet metrial_loopback {
   where it gets in the way; `on` (the default) brings it back.
 
 The app ports of [private domains](private-domains.md) are also refused on every interface but
-loopback (chain `outside` of the same table), also with the setting off.
+loopback (chain `outside` of the same table), also with the setting off. While a private domain
+exists, the same chain refuses ports 80 and 443 of a Tailscale address to connections that arrive on
+another interface (a neighbour routing the address to the server).
 
 ## Private domains
 

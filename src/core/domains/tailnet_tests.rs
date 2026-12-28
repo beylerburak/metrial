@@ -207,6 +207,29 @@ async fn private_domains_and_what_follows_them() {
     assert_eq!(vhost(&apart.name), public_vhost, "byte for byte");
     assert!(!vhost(&main_name).contains("100.64."));
 
+    // A copy of a private site (backup restore) is private from its first vhost on.
+    let copy_name = name("copy");
+    projects::create_for_recovery(
+        &core,
+        &actor,
+        projects::NewProject {
+            customer_id: None,
+            plan_id: None,
+            name: None,
+            domain: copy_name.clone(),
+            php_enabled: Some(false),
+            starts_at: None,
+            ends_at: None,
+            features: None,
+        },
+        true,
+    )
+    .await
+    .unwrap();
+    let copy = domains::resolve(&core, &copy_name).await.unwrap();
+    assert!(domains::get(&core, copy).await.unwrap().domain.tailnet_only);
+    assert!(private(&copy_name) && !vhost(&copy_name).contains("listen 80;"));
+
     // Mail and private exclude each other.
     sqlx::query("INSERT INTO mail_domains (domain_id, enabled) VALUES ($1, true)")
         .bind(apart.id)

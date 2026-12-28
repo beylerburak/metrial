@@ -289,7 +289,7 @@ fn apply_checked(
         return Ok(());
     }
     fs::create_dir_all(&cfg.nginx_sites)?;
-    let mut previous: Vec<(PathBuf, Option<String>)> = Vec::new();
+    let mut previous: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
     let mut result = Ok(());
     for (name, conf) in confs {
         if !super::valid_domain(name) {
@@ -297,7 +297,7 @@ fn apply_checked(
             break;
         }
         let path = cfg.nginx_sites.join(format!("{name}.conf"));
-        previous.push((path.clone(), fs::read_to_string(&path).ok()));
+        previous.push((path.clone(), fs::read(&path).ok()));
         let tmp = path.with_extension("conf.tmp");
         if let Err(e) = fs::write(&tmp, conf).and_then(|_| fs::rename(&tmp, &path)) {
             result = Err(e);
@@ -326,20 +326,33 @@ fn apply_checked(
 
 /// Removes the vhosts of `names` (missing files are fine) and reloads nginx once.
 pub fn remove(cfg: &HostingConfig, names: &[String]) -> io::Result<()> {
-    for name in names {
-        if !super::valid_domain(name) {
-            return Err(invalid("domain", name));
-        }
-        match fs::remove_file(cfg.nginx_sites.join(format!("{name}.conf"))) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
+    if let Some(bad) = names.iter().find(|n| !super::valid_domain(n)) {
+        return Err(invalid("domain", bad));
     }
-    if !names.is_empty() {
-        super::tailnet::sync(&cfg.nginx_sites)?;
+    if names.is_empty() {
+        return Ok(());
     }
-    if cfg.reload_nginx && !names.is_empty() {
+    let mut removed: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let result = (|| {
+        for name in names {
+            let path = cfg.nginx_sites.join(format!("{name}.conf"));
+            // Only to put it back: a file that cannot be read is removed all the same.
+            let previous = fs::read(&path).ok();
+            match fs::remove_file(&path) {
+                Ok(()) => removed.extend(previous.map(|old| (path, old))),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        super::tailnet::sync(&cfg.nginx_sites).map(drop)
+    })();
+    if let Err(e) = result {
+        for (path, old) in removed {
+            let _ = fs::write(path, old);
+        }
+        return Err(e);
+    }
+    if cfg.reload_nginx {
         exec::run("nginx", &["-t"])?;
         exec::run("nginx", &["-s", "reload"])?;
     }

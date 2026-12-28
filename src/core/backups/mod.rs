@@ -587,6 +587,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 return Err(CoreError::invalid("confirmation must match clone domain"));
             }
             let source = &b.manifest["subscription"];
+            let private = restore::private_main(&b.manifest);
             projects::create_for_recovery(
                 core,
                 actor,
@@ -600,6 +601,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                     ends_at: None,
                     features: None,
                 },
+                private,
             )
             .await?
             .id

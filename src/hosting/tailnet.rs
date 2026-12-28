@@ -316,39 +316,87 @@ fn other_managed(sites: &Path) -> [PathBuf; 3] {
     ]
 }
 
-/// The site folder's `*.conf` files with their text.
-fn site_confs(sites: &Path) -> io::Result<Vec<(PathBuf, String)>> {
+/// A `*.conf` in the site folder that cannot be read as text: unreadable, a dangling link, not
+/// UTF-8. metrial writes none like that, so it is left alone instead of failing every change.
+struct Unreadable {
+    path: PathBuf,
+    /// Whether it starts with [`PRIVATE_MARK`]; `None` when not even its bytes can be read.
+    private: Option<bool>,
+}
+
+/// The readable vhosts with their text, and the files that are not.
+type SiteConfs = (Vec<(PathBuf, String)>, Vec<Unreadable>);
+
+/// The site folder's `*.conf` files.
+fn site_confs(sites: &Path) -> io::Result<SiteConfs> {
+    let (mut out, mut unreadable) = (Vec::new(), Vec::new());
     let entries = match fs::read_dir(sites) {
         Ok(e) => e,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((out, unreadable)),
         Err(e) => return Err(e),
     };
-    let mut out = Vec::new();
     for entry in entries {
         let path = entry?.path();
-        if path.extension().is_some_and(|x| x == "conf") {
-            let text = fs::read_to_string(&path)?;
-            out.push((path, text));
+        if path.extension().is_none_or(|x| x != "conf") {
+            continue;
+        }
+        match fs::read(&path).map(String::from_utf8) {
+            Ok(Ok(text)) => out.push((path, text)),
+            Ok(Err(e)) => unreadable.push(Unreadable {
+                private: Some(e.as_bytes().starts_with(PRIVATE_MARK.as_bytes())),
+                path,
+            }),
+            Err(_) => unreadable.push(Unreadable {
+                private: None,
+                path,
+            }),
         }
     }
     out.sort();
-    Ok(out)
+    unreadable.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok((out, unreadable))
 }
 
-/// The private vhosts of the site folder.
+/// The private vhosts of the site folder that can be read.
 pub fn private_confs(sites: &Path) -> io::Result<Vec<(PathBuf, String)>> {
-    let mut confs = site_confs(sites)?;
+    let mut confs = site_confs(sites)?.0;
     confs.retain(|(_, text)| is_private_conf(text));
     Ok(confs)
+}
+
+/// The `*.conf` files of the site folder that cannot be read as text.
+pub fn unreadable_confs(sites: &Path) -> Vec<PathBuf> {
+    site_confs(sites)
+        .map(|(_, unreadable)| unreadable.into_iter().map(|u| u.path).collect())
+        .unwrap_or_default()
+}
+
+/// Whether there is, or may be, a private domain: a private vhost, readable or not, or the guard
+/// file beside files nobody can tell about.
+pub fn has_private(sites: &Path) -> io::Result<bool> {
+    let (confs, unreadable) = site_confs(sites)?;
+    Ok(confs.iter().any(|(_, text)| is_private_conf(text))
+        || unreadable.iter().any(|u| u.private == Some(true))
+        || (!unreadable.is_empty() && conf_d(sites).join(GUARD_FILE).exists()))
+}
+
+/// Whether a private domain is being served. A file that cannot be read fails safe: one that
+/// is private counts, and one that may be keeps what is there (the guard file).
+fn serving(sites: &Path, confs: &[(PathBuf, String)], unreadable: &[Unreadable]) -> bool {
+    confs
+        .iter()
+        .any(|(_, text)| is_private_conf(text) && !listen_addresses(text).is_empty())
+        || unreadable.iter().any(|u| match u.private {
+            Some(private) => private,
+            None => conf_d(sites).join(GUARD_FILE).exists(),
+        })
 }
 
 /// The addresses public configs listen on besides their own: `Some` while a private domain is
 /// being served.
 pub fn mirroring(sites: &Path) -> io::Result<Option<Addresses>> {
-    let served = private_confs(sites)?
-        .iter()
-        .any(|(_, text)| !listen_addresses(text).is_empty());
-    Ok(served.then(|| addresses(sites)))
+    let (confs, unreadable) = site_confs(sites)?;
+    Ok(serving(sites, &confs, &unreadable).then(|| addresses(sites)))
 }
 
 /// What [`sync`] replaced, to put back when nginx refuses the result.
@@ -397,8 +445,9 @@ fn write(path: &Path, text: &str) -> io::Result<()> {
 pub fn sync(sites: &Path) -> io::Result<Undo> {
     let mut undo = Undo::default();
     let result = (|| {
-        let a = mirroring(sites)?;
-        for (path, text) in site_confs(sites)? {
+        let (confs, unreadable) = site_confs(sites)?;
+        let a = serving(sites, &confs, &unreadable).then(|| addresses(sites));
+        for (path, text) in confs {
             let new = match a {
                 Some(a) if is_private_conf(&text) => readdress(&text, a),
                 _ if is_private_conf(&text) => text.clone(),

@@ -555,13 +555,15 @@ fn webmail_app(w: &WebmailVhost, root: &str) -> String {
 pub fn apply(dir: &Path, domain: &str, conf: &str, reload: bool) -> io::Result<bool> {
     fs::create_dir_all(dir)?;
     let path = dir.join(format!("{domain}.conf"));
-    let previous = fs::read_to_string(&path).ok();
+    // Bytes, and an error other than "no such file" stops here: whether the vhost there is
+    // private has to be known before it is replaced, and it is put back exactly.
+    let previous = read_existing(&path)?;
     // Provisioning, suspension and PHP changes render without the domain's settings: a private
     // vhost stays private.
     let private;
     let conf = if previous
         .as_deref()
-        .is_some_and(super::tailnet::is_private_conf)
+        .is_some_and(|p| p.starts_with(super::tailnet::PRIVATE_MARK.as_bytes()))
     {
         private = super::tailnet::privatize(conf, super::tailnet::addresses(dir));
         &private
@@ -571,18 +573,19 @@ pub fn apply(dir: &Path, domain: &str, conf: &str, reload: bool) -> io::Result<b
     let tmp = path.with_extension("conf.tmp");
     fs::write(&tmp, conf)?;
     fs::rename(tmp, &path)?;
-    let listeners = super::tailnet::sync(dir)?;
+    let put_back = || match &previous {
+        Some(old) => {
+            let _ = fs::write(&path, old);
+        }
+        None => {
+            let _ = fs::remove_file(&path);
+        }
+    };
+    let listeners = super::tailnet::sync(dir).inspect_err(|_| put_back())?;
     if reload {
         if let Err(e) = exec::run("nginx", &["-t"]) {
             listeners.restore();
-            match &previous {
-                Some(old) => {
-                    let _ = fs::write(&path, old);
-                }
-                None => {
-                    let _ = fs::remove_file(&path);
-                }
-            }
+            put_back();
             return Err(e);
         }
         exec::run("nginx", &["-s", "reload"])?;
@@ -590,15 +593,31 @@ pub fn apply(dir: &Path, domain: &str, conf: &str, reload: bool) -> io::Result<b
     Ok(previous.is_none())
 }
 
+/// The bytes of the file at `path`, `None` when there is none.
+fn read_existing(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Removes a site's config (a missing file is fine) and, when `reload` is set, tests and
 /// reloads nginx so the site stops being served.
 pub fn remove(dir: &Path, domain: &str, reload: bool) -> io::Result<()> {
-    match fs::remove_file(dir.join(format!("{domain}.conf"))) {
+    let path = dir.join(format!("{domain}.conf"));
+    // Only to put it back: a file that cannot be read is removed all the same.
+    let previous = fs::read(&path).ok();
+    match fs::remove_file(&path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    super::tailnet::sync(dir)?;
+    super::tailnet::sync(dir).inspect_err(|_| {
+        if let Some(old) = &previous {
+            let _ = fs::write(&path, old);
+        }
+    })?;
     if reload {
         exec::run("nginx", &["-t"])?;
         exec::run("nginx", &["-s", "reload"])?;

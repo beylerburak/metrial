@@ -1,6 +1,10 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use super::*;
+use crate::hosting::{domains, nginx};
 
 const PUBLIC: &str = "server {\n    listen 80;\n    listen [::]:80;\n    server_name pub.test;\n    return 301 https://$host$request_uri;\n}\n\nserver {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    listen 443 quic;\n    listen [::]:443 quic;\n    server_name pub.test;\n    add_header Alt-Svc 'h3=\":443\"; ma=86400' always;\n    add_header X-Frame-Options SAMEORIGIN always;\n}\n";
 
@@ -217,4 +221,120 @@ fn other_listeners_on_the_web_ports_are_named() {
         foreign_listeners(&env.sites),
         [env.root.join("conf.d/admin.conf")]
     );
+}
+
+/// Files nobody can read as text: not UTF-8, a link to nothing, a directory.
+fn unreadable_files(sites: &Path) -> [PathBuf; 3] {
+    let files = ["latin1.test.conf", "dangling.test.conf", "dir.test.conf"].map(|n| sites.join(n));
+    fs::write(&files[0], b"# caf\xe9\nserver {\n    listen 80;\n}\n").unwrap();
+    std::os::unix::fs::symlink(sites.join("nowhere"), &files[1]).unwrap();
+    fs::create_dir(&files[2]).unwrap();
+    files
+}
+
+#[test]
+fn a_file_that_cannot_be_read_breaks_nothing() {
+    let env = Env::new("unreadable");
+    let public = env.sites.join("pub.test.conf");
+    fs::write(&public, PUBLIC).unwrap();
+    let files = unreadable_files(&env.sites);
+
+    // No private domain: nothing to do, and nothing to report.
+    assert!(sync(&env.sites).unwrap().is_empty());
+    assert!(!has_private(&env.sites).unwrap());
+    assert!(mirroring(&env.sites).unwrap().is_none());
+
+    // With one, the others are handled and these are left alone, and named.
+    fs::write(env.sites.join("priv.test.conf"), privatize(PUBLIC, addr())).unwrap();
+    sync(&env.sites).unwrap();
+    assert_eq!(
+        fs::read_to_string(&public).unwrap(),
+        mirror(PUBLIC, Some(addr()))
+    );
+    assert!(has_private(&env.sites).unwrap());
+    let mut named = files.to_vec();
+    named.sort();
+    assert_eq!(unreadable_confs(&env.sites), named);
+    assert_eq!(
+        fs::read(&files[0]).unwrap(),
+        b"# caf\xe9\nserver {\n    listen 80;\n}\n"
+    );
+}
+
+#[test]
+fn a_private_file_that_cannot_be_read_keeps_the_private_state() {
+    let env = Env::new("unreadable-private");
+    let public = env.sites.join("pub.test.conf");
+    let private = env.sites.join("priv.test.conf");
+    let guard_file = env.root.join("conf.d").join(GUARD_FILE);
+    fs::write(&public, PUBLIC).unwrap();
+    fs::write(&private, privatize(PUBLIC, addr())).unwrap();
+    sync(&env.sites).unwrap();
+
+    // Not even its bytes can be read: it may be private, so what is there stays.
+    fs::remove_file(&private).unwrap();
+    std::os::unix::fs::symlink(env.sites.join("nowhere"), &private).unwrap();
+    assert!(sync(&env.sites).unwrap().is_empty());
+    assert!(guard_file.exists() && has_private(&env.sites).unwrap());
+    assert_eq!(
+        fs::read_to_string(&public).unwrap(),
+        mirror(PUBLIC, Some(addr()))
+    );
+
+    // Its bytes say it is private: it counts, guard file or not.
+    fs::remove_file(&private).unwrap();
+    let mut bytes = privatize(PUBLIC, addr()).into_bytes();
+    bytes.extend(b"# caf\xe9\n");
+    fs::write(&private, bytes).unwrap();
+    fs::remove_file(&guard_file).unwrap();
+    sync(&env.sites).unwrap();
+    assert!(guard_file.exists());
+
+    // And a render over it stays private.
+    nginx::apply(&env.sites, "priv.test", PUBLIC, false).unwrap();
+    assert!(is_private_conf(&fs::read_to_string(&private).unwrap()));
+}
+
+/// The guard file cannot be written: its temporary name is taken by a directory.
+fn break_sync(env: &Env) {
+    fs::create_dir(env.root.join("conf.d/metrial-tailnet.conf.tmp")).unwrap();
+}
+
+#[test]
+fn a_failed_sync_leaves_the_vhost_as_it_was() {
+    let env = Env::new("sync-fails");
+    fs::write(env.sites.join("priv.test.conf"), privatize(PUBLIC, addr())).unwrap();
+    fs::write(env.sites.join("pub.test.conf"), PUBLIC).unwrap();
+    fs::write(env.root.join("conf.d/00-metrial-default.conf"), CATCH_ALL).unwrap();
+    break_sync(&env);
+    let files = || {
+        let mut names: Vec<(PathBuf, String)> = [env.sites.clone(), env.root.join("conf.d")]
+            .iter()
+            .flat_map(|d| fs::read_dir(d).unwrap().map(|e| e.unwrap().path()))
+            .filter(|p| p.is_file())
+            .map(|p| (p.clone(), fs::read_to_string(p).unwrap()))
+            .collect();
+        names.sort();
+        names
+    };
+    let before = files();
+    let cfg = HostingConfig {
+        nginx_sites: env.sites.clone(),
+        reload_nginx: false,
+        ..HostingConfig::dev()
+    };
+
+    assert!(nginx::apply(&env.sites, "new.test", PUBLIC, false).is_err());
+    assert_eq!(files(), before, "a new vhost is taken away again");
+    assert!(nginx::apply(&env.sites, "pub.test", CATCH_ALL, false).is_err());
+    assert_eq!(files(), before, "an old vhost comes back");
+    assert!(nginx::remove(&env.sites, "pub.test", false).is_err());
+    assert_eq!(files(), before);
+    assert!(domains::remove(&cfg, &["pub.test".into(), "priv.test".into()]).is_ok());
+    // The private one gone, there is no guard file to write and the removal goes through.
+    assert!(!env.sites.join("priv.test.conf").exists());
+    fs::write(env.sites.join("priv.test.conf"), privatize(PUBLIC, addr())).unwrap();
+    fs::write(env.sites.join("pub.test.conf"), PUBLIC).unwrap();
+    assert!(domains::remove(&cfg, &["pub.test".into()]).is_err());
+    assert_eq!(files(), before);
 }

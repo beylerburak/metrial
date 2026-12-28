@@ -153,7 +153,9 @@ fn sync_loopback(
         eprintln!("service ports: {e}");
     }
     let private: BTreeSet<u16> = ports.iter().filter(|p| p.private).map(|p| p.port).collect();
-    let closed = loopback::closed_to_network(&private);
+    // An unreadable site folder counts as private: the rules only ever refuse outsiders.
+    let tailnet = crate::hosting::tailnet::has_private(&ctx.hosting.nginx_sites).unwrap_or(true);
+    let closed = loopback::closed_to_network(&private, tailnet);
     if !enabled {
         let script = format!("{}{closed}", loopback::REMOVE);
         loopback::load(dir, true, Ok(script), status.clone())?;

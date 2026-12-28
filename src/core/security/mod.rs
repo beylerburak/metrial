@@ -18,7 +18,7 @@ pub use rewrites::{
 };
 mod firewall;
 mod loopback;
-pub use loopback::{SETTING as LOOPBACK_SETTING, loopback_changed, spawn_loopback};
+pub use loopback::{SETTING as LOOPBACK_SETTING, loopback_changed, loopback_flush, spawn_loopback};
 mod overview;
 mod protection;
 use super::{Core, CoreError, CoreResult};

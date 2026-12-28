@@ -462,16 +462,17 @@ fn vhost_symlinks(cfg: &HostingConfig) -> Option<Check> {
 /// go with it. Nothing without a private domain.
 fn private_sites(cfg: &HostingConfig) -> Vec<Check> {
     use super::tailnet;
-    let confs = tailnet::private_confs(&cfg.nginx_sites).unwrap_or_default();
-    if confs.is_empty() {
+    if !tailnet::has_private(&cfg.nginx_sites).unwrap_or_default() {
         return Vec::new();
     }
+    let confs = tailnet::private_confs(&cfg.nginx_sites).unwrap_or_default();
     let live = tailnet::live(&super::net::interface_addresses());
     private_checks(
         cfg,
         &confs,
         live,
         &tailnet::foreign_listeners(&cfg.nginx_sites),
+        &tailnet::unreadable_confs(&cfg.nginx_sites),
     )
 }
 
@@ -480,6 +481,7 @@ fn private_checks(
     confs: &[(PathBuf, String)],
     live: super::tailnet::Addresses,
     foreign: &[PathBuf],
+    unreadable: &[PathBuf],
 ) -> Vec<Check> {
     const ID: &str = "nginx.private";
     let names = |paths: Vec<&PathBuf>| {
@@ -489,9 +491,28 @@ fn private_checks(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    if live.is_empty() {
+    let mut out = Vec::new();
+    if !unreadable.is_empty() {
+        let files = unreadable
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push(
+            Check::warn(
+                ID,
+                format!(
+                    "site config file(s) that cannot be read as text, so they are left as they are: {files}"
+                ),
+                "restore them as readable UTF-8 files, or delete them if nothing needs them",
+            )
+            .key("nginx.private.unreadable")
+            .param("files", files),
+        );
+    }
+    if live.is_empty() && !confs.is_empty() {
         let sites = names(confs.iter().map(|(p, _)| p).collect());
-        return vec![
+        out.push(
             Check::bad(
                 cfg.system,
                 ID,
@@ -502,9 +523,9 @@ fn private_checks(
             )
             .key("nginx.private.no_address")
             .param("sites", sites),
-        ];
+        );
+        return out;
     }
-    let mut out = Vec::new();
     let stale: Vec<&PathBuf> = confs
         .iter()
         .filter(|(_, text)| {
@@ -1110,12 +1131,12 @@ roundcube-core       webmail\n postfix   mail server\n";
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            keys(private_checks(&cfg, &confs, live, &[])),
+            keys(private_checks(&cfg, &confs, live, &[], &[])),
             [("nginx.private.ok".into(), Status::Pass)]
         );
         // Dev warns where a server fails.
         assert_eq!(
-            keys(private_checks(&cfg, &confs, Addresses::default(), &[])),
+            keys(private_checks(&cfg, &confs, Addresses::default(), &[], &[])),
             [("nginx.private.no_address".into(), Status::Warn)]
         );
         let moved = Addresses {
@@ -1123,11 +1144,28 @@ roundcube-core       webmail\n postfix   mail server\n";
             ipv6: None,
         };
         assert_eq!(
-            keys(private_checks(&cfg, &confs, moved, &["/etc/x.conf".into()])),
+            keys(private_checks(
+                &cfg,
+                &confs,
+                moved,
+                &["/etc/x.conf".into()],
+                &[]
+            )),
             [
                 ("nginx.private.stale".into(), Status::Warn),
                 ("nginx.private.foreign".into(), Status::Warn)
             ]
+        );
+        // A file nobody can read is reported, and never as "ok".
+        assert_eq!(
+            keys(private_checks(
+                &cfg,
+                &confs,
+                live,
+                &[],
+                &["/x/b.test.conf".into()]
+            )),
+            [("nginx.private.unreadable".into(), Status::Warn)]
         );
     }
 }

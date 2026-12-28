@@ -188,6 +188,15 @@ fn destination_name(name: String, source_main: &str, main: &str) -> String {
     }
 }
 
+/// Whether the backup's main domain is private: a copy of it is then created private.
+pub(super) fn private_main(manifest: &Value) -> bool {
+    manifest["domains"].as_array().is_some_and(|domains| {
+        domains
+            .iter()
+            .any(|d| d["kind"] == "main" && d["tailnet_only"] == true)
+    })
+}
+
 /// Makes the destination's domains private before files of private ones are put back, so
 /// they are never public in between. Never makes one public.
 pub(super) async fn private_first(

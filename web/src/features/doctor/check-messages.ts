@@ -177,6 +177,12 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
       hint: () =>
         "add a listen line with the Tailscale address to them if they should",
     },
+    "nginx.private.unreadable": {
+      message: (p) =>
+        `site config file(s) that cannot be read as text, so they are left as they are: ${p.files}`,
+      hint: () =>
+        "restore them as readable UTF-8 files, or delete them if nothing needs them",
+    },
     "php.fpm.none": {
       message: () => "no PHP-FPM versions found: PHP sites cannot be enabled",
       hint: () =>
@@ -823,6 +829,12 @@ export const checkMessages = defineMessages<Record<string, CheckText>>({
         `özel site varken bu sunucu blokları Tailscale adresinde yanıt vermez: ${p.files}`,
       hint: () =>
         "vermeleri gerekiyorsa Tailscale adresiyle bir listen satırı ekle",
+    },
+    "nginx.private.unreadable": {
+      message: (p) =>
+        `metin olarak okunamayan site yapılandırma dosyaları olduğu gibi bırakılıyor: ${p.files}`,
+      hint: () =>
+        "okunabilir UTF-8 dosyalar olarak geri yükle, gerekmiyorlarsa sil",
     },
     "php.fpm.none": {
       message: () =>
