@@ -205,6 +205,7 @@ mod tests {
         let tag = format!("{:x}", chrono::Utc::now().timestamp_micros());
         let actor = Actor::Cli;
         let new = |domain: String, customer_id, plan_id| projects::NewProject {
+            admin_only: None,
             customer_id,
             plan_id,
             name: None,

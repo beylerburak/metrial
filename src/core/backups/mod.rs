@@ -599,6 +599,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 core,
                 actor,
                 projects::NewProject {
+                    admin_only: None,
                     customer_id: restore::decode(source["customer_id"].clone())?,
                     plan_id: restore::decode(source["plan_id"].clone())?,
                     name: None,

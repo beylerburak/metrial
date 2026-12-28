@@ -80,6 +80,7 @@ export type ProjectFeature = {
 
 /** What the own view's create form collects. */
 export type OwnProjectInput = {
+  admin_only?: boolean
   name: string
   /** Empty = added later. */
   domain: string
@@ -96,6 +97,7 @@ export type NewSubscription = Pick<
 > & {
   /** Only for an own project; its domain may then be empty. */
   name?: string
+  admin_only?: boolean
   php_enabled?: boolean
   starts_at?: string
   ends_at?: string | null

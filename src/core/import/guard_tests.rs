@@ -30,6 +30,7 @@ fn refused<T>(result: Result<T, CoreError>) {
 async fn imports_and_restores_cannot_take_the_servers_names() {
     let Some(core) = core().await else { return };
     let subscription = projects::NewProject {
+        admin_only: None,
         customer_id: None,
         plan_id: Some(1),
         name: None,

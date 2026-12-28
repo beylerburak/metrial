@@ -51,6 +51,7 @@ export function toOwnProject(form: FormData): OwnProjectInput {
   return {
     name: readString(form, "name"),
     domain: readString(form, "domain"),
+    admin_only: form.has("admin_only") ? true : undefined,
     kind: readString(form, "kind") as ProjectKind,
     git: url
       ? { url, branch: readString(form, "git_branch") || undefined }

@@ -7,6 +7,8 @@ import { FormSection } from "@/components/shared/form-section"
 import { SectionHeader } from "@/components/shared/section-card"
 import { OptionCards } from "@/components/shared/option-cards"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Switch } from "@/components/ui/switch"
+import { useIsAdmin } from "@/features/auth"
 import { Input } from "@/components/ui/input"
 import { useLocalizedPath, useMessages } from "@/i18n"
 
@@ -32,6 +34,7 @@ export function CreateOwnProject() {
   const t = useMessages(subscriptionsMessages)
   const { own: o, form: f } = t
   const mutation = useCreateOwnProject()
+  const isAdmin = useIsAdmin()
   const navigate = useNavigate()
   const localize = useLocalizedPath()
 
@@ -59,6 +62,15 @@ export function CreateOwnProject() {
         description={o.nameSection.description}
       >
         <ProjectNameField required autoFocus />
+        {isAdmin ? (
+          <Field orientation="horizontal">
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor="create-admin-only">{t.adminOnly.title}</FieldLabel>
+              <FieldDescription id="create-admin-only-hint">{t.adminOnly.on}</FieldDescription>
+            </div>
+            <Switch id="create-admin-only" name="admin_only" aria-describedby="create-admin-only-hint" />
+          </Field>
+        ) : null}
       </FormSection>
       <section className="flex flex-col gap-3">
         <SectionHeader

@@ -43,6 +43,7 @@ async fn private_domains_and_what_follows_them() {
         &core,
         &actor,
         projects::NewProject {
+            admin_only: None,
             customer_id: None,
             plan_id: None,
             name: None,
@@ -213,6 +214,7 @@ async fn private_domains_and_what_follows_them() {
         &core,
         &actor,
         projects::NewProject {
+            admin_only: None,
             customer_id: None,
             plan_id: None,
             name: None,

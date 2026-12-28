@@ -80,6 +80,12 @@ impl Entry {
         self.detail.insert(key.to_string(), value);
     }
 
+    /// This action is visible only to admins, even when it has no project.
+    pub fn admin_only(mut self) -> Self {
+        self.detail("admin_only_action", true);
+        self
+    }
+
     /// Records the entry with the outcome of the operation and returns that outcome unchanged.
     /// A failure to write the log is reported on stderr but never changes the result: the
     /// operation already happened.
@@ -203,7 +209,8 @@ async fn query(
         // `backup.panel` (the snapshot itself) carries no subscription.
         q.push(" AND subscription_id IS DISTINCT FROM ")
             .push_bind(super::access::PANEL_SUBSCRIPTION)
-            .push(" AND action <> 'backup.panel'");
+            .push(" AND action <> 'backup.panel'")
+            .push(" AND NOT (detail @> '{\"admin_only_action\":true}'::jsonb)");
         if !absent.projects.is_empty() {
             q.push(" AND (subscription_id IS NULL OR NOT subscription_id = ANY(")
                 .push_bind(absent.projects.clone())

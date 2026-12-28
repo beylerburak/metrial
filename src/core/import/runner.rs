@@ -518,6 +518,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
         ctx.core,
         ctx.actor,
         projects::NewProject {
+            admin_only: None,
             customer_id,
             plan_id: Some(plan_id),
             name: None,

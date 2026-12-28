@@ -78,7 +78,7 @@ pub const USAGE: &str = "usage: metrial [serve]
        metrial project map <id|domain>             how the site is wired: domains, apps, databases
        metrial project limits <id|domain> [--disk <MB>] [--cpu <percent>] [--memory <MB>]
                            [--tasks <n>]        own limits; 0 = unlimited, default = the plan's
-       metrial project create [<domain>] [--name <name>] [--plan <id|name>] [--customer <id|email>] [--no-php]
+       metrial project create [<domain>] [--name <name>] [--plan <id|name>] [--customer <id|email>] [--no-php] [--admin-only]
                                    [--starts YYYY-MM-DD] [--ends YYYY-MM-DD]
                                    without --customer it is the platform owner's own;
                                    it can go by a name and get its domain later (domain add)
@@ -497,6 +497,7 @@ pub enum Op {
         /// `None`: no plan (only without a customer).
         plan: Option<String>,
         php_enabled: bool,
+        admin_only: bool,
         starts_at: Option<NaiveDate>,
         ends_at: Option<NaiveDate>,
         features: Option<Vec<String>>,
@@ -762,6 +763,7 @@ fn parse_op(a: &mut Args) -> Result<Op, String> {
                 customer: a.value("customer")?,
                 plan: a.value("plan")?,
                 php_enabled: !a.switch("no-php")?,
+                admin_only: a.switch("admin-only")?,
                 starts_at: date(a, "starts")?,
                 ends_at: date(a, "ends")?,
                 features: a.value("features")?.as_deref().map(list),
@@ -1085,11 +1087,19 @@ mod tests {
                 customer: Some("x@y.z".into()),
                 plan: Some("Basic".into()),
                 php_enabled: false,
+                admin_only: false,
                 starts_at: None,
                 ends_at: None,
                 features: None,
             }
         );
+        assert!(matches!(
+            op("project create --name Internal --admin-only").0,
+            Op::ProjectCreate {
+                admin_only: true,
+                ..
+            }
+        ));
         for (line, want) in [
             ("project create --name Bungoo", None),
             ("project create b.test --name Bungoo", Some("b.test")),

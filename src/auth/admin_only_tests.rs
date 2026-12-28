@@ -793,3 +793,76 @@ async fn only_admins_switch_it_and_it_outlives_the_project() {
     w.f.core.db.close().await;
     scratch.remove().await;
 }
+
+#[tokio::test]
+async fn creating_an_admin_only_project_is_hidden_at_insert_and_on_failure() {
+    let Some(url) = crate::test_env::server_url("METRIAL_TEST_DATABASE_URL") else {
+        return;
+    };
+    let scratch = Scratch::new(&url).await;
+    let w = world(&scratch.url).await;
+    let core = &w.f.core;
+    let app = app(core.clone(), None);
+    let reads = ["/api/projects", "/api/actions", "/api/notifications"];
+    let before = read_all(&app, &reads.map(str::to_owned), &w.staff).await;
+    let create = |cookie, body: &str| call_json(&app, Method::POST, "/api/projects", cookie, body);
+
+    for flag in ["true", "false"] {
+        let body = format!(r#"{{"name":"Hidden draft","admin_only":{flag}}}"#);
+        assert_eq!(create(&w.staff, &body).await.0, StatusCode::FORBIDDEN);
+    }
+
+    let customer: i64 = sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE id = $1")
+        .bind(w.f.own.subscription)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+    let customer_project = format!(
+        r#"{{"domain":"draft.matrix.test","admin_only":true,"customer_id":{customer},"plan_id":{}}}"#,
+        w.plan
+    );
+    assert_eq!(
+        create(&w.admin, &customer_project).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // Refuse any insert that was going to be made private by a later update.
+    sqlx::raw_sql(
+        "CREATE FUNCTION require_hidden() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+           IF NOT NEW.admin_only OR NEW.name = 'Fail the draft' THEN
+             RAISE EXCEPTION 'provisioning failure for %', NEW.name;
+           END IF;
+           RETURN NEW;
+         END $$;
+         CREATE TRIGGER require_hidden BEFORE INSERT ON subscriptions
+           FOR EACH ROW EXECUTE FUNCTION require_hidden();",
+    )
+    .execute(&core.db)
+    .await
+    .unwrap();
+    let (code, body) = create(
+        &w.admin,
+        r#"{"name":"Hidden draft","admin_only":true,"php_enabled":false}"#,
+    )
+    .await;
+    assert!(code.is_success(), "{code}: {body}");
+    assert_eq!(body["admin_only"], true);
+
+    assert_eq!(
+        create(
+            &w.admin,
+            r#"{"name":"Fail the draft","admin_only":true,"php_enabled":false}"#,
+        )
+        .await
+        .0,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(
+        read_all(&app, &reads.map(str::to_owned), &w.staff).await,
+        before
+    );
+    drop(app);
+    core.db.close().await;
+    scratch.remove().await;
+}

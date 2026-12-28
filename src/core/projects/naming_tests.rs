@@ -23,6 +23,7 @@ fn read(p: PathBuf) -> String {
 
 fn named(name: &str, domain: &str) -> NewProject {
     NewProject {
+        admin_only: None,
         customer_id: None,
         plan_id: None,
         name: (!name.is_empty()).then(|| name.into()),
@@ -152,6 +153,7 @@ async fn a_project_without_a_domain_gets_and_loses_one() {
     let refused = update(&core, &actor, p.id, give.clone()).await;
     assert!(matches!(refused, Err(CoreError::Conflict(_))));
     let theirs = NewProject {
+        admin_only: None,
         customer_id: Some(customer.id),
         plan_id: Some(plan.id),
         ..named("X", "x.test")

@@ -70,9 +70,14 @@ pub async fn handle(core: &Core, actor: &Actor, msg: Value) -> Option<Value> {
         "tools/list" => {
             // A customer or staff token lists only the tools it may call.
             let tools: Vec<Value> = tools::all()
-                .iter()
+                .into_iter()
                 .filter(|t| tools::policy::allowed(actor, t.name))
-                .map(tools::Tool::describe)
+                .map(|mut tool| {
+                    if !actor.is_admin() && tool.name == "project_create" {
+                        tool.params.retain(|(name, _, _)| *name != "admin_only");
+                    }
+                    tool.describe()
+                })
                 .collect();
             result(id, json!({ "tools": tools }))
         }

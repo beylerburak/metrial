@@ -66,6 +66,7 @@ async fn real_nginx_incremental_stats_and_scope() {
         &core,
         &Actor::Cli,
         projects::NewProject {
+            admin_only: None,
             customer_id: Some(customer.id),
             plan_id: Some(plan.id),
             name: None,

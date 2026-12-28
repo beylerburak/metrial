@@ -175,6 +175,15 @@ async fn staff_tools_know_nothing_of_an_admin_only_project() {
     let mut args = Map::new();
     args.insert("domain".into(), json!(h.domain));
     args.insert("plan".into(), json!(w.plan));
+    for flag in [true, false] {
+        let mut forbidden = args.clone();
+        forbidden.insert("admin_only".into(), json!(flag));
+        assert!(
+            answer(core, &create, forbidden)
+                .await
+                .starts_with("Forbidden")
+        );
+    }
     let said = answer(core, &create, args).await;
     assert!(said.starts_with("Conflict"), "{said}");
     assert_eq!(h.leaks(&said), Vec::<String>::new(), "{said}");

@@ -98,6 +98,11 @@ Migration **0019** owns these tables.
 
 ## Admin only projects
 
+At creation, an administrator can choose **Admin only** in the new project form,
+use `metrial project create --name <name> --admin-only`, or pass `admin_only: true`
+to `POST /api/projects` and `project_create`. The project starts hidden. Staff
+must omit the field, and a project with a customer cannot be hidden.
+
 A project without a customer can be hidden from staff (`subscriptions.admin_only`, enforced by a
 database check like `trusted`; only admins switch it, and it cannot be given to a customer while
 on). For staff it then does not exist: `core::access` answers for its records as for missing ones,

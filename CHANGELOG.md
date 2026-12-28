@@ -10,6 +10,10 @@ who run a server.
 
 ## [Unreleased]
 
+### Added
+
+- Choose **Admin only** when creating a project so it is hidden from staff as soon as it exists.
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

@@ -246,6 +246,7 @@ fn core_tools() -> Vec<Tool> {
             .optional("customer", json!({ "type": ["integer", "string", "null"], "description": "Customer id or email. Omit (or null) for the platform owner's own project." }))
             .optional("plan", key("Plan id or name. Needed with a customer; omit it for the platform owner's own project, which has its own limits (project_limits)."))
             .optional("php_enabled", boolean("Enable PHP (default true)."))
+            .optional("admin_only", boolean("Hide the project from staff from creation (admin only, without a customer)."))
             .optional("starts_at", date("First day of the term (default today)."))
             .optional("ends_at", date("Last day of the term (default: no end)."))
             .optional("features", json!({ "type": "array", "items": { "type": "string" }, "description": "Optional parts the owner's own project shows (see project_features); default: all. For a container app give [] and php_enabled false." })),
@@ -460,6 +461,8 @@ struct CustomerUpdateArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateSubArgs {
+    #[serde(default, deserialize_with = "projects::admin_only_flag")]
+    admin_only: Option<bool>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -696,7 +699,11 @@ async fn dispatch(core: &Core, actor: &Actor, name: &str, args: Value) -> CoreRe
         }
         "project_create" => {
             let a: CreateSubArgs = parse(args)?;
+            if a.admin_only.is_some() {
+                crate::core::access::require_admin(actor)?;
+            }
             let input = NewProject {
+                admin_only: a.admin_only,
                 customer_id: match &a.customer {
                     Some(k) => Some(customers::find(core, &k.text()).await?.id),
                     None => None,

@@ -108,6 +108,15 @@ pub struct NewProject {
     /// Optional parts the project shows ([`features`]); default: all. Ignored for a customer's.
     #[serde(default)]
     pub features: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "admin_only_flag")]
+    pub admin_only: Option<bool>,
+}
+
+/// Missing means the caller did not ask to set visibility. An explicit null is invalid.
+pub(crate) fn admin_only_flag<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(d).map(Some)
 }
 
 /// The limits that apply: the subscription's own, else the plan's, else unlimited (`0`).
@@ -258,7 +267,14 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
 /// in the DB.
 pub async fn create(core: &Core, actor: &Actor, input: NewProject) -> CoreResult<Project> {
     let check_reservation = super::domains::reservation::user_request(actor).is_some();
-    create_with_reservation(core, actor, input, check_reservation, Hidden::default()).await
+    if input.admin_only.is_some() {
+        crate::core::access::require_admin(actor)?;
+    }
+    let hidden = Hidden {
+        admin_only: input.admin_only.unwrap_or_default(),
+        ..Default::default()
+    };
+    create_with_reservation(core, actor, input, check_reservation, hidden).await
 }
 
 /// What a project must be from its first moment, not only once it is set up.
@@ -334,6 +350,18 @@ async fn create_with_reservation(
         }
         Err(_) => {}
     }
+    if hidden.admin_only && result.is_err() {
+        // No committed project id exists for the staff filter to hide this failure.
+        let private_log = Entry::new("subscription.create").admin_only();
+        let _ = private_log
+            .finish::<()>(
+                core,
+                actor,
+                Err(CoreError::invalid("project creation failed")),
+            )
+            .await;
+        return result;
+    }
     log.finish(core, actor, result).await
 }
 
@@ -344,6 +372,11 @@ async fn open(
     check_reservation: bool,
     hidden: Hidden,
 ) -> CoreResult<Project> {
+    if hidden.admin_only && s.customer_id.is_some() {
+        return Err(CoreError::invalid(
+            "admin only is only for platform-owned projects (no customer)",
+        ));
+    }
     let name = match s.name.as_deref().filter(|n| !n.trim().is_empty()) {
         Some(_) if s.customer_id.is_some() => {
             return Err(CoreError::invalid(

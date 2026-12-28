@@ -33,9 +33,11 @@ export function useCreateOwnProject() {
       domain,
       kind,
       git,
+      admin_only,
     }: OwnProjectInput): Promise<CreatedProject> => {
       const project = await createSubscription({
         customer_id: null,
+        admin_only,
         plan_id: null,
         name,
         domain,
