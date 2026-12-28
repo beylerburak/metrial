@@ -90,7 +90,12 @@ systemctl restart metrial"
   wait_for 30 box curl -fsS http://127.0.0.1:8080/health
   check "backup targets lists s3 as available" bash -c \
     "out=\$(m backup targets --json); json_get \"\$out\" \"[(t['name'], t['available']) for t in d]\" | grep -q \"'s3', True\" && json_get \"\$out\" \"[(t['name'], t['available']) for t in d]\""
-  out=$(m backup create "$SITE" --target s3 --mode archive --json 2>&1)
+  # The restarted panel tests the first backup by itself; the project is busy for that moment.
+  local try
+  for try in $(seq 30); do
+    out=$(m backup create "$SITE" --target s3 --mode archive --json 2>&1)
+    case "$out" in *'"backup_busy"'*) sleep 1 ;; *) break ;; esac
+  done
   if ! id=$(json_get "$out" "d['id']" 2>/dev/null); then
     check "S3 backup created" bash -c "printf '%s' '$out' | head -c 400; false"
     box rm -f /tmp/e2e-pw.json
