@@ -10,6 +10,8 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 ### Added
 
 - **Admin only** projects: an admin can hide a project of the platform owner (no customer) from staff,
@@ -19,6 +21,12 @@ who run a server.
   it on lists what stays in place (SSH keys, passwords, repositories, cron jobs), which is worth
   checking if staff worked on it before. Backups made meanwhile stay hidden from staff. Admins, the
   CLI, webhooks and scheduled jobs work as before, and so do your notification channels.
+- Private domains: a domain can be served over Tailscale only. From the internet the server does not
+  know the name (no page, no redirect, no certificate naming it). Switch it in the domain's SSL/TLS
+  panel or when adding the domain, with `metrial domain private <domain> on|off`,
+  `PUT /api/domains/{id}/private` or the MCP tool `domain_private`. Point the name at the server's
+  Tailscale address; Let's Encrypt certificates need DNS-01. `metrial doctor` reports a private site
+  on a server without a Tailscale address. See docs/private-domains.md.
 
 ## [0.2.1] - 2026-12-28
 

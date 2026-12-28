@@ -9,7 +9,8 @@ use super::output::{Table, fields, json, opt, opt_time, time};
 use crate::core::{
     Actor, Core, CoreError, CoreResult, apps,
     domains::{
-        self, DomainUpdate, DomainView, NewDomain, RemoveDomain, SslOptions, UploadCertificate,
+        self, DomainUpdate, DomainView, NewDomain, RemoveDomain, SetPrivate, SslOptions,
+        UploadCertificate,
     },
     projects,
 };
@@ -22,6 +23,8 @@ pub enum DomainOp {
     Dns(String),
     /// `domain set <domain> [--www on|off] [--access-log-query full|strip|off]`.
     Set(String, Option<bool>, Option<String>),
+    /// `domain private <domain> on|off [--yes]`: serve it over Tailscale only.
+    Private(String, bool),
     /// `domain hosts <domain> [--add a,b] [--remove a] [--clear]`; without flags it lists them.
     Hosts {
         domain: String,
@@ -107,6 +110,7 @@ fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
                         redirect_url: a.value("to")?,
                         redirect_code: a.number("code")?,
                         redirect_keep_path: on_off(a, "keep-path")?,
+                        tailnet_only: on_off(a, "private")?,
                     },
                 )
             }
@@ -123,6 +127,21 @@ fn parse_op(noun: &str, verb: &str, a: &mut Args) -> Result<DomainOp, String> {
                     );
                 }
                 DomainOp::Set(key, www, access_log_query)
+            }
+            ("domain", "private") => {
+                let key = a.required("domain")?;
+                let on = match a.required("on|off")?.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("domain private takes on or off".into()),
+                };
+                let yes = a.switch("yes")?;
+                if !on && !yes {
+                    return Err(
+                        "this publishes the site on the internet; add --yes to confirm".into(),
+                    );
+                }
+                DomainOp::Private(key, on)
             }
             ("domain", "hosts") => {
                 let domain = a.required("domain")?;
@@ -241,6 +260,28 @@ pub async fn run(core: &Core, op: DomainOp, as_json: bool) -> CoreResult<bool> {
             show(
                 as_json,
                 &domains::update(core, actor, input).await?,
+                domain_fields,
+            );
+        }
+        DomainOp::Private(key, on) => {
+            // Publishing names the domain exactly (--yes stands for typing it).
+            let id = if on {
+                domains::resolve(core, &key).await?
+            } else {
+                domains::resolve_exact(core, &key).await?
+            };
+            let confirm = match on {
+                true => None,
+                false => Some(domains::get(core, id).await?.domain.name),
+            };
+            let input = SetPrivate {
+                id,
+                tailnet_only: on,
+                confirm,
+            };
+            show(
+                as_json,
+                &domains::set_private(core, actor, input).await?,
                 domain_fields,
             );
         }
@@ -561,11 +602,12 @@ fn domain_table(list: &[DomainView], runtimes: &HashMap<i64, String>) -> String 
         };
         t.row(vec![
             d.id.to_string(),
-            if d.www {
-                format!("{} (+www)", d.name)
-            } else {
-                d.name.clone()
-            },
+            format!(
+                "{}{}{}",
+                d.name,
+                if d.www { " (+www)" } else { "" },
+                if d.tailnet_only { " (private)" } else { "" }
+            ),
             d.kind.clone(),
             target,
             runtimes.get(&d.id).cloned().unwrap_or_else(|| "-".into()),
@@ -596,6 +638,14 @@ fn domain_fields(v: &DomainView) -> String {
             },
         ),
         ("docroot", opt(&v.docroot_path)),
+        (
+            "private",
+            if d.tailnet_only {
+                "on (Tailscale only)".into()
+            } else {
+                "off".into()
+            },
+        ),
         (
             "redirect",
             d.redirect_url
@@ -682,6 +732,27 @@ mod tests {
             )))
         );
         assert!(matches!(parse_line("domain set a.test"), Some(Err(_))));
+        assert_eq!(
+            parse_line("domain private a.test on"),
+            Some(Ok(DomainOp::Private("a.test".into(), true)))
+        );
+        // Publishing needs --yes.
+        assert!(matches!(
+            parse_line("domain private a.test off"),
+            Some(Err(_))
+        ));
+        assert_eq!(
+            parse_line("domain private a.test off --yes"),
+            Some(Ok(DomainOp::Private("a.test".into(), false)))
+        );
+        assert!(matches!(
+            parse_line("domain private a.test maybe"),
+            Some(Err(_))
+        ));
+        let Some(Ok(DomainOp::Add(_, d))) = parse_line("domain add 3 a.test --private on") else {
+            panic!()
+        };
+        assert_eq!(d.tailnet_only, Some(true));
         assert_eq!(
             parse_line("domain hosts a.test --add k.a.test,b.test --remove old.test --clear"),
             Some(Ok(DomainOp::Hosts {

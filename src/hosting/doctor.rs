@@ -6,7 +6,7 @@ use std::{
     collections::BTreeMap,
     fs,
     os::unix::fs::{MetadataExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -105,6 +105,7 @@ pub fn checks(cfg: &HostingConfig) -> Vec<Check> {
     out.extend(super::container::doctor_checks(cfg.system));
     out.extend(nginx(cfg));
     out.extend(vhost_symlinks(cfg));
+    out.extend(private_sites(cfg));
     out.push(php_fpm(cfg));
     out.push(systemd());
     if cfg.system {
@@ -455,6 +456,125 @@ fn vhost_symlinks(cfg: &HostingConfig) -> Option<Check> {
         .key("nginx.symlinks.stale")
         .param("domains", domains),
     )
+}
+
+/// Private domains need a Tailscale address to be served at all, and the `listen` lines that
+/// go with it. Nothing without a private domain.
+fn private_sites(cfg: &HostingConfig) -> Vec<Check> {
+    use super::tailnet;
+    if !tailnet::has_private(&cfg.nginx_sites).unwrap_or_default() {
+        return Vec::new();
+    }
+    let confs = tailnet::private_confs(&cfg.nginx_sites).unwrap_or_default();
+    let live = tailnet::live(&super::net::interface_addresses());
+    private_checks(
+        cfg,
+        &confs,
+        live,
+        &tailnet::foreign_listeners(&cfg.nginx_sites),
+        &tailnet::unreadable_confs(&cfg.nginx_sites),
+    )
+}
+
+fn private_checks(
+    cfg: &HostingConfig,
+    confs: &[(PathBuf, String)],
+    live: super::tailnet::Addresses,
+    foreign: &[PathBuf],
+    unreadable: &[PathBuf],
+) -> Vec<Check> {
+    const ID: &str = "nginx.private";
+    let names = |paths: Vec<&PathBuf>| {
+        paths
+            .iter()
+            .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut out = Vec::new();
+    if !unreadable.is_empty() {
+        let files = unreadable
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push(
+            Check::warn(
+                ID,
+                format!(
+                    "site config file(s) that cannot be read as text, so they are left as they are: {files}"
+                ),
+                "restore them as readable UTF-8 files, or delete them if nothing needs them",
+            )
+            .key("nginx.private.unreadable")
+            .param("files", files),
+        );
+    }
+    if live.is_empty() && !confs.is_empty() {
+        let sites = names(confs.iter().map(|(p, _)| p).collect());
+        out.push(
+            Check::bad(
+                cfg.system,
+                ID,
+                format!(
+                    "private site(s) on a server without a Tailscale address, nothing reaches them: {sites}"
+                ),
+                "install and start Tailscale (tailscale up); the panel picks the address up within 5 minutes",
+            )
+            .key("nginx.private.no_address")
+            .param("sites", sites),
+        );
+        return out;
+    }
+    let stale: Vec<&PathBuf> = confs
+        .iter()
+        .filter(|(_, text)| {
+            let listens = super::tailnet::listen_addresses(text);
+            listens.is_empty() || listens.iter().any(|a| !live.contains(*a))
+        })
+        .map(|(p, _)| p)
+        .collect();
+    if !stale.is_empty() {
+        let sites = names(stale);
+        out.push(
+            Check::warn(
+                ID,
+                format!("private site(s) not listening on the current Tailscale address: {sites}"),
+                "the panel rewrites them within 5 minutes: systemctl restart metrial",
+            )
+            .key("nginx.private.stale")
+            .param("sites", sites),
+        );
+    }
+    if !foreign.is_empty() {
+        let files = foreign
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push(
+            Check::warn(
+                ID,
+                format!(
+                    "while a private site exists these server blocks do not answer on the Tailscale address: {files}"
+                ),
+                "add a listen line with the Tailscale address to them if they should",
+            )
+            .key("nginx.private.foreign")
+            .param("files", files),
+        );
+    }
+    if out.is_empty() {
+        out.push(
+            Check::pass(
+                ID,
+                format!("{} private site(s) served over Tailscale only", confs.len()),
+            )
+            .key("nginx.private.ok")
+            .param("count", confs.len()),
+        );
+    }
+    out
 }
 
 fn php_fpm(cfg: &HostingConfig) -> Check {
@@ -991,6 +1111,61 @@ roundcube-core       webmail\n postfix   mail server\n";
         assert!(
             acme.iter()
                 .any(|c| c.id == "acme.directory" && c.status == Status::Warn)
+        );
+    }
+
+    #[test]
+    fn private_sites_need_a_tailscale_address() {
+        use crate::hosting::tailnet::{Addresses, privatize};
+        let cfg = HostingConfig::dev();
+        let live = Addresses {
+            ipv4: Some("100.64.0.1".parse().unwrap()),
+            ipv6: None,
+        };
+        let conf = privatize("    listen 80;\n    server_name a.test;\n", live);
+        let confs = [(PathBuf::from("/x/a.test.conf"), conf)];
+        let keys = |checks: Vec<Check>| {
+            checks
+                .iter()
+                .map(|c| (c.key.clone().unwrap(), c.status))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            keys(private_checks(&cfg, &confs, live, &[], &[])),
+            [("nginx.private.ok".into(), Status::Pass)]
+        );
+        // Dev warns where a server fails.
+        assert_eq!(
+            keys(private_checks(&cfg, &confs, Addresses::default(), &[], &[])),
+            [("nginx.private.no_address".into(), Status::Warn)]
+        );
+        let moved = Addresses {
+            ipv4: Some("100.64.0.2".parse().unwrap()),
+            ipv6: None,
+        };
+        assert_eq!(
+            keys(private_checks(
+                &cfg,
+                &confs,
+                moved,
+                &["/etc/x.conf".into()],
+                &[]
+            )),
+            [
+                ("nginx.private.stale".into(), Status::Warn),
+                ("nginx.private.foreign".into(), Status::Warn)
+            ]
+        );
+        // A file nobody can read is reported, and never as "ok".
+        assert_eq!(
+            keys(private_checks(
+                &cfg,
+                &confs,
+                live,
+                &[],
+                &["/x/b.test.conf".into()]
+            )),
+            [("nginx.private.unreadable".into(), Status::Warn)]
         );
     }
 }

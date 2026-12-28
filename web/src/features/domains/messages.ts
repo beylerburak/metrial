@@ -43,6 +43,28 @@ export const domainsMessages = defineRecordMessages((w) => ({
       alias: "Alias",
       redirect: "Redirect",
     },
+    privacy: {
+      title: "Access",
+      description: "Who can open this domain.",
+      badge: "Private",
+      toggle: "Private (Tailscale Only)",
+      hint: "Served only over this server's Tailscale network. From the internet the server does not know the name.",
+      noHttp3: "Private domains have no HTTP/3.",
+      madePrivate: "The domain is private now",
+      madePublic: "The domain is public now",
+      publishTitle: "Make the Domain Public",
+      publishDescription: (name: string) =>
+        `Anyone on the internet will be able to open ${name}. Domains that serve the same files become public with it.`,
+      publishSubmit: "Make Public",
+      dnsLead: "Private domain.",
+      dnsNote:
+        "Point the name at the server's Tailscale address, shown below. A publicly trusted certificate puts the name into public certificate logs, so the name itself should say nothing.",
+      noAddress:
+        "This server has no Tailscale address yet, so the private domain is not served.",
+      certificateLead: "Private domain.",
+      certificateNote:
+        "Let's Encrypt cannot reach it over HTTP: use DNS-01 through a DNS provider, or a wildcard certificate. The certificate puts the name into public certificate logs.",
+    },
     dns: {
       ok: "DNS OK",
       partial: "Partly Set",
@@ -337,6 +359,28 @@ export const domainsMessages = defineRecordMessages((w) => ({
       subdomain: "Alt Alan Adı",
       alias: "Takma Ad",
       redirect: "Yönlendirme",
+    },
+    privacy: {
+      title: "Erişim",
+      description: "Bu alan adını kimlerin açabileceği.",
+      badge: "Özel",
+      toggle: "Özel (Yalnızca Tailscale)",
+      hint: "Yalnızca bu sunucunun Tailscale ağından sunulur. İnternetten bakınca sunucu bu adı tanımaz.",
+      noHttp3: "Özel alan adlarında HTTP/3 yoktur.",
+      madePrivate: "Alan adı artık özel",
+      madePublic: "Alan adı artık herkese açık",
+      publishTitle: "Alan Adını Herkese Aç",
+      publishDescription: (name: string) =>
+        `İnternetteki herkes ${name} adresini açabilecek. Aynı dosyaları sunan alan adları da onunla birlikte herkese açılır.`,
+      publishSubmit: "Herkese Aç",
+      dnsLead: "Özel alan adı.",
+      dnsNote:
+        "Adı, sunucunun aşağıda gösterilen Tailscale adresine yönlendir. Herkesin güvendiği bir sertifika adı açık sertifika kayıtlarına yazar; bu yüzden adın kendisi bir şey söylememeli.",
+      noAddress:
+        "Bu sunucunun henüz Tailscale adresi yok, özel alan adı sunulmuyor.",
+      certificateLead: "Özel alan adı.",
+      certificateNote:
+        "Let's Encrypt ona HTTP üzerinden ulaşamaz: bir DNS sağlayıcısıyla DNS-01 ya da wildcard sertifika kullan. Sertifika adı açık sertifika kayıtlarına yazar.",
     },
     dns: {
       ok: "DNS Tamam",

@@ -79,6 +79,9 @@ pub struct DomainConf {
     /// What the access log keeps of the request URI (also for redirects and suspended sites).
     #[serde(default)]
     pub access_log_query: AccessLogQuery,
+    /// Served only over the server's private network ([`super::tailnet`]): no HTTP/3.
+    #[serde(default)]
+    pub tailnet_only: bool,
 }
 
 /// Where a domain's app listens (`127.0.0.1:<port>`), see [`super::runtime`].
@@ -214,7 +217,7 @@ impl DomainConf {
         TlsOptions {
             force_https: self.force_https,
             hsts: self.hsts,
-            http3: self.http3,
+            http3: self.http3 && !self.tailnet_only,
             include_www: self.www,
             hosts: self.hosts.clone(),
         }
@@ -286,7 +289,7 @@ fn apply_checked(
         return Ok(());
     }
     fs::create_dir_all(&cfg.nginx_sites)?;
-    let mut previous: Vec<(PathBuf, Option<String>)> = Vec::new();
+    let mut previous: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
     let mut result = Ok(());
     for (name, conf) in confs {
         if !super::valid_domain(name) {
@@ -294,17 +297,22 @@ fn apply_checked(
             break;
         }
         let path = cfg.nginx_sites.join(format!("{name}.conf"));
-        previous.push((path.clone(), fs::read_to_string(&path).ok()));
+        previous.push((path.clone(), fs::read(&path).ok()));
         let tmp = path.with_extension("conf.tmp");
         if let Err(e) = fs::write(&tmp, conf).and_then(|_| fs::rename(&tmp, &path)) {
             result = Err(e);
             break;
         }
     }
+    let mut listeners = super::tailnet::Undo::default();
+    if result.is_ok() {
+        result = super::tailnet::sync(&cfg.nginx_sites).map(|undo| listeners = undo);
+    }
     if result.is_ok() && cfg.reload_nginx {
         result = check();
     }
     if let Err(e) = result {
+        listeners.restore();
         for (path, old) in previous {
             let _ = match old {
                 Some(old) => fs::write(&path, old),
@@ -318,17 +326,33 @@ fn apply_checked(
 
 /// Removes the vhosts of `names` (missing files are fine) and reloads nginx once.
 pub fn remove(cfg: &HostingConfig, names: &[String]) -> io::Result<()> {
-    for name in names {
-        if !super::valid_domain(name) {
-            return Err(invalid("domain", name));
-        }
-        match fs::remove_file(cfg.nginx_sites.join(format!("{name}.conf"))) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
+    if let Some(bad) = names.iter().find(|n| !super::valid_domain(n)) {
+        return Err(invalid("domain", bad));
     }
-    if cfg.reload_nginx && !names.is_empty() {
+    if names.is_empty() {
+        return Ok(());
+    }
+    let mut removed: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let result = (|| {
+        for name in names {
+            let path = cfg.nginx_sites.join(format!("{name}.conf"));
+            // Only to put it back: a file that cannot be read is removed all the same.
+            let previous = fs::read(&path).ok();
+            match fs::remove_file(&path) {
+                Ok(()) => removed.extend(previous.map(|old| (path, old))),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        super::tailnet::sync(&cfg.nginx_sites).map(drop)
+    })();
+    if let Err(e) = result {
+        for (path, old) in removed {
+            let _ = fs::write(path, old);
+        }
+        return Err(e);
+    }
+    if cfg.reload_nginx {
         exec::run("nginx", &["-t"])?;
         exec::run("nginx", &["-s", "reload"])?;
     }

@@ -318,6 +318,17 @@ table inet metrial_loopback {
 - `metrial settings set loopback_isolation off` (MCP `settings_set`) removes the table for setups
   where it gets in the way; `on` (the default) brings it back.
 
+The app ports of [private domains](private-domains.md) are also refused on every interface but
+loopback (chain `outside` of the same table), also with the setting off. While a private domain
+exists, the same chain refuses ports 80 and 443 of a Tailscale address to connections that arrive on
+another interface (a neighbour routing the address to the server).
+
+## Private domains
+
+A private domain is served over Tailscale only: its server blocks listen on the Tailscale addresses
+alone, so from the internet the server does not know the name. How it works, what it refuses and
+what it cannot close: [private-domains.md](private-domains.md).
+
 ## Customers cannot stand in for the server's own services
 
 The panel, pgweb and the database servers listen on unprivileged ports, which any local process may

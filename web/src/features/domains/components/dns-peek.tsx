@@ -1,4 +1,4 @@
-import { CloudIcon, NetworkIcon, RefreshCwIcon } from "lucide-react"
+import { CloudIcon, EyeOffIcon, NetworkIcon, RefreshCwIcon } from "lucide-react"
 
 import {
   DataView,
@@ -39,6 +39,11 @@ export function DnsPeek({ domain, open, onOpenChange }: DnsPeekProps) {
       title={domain.name}
       description={t.dns.description}
     >
+      {domain.tailnet_only ? (
+        <Callout icon={EyeOffIcon} lead={t.privacy.dnsLead}>
+          {t.privacy.dnsNote}
+        </Callout>
+      ) : null}
       <QueryBoundary query={dns}>
         {(check) => (
           <>
@@ -64,7 +69,7 @@ export function DnsPeek({ domain, open, onOpenChange }: DnsPeekProps) {
               }
             >
               <li>
-                <Records check={check} />
+                <Records check={check} isPrivate={domain.tailnet_only} />
               </li>
             </SectionCard>
           </>
@@ -74,7 +79,13 @@ export function DnsPeek({ domain, open, onOpenChange }: DnsPeekProps) {
   )
 }
 
-function Records({ check }: { check: DnsCheck }) {
+function Records({
+  check,
+  isPrivate,
+}: {
+  check: DnsCheck
+  isPrivate: boolean
+}) {
   const t = useMessages(domainsMessages)
 
   const columns: DataViewColumn<DnsCheck["records"][number]>[] = [
@@ -114,7 +125,9 @@ function Records({ check }: { check: DnsCheck }) {
     return (
       <div className="flex flex-col gap-3 p-4">
         <Alert>
-          <AlertDescription>{t.dns.noPublicIp}</AlertDescription>
+          <AlertDescription>
+            {isPrivate ? t.privacy.noAddress : t.dns.noPublicIp}
+          </AlertDescription>
         </Alert>
         <ul className="flex flex-col gap-1 text-sm">
           {check.lookups.map((l) => (

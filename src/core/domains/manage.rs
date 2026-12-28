@@ -36,6 +36,10 @@ pub struct NewDomain {
     /// no `?query` or `#fragment`.
     #[serde(default)]
     pub redirect_keep_path: Option<bool>,
+    /// Serve it over the server's private network (Tailscale) only. A domain serving the same
+    /// files as a private one is private whether asked or not.
+    #[serde(default)]
+    pub tailnet_only: Option<bool>,
 }
 
 impl NewDomain {
@@ -50,6 +54,7 @@ impl NewDomain {
             redirect_url: None,
             redirect_code: None,
             redirect_keep_path: None,
+            tailnet_only: None,
         }
     }
 }
@@ -278,19 +283,25 @@ async fn add_with_reservation(
     log.label(normalize(&input.name));
     log.detail("kind", input.kind.as_deref().unwrap_or("domain"));
     let result = create(core, input, check_reservation).await;
+    crate::core::security::loopback_changed();
     if let Ok(d) = &result {
         log.set_target("domain", d.domain.id);
         log.detail("docroot", &d.domain.docroot);
         log.detail("www", d.domain.www);
         log.detail("redirect_url", &d.domain.redirect_url);
         log.detail("redirect_keep_path", d.domain.redirect_keep_path);
+        log.detail("private", d.domain.tailnet_only);
     }
     log.finish(core, actor, result).await
 }
 
-async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreResult<DomainView> {
+async fn create(core: &Core, input: NewDomain, user: bool) -> CoreResult<DomainView> {
     let new = check(&input)?;
-    super::reservation::check_domain(core, &new.name, new.www, check_reservation).await?;
+    super::reservation::check_domain(core, &new.name, new.www, user).await?;
+    let asked = input.tailnet_only == Some(true);
+    if asked && user && super::tailnet::addresses(core).await.is_empty() {
+        return Err(super::tailnet::no_address());
+    }
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(super::NAMES_LOCK)
@@ -303,16 +314,19 @@ async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreR
         && input.docroot.is_none()
         && let Some(id) = super::address::missing(&mut tx, owner.id).await?
     {
+        super::tailnet::mark_address(&mut tx, owner.id, id, asked).await?;
         super::address::set(core, &mut tx, &owner, id, &new.name, new.www).await?;
         tx.commit().await?;
         crate::core::mail::refresh_senders(core).await;
         return get(core, id).await;
     }
     check_limit(&mut tx, &owner).await?;
+    let existing = super::domains_of(&mut tx, owner.id).await?;
+    let private = super::tailnet::for_new(&existing, &new, input.tailnet_only, user)?;
     let row: Domain = sqlx::query_as(
         "INSERT INTO domains (subscription_id, name, kind, docroot, www, redirect_url, redirect_code,
-                              redirect_keep_path)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+                              redirect_keep_path, tailnet_only)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
     )
     .bind(owner.id)
     .bind(&new.name)
@@ -322,6 +336,7 @@ async fn create(core: &Core, input: NewDomain, check_reservation: bool) -> CoreR
     .bind(&new.redirect_url)
     .bind(new.redirect_code)
     .bind(new.redirect_keep_path)
+    .bind(private)
     .fetch_one(&mut *tx)
     .await?;
     let c = conf(&owner, &row, None);
@@ -420,6 +435,7 @@ mod tests {
             redirect_url: None,
             redirect_code: None,
             redirect_keep_path: None,
+            tailnet_only: None,
         }
     }
 

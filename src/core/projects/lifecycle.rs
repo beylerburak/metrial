@@ -189,8 +189,19 @@ pub(crate) async fn rehydrate(core: &Core, id: i64) -> CoreResult<()> {
     )
     .await?;
     let suspended = target.status == "suspended";
+    // A private main domain: its vhost must never be written public on the way.
+    let private: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM domains
+                        WHERE subscription_id = $1 AND kind = 'main' AND tailnet_only)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     let host = core.host();
     blocking("provisioning failed", move || {
+        if private {
+            host.site_vhost_park(&spec.domain)?;
+        }
         host.site_provision_with(&spec, &settings)?;
         host.access_password(&spec.sys_user, None)?;
         if suspended {

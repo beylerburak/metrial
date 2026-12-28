@@ -14,6 +14,7 @@ import {
   issueWildcard,
   probeCertificate,
   selfSignedCertificate,
+  setDomainPrivate,
   removeCertificate,
   removeDomain,
   updateDomain,
@@ -85,6 +86,23 @@ export function useUpdateDomain(domain: Domain) {
       refresh()
       void queryClient.invalidateQueries({ queryKey: dnsQueryKey(domain.id) })
       toast.success(t.ssl.saved)
+    },
+  })
+}
+
+/** Private on or off; other domains may follow, so the whole list is read again. */
+export function useSetPrivate(domain: Domain) {
+  const refresh = useRefresh(domain.subscription_id)
+  const queryClient = useQueryClient()
+  const t = useMessages(domainsMessages)
+  return useMutation({
+    mutationFn: (tailnetOnly: boolean) => setDomainPrivate(domain, tailnetOnly),
+    onSuccess: (changed) => {
+      refresh()
+      void queryClient.invalidateQueries({ queryKey: ["domain-dns"] })
+      toast.success(
+        changed.tailnet_only ? t.privacy.madePrivate : t.privacy.madePublic
+      )
     },
   })
 }

@@ -78,6 +78,12 @@ service; `via` names the proof (variable names, `wp-config.php`, `.env`, `depend
 for customer tokens. Variable values are never returned. Writes nothing. See
 [cli.md](cli.md) for the JSON shape.
 
+## Private domains
+
+`domain_private` (`domain`, `tailnet_only`, and `confirm: true` to publish again) makes a domain
+served over Tailscale only; `domain_add` takes `tailnet_only` too. Customer tokens can use both on
+their own domains. See [private-domains.md](private-domains.md).
+
 ## App and build environment
 
 `app_env_list`, `app_env_set` and `app_env_unset` take `domain` (ID or name). They target the

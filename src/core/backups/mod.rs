@@ -594,6 +594,7 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                 return Err(CoreError::invalid("confirmation must match clone domain"));
             }
             let source = &b.manifest["subscription"];
+            let private = restore::private_main(&b.manifest);
             projects::create_for_recovery(
                 core,
                 actor,
@@ -607,8 +608,11 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
                     ends_at: None,
                     features: None,
                 },
-                // A clone of an admin only project is one too (absent in older backups).
-                source["admin_only"] == true,
+                projects::Hidden {
+                    // A clone of an admin only project is one too (absent in older backups).
+                    admin_only: source["admin_only"] == true,
+                    private,
+                },
             )
             .await?
             .id
@@ -682,6 +686,10 @@ pub async fn restore(core: &Core, actor: &Actor, input: Restore) -> CoreResult<R
         } else {
             stage_archive(core, &b, &sel).await?
         };
+        // A clone serves the restored files at once; a full restore brings the domains back.
+        if mode == "full" || input.clone_domain.is_some() {
+            restore::private_first(core, actor, &b, &site).await?;
+        }
         if sel.files {
             let home = std::fs::File::open(stage.path().join("home.tar"))
                 .map_err(|_| CoreError::invalid("the backup has no files"))?;

@@ -148,6 +148,16 @@ async fn switch(core: &Core, log: &mut Entry, domain_id: i64, on: bool) -> CoreR
     label(log, &t);
     if on {
         check_mail_kind(&t.kind)?;
+        let private: bool = sqlx::query_scalar("SELECT tailnet_only FROM domains WHERE id = $1")
+            .bind(domain_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if private {
+            return Err(CoreError::conflict(format!(
+                "{} is private: mail cannot be on, its mail and webmail names are public",
+                t.name
+            )));
+        }
     } else {
         t.require_mail()?;
     }

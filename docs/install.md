@@ -487,7 +487,9 @@ What is checked: install (dry run, idempotent re-run, doctor, panel login); plan
 project `site.test` with Linux user, docroot, vhost, file upload through the HTTP file API,
 static and PHP-FPM served by nginx; SFTP with key and password and the chroot; MariaDB and
 PostgreSQL databases with real connections; local and S3 (MinIO) backups with file and database
-restores; suspend and resume; TLS from Pebble (https, HSTS, redirect, renew); mail (mailbox,
+restores; private domains (a stand-in `tailscale0` with a tailnet device in a network namespace;
+before and after checksums, the public side and a neighbour routing the Tailscale addresses,
+restores, reboot); suspend and resume; TLS from Pebble (https, HSTS, redirect, renew); mail (mailbox,
 SMTP delivery, IMAP and POP3S reads, plaintext login refused, signed submission, no open relay, the
 quota reaching Dovecot and refusing an oversized message through the `quota-status` policy, a sieve
 auto-reply; webmail: Roundcube at `webmail.site.test` over HTTPS from Pebble, login with a panel mailbox

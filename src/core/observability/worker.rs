@@ -15,10 +15,31 @@ pub fn spawn_ticker(core: &Core) {
             if let Err(e) = sample(&core, tick.is_multiple_of(3)).await {
                 eprintln!("observability: {e}");
             }
+            if tick.is_multiple_of(5)
+                && let Err(e) = keep_private(&core).await
+            {
+                eprintln!("private domains: {e}");
+            }
             tick = tick.wrapping_add(1);
         }
     });
 }
+/// Keeps private domains served: Tailscale may give the server another address, and an
+/// installer run may rewrite the catch-all without the Tailscale listen lines.
+async fn keep_private(core: &Core) -> CoreResult<()> {
+    let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM domains WHERE tailnet_only)")
+        .fetch_one(&core.db)
+        .await?;
+    if any {
+        let host = core.host();
+        blocking("updating private domains", move || {
+            Ok(host.tailnet_sync().map(|_| ())?)
+        })
+        .await?;
+    }
+    Ok(())
+}
+
 async fn sample(core: &Core, traffic: bool) -> CoreResult<()> {
     let subs: Vec<(i64, String)> =
         sqlx::query_as("SELECT id,sys_user FROM subscriptions WHERE status='active'")

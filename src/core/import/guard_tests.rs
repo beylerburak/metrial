@@ -39,7 +39,9 @@ async fn imports_and_restores_cannot_take_the_servers_names() {
         ends_at: None,
         features: None,
     };
-    refused(projects::create_for_recovery(&core, &Actor::Cli, subscription, false).await);
+    refused(
+        projects::create_for_recovery(&core, &Actor::Cli, subscription, Default::default()).await,
+    );
     let domain = domains::NewDomain {
         subscription_id: 1,
         name: "mx.guard-test.example".into(),
@@ -49,6 +51,7 @@ async fn imports_and_restores_cannot_take_the_servers_names() {
         redirect_url: None,
         redirect_code: None,
         redirect_keep_path: None,
+        tailnet_only: None,
     };
     refused(domains::add_existing(&core, &Actor::Cli, domain).await);
 }

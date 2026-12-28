@@ -218,6 +218,12 @@ async fn obtain_with(
     };
     let (choice, remember) = challenge::effective(core, actor, &d, &input).await?;
     log.detail("challenge", choice.challenge);
+    if d.tailnet_only && choice.challenge != challenge::DNS_01 {
+        return Err(CoreError::invalid(format!(
+            "{} is private: Let's Encrypt cannot reach it over HTTP; use the dns-01 challenge with a DNS provider",
+            d.name
+        )));
+    }
     let request = IssueRequest {
         domain: d.name.clone(),
         include_www: if choice.challenge == challenge::DNS_01 {
@@ -431,6 +437,12 @@ pub async fn configure(core: &Core, actor: &Actor, input: SslOptions) -> CoreRes
         log.set_subscription(d.subscription_id);
         let owner = lock_owner(&mut tx, d.subscription_id).await?;
         let cert = certificate(&mut tx, input.id).await?;
+        if d.tailnet_only && input.http3 == Some(true) {
+            return Err(CoreError::invalid(format!(
+                "{} is private: private domains have no HTTP/3",
+                d.name
+            )));
+        }
         if let Some(auto) = input.auto_renew {
             match &cert {
                 // Self-signed: off means "never replace it with Let's Encrypt".

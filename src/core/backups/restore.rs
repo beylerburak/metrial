@@ -172,6 +172,64 @@ pub(super) async fn databases(
     }
     Ok(output)
 }
+/// The destination name of a backed up domain: the main one takes the destination's main
+/// name, and names under the source's main domain move under it, unless it has no domain.
+fn destination_name(name: String, source_main: &str, main: &str) -> String {
+    let nests = !private_name::is_private(main) && !private_name::is_private(source_main);
+    if name == source_main {
+        main.to_string()
+    } else if let Some(prefix) = name
+        .strip_suffix(&format!(".{source_main}"))
+        .filter(|_| nests)
+    {
+        format!("{prefix}.{main}")
+    } else {
+        name
+    }
+}
+
+/// Whether the backup's main domain is private: a copy of it is then created private.
+pub(super) fn private_main(manifest: &Value) -> bool {
+    manifest["domains"].as_array().is_some_and(|domains| {
+        domains
+            .iter()
+            .any(|d| d["kind"] == "main" && d["tailnet_only"] == true)
+    })
+}
+
+/// Makes the destination's domains private before files of private ones are put back, so
+/// they are never public in between. Never makes one public.
+pub(super) async fn private_first(
+    core: &Core,
+    actor: &Actor,
+    b: &Backup,
+    site: &files::Site,
+) -> CoreResult<()> {
+    let domains_in = array(&b.manifest, "domains")?;
+    if !domains_in.iter().any(|d| d["tailnet_only"] == true) {
+        return Ok(());
+    }
+    let source_main = match domains_in.iter().find(|d| d["kind"] == "main") {
+        Some(d) => text(d, "name")?,
+        None => text(&b.manifest["subscription"], "domain")?,
+    };
+    let current = domains::list(core, site.id).await?;
+    let Some(main) = current.iter().find(|v| v.domain.kind == "main") else {
+        return Ok(());
+    };
+    let main = main.domain.name.clone();
+    for d in domains_in.iter().filter(|d| d["tailnet_only"] == true) {
+        let destination = destination_name(text(d, "name")?, &source_main, &main);
+        if private_name::is_private(&destination) {
+            continue;
+        }
+        if let Some(v) = current.iter().find(|v| v.domain.name == destination) {
+            domains::restore_private(core, actor, v.domain.id).await?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn panel(
     core: &Core,
     actor: &Actor,
@@ -224,23 +282,13 @@ pub(super) async fn panel(
             .bind(site.id)
             .fetch_one(&core.db)
             .await?;
-    let nests = !private_name::is_private(&main) && !private_name::is_private(&source_main);
     let mut mapped = std::collections::BTreeMap::new();
     // Domains of the backup that another project has now (a copy next to the original).
     let mut elsewhere = std::collections::BTreeSet::new();
     for d in domains_in {
         let name = text(d, "name")?;
         let kind = text(d, "kind")?;
-        let destination = if name == source_main {
-            main.clone()
-        } else if let Some(prefix) = name
-            .strip_suffix(&format!(".{source_main}"))
-            .filter(|_| nests)
-        {
-            format!("{prefix}.{main}")
-        } else {
-            name
-        };
+        let destination = destination_name(name, &source_main, &main);
         let current = domains::list(core, site.id)
             .await?
             .into_iter()
@@ -260,6 +308,7 @@ pub(super) async fn panel(
                     redirect_url: decode(d["redirect_url"].clone())?,
                     redirect_code: decode(d["redirect_code"].clone())?,
                     redirect_keep_path: decode(d["redirect_keep_path"].clone())?,
+                    tailnet_only: d["tailnet_only"].as_bool(),
                 },
             )
             .await;
@@ -273,6 +322,9 @@ pub(super) async fn panel(
                 Err(e) => return Err(e),
             }
         };
+        if d["tailnet_only"] == true && !private_name::is_private(&destination) {
+            domains::restore_private(core, actor, id).await?;
+        }
         domains::configure(
             core,
             actor,
@@ -280,7 +332,8 @@ pub(super) async fn panel(
                 id,
                 force_https: Some(decode(d["force_https"].clone())?),
                 hsts: Some(decode(d["hsts"].clone())?),
-                http3: Some(decode(d["http3"].clone())?),
+                // A private domain has none (and refuses being asked for it).
+                http3: Some(decode::<bool>(d["http3"].clone())? && d["tailnet_only"] != true),
                 auto_renew: None,
             },
         )

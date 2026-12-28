@@ -167,8 +167,19 @@ pub async fn check_dns(core: &Core, id: i64) -> CoreResult<DnsCheck> {
         let addresses = lookup(n).await;
         lookups.push((n.clone(), addresses));
     }
-    let addrs = network::public_addresses(core).await;
-    let cf = cloudflare::ranges(core).await;
+    // A private domain must point at the Tailscale address, and Cloudflare cannot stand in.
+    let (addrs, cf) = if d.tailnet_only {
+        let none = Ranges {
+            v4: Vec::new(),
+            v6: Vec::new(),
+        };
+        (super::tailnet::dns_addresses(core).await, none)
+    } else {
+        (
+            network::public_addresses(core).await,
+            cloudflare::ranges(core).await,
+        )
+    };
     let behind = behind_cloudflare(lookups.iter().map(|(_, a)| a), &cf);
     if behind != d.behind_cloudflare {
         // Cached for the domain list and the certificate jobs.

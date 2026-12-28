@@ -60,6 +60,7 @@ fn conf(name: &str, docroot: &str) -> DomainConf {
         webmail_cert: None,
         site: Default::default(),
         access_log_query: Default::default(),
+        tailnet_only: false,
     }
 }
 

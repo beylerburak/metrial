@@ -42,6 +42,24 @@ use Match::*;
 
 /// `(message match, code, field)` for `Invalid` errors.
 const INVALID: &[(Match, &str, Option<&str>)] = &[
+    // Private domains.
+    (
+        Exact("confirmation does not match the domain: making it public needs its name"),
+        "confirm_mismatch",
+        None,
+    ),
+    (
+        Template("{name} is private: private domains have no HTTP/3"),
+        "private_no_http3",
+        Some("http3"),
+    ),
+    (
+        Template(
+            "{name} is private: Let's Encrypt cannot reach it over HTTP; use the dns-01 challenge with a DNS provider",
+        ),
+        "private_needs_dns01",
+        Some("challenge"),
+    ),
     (
         Exact("admin only is only for platform-owned projects (no customer)"),
         "admin_only_platform_only",
@@ -644,6 +662,56 @@ const INVALID: &[(Match, &str, Option<&str>)] = &[
 
 /// The same for `Conflict` errors.
 const CONFLICT: &[(Match, &str, Option<&str>)] = &[
+    // Private domains.
+    (
+        Exact("this server has no Tailscale address, so nothing could reach a private domain"),
+        "private_no_address",
+        None,
+    ),
+    (
+        Template("{name} is private and this domain would publish what it serves"),
+        "private_would_publish",
+        None,
+    ),
+    (
+        Template("{name} serves the same files publicly; make it private first"),
+        "private_shared_files",
+        None,
+    ),
+    (
+        Exact("a project without a domain cannot be private: add a domain first"),
+        "private_needs_domain",
+        None,
+    ),
+    (
+        Template(
+            "{from} redirects to the private domain {name}; a public redirect would give its name away",
+        ),
+        "private_redirect",
+        None,
+    ),
+    (
+        Template("turn mail off for {name} first: its mail and webmail names are public"),
+        "private_mail_on",
+        None,
+    ),
+    (
+        Template("{name} is private: mail cannot be on, its mail and webmail names are public"),
+        "private_no_mail",
+        None,
+    ),
+    (
+        Template(
+            "{name} is private: no request from outside reaches it, so there is nothing to check",
+        ),
+        "private_no_probe",
+        None,
+    ),
+    (
+        Template("{name} is private: the uptime check cannot reach it"),
+        "private_no_uptime",
+        None,
+    ),
     (
         Prefix("confirm is needed to hide"),
         "admin_only_confirm_required",
@@ -1195,6 +1263,33 @@ mod tests {
             ))
             .0,
             "backup_quota_size"
+        );
+    }
+
+    #[test]
+    fn private_domain_codes() {
+        let conflict = |m: &str| CoreError::conflict(m).code();
+        assert_eq!(
+            conflict(
+                "this server has no Tailscale address, so nothing could reach a private domain"
+            )
+            .code,
+            "private_no_address"
+        );
+        let c = conflict(
+            "old.test redirects to the private domain a.test; a public redirect would give its name away",
+        );
+        assert_eq!(c.code, "private_redirect");
+        assert_eq!(c.params["from"], "old.test");
+        assert_eq!(c.params["name"], "a.test");
+        assert_eq!(
+            conflict("a.test serves the same files publicly; make it private first").code,
+            "private_shared_files"
+        );
+        let c = CoreError::invalid("a.test is private: private domains have no HTTP/3").code();
+        assert_eq!(
+            (c.code.as_str(), c.field),
+            ("private_no_http3", Some("http3"))
         );
     }
 

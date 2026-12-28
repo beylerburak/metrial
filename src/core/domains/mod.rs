@@ -14,6 +14,7 @@ mod renew;
 pub(crate) mod reservation;
 mod selfsigned;
 pub(crate) mod ssl;
+pub(crate) mod tailnet;
 mod update;
 pub mod webmail_cert;
 pub(crate) mod wildcard;
@@ -30,6 +31,8 @@ pub use ssl::{
     CertificateOverview, SslOptions, UploadCertificate, configure, issue_with, list_certificates,
     remove_certificate, upload,
 };
+pub(crate) use tailnet::restore_private;
+pub use tailnet::{SetPrivate, set_private};
 pub(crate) use update::restore_hosts;
 pub use update::{DomainUpdate, update};
 pub use wildcard::{IssueWildcard, WildcardResult, issue_wildcard, verify_wildcard};
@@ -82,6 +85,9 @@ pub struct Domain {
     /// orange cloud): the DNS records cannot show this server, and Let's Encrypt goes through
     /// Cloudflare (see `probe`).
     pub behind_cloudflare: bool,
+    /// Served only over the server's private network (Tailscale), see [`tailnet`]. Not to be
+    /// confused with [`DomainView::private`] (a project without a domain).
+    pub tailnet_only: bool,
 }
 
 impl Domain {
@@ -286,6 +292,10 @@ pub async fn list(core: &Core, subscription_id: i64) -> CoreResult<Vec<DomainVie
     let webmail_ids = webmail_domains(core, &mut conn, &ids).await?;
     drop(conn);
     let addrs = crate::core::network::public_addresses(core).await;
+    let tail = match domains.iter().any(|d| d.tailnet_only) {
+        true => Some(tailnet::dns_addresses(core).await),
+        false => None,
+    };
     Ok(domains
         .into_iter()
         .map(|d| {
@@ -295,7 +305,8 @@ pub async fn list(core: &Core, subscription_id: i64) -> CoreResult<Vec<DomainVie
                 .map(|i| certs.swap_remove(i));
             let extra = extras.remove(&d.id);
             let webmail = webmail_ids.contains(&d.id);
-            let mut v = view(&core.hosting, &main, d, cert, webmail, &addrs);
+            let addrs = tail.as_ref().filter(|_| d.tailnet_only).unwrap_or(&addrs);
+            let mut v = view(&core.hosting, &main, d, cert, webmail, addrs);
             if let Some((provider, challenge)) = extra {
                 v.dns_provider = provider;
                 v.dns_challenge = challenge;
@@ -334,7 +345,10 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<DomainView> {
     let mut extras = wildcard::extras(&mut conn, &[id]).await?;
     let webmail = webmail_domains(core, &mut conn, &[id]).await?.contains(&id);
     drop(conn);
-    let addrs = crate::core::network::public_addresses(core).await;
+    let addrs = match d.tailnet_only {
+        true => tailnet::dns_addresses(core).await,
+        false => crate::core::network::public_addresses(core).await,
+    };
     let mut v = view(&core.hosting, &main, d, cert, webmail, &addrs);
     if let Some((provider, challenge)) = extras.remove(&id) {
         v.dns_provider = provider;
@@ -408,6 +422,7 @@ fn conf(owner: &Owner, d: &Domain, cert: Option<&Certificate>) -> DomainConf {
         webmail_cert: None,
         site: Default::default(),
         access_log_query: AccessLogQuery::parse(&d.access_log_query).unwrap_or_default(),
+        tailnet_only: d.tailnet_only,
     }
 }
 

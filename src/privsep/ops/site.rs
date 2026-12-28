@@ -26,6 +26,7 @@ use crate::{
             rewrite::{self, RewriteRule},
         },
         services::{self, ConfigTest, Verb},
+        tailnet,
         tls::StoredCertificate,
         valid_domain, valid_php_version,
     },
@@ -73,6 +74,16 @@ pub enum Req {
     VhostsRemove {
         names: Vec<String>,
     },
+    /// Marks a site's vhost file private before provisioning writes it (disaster recovery): what
+    /// provisioning renders then stays off the internet.
+    VhostPark {
+        name: String,
+    },
+    /// Follows a changed Tailscale address: rewrites the listen lines, tests and reloads nginx
+    /// when anything differs.
+    TailnetSync,
+    /// The server's Tailscale addresses (the last seen ones while Tailscale is down).
+    TailnetAddresses,
     ServiceTest {
         name: String,
     },
@@ -187,6 +198,15 @@ pub fn handle(ctx: &Ctx, req: Req, fds: Vec<OwnedFd>) -> Result<Done, Fault> {
             domains::remove(cfg, &names)?;
             Done::unit()
         }
+        Req::VhostPark { name } => {
+            if !valid_domain(&name) {
+                return Err(Fault::refused("domain", &name));
+            }
+            park(cfg, &name)?;
+            Done::unit()
+        }
+        Req::TailnetSync => Done::value(&tailnet::refresh(cfg)?),
+        Req::TailnetAddresses => Done::value(&tailnet::addresses(&cfg.nginx_sites)),
         Req::ServiceTest { name } => {
             check_service_name(&name)?;
             Done::value(&services::test_config(cfg, &name)?)
@@ -336,6 +356,15 @@ fn check_auth(auth: &AuthSpec) -> Result<(), Fault> {
     Ok(())
 }
 
+fn park(cfg: &HostingConfig, name: &str) -> io::Result<()> {
+    fs::create_dir_all(&cfg.nginx_sites)?;
+    let path = cfg.nginx_sites.join(format!("{name}.conf"));
+    if !path.exists() {
+        fs::write(path, tailnet::privatize("", tailnet::Addresses::default()))?;
+    }
+    Ok(())
+}
+
 /// Validates everything first, then renders every vhost, then applies the batch (one
 /// `nginx -t` + reload, all files restored when it fails).
 fn vhosts_apply(cfg: &HostingConfig, sites: Vec<VhostSpec>) -> Result<(), Fault> {
@@ -401,7 +430,13 @@ fn render_one(
         domains::options::apply_headers(&protected, &conf.site.headers)
     };
     let webmail = domains::render_webmail(cfg, conf)?;
-    Ok(format!("{site}{webmail}"))
+    let vhost = format!("{site}{webmail}");
+    // Last, so what a private vhost refuses comes before everything added above.
+    Ok(if conf.tailnet_only {
+        tailnet::privatize(&vhost, tailnet::addresses(&cfg.nginx_sites))
+    } else {
+        vhost
+    })
 }
 
 /// `<nginx_sites>/.metrial-auth/domain-<id>-<sha256 of the hash>.htpasswd`: a new password gives
@@ -492,6 +527,18 @@ impl Host {
         self.run(Request::Site(Req::VhostsApply { sites }))
     }
 
+    pub fn site_vhost_park(&self, name: &str) -> io::Result<()> {
+        self.run(Request::Site(Req::VhostPark { name: name.into() }))
+    }
+
+    pub fn tailnet_sync(&self) -> Result<bool, Fault> {
+        self.call(Request::Site(Req::TailnetSync))
+    }
+
+    pub fn tailnet_addresses(&self) -> Result<tailnet::Addresses, Fault> {
+        self.call(Request::Site(Req::TailnetAddresses))
+    }
+
     pub fn site_vhost_prepare(&self, conf: &DomainConf) -> io::Result<()> {
         self.run(Request::Site(Req::VhostPrepare {
             conf: Box::new(conf.clone()),
@@ -580,6 +627,7 @@ mod tests {
             webmail: false,
             webmail_cert: None,
             access_log_query: Default::default(),
+            tailnet_only: false,
             site: Default::default(),
         }
     }

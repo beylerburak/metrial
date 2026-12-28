@@ -527,7 +527,7 @@ async fn step_subscription(ctx: &mut Ctx<'_>) -> StepResult {
             ends_at: ctx.plan.ends_at,
             features: None,
         },
-        false,
+        projects::Hidden::default(),
     )
     .await?;
     ctx.subscription_id = Some(created.id);
@@ -593,6 +593,7 @@ async fn step_domains(ctx: &mut Ctx<'_>) -> StepResult {
             redirect_url: None,
             redirect_code: None,
             redirect_keep_path: None,
+            tailnet_only: None,
         };
         match domains::add_existing(ctx.core, ctx.actor, input).await {
             Ok(_) => ctx.log(format!("added {kind} {}", d.name)).await,

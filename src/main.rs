@@ -253,6 +253,7 @@ async fn main() {
 
 async fn run_cli(core: &Core, op: cli::Op, json: bool) {
     let result = cli::run(core, op, json).await;
+    core::security::loopback_flush(core).await;
     // Notification deliveries started by the command finish before the process ends.
     core.wait_background().await;
     match result {

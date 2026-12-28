@@ -51,6 +51,7 @@ pub async fn configure(
    access::domain(core,actor,id).await?;
    let domain=super::super::domains::get(core,id).await?;log.set_subscription(domain.domain.subscription_id);log.label(&domain.domain.name);
    super::super::domains::require_public(&domain.domain)?;
+   if input.enabled&&domain.domain.tailnet_only {return Err(CoreError::conflict(format!("{} is private: the uptime check cannot reach it",domain.domain.name)));}
    if !(100..=599).contains(&input.expected_status)||!(100..=30000).contains(&input.timeout_ms) {return Err(CoreError::invalid("invalid uptime status or timeout"));}
    sqlx::query("INSERT INTO uptime_checks(domain_id,enabled,https,expected_status,timeout_ms) VALUES($1,$2,$3,$4,$5) ON CONFLICT(domain_id) DO UPDATE SET enabled=excluded.enabled,https=excluded.https,expected_status=excluded.expected_status,timeout_ms=excluded.timeout_ms").bind(id).bind(input.enabled).bind(input.https).bind(input.expected_status).bind(input.timeout_ms).execute(&core.db).await?;
    uptime(core,actor,id).await
@@ -62,7 +63,7 @@ fn transition(previous: Option<bool>, up: bool) -> bool {
 }
 pub(super) async fn check(core: &Core, id: i64) -> CoreResult<()> {
     let mut tx = core.db.begin().await?;
-    let row:Option<(bool,bool,i32,i32,Option<bool>)>=sqlx::query_as("SELECT enabled,https,expected_status,timeout_ms,up FROM uptime_checks WHERE domain_id=$1 AND (checked_at IS NULL OR checked_at<now()-interval '55 seconds') FOR UPDATE SKIP LOCKED").bind(id).fetch_optional(&mut *tx).await?;
+    let row:Option<(bool,bool,i32,i32,Option<bool>)>=sqlx::query_as("SELECT enabled,https,expected_status,timeout_ms,up FROM uptime_checks WHERE domain_id=$1 AND (checked_at IS NULL OR checked_at<now()-interval '55 seconds') AND NOT EXISTS (SELECT 1 FROM domains WHERE id=$1 AND tailnet_only) FOR UPDATE SKIP LOCKED").bind(id).fetch_optional(&mut *tx).await?;
     let Some((true, https, expected, timeout, previous)) = row else {
         return Ok(());
     };

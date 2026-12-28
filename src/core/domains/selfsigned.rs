@@ -131,8 +131,8 @@ pub struct ReplaceReport {
 /// entry; a failed Let's Encrypt attempt keeps the self-signed certificate and its error.
 pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport> {
     crate::core::access::require_admin(actor)?;
-    let rows: Vec<(i64, String, chrono::DateTime<Utc>, String, bool)> = sqlx::query_as(
-        "SELECT c.domain_id, d.name, c.expires_at, d.acme_challenge, c.auto_renew
+    let rows: Vec<(i64, String, chrono::DateTime<Utc>, String, bool, bool)> = sqlx::query_as(
+        "SELECT c.domain_id, d.name, c.expires_at, d.acme_challenge, c.auto_renew, d.tailnet_only
          FROM certificates c
          JOIN domains d ON d.id = c.domain_id
          WHERE c.source = 'selfsigned' ORDER BY d.name",
@@ -143,7 +143,7 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
         checked: rows.len(),
         ..Default::default()
     };
-    for (id, name, expires_at, challenge, auto_renew) in rows {
+    for (id, name, expires_at, challenge, auto_renew, private) in rows {
         // Automatic renewal off (a mail-only domain, a site served elsewhere): the self-signed
         // certificate is only kept fresh, Let's Encrypt is never asked.
         if !auto_renew {
@@ -163,9 +163,10 @@ pub async fn replace_due(core: &Core, actor: &Actor) -> CoreResult<ReplaceReport
             continue;
         }
         let dns = check_dns(core, id).await.ok();
-        // A dns-01 domain needs no DNS pointing here: its order never reaches the server.
+        // A dns-01 domain needs no DNS pointing here: its order never reaches the server. A
+        // private one cannot be verified over HTTP, wherever its DNS points.
         let mut points_here =
-            challenge == "dns-01" || dns.as_ref().is_some_and(|c| c.status == "ok");
+            challenge == "dns-01" || (!private && dns.as_ref().is_some_and(|c| c.status == "ok"));
         // Behind Cloudflare the records show Cloudflare: the probe tells whether Let's Encrypt
         // reaches this server through it. A failure is kept on the certificate, unlogged (hourly).
         if !points_here && dns.as_ref().is_some_and(|c| c.behind_cloudflare) {

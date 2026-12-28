@@ -258,21 +258,30 @@ pub async fn get(core: &Core, id: i64) -> CoreResult<ProjectDetail> {
 /// in the DB.
 pub async fn create(core: &Core, actor: &Actor, input: NewProject) -> CoreResult<Project> {
     let check_reservation = super::domains::reservation::user_request(actor).is_some();
-    create_with_reservation(core, actor, input, check_reservation, false).await
+    create_with_reservation(core, actor, input, check_reservation, Hidden::default()).await
 }
 
-/// Provisions the destination subscription for an import or backup restore. `admin_only`: a copy
-/// of a project that was, hidden from staff from its first moment.
+/// What a project must be from its first moment, not only once it is set up.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Hidden {
+    /// Does not exist for staff ([`set_admin_only`]).
+    pub admin_only: bool,
+    /// Its main domain is served over Tailscale only, from the first vhost on.
+    pub private: bool,
+}
+
+/// Provisions the destination subscription for an import or backup restore. A copy is `hidden`
+/// the way its original was, so it is never shown in between.
 pub(crate) async fn create_for_recovery(
     core: &Core,
     actor: &Actor,
     input: NewProject,
-    admin_only: bool,
+    hidden: Hidden,
 ) -> CoreResult<Project> {
-    if admin_only {
+    if hidden.admin_only {
         crate::core::access::require_admin(actor)?;
     }
-    create_with_reservation(core, actor, input, false, admin_only).await
+    create_with_reservation(core, actor, input, false, hidden).await
 }
 
 async fn create_with_reservation(
@@ -280,7 +289,7 @@ async fn create_with_reservation(
     actor: &Actor,
     input: NewProject,
     check_reservation: bool,
-    admin_only: bool,
+    hidden: Hidden,
 ) -> CoreResult<Project> {
     crate::core::access::require_operator(actor)?;
     let mut log = Entry::new("subscription.create");
@@ -302,7 +311,7 @@ async fn create_with_reservation(
     if let Some(end) = input.ends_at {
         log.detail("ends_at", end);
     }
-    let result = open(core, input, domain, check_reservation, admin_only).await;
+    let result = open(core, input, domain, check_reservation, hidden).await;
     match &result {
         Ok(s) => {
             log.set_target("subscription", s.id);
@@ -313,7 +322,7 @@ async fn create_with_reservation(
         }
         // Bad input and duplicates are answered directly; only a failed server change is news.
         // Not of an admin only copy: staff see failed provisioning, and it has no id to hide.
-        Err(CoreError::Internal(e)) if !admin_only => {
+        Err(CoreError::Internal(e)) if !hidden.admin_only => {
             let n = NewNotification {
                 kind: notifications::PROVISION_FAILED,
                 subscription_id: None,
@@ -333,7 +342,7 @@ async fn open(
     s: NewProject,
     domain: String,
     check_reservation: bool,
-    admin_only: bool,
+    hidden: Hidden,
 ) -> CoreResult<Project> {
     let name = match s.name.as_deref().filter(|n| !n.trim().is_empty()) {
         Some(_) if s.customer_id.is_some() => {
@@ -400,7 +409,7 @@ async fn open(
     .bind(s.ends_at)
     .bind(features)
     .bind(&name)
-    .bind(admin_only)
+    .bind(hidden.admin_only)
     .fetch_one(&mut *tx)
     .await?;
     if s.plan_id.is_none() {
@@ -410,6 +419,15 @@ async fn open(
     }
     let www = name.is_none() && crate::hosting::apex::default_www(&domain);
     super::domains::insert_main(&mut tx, id, &domain, www).await?;
+    if hidden.private {
+        sqlx::query(
+            "UPDATE domains SET tailnet_only = true, http3 = false
+             WHERE subscription_id = $1 AND kind = 'main'",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let address = match address {
         Some(a) => {
             // Checked before anything is created on the server.
@@ -438,6 +456,10 @@ async fn open(
     let undo = (site.domain.clone(), site.sys_user.clone());
     let host = core.host();
     let provisioned = blocking("provisioning failed", move || {
+        // A parked private vhost first: provisioning then renders over it and stays private.
+        if hidden.private {
+            host.site_vhost_park(&site.domain)?;
+        }
         host.site_provision(&site)?;
         host.access_password(&site.sys_user, None)
     })

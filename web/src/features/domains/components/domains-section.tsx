@@ -46,7 +46,7 @@ import { certificateState } from "../lib"
 import { domainsMessages } from "../messages"
 import type { Domain } from "../types"
 import { AddDomainPeek } from "./add-domain-peek"
-import { DomainKindBadge, LiveDnsBadge, SslBadge } from "./badges"
+import { DomainKindBadge, LiveDnsBadge, PrivateBadge, SslBadge } from "./badges"
 import { DnsPeek } from "./dns-peek"
 import { DomainPeek } from "./domain-peek"
 import { SslPeek } from "./ssl-peek"
@@ -128,9 +128,14 @@ export function DomainsSection({
           icon={d.kind === "redirect" ? CornerUpRightIcon : GlobeIcon}
           title={d.private ? l.noDomain : d.www ? `${d.name} · www` : d.name}
           subtitle={
-            d.redirect_url
-              ? `${d.redirect_code} → ${d.redirect_url}${d.redirect_keep_path ? " +path" : ""}`
-              : d.docroot
+            <>
+              {d.tailnet_only ? (
+                <span className="md:hidden">{t.privacy.badge} · </span>
+              ) : null}
+              {d.redirect_url
+                ? `${d.redirect_code} → ${d.redirect_url}${d.redirect_keep_path ? " +path" : ""}`
+                : d.docroot}
+            </>
           }
         />
       ),
@@ -141,7 +146,12 @@ export function DomainsSection({
       header: c.kind,
       width: "max-content",
       hideBelow: "md",
-      cell: (d) => <DomainKindBadge kind={d.kind} />,
+      cell: (d) => (
+        <span className="flex items-center gap-1.5">
+          <DomainKindBadge kind={d.kind} />
+          {d.tailnet_only ? <PrivateBadge /> : null}
+        </span>
+      ),
       sortValue: (d) => d.kind,
     },
     {
