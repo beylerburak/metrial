@@ -29,7 +29,7 @@ instant-acme = { version = "0.8.5", default-features = false, features = ["rcgen
 libc = "0.2.191"
 # CRAM-MD5 / DIGEST-MD5 password hashes for old mail clients (already in the tree).
 md-5 = "0.11"
-qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 ring = "0.17"
 base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
