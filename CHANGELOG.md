@@ -10,6 +10,8 @@ who run a server.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Added
 
 - Create DNS-only Tailscale records for a private domain. Replacing conflicting records requires review and confirmation.
